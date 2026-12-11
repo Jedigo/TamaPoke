@@ -896,6 +896,7 @@ canvas.addEventListener('pointermove', (e) => {
   [touch.x, touch.y] = toLogical(e);
 });
 canvas.addEventListener('pointerup', () => {
+  audio.unlock();  // iOS only allows starting audio on touchend-type events
   if (!touch) return;
   const dx = touch.x - touch.x0, dy = touch.y - touch.y0, dt = millis() - touch.t0;
   if (!touch.held) {
