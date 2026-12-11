@@ -4,10 +4,11 @@
 // hold a selected pet 3 s = release.
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
 import {
-  millis, timeLeft, MINUTES_PER_LEVEL, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT, MAX_PETS,
+  millis, timeLeft, MINUTES_PER_LEVEL, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
   MOOD_SLEEPING, MOOD_EATING, MOOD_SAD,
 } from './pet.js';
 import { Game } from './game.js';
+import { RULES } from './rules.js';
 import {
   PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE,
   PMD_NOD, PMD_BREATH,
@@ -32,7 +33,8 @@ const isNight = () => { const h = sceneHour(); return h < 6 || h >= 20; };
 // ---------------------------------------------------------------- UI state
 const ui = {
   sel: 0,                 // uid of the selected pet (0 = none: world view with dock)
-  screen: 'world',        // world | apps | scenes | nest | gallery | card | settings
+  screen: 'world',        // world | apps | team | scenes | nest | gallery | card | settings
+  teamPick: 0,            // uid picked on the team screen, waiting for a second tap
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
   cardPage: 0, resetArmedUntil: 0,
   feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
@@ -247,7 +249,7 @@ function drawDock(now) {
     fillCircle(DOCK_NEST.x, DOCK_NEST.y, DOCK_NEST.r + b / 2, 'rgba(255,220,120,0.9)');
     drawMap('EGG', DOCK_NEST.x - 16, DOCK_NEST.y - 18, 1);
   }
-  ctext(`${game.pets.length}/${MAX_PETS}`, DOCK_APPS.y - 8, 1.6, '#fff', CX + 80);
+  ctext(`${game.ownedCount()}/${RULES.maxOwned}`, DOCK_APPS.y - 8, 1.6, '#fff', CX + 80);
 }
 
 // ---- care panel (a pet is selected)
@@ -464,6 +466,7 @@ function renderStarterSelect() {
 
 // ---------------------------------------------------------------- apps grid
 const APPS = [
+  { id: 'team', label: 'TEAM', icon: '🏡', col: '#3fa58e' },
   { id: 'gallery', label: 'POKEDEX', icon: '📖', col: '#e8503a' },
   { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
   { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
@@ -473,10 +476,10 @@ const APPS = [
   { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
   { id: 'back', label: 'BACK', icon: '↩️', col: '#aab0bc' },
 ];
-const appRect = (i) => ({ x: 61 + (i % 4) * 88, y: 140 + Math.floor(i / 4) * 112, w: 72, h: 72 });
+const appRect = (i) => ({ x: 105 + (i % 3) * 92, y: 96 + Math.floor(i / 3) * 100, w: 72, h: 72 });
 function renderApps() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('APPS', 72, 3, UI.UI_INK);
+  ctext('APPS', 50, 2.6, UI.UI_INK);
   APPS.forEach((a, i) => {
     const r = appRect(i);
     fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.15)');
@@ -492,6 +495,7 @@ function appsTap(x, y) {
   sfx('tap');
   const id = APPS[i].id, p = focusPet();
   if (id === 'back') ui.screen = 'world';
+  else if (id === 'team') { ui.screen = 'team'; ui.teamPick = 0; }
   else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
   else if (id === 'card') {
     if (p.isEgg()) toast('Hatch an egg first'); else { ui.screen = 'card'; ui.cardPage = 0; }
@@ -501,6 +505,66 @@ function appsTap(x, y) {
     ui.screen = 'world';
     if (id === 'play') startGame(who); else startSack(who);
   } else ui.screen = id;
+}
+
+// ---------------------------------------------------------------- team: habitat <-> reserve
+// Two rows of slots. Tap a Pokemon to pick it, then tap one in the other row to
+// swap them, or an empty slot to move it there. Tap it again to cancel.
+const TEAM_ROWS = [{ y: 100, label: 'HABITAT', list: () => game.pets, max: () => RULES.maxActive },
+  { y: 262, label: 'RESERVE', list: () => game.reserve, max: () => RULES.maxReserve }];
+const teamSlot = (row, i) => ({ x: CX + (i - 1) * 112, y: TEAM_ROWS[row].y + 52, r: 40 });
+function teamItems() {
+  const out = [];
+  TEAM_ROWS.forEach((row, ri) => {
+    const list = row.list(), n = Math.max(row.max(), list.length);
+    for (let i = 0; i < n; i++) out.push({ row: ri, i, p: list[i] || null, ...teamSlot(ri, i % 3) });
+  });
+  return out;
+}
+function renderTeam(now) {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('TEAM', 34, 2.6, UI.UI_INK);
+  TEAM_ROWS.forEach((row, ri) => {
+    const sub = ri === 0 ? 'roams the habitat' : RULES.reserveMode === 'rest' ? 'resting, no care needed' : 'paused, no care needed';
+    ctext(`${row.label} ${row.list().length}/${row.max()}`, row.y - 20, 1.7, UI.UI_INK);
+    ctext(sub, row.y - 2, 1.2, '#6c6a72');
+  });
+  const pick = ui.teamPick && game.owned.find((p) => p.uid === ui.teamPick);
+  for (const it of teamItems()) {
+    const { x, y, r, p } = it;
+    const picked = p && p.uid === ui.teamPick;
+    const target = pick && !picked && (p ? game.pets.includes(p) !== game.pets.includes(pick) : game.pets.includes(pick) !== (it.row === 0));
+    fillCircle(x, y, r, p ? '#fff' : 'rgba(42,42,54,0.07)');
+    if (p) {
+      if (p.isEgg()) drawMap('EGG', x - 24, y - 30, 1.5);
+      else { const t = thumbs.get(p.speciesId); if (t) drawThumb(t, x - 40, y - 42, 2, false); }
+      const label = p.isEgg() ? 'EGG' : `${petName(p).slice(0, 10)}`;
+      ctext(label, y + r + 5, 1.3, UI.UI_INK, x);
+      if (!p.isEgg()) ctext(`Lv.${p.level()}`, y + r + 19, 1.2, UI.UI_TRACK, x);
+      if (it.row === 0 && !p.isEgg() && p.lowestStat() < 25) { fillCircle(x + r - 8, y - r + 8, 9, UI.UI_BAR_WARN); ctext('!', y - r + 2, 1.4, '#fff', x + r - 8); }
+    }
+    const pulse = 2 * Math.sin(now / 180);
+    if (picked) strokeCircle(x, y, r + 3 + pulse, UI.UI_BAR_OK, 4);
+    else if (target) strokeCircle(x, y, r + 1, UI.UI_BAR_OK, 2);
+    else strokeCircle(x, y, r, p ? UI.UI_INK : UI.UI_TRACK, p ? 2 : 1.5);
+  }
+  const hint = pick ? (game.canMove(pick) ? 'tap a green slot to move or swap' : 'busy right now') : 'tap a Pokemon to move it';
+  ctext(hint, 408, 1.4, UI.UI_INK);
+}
+function teamTap(x, y) {
+  const hit = teamItems().find((it) => Math.hypot(x - it.x, y - it.y) <= it.r + 8);
+  if (!hit) { ui.teamPick = 0; ui.screen = 'world'; return; }
+  const pick = ui.teamPick && game.owned.find((p) => p.uid === ui.teamPick);
+  if (!pick) { if (hit.p) { ui.teamPick = hit.p.uid; sfx('tap'); } return; }
+  if (hit.p === pick) { ui.teamPick = 0; return; }
+  const pickInHab = game.pets.includes(pick);
+  let err;
+  if (hit.p && game.pets.includes(hit.p) === pickInHab) { ui.teamPick = hit.p.uid; sfx('tap'); return; }  // same row: pick that one instead
+  if (hit.p) err = game.transfer(pick, hit.p);
+  else if ((hit.row === 0) !== pickInHab) err = game.transfer(pick);
+  else { ui.teamPick = 0; return; }
+  if (err) { toast(err); sfx('deny'); } else sfx('play');
+  ui.teamPick = 0;
 }
 
 // ---------------------------------------------------------------- scenes picker
@@ -542,9 +606,9 @@ function renderNest(now) {
   ctext('NEST', 56, 3, UI.UI_INK);
   fillEllipse(CX, 250, 90, 30, '#b48a55');
   fillEllipse(CX, 244, 76, 22, '#8a6a3a');
-  const ready = game.nestReady(), full = game.pets.length >= MAX_PETS;
+  const ready = game.nestReady(), full = game.ownedCount() >= RULES.maxOwned;
   if (ready) drawMap('EGG', CX - 48, 140 + Math.sin(now / 300) * 3, 3);
-  if (full) ctext(`Your world is full (${MAX_PETS}/${MAX_PETS})`, 300, 1.8, UI.UI_INK);
+  if (full) { ctext(`No room: ${RULES.maxOwned}/${RULES.maxOwned} Pokemon`, 296, 1.8, UI.UI_INK); ctext('habitat and reserve are full', 322, 1.5, UI.UI_TRACK); }
   else if (ready) {
     ctext('A new egg is waiting!', 296, 2, UI.UI_INK);
     fillRound(123, 330, 220, 52, 14, UI.UI_BAR_OK);
@@ -562,7 +626,8 @@ function nestTap(x, y) {
     const egg = game.takeNestEgg();
     sfx('hatch');
     ui.screen = 'world';
-    ui.sel = egg.uid;
+    if (game.pets.includes(egg)) ui.sel = egg.uid;
+    else toast('Habitat full: egg sent to reserve');
     return;
   }
   ui.screen = 'world';
@@ -836,6 +901,7 @@ function render(now) {
   else if (ui.sack) renderSack(now);
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
+  else if (ui.screen === 'team') renderTeam(now);
   else if (ui.screen === 'scenes') renderScenes();
   else if (ui.screen === 'nest') renderNest(now);
   else if (ui.screen === 'gallery') renderGallery(now);
@@ -878,7 +944,7 @@ function worldTap(x, y) {
     return;
   }
   if (ui.confirmUntil && p) {
-    if (timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286) p.release();
+    if (RULES.allowRelease && timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286) p.release();
     ui.confirmUntil = 0;
     return;
   }
@@ -942,6 +1008,7 @@ function onTap(x, y) {
   if (game.activeCeremony()) return;
   switch (ui.screen) {
     case 'apps': return appsTap(x, y);
+    case 'team': return teamTap(x, y);
     case 'scenes': return scenesTap(x, y);
     case 'nest': return nestTap(x, y);
     case 'gallery': return galleryTap(x, y);
@@ -1014,7 +1081,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function checkHold(now) {  // hold a selected pet 3 s = release dialog
   if (!touch || touch.held || ui.screen !== 'world' || ui.game || ui.sack) return;
   const p = selected();
-  if (!p || p.isEgg() || p.ceremony || ui.confirmUntil) return;
+  if (!RULES.allowRelease || !p || p.isEgg() || p.ceremony || ui.confirmUntil) return;
   if (now - touch.t0 > 3000 && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 && petAt(touch.x0, touch.y0) === p) {
     ui.confirmUntil = now + 10000;
     touch.held = true;
@@ -1064,7 +1131,8 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 game.load();
-window.__tp = { game, ui, actors };  // debugging handle (console)
+window.__tp = { game, ui, actors, RULES };
+if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);
 

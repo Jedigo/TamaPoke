@@ -8,12 +8,18 @@ node app/serve.mjs          # http://localhost:8466 (also prints your LAN addres
 
 For testing, add `?speed=60` to the URL (1 game minute per real second) and/or `?hour=13` to fix the time of day. In the browser console, `__tp` gives access to the game state.
 
+Game design (what is approved, provisional or proposed): [DESIGN.md](DESIGN.md).
+
+Add `?reserve=rest` to try the alternative reserve rule.
+
 ## Files
 
 | File | Ported from |
 |---|---|
 | `js/pet.js` | `pet.cpp` / `pet.h`: game logic, close to line-for-line, split into a shared `Player` and per-pet `Pet` |
-| `js/game.js` | new: the save (player + up to 4 pets), the nest, migrating old saves |
+| `js/game.js` | new: the save (player, habitat, reserve), team moves, the nest, migrating old saves |
+| `js/rules.js` | new: rules that are still being decided (capacity, reserve mode, endings, release) |
+| `js/reserve.js` | new: what happens to pets in reserve (provisional) |
 | `js/main.js` | `TamaPoke.ino` screens, rebuilt around a top-down world: pets roam, tap one to care for it, an apps grid |
 | `js/scenes.js` | new: 8 top-down scenes drawn in code, day/night lighting, where pets can walk |
 | `js/gfx.js` | canvas drawing helpers |

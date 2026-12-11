@@ -7,6 +7,7 @@
 //    device had been powered off) instead of replaying live minutes.
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
+import { RULES } from './rules.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
@@ -16,7 +17,6 @@ export const EAT_ANIM_MS = 2500, HEART_MS = 1500, EVOLVE_ANIM_MS = 5200, CEREMON
 const FAREWELL_AGE_MIN = 3 * 24 * 60;
 const RUNAWAY_TICKS = 60;
 const OFFLINE_GAP_MS = 3 * PET_TICK_MS;  // a longer hole between frames = the tab was asleep
-export const MAX_PETS = 4;
 
 export const CER_NONE = 0, CER_FAREWELL = 1, CER_RUNAWAY = 2, CER_RELEASE = 3;
 export const MOOD_HAPPY = 0, MOOD_SAD = 1, MOOD_EATING = 2, MOOD_SLEEPING = 3;
@@ -93,6 +93,14 @@ export class Pet {
   begin() {
     this.lastTick = millis();
     this.syncClock(nowEpoch());
+  }
+
+  // reserve pets don't run the normal simulation (see rules.js / reserve.js);
+  // this restarts the clock without applying the time spent away
+  resumeClock() {
+    this.lastTick = millis();
+    this.lastSeenEpoch = nowEpoch();
+    this.save();
   }
 
   newEgg() {
@@ -340,12 +348,13 @@ export class Pet {
   defStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].def, this.geneDef, this.trDef); }
   speStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].spe, this.geneSpe, this.trSpe); }
 
+  // the firmware's endings are switched off by RULES (approved: no mandatory endings)
   canFarewellNow() {
-    return !this.isEgg() && !this.sleeping && this.ceremony === CER_NONE &&
+    return RULES.farewellEnding && !this.isEgg() && !this.sleeping && this.ceremony === CER_NONE &&
       DEX[this.speciesId].evolvesTo === 0 && this.ageMinutes >= FAREWELL_AGE_MIN;
   }
   canRunawayNow() {
-    return !this.isEgg() && !this.sleeping && this.ceremony === CER_NONE && this.neglectTicks >= RUNAWAY_TICKS;
+    return RULES.runawayEnding && !this.isEgg() && !this.sleeping && this.ceremony === CER_NONE && this.neglectTicks >= RUNAWAY_TICKS;
   }
 
   #startCeremony(kind, hearts) {
