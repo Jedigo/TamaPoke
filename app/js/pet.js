@@ -16,7 +16,7 @@ export const EAT_ANIM_MS = 2500, HEART_MS = 1500, EVOLVE_ANIM_MS = 5200, CEREMON
 const FAREWELL_AGE_MIN = 3 * 24 * 60;
 const RUNAWAY_TICKS = 60;
 const OFFLINE_GAP_MS = 3 * PET_TICK_MS;  // a longer hole between frames = the tab was asleep
-const SAVE_KEY = 'tp.pet';
+export const MAX_PETS = 4;
 
 export const CER_NONE = 0, CER_FAREWELL = 1, CER_RUNAWAY = 2, CER_RELEASE = 3;
 export const MOOD_HAPPY = 0, MOOD_SAD = 1, MOOD_EATING = 2, MOOD_SLEEPING = 3;
@@ -36,15 +36,41 @@ const localDay = (epoch) => {  // days since 1970 in local time (clockLocalDay)
 };
 const nowEpoch = () => Math.floor(Date.now() / 1000);
 
-// fields persisted to localStorage (public + private state)
-const PERSIST = ['fullness', 'joy', 'energy', 'hygiene', 'poops', 'weight', 'geneAtk', 'geneDef', 'geneSpe',
-  'trAtk', 'trDef', 'trSpe', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'dexShinyReg', 'ageMinutes',
-  'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastEnd', 'lastSeenEpoch', 'dexReg',
-  'streak', 'bestStreak', 'lastCareDay', 'bond', 'medals', 'totalMedals', 'lastMilestone', 'gameHi', 'strHi',
-  'nick', 'mistakeCooldown', 'neglectTicks', 'goodTicks', 'bondToday', 'evoDeclinedLv', 'farDeclinedAge'];
+// Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
+const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid'];
+export class Player {
+  constructor() {
+    this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
+    this.streak = 0; this.bestStreak = 0; this.lastCareDay = 0; this.lastMilestone = 0;
+    this.gameHi = 0; this.strHi = 0; this.totalMedals = 0; this.lastEnd = CER_NONE;
+    this.scene = -1;        // background scene (-1 = follow the first pet's biome)
+    this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
+    this.nextUid = 1;
+    this.milestoneUntil = 0;
+  }
+  isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
+  isShinyRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
+  registeredCount() { let n = 0; for (let i = 1; i <= 151; i++) if (this.isRegistered(i)) n++; return n; }
+  toJSON() { const o = {}; for (const k of PLAYER_FIELDS) o[k] = this[k]; return o; }
+  load(o) { for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k]; }
+  showMilestone() { return timeLeft(this.milestoneUntil) > 0; }
+}
+
+// per-pet fields persisted to localStorage
+const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'weight', 'geneAtk', 'geneDef', 'geneSpe',
+  'trAtk', 'trDef', 'trSpe', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
+  'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
+  'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'goodTicks', 'bondToday', 'evoDeclinedLv',
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil'];
 
 export class Pet {
-  constructor() {
+  // player: shared Player; onSave: called whenever the pet wants to persist
+  constructor(player, onSave = () => {}) {
+    this.pl = player;
+    this.onSave = onSave;
+    this.uid = 0;
+    this.finished = false;  // ceremony over: the Game removes it
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
     this.poops = 0; this.weight = 0;
     this.geneAtk = 100; this.geneDef = 100; this.geneSpe = 100;
@@ -52,26 +78,21 @@ export class Pet {
     this.berryKnown = false; this.shiny = false;
     this.ageMinutes = 0; this.speciesId = -1; this.prevSpeciesId = -1;
     this.careMistakes = 0; this.sleeping = false; this.lastSeenEpoch = 0;
-    this.ceremony = CER_NONE; this.lastEnd = CER_NONE;
-    this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
-    this.streak = 0; this.bestStreak = 0; this.lastCareDay = 0;
+    this.ceremony = CER_NONE;
     this.bond = 0; this.nick = '';
-    this.medals = 0; this.totalMedals = 0; this.newMedal = 0; this.lastMilestone = 0;
-    this.gameHi = 0; this.strHi = 0;
+    this.medals = 0; this.newMedal = 0;
     // private
     this.lastTick = 0; this.eatUntil = 0; this.heartUntil = 0; this.evolveUntil = 0;
     this.eggTarget = 1; this.eggShiny = false; this.eggTaps = 0; this.mistakeCooldown = 0;
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0; this.starterPick = false;
     this.neglectTicks = 0; this.goodTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
-    this.medalUntil = 0; this.milestoneUntil = 0;
+    this.medalUntil = 0;
   }
 
+  // after load (or creation): apply the time that passed while the app was closed
   begin() {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) this.load(JSON.parse(raw));
-    else this.newEgg();
     this.lastTick = millis();
-    this.syncClock(nowEpoch());  // apply time that passed while the app was closed
+    this.syncClock(nowEpoch());
   }
 
   newEgg() {
@@ -81,8 +102,8 @@ export class Pet {
     this.speciesId = -1;
     this.prevSpeciesId = -1;
     this.eggTarget = this.pickEggSpecies();
-    this.starterPick = this.registeredCount() === 0;
-    let shinyBase = (this.lastEnd === CER_FAREWELL ? 24 : 48) - this.careBonus();
+    this.starterPick = this.pl.registeredCount() === 0;
+    let shinyBase = (this.pl.lastEnd === CER_FAREWELL ? 24 : 48) - this.careBonus();
     if (shinyBase < 8) shinyBase = 8;
     this.eggShiny = random(shinyBase) === 0;
     this.eggTaps = 0;
@@ -128,7 +149,7 @@ export class Pet {
 
   update(nowMs) {
     if (this.ceremony !== CER_NONE && !timeLeft(this.ceremonyUntil)) {
-      this.newEgg();
+      this.finished = true;  // the Game removes it (or replaces it with a fresh egg)
       return;
     }
     if (nowMs - this.lastTick > OFFLINE_GAP_MS) {
@@ -208,9 +229,9 @@ export class Pet {
   lineHasUnregistered(base) {
     let cur = base;
     for (let guard = 0; cur >= 1 && cur <= 151 && guard < 6; guard++) {
-      if (!this.isRegistered(cur)) return true;
+      if (!this.pl.isRegistered(cur)) return true;
       if (cur === DEX_EEVEE) {
-        for (let b = 134; b <= 136; b++) if (!this.isRegistered(b)) return true;
+        for (let b = 134; b <= 136; b++) if (!this.pl.isRegistered(b)) return true;
         return false;
       }
       cur = DEX[cur].evolvesTo;
@@ -223,12 +244,12 @@ export class Pet {
   }
 
   pickEggSpecies() {
-    if (this.registeredCount() === 0) return CLASSIC_DEX[random(CLASSIC_DEX.length)];
+    if (this.pl.registeredCount() === 0) return CLASSIC_DEX[random(CLASSIC_DEX.length)];
     let tier = R_COMUN;
-    if (this.lastEnd !== CER_RUNAWAY) {
-      const blessed = this.lastEnd === CER_FAREWELL;
+    if (this.pl.lastEnd !== CER_RUNAWAY) {
+      const blessed = this.pl.lastEnd === CER_FAREWELL;
       const rare = (blessed ? 45 : 27) + this.careBonus();
-      const leg = this.registeredCount() >= 25 ? (blessed ? 10 : 3) + Math.floor(this.careBonus() / 3) : 0;
+      const leg = this.pl.registeredCount() >= 25 ? (blessed ? 10 : 3) + Math.floor(this.careBonus() / 3) : 0;
       const r = random(100);
       if (r < leg) tier = R_LEGENDARIO;
       else if (r < leg + rare) tier = R_RARO;
@@ -249,12 +270,12 @@ export class Pet {
 
   registerSpecies(dex) {
     if (dex < 1 || dex > 151) return;
-    this.dexReg[(dex - 1) >> 3] |= 1 << ((dex - 1) & 7);
-    if (this.shiny) this.dexShinyReg[(dex - 1) >> 3] |= 1 << ((dex - 1) & 7);
+    this.pl.dexReg[(dex - 1) >> 3] |= 1 << ((dex - 1) & 7);
+    if (this.shiny) this.pl.dexShinyReg[(dex - 1) >> 3] |= 1 << ((dex - 1) & 7);
   }
 
   careBonus() {
-    const s = this.streak > 30 ? 30 : this.streak;
+    const s = this.pl.streak > 30 ? 30 : this.pl.streak;
     return Math.floor(s / 3) + Math.floor(this.bond / 25);
   }
 
@@ -264,21 +285,21 @@ export class Pet {
     if (this.isEgg() || this.ceremony !== CER_NONE) return;
     this.lastSeenEpoch = nowEpoch();
     const d = this.today();
-    if (d === 0 || d === this.lastCareDay || d + 1 === this.lastCareDay) return;
-    if (this.lastCareDay === 0 || d === this.lastCareDay + 1) {
-      this.streak++;
+    if (d === 0 || d === this.pl.lastCareDay || d + 1 === this.pl.lastCareDay) return;
+    if (this.pl.lastCareDay === 0 || d === this.pl.lastCareDay + 1) {
+      this.pl.streak++;
     } else {
-      this.streak = 1;
-      this.lastMilestone = 0;
+      this.pl.streak = 1;
+      this.pl.lastMilestone = 0;
     }
-    this.lastCareDay = d;
+    this.pl.lastCareDay = d;
     this.bondToday = 0;
-    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+    if (this.pl.streak > this.pl.bestStreak) this.pl.bestStreak = this.pl.streak;
     this.bond = clamp100(this.bond + 4);
-    const ms = this.streak >= 100 ? 100 : this.streak >= 30 ? 30 : this.streak >= 7 ? 7 : this.streak >= 3 ? 3 : 0;
-    if (ms > this.lastMilestone) {
-      this.lastMilestone = ms;
-      this.milestoneUntil = millis() + 4500;
+    const ms = this.pl.streak >= 100 ? 100 : this.pl.streak >= 30 ? 30 : this.pl.streak >= 7 ? 7 : this.pl.streak >= 3 ? 3 : 0;
+    if (ms > this.pl.lastMilestone) {
+      this.pl.lastMilestone = ms;
+      this.pl.milestoneUntil = millis() + 4500;
     }
     this.checkMedals();
     this.save();
@@ -298,13 +319,13 @@ export class Pet {
     if (lv >= 25) this.medals |= MED_LV25;
     if (lv >= 50) this.medals |= MED_LV50;
     if (this.berryKnown) this.medals |= MED_BERRY;
-    if (this.streak >= 7) this.medals |= MED_STREAK7;
+    if (this.pl.streak >= 7) this.medals |= MED_STREAK7;
     if (this.bond >= 100) this.medals |= MED_BOND;
     if (DEX[this.speciesId].evolvesTo === 0) this.medals |= MED_FINAL;
     if (this.weight === 0 && lv >= 5 && this.careMistakes === 0) this.medals |= MED_FIT;
     const gained = this.medals & ~before;
     if (gained) {
-      for (let m = gained; m; m &= m - 1) this.totalMedals++;
+      for (let m = gained; m; m &= m - 1) this.pl.totalMedals++;
       this.newMedal = gained;
       this.medalUntil = millis() + 4000;
       if (!this.sleeping) sfx('medal');
@@ -319,12 +340,6 @@ export class Pet {
   defStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].def, this.geneDef, this.trDef); }
   speStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].spe, this.geneSpe, this.trSpe); }
 
-  registeredCount() {
-    let n = 0;
-    for (let i = 1; i <= 151; i++) if (this.isRegistered(i)) n++;
-    return n;
-  }
-
   canFarewellNow() {
     return !this.isEgg() && !this.sleeping && this.ceremony === CER_NONE &&
       DEX[this.speciesId].evolvesTo === 0 && this.ageMinutes >= FAREWELL_AGE_MIN;
@@ -335,7 +350,7 @@ export class Pet {
 
   #startCeremony(kind, hearts) {
     if (this.isEgg() || this.ceremony !== CER_NONE) return;
-    this.lastEnd = kind;
+    this.pl.lastEnd = kind;
     this.ceremony = kind;
     this.ceremonyUntil = millis() + CEREMONY_MS;
     if (hearts) this.heartUntil = this.ceremonyUntil;
@@ -378,7 +393,7 @@ export class Pet {
     let next = d.evolvesTo;
     if (this.speciesId === DEX_EEVEE) {
       const opts = [];
-      for (let b = 134; b <= 136; b++) if (!this.isRegistered(b)) opts.push(b);
+      for (let b = 134; b <= 136; b++) if (!this.pl.isRegistered(b)) opts.push(b);
       next = opts.length ? opts[random(opts.length)] : 134 + random(3);
     }
     this.speciesId = next;
@@ -425,7 +440,7 @@ export class Pet {
     this.fullness = dropTo(this.fullness, 5, 5);
     this.weight = Math.max(0, this.weight - score * 2);
     if (score >= 5) this.heartUntil = millis() + HEART_MS;
-    if (fullScore > this.gameHi) this.gameHi = fullScore;
+    if (fullScore > this.pl.gameHi) this.pl.gameHi = fullScore;
     this.addBond(2);
     this.registerCare();
     this.save();
@@ -441,7 +456,7 @@ export class Pet {
     this.weight = Math.max(0, this.weight - Math.floor(hits / 3));
     this.joy = clamp100(this.joy + 6);
     if (hits >= 20) this.heartUntil = millis() + HEART_MS;
-    if (hits > this.strHi) this.strHi = hits;
+    if (hits > this.pl.strHi) this.pl.strHi = hits;
     this.addBond(2);
     this.registerCare();
     this.save();
@@ -491,8 +506,13 @@ export class Pet {
   awaitingStarter() { return this.starterPick; }
   chooseStarter(dex) { this.eggTarget = dex; this.starterPick = false; this.save(); }
   level() { return Math.min(999, 1 + Math.floor(this.ageMinutes / MINUTES_PER_LEVEL)); }
-  isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
-  isShinyRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
+  isRegistered(dex) { return this.pl.isRegistered(dex); }
+  isShinyRegistered(dex) { return this.pl.isShinyRegistered(dex); }
+  registeredCount() { return this.pl.registeredCount(); }
+  get streak() { return this.pl.streak; }
+  get bestStreak() { return this.pl.bestStreak; }
+  get gameHi() { return this.pl.gameHi; }
+  get strHi() { return this.pl.strHi; }
   lowestStat() { return Math.min(this.fullness, this.joy, this.energy, this.hygiene); }
   mood() {
     if (this.sleeping) return MOOD_SLEEPING;
@@ -503,17 +523,13 @@ export class Pet {
   ceremonyT() { return this.ceremony === CER_NONE ? 0 : 1 - timeLeft(this.ceremonyUntil) / CEREMONY_MS; }
   hasMedal(m) { return !!(this.medals & m); }
   showMedal() { return timeLeft(this.medalUntil) > 0; }
-  showMilestone() { return timeLeft(this.milestoneUntil) > 0; }
+  showMilestone() { return this.pl.showMilestone(); }
 
   // ---- persistence ----
-  save() {
-    const o = {};
-    for (const k of PERSIST) o[k] = this[k];
-    localStorage.setItem(SAVE_KEY, JSON.stringify(o));
-  }
+  save() { this.onSave(); }
+  toJSON() { const o = {}; for (const k of PET_FIELDS) o[k] = this[k]; return o; }
   load(o) {
-    for (const k of PERSIST) if (k in o) this[k] = o[k];
+    for (const k of PET_FIELDS) if (k in o) this[k] = o[k];
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
   }
-  factoryReset() { localStorage.removeItem(SAVE_KEY); }
 }

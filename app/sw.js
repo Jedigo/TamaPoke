@@ -1,7 +1,7 @@
 // Offline support: app shell precached, sprites cached the first time they load.
 const VERSION = 'tp-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
-  'js/main.js', 'js/pet.js', 'js/data.js', 'js/sprites.js', 'js/audio.js', 'mons/thumbs.bin'];
+  'js/main.js', 'js/pet.js', 'js/game.js', 'js/gfx.js', 'js/scenes.js', 'js/data.js', 'js/sprites.js', 'js/audio.js', 'mons/thumbs.bin'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
