@@ -1,0 +1,125 @@
+// Loads the firmware's sprite files (tools/sdcard/mons) straight into canvases.
+//  TPK2 pNNN.bin / psNNN.bin: multi-action PMD sprites (see tools/pack_pmd.py)
+//  TPTH thumbs.bin: 40x40-ish Pokedex thumbnails (see tools/make_thumbs.py)
+export const PMD_IDLE = 0, PMD_WALKL = 1, PMD_WALKR = 2, PMD_SLEEP = 3, PMD_EAT = 4, PMD_HURT = 5,
+  PMD_ATTACK = 6, PMD_POSE = 7, PMD_HOP = 8, PMD_NOD = 9, PMD_BREATH = 10, PMD_SIT = 11, PMD_NACTS = 12;
+
+export const MONS_URL = 'mons/';
+const INK_K = [0x1b, 0x1b, 0x25];
+
+const rgb565 = (v) => [((v >> 11) & 31) * 255 / 31 | 0, ((v >> 5) & 63) * 255 / 63 | 0, (v & 31) * 255 / 31 | 0];
+
+// indexed pixels -> canvas (normal) and lazily a silhouette version
+function makeFrame(idx, off, w, h, pal) {
+  const make = (sil) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const img = g.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) {
+      const p = idx[off + i];
+      if (p === 0xff) continue;
+      const col = sil ? INK_K : pal[p] || INK_K;
+      img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  };
+  let normal = null, sil = null;
+  return { get normal() { return normal || (normal = make(false)); }, get sil() { return sil || (sil = make(true)); } };
+}
+
+export class PmdMon {
+  constructor() { this.loaded = false; this.acts = []; this.key = ''; }
+
+  static async fetch(dex, shiny) {
+    const m = new PmdMon();
+    const name = `p${shiny ? 's' : ''}${String(dex).padStart(3, '0')}.bin`;
+    let res = await fetch(MONS_URL + name);
+    if (!res.ok && shiny) res = await fetch(MONS_URL + `p${String(dex).padStart(3, '0')}.bin`);
+    if (!res.ok) return m;
+    m.parse(new Uint8Array(await res.arrayBuffer()));
+    m.key = `${dex}${shiny ? 's' : ''}`;
+    return m;
+  }
+
+  parse(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'TPK2') throw new Error('bad TPK2');
+    const nActs = b[4], palCount = dv.getUint16(5, true);
+    const pal = [];
+    for (let i = 0; i < palCount; i++) pal.push(rgb565(dv.getUint16(7 + i * 2, true)));
+    let p = 7 + palCount * 2;
+    for (let a = 0; a < nActs; a++) {
+      const id = b[p], w = b[p + 1], h = b[p + 2], nf = b[p + 3];
+      p += 4;
+      const ms = [];
+      for (let i = 0; i < nf; i++) ms.push(dv.getUint16(p + i * 2, true) || 100);
+      p += nf * 2;
+      // base = 1 + lowest opaque row across all frames (anchor by the feet)
+      let base = 0;
+      const frames = [];
+      for (let f = 0; f < nf; f++) {
+        const off = p + f * w * h;
+        for (let r = h - 1; r >= base; r--) {
+          let any = false;
+          for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { any = true; break; }
+          if (any) { base = r + 1; break; }
+        }
+        frames.push(makeFrame(b, off, w, h, pal));
+      }
+      p += w * h * nf;
+      if (id < PMD_NACTS) this.acts[id] = { w, h, frames, ms, base, total: ms.reduce((s, x) => s + x, 0) || 100 };
+    }
+    this.loaded = true;
+  }
+
+  has(a) { return this.loaded && !!this.acts[a]; }
+}
+
+export function frameAt(act, t, loop) {
+  if (!loop && t >= act.total) return act.frames.length - 1;
+  t %= act.total;
+  let i = 0;
+  for (let g = 0; g < act.frames.length && t >= act.ms[i]; g++) {
+    t -= act.ms[i];
+    i = (i + 1) % act.frames.length;
+  }
+  return i;
+}
+
+// drawPmdActM: draws an action anchored by its feet at (cx, groundY)
+export function drawPmd(g, m, actId, cx, groundY, t, loop, sil, maxS) {
+  if (!m || !m.loaded) return;
+  const a = m.acts[actId] || m.acts[PMD_IDLE];
+  if (!a) return;
+  const idle = m.acts[PMD_IDLE];
+  let s = idle && idle.h ? Math.floor(170 / idle.h) : 5;
+  s = Math.max(2, Math.min(maxS, s));
+  while (s > 2 && a.h * s > 250) s--;
+  const fr = a.frames[frameAt(a, t, loop)];
+  const x0 = cx - (a.w * s) / 2, y0 = groundY - (a.base || a.h) * s;
+  g.drawImage(sil ? fr.sil : fr.normal, Math.round(x0), Math.round(y0), a.w * s, a.h * s);
+}
+
+// ---- thumbs.bin (TPTH) ----
+export class Thumbs {
+  constructor() { this.loaded = false; this.items = []; }
+  async load() {
+    const res = await fetch(MONS_URL + 'thumbs.bin');
+    if (!res.ok) return;
+    const b = new Uint8Array(await res.arrayBuffer());
+    const dv = new DataView(b.buffer);
+    const count = dv.getUint16(4, true);
+    for (let i = 0; i < count; i++) {
+      const off = dv.getUint32(6 + i * 4, true);
+      if (!off || off >= b.length) continue;
+      const w = b[off], h = b[off + 1], n = b[off + 2];
+      const pal = [];
+      for (let k = 0; k < n; k++) pal.push(rgb565(dv.getUint16(off + 3 + k * 2, true)));
+      this.items[i + 1] = { w, h, ...makeFrame(b, off + 3 + n * 2, w, h, pal) };
+    }
+    this.loaded = true;
+  }
+  get(dex) { return this.items[dex]; }
+}

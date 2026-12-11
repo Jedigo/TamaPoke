@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#111318">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>TamaPoke</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <div class="device">
+      <canvas id="screen" width="466" height="466" aria-label="TamaPoke screen"></canvas>
+    </div>
+    <p class="hint">tap · swipe ←→ Pokédex · swipe ↑ stats · swipe ↓ settings · hold pet 3s = release</p>
+  </main>
+  <form id="rename" hidden>
+    <label>Nickname <input maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div><button type="button" data-cancel>Cancel</button><button type="submit">OK</button></div>
+  </form>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%;
+  background: radial-gradient(circle at 50% 35%, #23262f, #0d0e12 70%);
+  color: #9aa0ad;
+  font: 13px/1.4 system-ui, sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+main {
+  min-height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px;
+  padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+}
+/* Pokeball-ish bezel around the round screen */
+.device {
+  --size: min(92vw, 78vh, 560px);
+  width: calc(var(--size) + 28px); height: calc(var(--size) + 28px);
+  border-radius: 50%;
+  padding: 14px;
+  background:
+    linear-gradient(#d8402f 0 49%, #1a1a1f 49% 51%, #eeeae0 51%);
+  box-shadow: 0 10px 40px #0009, inset 0 -6px 12px #0004, inset 0 4px 10px #fff3;
+}
+#screen {
+  display: block;
+  width: var(--size); height: var(--size);
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 4px #1a1a1f;
+  touch-action: none;
+  cursor: pointer;
+}
+.hint { margin: 0; text-align: center; opacity: .7; max-width: 520px; }
+@media (display-mode: standalone) { .hint { display: none; } }
+
+#rename {
+  position: fixed; inset: 0; margin: auto; height: fit-content; width: min(320px, 90vw);
+  background: #f2efe1; color: #2a2a36; border-radius: 16px; padding: 18px;
+  box-shadow: 0 10px 40px #000a;
+  display: flex; flex-direction: column; gap: 12px;
+  font-weight: 700;
+}
+#rename[hidden] { display: none; }
+#rename input {
+  display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-size: 20px;
+  text-transform: uppercase; border: 2px solid #2a2a36; border-radius: 10px; background: #fff;
+}
+#rename div { display: flex; gap: 10px; justify-content: flex-end; }
+#rename button {
+  font: inherit; padding: 8px 16px; border-radius: 10px; border: 2px solid #2a2a36; background: #fff; cursor: pointer;
+}
+#rename button[type=submit] { background: #58b868; color: #fff; border-color: #58b868; }

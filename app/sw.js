@@ -1,0 +1,28 @@
+// Offline support: app shell precached, sprites cached the first time they load.
+const VERSION = 'tp-v1';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
+  'js/main.js', 'js/pet.js', 'js/data.js', 'js/sprites.js', 'js/audio.js', 'mons/thumbs.bin'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const sprite = e.request.url.includes('/mons/');
+  e.respondWith(caches.open(VERSION).then(async (c) => {
+    const hit = await c.match(e.request);
+    if (hit && sprite) return hit;  // sprites never change: cache-first
+    try {  // shell: network-first so updates land, cache as fallback
+      const res = await fetch(e.request);
+      if (res.ok) c.put(e.request, res.clone());
+      return res;
+    } catch (err) {
+      if (hit) return hit;
+      throw err;
+    }
+  }));
+});
