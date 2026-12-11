@@ -4,7 +4,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.sv
   'js/main.js', 'js/pet.js', 'js/data.js', 'js/sprites.js', 'js/audio.js', 'mons/thumbs.bin'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
     const hit = await c.match(e.request);
     if (hit && sprite) return hit;  // sprites never change: cache-first
     try {  // shell: network-first so updates land, cache as fallback
-      const res = await fetch(e.request);
+      const res = await fetch(e.request, { cache: 'no-cache' });  // revalidate, don't trust the HTTP cache
       if (res.ok) c.put(e.request, res.clone());
       return res;
     } catch (err) {

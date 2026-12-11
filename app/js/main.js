@@ -906,6 +906,10 @@ canvas.addEventListener('pointerup', () => {
   touch = null;
 });
 canvas.addEventListener('pointercancel', () => { touch = null; });
+// stop the mobile browser's own touch handling on the screen (tap highlight box,
+// double-tap zoom, long-press menu); pointer events above still fire
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function checkHold(now) {  // long press (3 s) on the pet = release dialog
   if (!touch || touch.held) return;
   if (now - touch.t0 > 3000 && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 &&
@@ -955,4 +959,13 @@ pet.begin();
 thumbs.load();
 requestAnimationFrame(frame);
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+// Offline support. When a new version is deployed, the new service worker takes
+// over and we reload once so the update shows up on this launch, not the next.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) { reloaded = true; pet.save(); location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update());
+}
