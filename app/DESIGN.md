@@ -101,6 +101,34 @@ expedition unlocks, commemorative decorations, a legacy journal.
 - The first version is **1v1**. No turn-based or manual move-selection prototypes.
 - UNDECIDED: stats, damage formula, moves, type advantages, special abilities, team battles.
 
+## 5a. Battle proposal (PROPOSED, awaiting approval)
+
+Fits the approved direction in §5. Nothing here is built.
+
+**Stats: reuse what exists.** The firmware already gives each pet
+ATK / DEF / SPE = species base × genes + level + training. Training already feeds them:
+the punching bag → ATK, the minigame → SPE, good care → DEF. No new stat screens.
+
+**Condition at fight time** (care matters): needs, bond and mood scale performance,
+for example ±15%. A hungry or tired pet fights worse. A sleeping pet or an egg can't fight.
+
+**The fight** (about 20–40 s, watched, no input):
+- Turn order and dodge chance come from SPE.
+- Damage ≈ ATK vs DEF with ±20% randomness, plus a small crit chance.
+- HP comes from level + DEF.
+- Animations use the PMD actions already in the sprite files (attack, hurt, hop/dodge,
+  pose for victory), plus code-drawn hit effects.
+
+**Opponents (first version):** a **Challenge ladder** of stages with wild Pokémon
+whose level and stats rise step by step. A wild encounter system can come later with expeditions.
+
+**Costs and results** (keeps it relaxing):
+- A battle costs energy and some hunger; there's no permanent harm and no death.
+- Winning raises bond/joy and gives a small training boost. Losing gives a smaller boost and a sad reaction.
+- A per-pet cooldown or daily limit, so battling doesn't replace care.
+
+**Not in v1:** type advantages, special abilities, teams, items, catching.
+
 ## 6. Living habitat (FUTURE, needs design)
 
 PROPOSED: personalities and quirks, autonomous sleeping and resting, friendships and
@@ -120,10 +148,10 @@ unlockable destinations.
 ## 8. Roadmap (PROVISIONAL)
 
 1. Living habitat: ✅ existing
-2. Capacity and foundational life-cycle changes: ✅ this update
-3. Care, autonomous behavior and personalities
-4. Growth, training and evolution
-5. Automatic battles
+2. Capacity and foundational life-cycle changes: ✅ done
+3. **Automatic battles** (moved up 2026-12-11)
+4. Care, autonomous behavior and personalities
+5. Growth, training and evolution
 6. Expeditions and exploration
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
@@ -132,6 +160,9 @@ unlockable destinations.
 The earlier economy-first plan is superseded.
 
 ## 9. Open questions
+
+Battle (see §5a): approve or change the stats, opponents, costs and rewards, and limits.
+
 
 1. Reserve: stasis or rest? If rest, should reserve pets age?
 2. Release: keep, hide, or replace with retirement?
