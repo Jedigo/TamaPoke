@@ -47,6 +47,6 @@ export const RULES = {
     cost: { energy: 15, fullness: 10 },
     win: { bond: 3, joy: 10, training: 2 },
     lose: { bond: 1, joy: -5, training: 1 },
-    cooldownMin: 30,          // per pet, real minutes between battles
+    cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
   },
 };

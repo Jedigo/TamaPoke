@@ -113,7 +113,7 @@ What was built on top of the proposal below (provisional choices, open to change
 - Only habitat pets fight. The result is applied when the fight starts, so closing the app can't undo it.
 - Each fight, each side rolls a "form" of ±12% (good or bad day), so upsets happen.
   One hit takes at most 40% of max HP, so fights last at least 3 exchanges.
-- Per-pet rest of 30 real minutes after a battle. Energy must be at least 20.
+- No timer: energy is the only limit. Each battle costs 15 energy and a pet needs at least 20, so about 4–5 fights before it needs rest or care. (`cooldownMin` in `rules.js` can bring back a rest timer.)
 - Win: bond +3, joy +10, +2 training to a random stat (ATK/DEF/SPE). Loss: bond +1, joy −5, +1 training.
   Either way: energy −15, food −10.
 - The fighters face each other: right-facing battle sprites (`bNNN.bin`), mirrored for the opponent.
@@ -183,4 +183,4 @@ The earlier economy-first plan is superseded.
 5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
 6. Battle balance: level is age (+1/hour, +24/day), so an older pet climbs the ladder
    mostly by waiting. Should level weigh less in battle stats, or should growth change (roadmap phase 5)?
-7. Battle tuning after playtesting: rest time, costs and rewards, ladder length and steepness.
+7. Battle tuning after playtesting: costs and rewards, ladder length and steepness.

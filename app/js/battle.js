@@ -108,7 +108,7 @@ export function whyCantFight(p) {
   if (p.sleeping) return 'Sleeping';
   if (p.ceremony || p.evolving()) return 'Busy';
   if (p.energy < B().minEnergy) return 'Too tired';
-  if (cooldownLeftS(p) > 0) return 'Resting';
+  if (RULES.battle.cooldownMin > 0 && cooldownLeftS(p) > 0) return 'Resting';
   return '';
 }
 
