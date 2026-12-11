@@ -32,14 +32,18 @@ function makeFrame(idx, off, w, h, pal) {
 export class PmdMon {
   constructor() { this.loaded = false; this.acts = []; this.key = ''; }
 
-  static async fetch(dex, shiny) {
+  // prefix 'p' = habitat sprites (facing the camera), 'b' = battle sprites
+  // (facing right; see tools/pack_battle.py). A missing battle file falls back
+  // to the habitat one (m.facing tells which you got).
+  static async fetch(dex, shiny, prefix = 'p') {
     const m = new PmdMon();
-    const name = `p${shiny ? 's' : ''}${String(dex).padStart(3, '0')}.bin`;
-    let res = await fetch(MONS_URL + name);
-    if (!res.ok && shiny) res = await fetch(MONS_URL + `p${String(dex).padStart(3, '0')}.bin`);
-    if (!res.ok) return m;
+    const file = (sh) => `${prefix}${sh ? 's' : ''}${String(dex).padStart(3, '0')}.bin`;
+    let res = await fetch(MONS_URL + file(shiny));
+    if (!res.ok && shiny) res = await fetch(MONS_URL + file(false));
+    if (!res.ok) return prefix === 'p' ? m : PmdMon.fetch(dex, shiny, 'p');
     m.parse(new Uint8Array(await res.arrayBuffer()));
-    m.key = `${dex}${shiny ? 's' : ''}`;
+    m.key = `${prefix}${dex}${shiny ? 's' : ''}`;
+    m.facing = prefix === 'b' ? 'right' : 'front';
     return m;
   }
 

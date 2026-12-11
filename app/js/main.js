@@ -60,12 +60,12 @@ function currentScene() {
 
 // ---------------------------------------------------------------- sprites
 const monCache = new Map();  // "25" / "25s" -> PmdMon (or 'loading')
-function getMon(dex, shiny) {
-  const key = `${dex}${shiny ? 's' : ''}`;
+function getMon(dex, shiny, prefix = 'p') {  // prefix 'b' = right-facing battle sprites
+  const key = `${prefix}${dex}${shiny ? 's' : ''}`;
   const m = monCache.get(key);
   if (m === undefined) {
     monCache.set(key, 'loading');
-    PmdMon.fetch(dex, shiny).then((mm) => monCache.set(key, mm));
+    PmdMon.fetch(dex, shiny, prefix).then((mm) => monCache.set(key, mm));
     return null;
   }
   return m === 'loading' ? null : m;
@@ -584,7 +584,8 @@ function startFight(p) {
   const won = sim.winner === 0;
   const reward = applyResult(p, won, bt.stage);  // applied now: closing the app can't undo it
   Object.assign(bt, { phase: 'fight', uid: p.uid, me, foe, sim, won, reward, t0: millis(), clock: 0, last: millis(), fast: false });
-  getMon(foe.dex, false);
+  getMon(foe.dex, false, 'b');
+  getMon(p.speciesId, p.shiny, 'b');
   sfx('tap');
 }
 const btPetSlot = (i) => ({ x: CX + (i - 1) * 110, y: 306, r: 40 });
@@ -594,7 +595,7 @@ function renderBattle(now) {
   if (!bt) { ui.screen = 'world'; return; }
   if (bt.phase === 'pick') return renderBattlePick(now);
   // battle clock: pauses until both sprites are loaded; tap for 3x speed
-  const p = petByUid(bt.uid), mMe = p && monOf(p), mFoe = getMon(bt.foe.dex, false);
+  const p = petByUid(bt.uid), mMe = p && getMon(p.speciesId, p.shiny, 'b'), mFoe = getMon(bt.foe.dex, false, 'b');
   const dt = now - bt.last; bt.last = now;
   if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : 1);
   const evs = bt.sim.events, tFight = bt.clock - INTRO_MS;
@@ -634,15 +635,20 @@ function renderBattle(now) {
     pose[w] = { act: PMD_POSE, dx: 0, dy: 0, t: k, loop: true };
     pose[1 - w] = { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
   }
-  const draw = (m, pos, at, s) => {
+  // battle sprites face right: mine as-is, the opponent mirrored to face left
+  const draw = (m, pos, at, s, mirror) => {
     if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
     const act = m.has(pos.act) ? pos.act : PMD_IDLE;
+    g.save();
     if (pos.fade) g.globalAlpha = 0.35;
-    drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
-    g.globalAlpha = 1;
+    if (mirror && m.facing === 'right') {
+      g.translate(at.x + pos.dx, 0); g.scale(-1, 1);
+      drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+    } else drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+    g.restore();
   };
-  draw(mFoe, pose[1], BT_FOE, 3);
-  draw(mMe, pose[0], BT_ME, 3);
+  draw(mFoe, pose[1], BT_FOE, 3, true);
+  draw(mMe, pose[0], BT_ME, 3, false);
 
   // info boxes
   const box = (f, cur, x, y, tag) => {
@@ -660,7 +666,7 @@ function renderBattle(now) {
 
   if (pop) {
     const at = pop.who === 0 ? BT_ME : BT_FOE, rise = Math.min(30, pop.k / 12);
-    const mm = pop.who === 0 ? mMe : mFoe, top = mm && mm.acts[PMD_IDLE] ? (mm.acts[PMD_IDLE].base || mm.acts[PMD_IDLE].h) * worldScale(mm) * 1.2 : 90;
+    const mm = pop.who === 0 ? mMe : mFoe, top = mm && mm.acts[PMD_IDLE] ? (mm.acts[PMD_IDLE].base || mm.acts[PMD_IDLE].h) * 3 : 90;
     const n = pop.crit ? 2.4 : 2, w2 = textW(pop.text, n);
     text(pop.text, at.x - w2 / 2 + 1, at.y - top - 24 - rise + 1, n, '#000');
     text(pop.text, at.x - w2 / 2, at.y - top - 24 - rise, n, pop.text === 'MISS' ? '#fff' : pop.crit ? UI.UI_BAR_WARN : '#ff6b5a');

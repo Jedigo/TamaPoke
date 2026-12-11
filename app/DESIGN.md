@@ -116,6 +116,7 @@ What was built on top of the proposal below (provisional choices, open to change
 - Per-pet rest of 30 real minutes after a battle. Energy must be at least 20.
 - Win: bond +3, joy +10, +2 training to a random stat (ATK/DEF/SPE). Loss: bond +1, joy −5, +1 training.
   Either way: energy −15, food −10.
+- The fighters face each other: right-facing battle sprites (`bNNN.bin`), mirrored for the opponent.
 - Tap during a fight for 3× speed. Wins and losses show on the stat card's battle page.
 
 **Stats: reuse what exists.** The firmware already gives each pet
