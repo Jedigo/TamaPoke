@@ -31,4 +31,22 @@ export const RULES = {
   // for good. Kept because it is the only way to free a slot until retirement
   // exists. Set to false to turn it off.
   allowRelease: true,
+
+  // ---- battles v1 (APPROVED as proposed 2026-12-11; the numbers are provisional)
+  battle: {
+    stages: 30,               // challenge ladder length
+    levelPerStage: 5,         // wild level = stage * this (pets gain 1 level per hour)
+    trainingPerStage: 3,      // wild training bonus per stage (max 100)
+    bossEvery: 5,             // every 5th stage: evolved species, +10% stats
+    conditionMax: 0.15,       // care/bond can change performance by at most +-15%
+    randomness: 0.3,          // damage +-30%
+    critChance: 0.1, critMult: 1.6,
+    form: 0.12,               // each fight, each side is +-12% (good or bad day)
+    maxHitShare: 0.4,         // one hit takes at most 40% of max HP
+    minEnergy: 20,            // too tired below this
+    cost: { energy: 15, fullness: 10 },
+    win: { bond: 3, joy: 10, training: 2 },
+    lose: { bond: 1, joy: -5, training: 1 },
+    cooldownMin: 30,          // per pet, real minutes between battles
+  },
 };

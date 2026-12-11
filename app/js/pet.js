@@ -38,12 +38,13 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
     this.streak = 0; this.bestStreak = 0; this.lastCareDay = 0; this.lastMilestone = 0;
     this.gameHi = 0; this.strHi = 0; this.totalMedals = 0; this.lastEnd = CER_NONE;
+    this.challengeStage = 1;  // next battle-ladder stage to beat
     this.scene = -1;        // background scene (-1 = follow the first pet's biome)
     this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
     this.nextUid = 1;
@@ -62,7 +63,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'trAtk', 'trDef', 'trSpe', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'goodTicks', 'bondToday', 'evoDeclinedLv',
-  'farDeclinedAge', 'ceremony', 'ceremonyUntil'];
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt'];
 
 export class Pet {
   // player: shared Player; onSave: called whenever the pet wants to persist
@@ -80,6 +81,7 @@ export class Pet {
     this.careMistakes = 0; this.sleeping = false; this.lastSeenEpoch = 0;
     this.ceremony = CER_NONE;
     this.bond = 0; this.nick = '';
+    this.battleWins = 0; this.battleLosses = 0; this.battleReadyAt = 0;
     this.medals = 0; this.newMedal = 0;
     // private
     this.lastTick = 0; this.eatUntil = 0; this.heartUntil = 0; this.evolveUntil = 0;

@@ -9,8 +9,9 @@ import {
 } from './pet.js';
 import { Game } from './game.js';
 import { RULES } from './rules.js';
+import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS } from './battle.js';
 import {
-  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE,
+  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
   PMD_NOD, PMD_BREATH,
 } from './sprites.js';
 import { SCENES, sceneCanvas, drawLighting, walkable, clearPath, randomSpot } from './scenes.js';
@@ -474,7 +475,7 @@ const APPS = [
   { id: 'play', label: 'PLAY', icon: '⚽', col: '#58b868' },
   { id: 'train', label: 'TRAIN', icon: '🥊', col: '#c75f80' },
   { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
-  { id: 'back', label: 'BACK', icon: '↩️', col: '#aab0bc' },
+  { id: 'battle', label: 'BATTLE', icon: '⚔️', col: '#d9534f' },
 ];
 const appRect = (i) => ({ x: 105 + (i % 3) * 92, y: 96 + Math.floor(i / 3) * 100, w: 72, h: 72 });
 function renderApps() {
@@ -494,7 +495,7 @@ function appsTap(x, y) {
   if (i < 0) { ui.screen = 'world'; return; }
   sfx('tap');
   const id = APPS[i].id, p = focusPet();
-  if (id === 'back') ui.screen = 'world';
+  if (id === 'battle') openBattle();
   else if (id === 'team') { ui.screen = 'team'; ui.teamPick = 0; }
   else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
   else if (id === 'card') {
@@ -565,6 +566,182 @@ function teamTap(x, y) {
   else { ui.teamPick = 0; return; }
   if (err) { toast(err); sfx('deny'); } else sfx('play');
   ui.teamPick = 0;
+}
+
+// ---------------------------------------------------------------- battle (automatic 1v1)
+// Pick a stage and a habitat pet; the fight is resolved up front (battle.js) and
+// the result applied immediately, then played back as an animation. Tap = 3x speed.
+const EV_MS = 1100, INTRO_MS = 1600, OUTRO_MS = 2200;
+const BT_ME = { x: 160, y: 350 }, BT_FOE = { x: 306, y: 214 };
+
+function openBattle() {
+  ui.screen = 'battle';
+  ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
+}
+function startFight(p) {
+  const bt = ui.bt, me = fighterFromPet(p), foe = wildFighter(bt.stage);
+  const sim = simulate(me, foe);
+  const won = sim.winner === 0;
+  const reward = applyResult(p, won, bt.stage);  // applied now: closing the app can't undo it
+  Object.assign(bt, { phase: 'fight', uid: p.uid, me, foe, sim, won, reward, t0: millis(), clock: 0, last: millis(), fast: false });
+  getMon(foe.dex, false);
+  sfx('tap');
+}
+const btPetSlot = (i) => ({ x: CX + (i - 1) * 110, y: 306, r: 40 });
+
+function renderBattle(now) {
+  const bt = ui.bt;
+  if (!bt) { ui.screen = 'world'; return; }
+  if (bt.phase === 'pick') return renderBattlePick(now);
+  // battle clock: pauses until both sprites are loaded; tap for 3x speed
+  const p = petByUid(bt.uid), mMe = p && monOf(p), mFoe = getMon(bt.foe.dex, false);
+  const dt = now - bt.last; bt.last = now;
+  if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : 1);
+  const evs = bt.sim.events, tFight = bt.clock - INTRO_MS;
+  const idx = tFight < 0 ? -1 : Math.min(evs.length, Math.floor(tFight / EV_MS));
+  const te = tFight - idx * EV_MS;               // time into the current event
+  const over = idx >= evs.length;
+  if (over && bt.phase === 'fight') { bt.phase = 'end'; bt.endAt = bt.clock; sfx(bt.won ? 'medal' : 'deny'); }
+
+  g.drawImage(sceneCanvas(currentScene()), 0, 0);
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.25)');
+  // arena shadows
+  fillEllipse(BT_FOE.x, BT_FOE.y, 46, 12, 'rgba(0,0,0,0.25)');
+  fillEllipse(BT_ME.x, BT_ME.y, 52, 14, 'rgba(0,0,0,0.25)');
+
+  // HP shown: after the hit lands in the current event, else the previous event's
+  const HIT_AT = 260;
+  const hpAt = (k) => (k < 0 ? [bt.me.hp, bt.foe.hp] : evs[Math.min(k, evs.length - 1)].hp);
+  const hp = idx < 0 ? hpAt(-1) : over ? hpAt(evs.length - 1) : te >= HIT_AT ? hpAt(idx) : hpAt(idx - 1);
+
+  const pose = [{ act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }, { act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }];
+  let pop = null;
+  if (!over && idx >= 0) {
+    const ev = evs[idx], a = ev.who, d = 1 - a;
+    const dir = a === 0 ? [1, -0.85] : [-1, 0.85];  // me -> up-right, foe -> down-left
+    const lunge = te < HIT_AT ? Math.sin((te / HIT_AT) * Math.PI) * 46 : 0;
+    pose[a] = { act: PMD_ATTACK, dx: dir[0] * lunge, dy: dir[1] * lunge, t: te, loop: false };
+    if (te >= HIT_AT) {
+      const k = te - HIT_AT;
+      if (ev.kind === 'dodge') pose[d] = { act: PMD_HOP, dx: -dir[0] * 18 * Math.sin(Math.min(1, k / 300) * Math.PI), dy: 0, t: k, loop: false };
+      else pose[d] = { act: PMD_HURT, dx: Math.sin(k * 0.08) * (k < 350 ? 6 : 0), dy: 0, t: k, loop: false, flash: k < 120 };
+      if (k < 30 && !bt[`snd${idx}`]) { bt[`snd${idx}`] = 1; sfx(ev.kind === 'dodge' ? 'tap' : ev.crit ? 'play' : 'eat'); }
+      pop = { who: d, text: ev.kind === 'dodge' ? 'MISS' : `${ev.crit ? 'CRIT ' : ''}-${ev.dmg}`, k, crit: ev.crit };
+    }
+  }
+  if (over) {
+    const k = bt.clock - bt.endAt, w = bt.won ? 0 : 1;
+    pose[w] = { act: PMD_POSE, dx: 0, dy: 0, t: k, loop: true };
+    pose[1 - w] = { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
+  }
+  const draw = (m, pos, at, s) => {
+    if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
+    const act = m.has(pos.act) ? pos.act : PMD_IDLE;
+    if (pos.fade) g.globalAlpha = 0.35;
+    drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+    g.globalAlpha = 1;
+  };
+  draw(mFoe, pose[1], BT_FOE, 3);
+  draw(mMe, pose[0], BT_ME, 3);
+
+  // info boxes
+  const box = (f, cur, x, y, tag) => {
+    fillRound(x, y, 170, 44, 10, 'rgba(255,255,255,0.92)');
+    strokeRound(x, y, 170, 44, 10, UI.UI_INK, 1.5);
+    text(`${f.shiny ? '*' : ''}${f.name.slice(0, 10)}`, x + 10, y + 6, 1.4, UI.UI_INK);
+    text(`L${f.level}`, x + 128, y + 6, 1.3, UI.UI_TRACK);
+    if (tag) text(tag, x + 10, y - 16, 1.3, UI.UI_BAR_WARN);
+    const share = cur / f.maxHp, bw = 150;
+    fillRound(x + 10, y + 24, bw, 10, 3, UI.UI_TRACK);
+    if (share > 0) fillRound(x + 10, y + 24, bw * share, 10, 3, share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD);
+  };
+  box(bt.foe, hp[1], 70, 92, bt.foe.stage.boss ? 'BOSS' : '');
+  box(bt.me, hp[0], 226, 360, '');
+
+  if (pop) {
+    const at = pop.who === 0 ? BT_ME : BT_FOE, rise = Math.min(30, pop.k / 12);
+    const mm = pop.who === 0 ? mMe : mFoe, top = mm && mm.acts[PMD_IDLE] ? (mm.acts[PMD_IDLE].base || mm.acts[PMD_IDLE].h) * worldScale(mm) * 1.2 : 90;
+    const n = pop.crit ? 2.4 : 2, w2 = textW(pop.text, n);
+    text(pop.text, at.x - w2 / 2 + 1, at.y - top - 24 - rise + 1, n, '#000');
+    text(pop.text, at.x - w2 / 2, at.y - top - 24 - rise, n, pop.text === 'MISS' ? '#fff' : pop.crit ? UI.UI_BAR_WARN : '#ff6b5a');
+  }
+  if (idx < 0) {
+    const label = bt.foe.stage.last ? 'FINAL STAGE' : `STAGE ${bt.stage}${bt.foe.stage.boss ? ' BOSS' : ''}`;
+    fillRound(83, 196, 300, 70, 16, 'rgba(42,42,54,0.9)');
+    ctext(label, 206, 2, UI.UI_BAR_WARN);
+    ctext(`Wild ${bt.foe.name} appeared!`, 236, 1.6, '#fff');
+  }
+  if (bt.fast && !over) ctext('>> x3', 40, 1.5, '#fff');
+  if (over && bt.clock - bt.endAt > OUTRO_MS) renderBattleResult();
+}
+
+function renderBattleResult() {
+  const bt = ui.bt, r = bt.reward, cleared = bt.won && bt.stage === game.player.challengeStage - 1;
+  fillRound(73, 118, 320, 200, 18, 'rgba(255,255,255,0.95)');
+  strokeRound(73, 118, 320, 200, 18, UI.UI_INK);
+  ctext(bt.won ? 'YOU WIN!' : 'LOST...', 134, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
+  ctext(cleared ? (bt.stage >= RULES.battle.stages ? 'Challenge complete!' : `Stage ${bt.stage} cleared!`) : bt.won ? 'Rematch won' : 'Train and try again', 178, 1.6, UI.UI_INK);
+  const lines = [`${r.stat} training +${r.gain}`, `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`,
+    `Energy -${RULES.battle.cost.energy}   Food -${RULES.battle.cost.fullness}`];
+  lines.forEach((l, i) => ctext(l, 210 + i * 24, 1.5, UI.UI_INK));
+  ctext('tap to continue', 290, 1.3, UI.UI_TRACK);
+}
+
+function renderBattlePick(now) {
+  const bt = ui.bt, info = stageInfo(bt.stage), b = RULES.battle;
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('CHALLENGE', 34, 2.6, UI.UI_INK);
+  const best = Math.min(game.player.challengeStage, b.stages);
+  const cleared = bt.stage < game.player.challengeStage;
+  // stage selector: < STAGE n >
+  ctext(`STAGE ${bt.stage}/${b.stages}`, 70, 2, info.boss ? UI.UI_BAR_WARN : UI.UI_INK);
+  if (bt.stage > 1) fillTri(122, 78, 140, 66, 140, 90, UI.UI_INK);
+  if (bt.stage < best) fillTri(344, 78, 326, 66, 326, 90, UI.UI_INK);
+  // the opponent
+  fillCircle(CX, 152, 50, 'rgba(42,42,54,0.08)');
+  const t = thumbs.get(info.dex);
+  if (t) drawThumb(t, CX - 40, 112, 2, false);
+  const d = DEX[info.dex];
+  ctext(`${info.boss ? 'BOSS ' : ''}${d.name}  Lv.${info.level}`, 208, 1.6, UI.UI_INK);
+  ctext(cleared ? 'cleared: rematch' : 'not cleared yet', 228, 1.3, cleared ? UI.UI_BAR_OK : UI.UI_TRACK);
+  ctext('Who fights?', 252, 1.5, UI.UI_INK);
+  game.pets.forEach((p, i) => {
+    const { x, y, r } = btPetSlot(i), why = whyCantFight(p);
+    fillCircle(x, y, r, why ? '#e6e1d2' : '#fff');
+    strokeCircle(x, y, r, why ? UI.UI_TRACK : UI.UI_BAR_OK, why ? 1.5 : 3);
+    if (p.isEgg()) drawMap('EGG', x - 24, y - 30, 1.5);
+    else { const th = thumbs.get(p.speciesId); if (th) drawThumb(th, x - 40, y - 42, 2, false); }
+    const status = why === 'Resting' ? `Rest ${Math.ceil(cooldownLeftS(p) / 60)}m` : why || `Lv.${p.level()}`;
+    ctext(p.isEgg() ? 'EGG' : petName(p).slice(0, 10), y + r + 4, 1.3, UI.UI_INK, x);
+    ctext(status, y + r + 20, 1.2, why ? UI.UI_BAR_BAD : UI.UI_BAR_OK, x);
+  });
+}
+
+function battleTap(x, y) {
+  const bt = ui.bt;
+  if (!bt) { ui.screen = 'world'; return; }
+  if (bt.phase === 'pick') {
+    if (y >= 56 && y <= 100) {
+      if (x < 160 && bt.stage > 1) { bt.stage--; sfx('tap'); return; }
+      if (x > 306 && bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages)) { bt.stage++; sfx('tap'); return; }
+    }
+    for (let i = 0; i < game.pets.length; i++) {
+      const s = btPetSlot(i), p = game.pets[i];
+      if (Math.hypot(x - s.x, y - s.y) <= s.r + 8) {
+        const why = whyCantFight(p);
+        if (why) { toast(why === 'Resting' ? `Resting: ${Math.ceil(cooldownLeftS(p) / 60)} min` : why); sfx('deny'); }
+        else startFight(p);
+        return;
+      }
+    }
+    if (y > 384 || y < 50) { ui.screen = 'world'; ui.bt = null; }
+    return;
+  }
+  if (bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // result shown: back to the ladder
+    ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
+    return;
+  }
+  bt.fast = !bt.fast;
 }
 
 // ---------------------------------------------------------------- scenes picker
@@ -780,7 +957,8 @@ function renderCard(now) {
     ctext(fmt(STR.INFO_FMT, berry, Math.floor(p.ageMinutes / 1440)), 296, 2, UI.UI_INK);
     ctext(STR.RENAME_HINT, 332, 2, UI.UI_TRACK);
   } else if (ui.cardPage === 1) {
-    ctext(STR.BATTLE, 48, 3, UI.UI_INK);
+    ctext(STR.BATTLE, 40, 3, UI.UI_INK);
+    ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 78, 1.6, UI.UI_TRACK);
     cardStat(118, STR.STAT_ATK, p.atkStat(), 260, UI.UI_BAR_BAD);
     cardStat(160, STR.STAT_DEF, p.defStat(), 260, PAL.B);
     cardStat(202, STR.STAT_SPE, p.speStat(), 260, UI.UI_BAR_WARN);
@@ -902,6 +1080,7 @@ function render(now) {
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'team') renderTeam(now);
+  else if (ui.screen === 'battle') renderBattle(now);
   else if (ui.screen === 'scenes') renderScenes();
   else if (ui.screen === 'nest') renderNest(now);
   else if (ui.screen === 'gallery') renderGallery(now);
@@ -1009,6 +1188,7 @@ function onTap(x, y) {
   switch (ui.screen) {
     case 'apps': return appsTap(x, y);
     case 'team': return teamTap(x, y);
+    case 'battle': return battleTap(x, y);
     case 'scenes': return scenesTap(x, y);
     case 'nest': return nestTap(x, y);
     case 'gallery': return galleryTap(x, y);
@@ -1027,6 +1207,7 @@ function onTap(x, y) {
 }
 
 function onSwipeV(dir) {  // dir +1 = down
+  if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
   if (game.starterPet() || ui.game || ui.sack || game.activeCeremony()) return;
   if (ui.screen !== 'world') { if (ui.screen === 'card' && dir > 0) return; ui.screen = 'world'; return; }
   if (dir > 0) ui.screen = 'settings';
@@ -1034,6 +1215,7 @@ function onSwipeV(dir) {  // dir +1 = down
 }
 
 function onSwipe(dir) {  // dir +1 = right
+  if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
   if (game.starterPet() || ui.game || ui.sack) return;
   if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(3, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
   if (ui.screen === 'world') {

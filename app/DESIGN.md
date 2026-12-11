@@ -101,9 +101,22 @@ expedition unlocks, commemorative decorations, a legacy journal.
 - The first version is **1v1**. No turn-based or manual move-selection prototypes.
 - UNDECIDED: stats, damage formula, moves, type advantages, special abilities, team battles.
 
-## 5a. Battle proposal (PROPOSED, awaiting approval)
+## 5a. Battles v1 (APPROVED as proposed 2026-12-11, implemented; numbers PROVISIONAL)
 
-Fits the approved direction in §5. Nothing here is built.
+Apps → Battle. All tuning numbers are in `RULES.battle` (`js/rules.js`); the engine
+is `js/battle.js` (pure logic: the whole fight is resolved first, then animated).
+
+What was built on top of the proposal below (provisional choices, open to change):
+- Ladder: 30 stages, wild level = 5 × stage. Opponents come from a strength-sorted
+  species list, a boss every 5th stage (+10%), and a legendary on stage 30.
+  Cleared stages can be replayed with the < > arrows.
+- Only habitat pets fight. The result is applied when the fight starts, so closing the app can't undo it.
+- Each fight, each side rolls a "form" of ±12% (good or bad day), so upsets happen.
+  One hit takes at most 40% of max HP, so fights last at least 3 exchanges.
+- Per-pet rest of 30 real minutes after a battle. Energy must be at least 20.
+- Win: bond +3, joy +10, +2 training to a random stat (ATK/DEF/SPE). Loss: bond +1, joy −5, +1 training.
+  Either way: energy −15, food −10.
+- Tap during a fight for 3× speed. Wins and losses show on the stat card's battle page.
 
 **Stats: reuse what exists.** The firmware already gives each pet
 ATK / DEF / SPE = species base × genes + level + training. Training already feeds them:
@@ -161,11 +174,12 @@ The earlier economy-first plan is superseded.
 
 ## 9. Open questions
 
-Battle (see §5a): approve or change the stats, opponents, costs and rewards, and limits.
-
 
 1. Reserve: stasis or rest? If rest, should reserve pets age?
 2. Release: keep, hide, or replace with retirement?
 3. Retirement eligibility, confirmation flow and rewards.
 4. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
 5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
+6. Battle balance: level is age (+1/hour, +24/day), so an older pet climbs the ladder
+   mostly by waiting. Should level weigh less in battle stats, or should growth change (roadmap phase 5)?
+7. Battle tuning after playtesting: rest time, costs and rewards, ladder length and steepness.
