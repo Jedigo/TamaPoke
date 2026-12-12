@@ -66,6 +66,11 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt'];
 
+// may a random egg hold this species? owned: species of every pet and unhatched egg
+export function eggBlocked(dex, owned) {
+  return RULES.eggs.unique === 'species' && owned.includes(dex);
+}
+
 export class Pet {
   // player: shared Player; onSave: called whenever the pet wants to persist
   constructor(player, onSave = () => {}) {
@@ -114,13 +119,14 @@ export class Pet {
     this.save();
   }
 
-  newEgg() {
+  // owned: species the egg must not repeat (Game.ownedSpecies)
+  newEgg(owned = []) {
     this.ceremony = CER_NONE;
     this.neglectTicks = 0;
     this.weight = 0;
     this.speciesId = -1;
     this.prevSpeciesId = -1;
-    this.eggTarget = this.pickEggSpecies();
+    this.eggTarget = this.pickEggSpecies(owned);
     this.starterPick = this.pl.registeredCount() === 0;
     let shinyBase = (this.pl.lastEnd === CER_FAREWELL ? 24 : 48) - this.careBonus();
     if (shinyBase < 8) shinyBase = 8;
@@ -251,8 +257,9 @@ export class Pet {
     return this.eggTarget >= 1 && this.eggTarget <= 151 ? DEX[this.eggTarget].rarity : R_COMUN;
   }
 
-  pickEggSpecies() {
-    if (this.pl.registeredCount() === 0) return CLASSIC_DEX[random(CLASSIC_DEX.length)];
+  pickEggSpecies(owned = []) {
+    const classics = CLASSIC_DEX.filter((d) => !eggBlocked(d, owned));
+    if (this.pl.registeredCount() === 0 && classics.length) return classics[random(classics.length)];
     let tier = R_COMUN;
     if (this.pl.lastEnd !== CER_RUNAWAY) {
       const blessed = this.pl.lastEnd === CER_FAREWELL;
@@ -262,18 +269,18 @@ export class Pet {
       if (r < leg) tier = R_LEGENDARIO;
       else if (r < leg + rare) tier = R_RARO;
     }
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = Math.random() < RULES.eggs.preferNew ? 0 : 1; pass < 2; pass++) {
       for (let t = tier; t >= R_COMUN; t--) {
         const cand = [];
         for (let d = 1; d <= 151; d++) {
-          if (DEX[d].rarity !== t) continue;
+          if (DEX[d].rarity !== t || eggBlocked(d, owned)) continue;
           if (pass === 0 && !this.lineHasUnregistered(d)) continue;
           cand.push(d);
         }
         if (cand.length) return cand[random(cand.length)];
       }
     }
-    return CLASSIC_DEX[random(CLASSIC_DEX.length)];
+    return classics.length ? classics[random(classics.length)] : CLASSIC_DEX[0];  // unreachable with 6 slots
   }
 
   registerSpecies(dex) {

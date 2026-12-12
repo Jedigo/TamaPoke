@@ -36,6 +36,10 @@ export class Game {
   }
 
   get owned() { return [...this.pets, ...this.reserve]; }
+  // species of every owned pet, unhatched eggs included (they will become that species)
+  ownedSpecies(except = null) {
+    return this.owned.filter((p) => p !== except).map((p) => (p.isEgg() ? p.eggTarget : p.speciesId));
+  }
   ownedCount() { return this.pets.length + this.reserve.length; }
 
   load() {
@@ -138,7 +142,7 @@ export class Game {
     }
     const egg = this.newPet();
     this.pets.push(egg);
-    egg.newEgg();
+    egg.newEgg(this.ownedSpecies(egg));
     egg.begin();
   }
 
@@ -184,7 +188,7 @@ export class Game {
   takeNestEgg() {
     if (!this.nestReady()) return null;
     const egg = this.newPet();
-    egg.newEgg();
+    egg.newEgg(this.ownedSpecies(egg));
     if (this.pets.length < RULES.maxActive) { this.pets.push(egg); egg.begin(); }
     else { this.reserve.push(egg); egg.lastSeenEpoch = nowEpoch(); }
     this.player.nestReadyAt = nowEpoch() + NEST_COOLDOWN_S;

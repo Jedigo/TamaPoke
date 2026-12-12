@@ -11,7 +11,7 @@ import { Game } from './game.js';
 import { STATS } from './growth.js';
 import { Playground, canPlay } from './play.js';
 import { MINIGAMES } from './minigames.js';
-import { DRAW } from './trainui.js';
+import { DRAW, GUARD_AT } from './trainui.js';
 import { RULES } from './rules.js';
 import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS } from './battle.js';
@@ -45,7 +45,7 @@ const ui = {
   cardPage: 0, resetArmedUntil: 0,
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
-  bath: null, train: null,
+  bath: null, train: null, trainUid: 0,
   toast: '', toastUntil: 0,
   lastTouch: millis(),
 };
@@ -579,7 +579,7 @@ function appsTap(x, y) {
     const who = [selected(), ...game.pets].find((q) => q && !q.isEgg() && !q.sleeping && !q.ceremony);
     if (!who) { toast('Nobody is awake to play'); return; }
     ui.screen = 'world';
-    if (id === 'toy') giveToy(who); else startTraining(who, 'atk');
+    if (id === 'toy') giveToy(who); else openTraining(who);
   } else ui.screen = id;
 }
 
@@ -900,6 +900,43 @@ function drawPlayground() {  // training happens in the current scene
   g.drawImage(sceneCanvas(currentScene()), 0, 0);
   fillRect(0, 0, W, W, 'rgba(255,255,255,0.15)');
 }
+// ---------------------------------------------------------------- training menu: pick an exercise
+const TRAIN_TILES = [['hp', 'HP'], ['atk', 'ATTACK'], ['def', 'DEFENSE'], ['spe', 'SPEED']]
+  .map(([stat, label], i) => ({ stat, label, x: CX - 150 + (i % 2) * 154, y: 126 + Math.floor(i / 2) * 112, w: 146, h: 102 }));
+function openTraining(p) { ui.trainUid = p.uid; ui.screen = 'train'; }
+function renderTrainMenu() {
+  const p = petByUid(ui.trainUid);
+  if (!p || p.isEgg()) { ui.screen = 'world'; return; }
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('TRAINING', 34, 2.6, UI.UI_INK);
+  const t = RULES.training, why = p.whyCantTrain();
+  ctext(`${petName(p)}  Lv.${p.level()}`, 66, 1.7, DEX[p.speciesId].accent);
+  ctext(`POINTS ${p.trainingUsed()}/${t.totalCap}   ENERGY ${p.energy}`, 92, 1.5, UI.UI_INK);
+  for (const b of TRAIN_TILES) {
+    const pts = p.train[b.stat];
+    fillRound(b.x, b.y, b.w, b.h, 16, why ? '#e6e1d2' : '#fff');
+    strokeRound(b.x, b.y, b.w, b.h, 16, why ? UI.UI_TRACK : STAT_COL[b.stat], 3);
+    const cx = b.x + b.w / 2;
+    ctext(b.label, b.y + 14, 2, UI.UI_INK, cx);
+    ctext(MINIGAMES[b.stat].name, b.y + 38, 1.2, GREY, cx);
+    fillRound(b.x + 18, b.y + 60, b.w - 36, 10, 4, UI.UI_TRACK);
+    if (pts) fillRound(b.x + 18, b.y + 60, Math.max(5, ((b.w - 36) * pts) / t.statCap), 10, 4, STAT_COL[b.stat]);
+    ctext(pts >= t.statCap ? 'MAX (XP only)' : `${pts}/${t.statCap}`, b.y + 78, 1.3, UI.UI_INK, cx);
+  }
+  ctext(why || `each session: ${t.energy} energy`, 360, 1.5, why ? UI.UI_BAR_BAD : GREY);
+  if (game.pets.filter((q) => !q.isEgg()).length > 1) {
+    fillRound(CX - 80, 382, 160, 34, 12, UI.UI_TRACK);
+    ctext('OTHER POKEMON', 392, 1.5, UI.UI_INK);
+  }
+}
+function trainMenuTap(x, y) {
+  const p = petByUid(ui.trainUid), b = TRAIN_TILES.find((r) => inBox(r, x, y));
+  if (b && p) { startTraining(p, b.stat); return; }
+  const list = game.pets.filter((q) => !q.isEgg());
+  if (list.length > 1 && inBox({ x: CX - 80, y: 382, w: 160, h: 34 }, x, y)) { ui.trainUid = list[(list.indexOf(p) + 1) % list.length].uid; sfx('tap'); return; }
+  ui.screen = 'world';
+}
+
 // ---------------------------------------------------------------- training sessions
 // The exercise itself is in minigames.js, its drawing in trainui.js.
 const TRAIN_EXIT = { x: CX, y: 420, r: 22 };
@@ -909,6 +946,7 @@ function startTraining(p, stat) {
   startEffort();
   p.startTraining();  // energy is paid now: leaving early gives nothing back
   getMon(p.speciesId, p.shiny, 'b');
+  ui.screen = 'world';
   ui.train = { uid: p.uid, stat, game: MINIGAMES[stat].make(), last: millis(), result: null, resultAt: 0 };
 }
 // shared result box for every training session
@@ -928,9 +966,10 @@ function trainingResult(r, p, detail) {
 function renderTraining(now) {
   const t = ui.train, p = petByUid(t.uid);
   if (!p) { ui.train = null; return; }
-  const mon = getMon(p.speciesId, p.shiny, 'b'), dt = now - t.last;
+  const mon = getMon(p.speciesId, p.shiny, 'b'), front = monOf(p), dt = now - t.last;
   t.last = now;
-  if (mon && !t.result) t.game.update(dt);  // waits for the sprite
+  if (mon && front && !t.result) t.game.update(dt);  // waits for the sprites
+  for (const e of t.game.events.splice(0)) sfx({ tap: 'tap', good: 'eat', perfect: 'play', miss: 'tap' }[e]);
   if (t.game.done && !t.result) {
     t.result = p.finishTraining(t.stat, t.game.rating());
     t.resultAt = now;
@@ -938,7 +977,7 @@ function renderTraining(now) {
     sfx(t.result.rating === 'excellent' ? 'medal' : 'play');
   }
   drawPlayground();
-  DRAW[t.stat]({ game: t.game, mon, now });
+  DRAW[t.stat]({ game: t.game, mon, front, now });
   if (t.result) {
     trainingResult(t.result, p, `${MINIGAMES[t.stat].name}  ${Math.round(100 * t.game.score())}%`);
     ctext('tap to continue', 292, 1.25, '#6c6a72');
@@ -951,10 +990,12 @@ function renderTraining(now) {
 // presses count on touch-down, so timing feels exact
 function trainingPress(x, y) {
   const t = ui.train;
-  if (t.result) { if (millis() - t.resultAt > 700) ui.train = null; return; }
+  if (t.result) {
+    if (millis() - t.resultAt > 700) { ui.train = null; openTraining(petByUid(t.uid) || focusPet()); }  // back to the menu
+    return;
+  }
   if (Math.hypot(x - TRAIN_EXIT.x, y - TRAIN_EXIT.y) <= TRAIN_EXIT.r) { ui.train = null; toast('Stopped: no reward'); return; }
-  const hit = t.game.tap();
-  if (hit) sfx(hit === 'miss' ? 'tap' : hit === 'perfect' ? 'play' : 'eat');
+  t.game.tap(x - GUARD_AT.x, y - (GUARD_AT.y - 34));
 }
 
 // ---------------------------------------------------------------- stat card
@@ -1006,7 +1047,7 @@ function renderCard(now) {
     ctext(`TOTAL TRAINING ${used}/${t.totalCap}`, 278, 1.7, UI.UI_INK);
     ctext(left ? `${left} points left to train` : 'All potential used. Training still gives XP.', 300, 1.3, GREY);
     fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, UI.UI_BAR_BAD);
-    ctext('TRAIN ATTACK', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
+    ctext('TRAIN', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
   } else if (ui.cardPage === 2) {
     ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
     ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
@@ -1064,7 +1105,7 @@ function cardTap(x, y) {
   const p = focusPet();
   if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
   ui.screen = 'world';
-  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) startTraining(p, 'atk');
+  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) openTraining(p);
   else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
     ui.sel = p.uid; ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
   }
@@ -1166,6 +1207,7 @@ function render(now) {
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'team') renderTeam(now);
+  else if (ui.screen === 'train') renderTrainMenu();
   else if (ui.screen === 'battle') renderBattle(now);
   else if (ui.screen === 'scenes') renderScenes();
   else if (ui.screen === 'nest') renderNest(now);
@@ -1273,6 +1315,7 @@ function onTap(x, y) {
   switch (ui.screen) {
     case 'apps': return appsTap(x, y);
     case 'team': return teamTap(x, y);
+    case 'train': return trainMenuTap(x, y);
     case 'battle': return battleTap(x, y);
     case 'scenes': return scenesTap(x, y);
     case 'nest': return nestTap(x, y);

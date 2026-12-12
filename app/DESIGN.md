@@ -114,9 +114,10 @@ expedition unlocks, commemorative decorations, a legacy journal.
 - 30 stages, a boss every 5th, a legendary last. Unlocks are shared by all pets and stay
   when a pet leaves. Beaten stages can be replayed.
 - Each pet records the stages it has beaten itself (from save v4 on).
-- Wild level = `1 + 99 x ((stage-1)/29)^1.6`, so early steps are small. Wilds have even
-  training from stage 8 on, reaching 100 points at stage 30.
-- Difficulty is a first pass. The balance slice will retune it.
+- Wild level = `1 + 99 x ((stage-1)/29)^1.6`, so early steps are small. Wilds start at 80%
+  strength (full from stage 8) and get even training after stage 8, up to 20 points per stat.
+- Simulated win rate at equal level and training: about 85% on stage 1, 75-95% in the middle,
+  25-35% on the last four stages. Care condition is not included. Provisional until playtested.
 
 ## 5b. Growth and training (APPROVED 2026-12-12; numbers are first playtest values)
 
@@ -154,7 +155,14 @@ Concern to watch: about 20 activities per pet per day may be repetitive with thr
 - **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
   each time. Yellow = perfect (3), green = good (2), else 0. Score: 40% Good, 75% Excellent.
   About 10-15 s. The exercise pauses while the app is in the background. X = stop, no reward.
-- APPROVED, NOT BUILT: Obstacle Course (Speed), Guard Practice (Defense), Endurance (HP).
+- **Obstacle Course (Speed): implemented.** Ten hurdles scroll in, getting faster; tap to jump.
+  Two shapes (tall fence, long log) and a short landing pause, so jumps must be timed.
+  60% cleared Good, 85% Excellent.
+- **Guard Practice (Defense): implemented.** Twelve balls from the left, top or right; tap that
+  side as the ball arrives. A wrong or early guard leaves the pet open. 50% / 85%.
+- **Endurance (HP): implemented.** Tap on the beat, 16 beats, faster in the second half. Extra
+  taps cost points. 50% / 80%.
+- Apps > Train, or the stat card, opens a menu to pick the exercise and the pet.
 - Training gives no joy (decided 2026-12-12).
 
 ### Evolution (APPROVED)
@@ -165,6 +173,13 @@ Concern to watch: about 20 activities per pet per day may be repetitive with thr
   until those systems exist (`RULES.evolution`, national numbers):
   stones 25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133; trades 64, 67, 75, 93.
   The branch picked for 133 (an undiscovered one first) is also a placeholder.
+
+## 5e. Random eggs (APPROVED 2026-12-12, implemented)
+- A random egg is never a species the player owns: habitat, reserve and unhatched eggs count.
+- Species that are gone can come back, whatever the collection says. 75% of eggs favor lines not
+  fully discovered (PROVISIONAL, `RULES.eggs.preferNew`); the rest can be anything.
+- Existing duplicates stay, and evolving into a species already owned is allowed.
+- Whole-family filtering is undecided (`eggBlocked` in `js/pet.js`).
 
 ## 5c. Save upgrade v3 -> v4 (APPROVED 2026-12-12, implemented)
 
@@ -217,7 +232,7 @@ unlockable destinations.
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
 3. Automatic battles: ✅ first version
-4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens, evolution, joy and play, Power Strike; next: the other three training activities, egg duplicates, balance
+4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance; next: phone playtesting and tuning
 5. Care, autonomous behavior and personalities
 6. Expeditions and exploration
 7. Economy, items and habitat customization

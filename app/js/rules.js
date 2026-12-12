@@ -68,6 +68,28 @@ export const RULES = {
         value: { perfect: 3, good: 2, miss: 0 },
         good: 0.4, excellent: 0.75,
       },
+      spe: {  // Obstacle Course: judge the distance and jump
+        hurdles: 10, readyMs: 1600, endMs: 900,
+        gapMs: [1050, 1750],           // time between hurdles, random in this range
+        speed: 0.2, speedUp: 1.035,    // px per ms, a bit faster after each hurdle
+        jumpMs: 620, jumpHeight: 78, landMs: 330,  // landMs: no new jump right after landing
+        kinds: [{ w: 12, h: 30 }, { w: 44, h: 24 }],  // a tall fence, a long log
+        margin: 6,                     // forgiveness in px at each side
+        good: 0.6, excellent: 0.85,
+      },
+      def: {  // Guard Practice: guard the side the ball comes from, when it arrives
+        balls: 12, readyMs: 1600, endMs: 900,
+        everyMs: 1050, flightMs: 1150, speedUp: 0.96,  // each ball flies a bit faster
+        guardMs: 380, recoverMs: 220,  // how long a guard holds, then the pause before the next
+        good: 0.5, excellent: 0.85,
+      },
+      hp: {  // Endurance: keep the rhythm; consistency counts, fast tapping costs points
+        beats: 16, countIn: 3, readyMs: 1200, endMs: 700,
+        beatMs: [800, 640],            // first half, second half
+        perfect: 90, ok: 180,          // ms off the beat
+        value: { perfect: 1, good: 0.6 }, extraTap: 0.5,
+        good: 0.5, excellent: 0.8,
+      },
     },
   },
 
@@ -85,6 +107,14 @@ export const RULES = {
       checkSec: 40, chance: 0.4, restMin: 10, restExtraMin: 10, joy: 6, minNeeds: 25,
       walkSpeed: 45, runSpeed: 75, gap: 52, hops: 6, legs: 4,
     },
+  },
+
+  // ---- random eggs (APPROVED 2026-12-12)
+  eggs: {
+    // never a species the player owns (habitat, reserve, unhatched eggs). Only the exact
+    // species counts; 'family' is undecided and would be added in eggBlocked (pet.js).
+    unique: 'species',
+    preferNew: 0.75,  // chance to favor lines not fully discovered; otherwise any species
   },
 
   // ---- evolution (APPROVED): level is the only condition, always the player's choice.
@@ -107,9 +137,12 @@ export const RULES = {
     stages: 30,               // challenge ladder length
     // wild level = 1 + 99 * ((stage-1)/(stages-1))^levelCurve: small steps early
     levelCurve: 1.6,
-    trainingFrom: 8,          // wilds have no training up to this stage, then an even
-                              // build that reaches full capacity at the last stage
-    bossEvery: 5, bossBonus: 1.1,  // every 5th stage: stronger species, +10% stats
+    // wilds have no training up to trainingFrom, then an even build that grows to
+    // trainingMax points per stat at the last stage
+    trainingFrom: 8, trainingMax: 20, trainingCurve: 0.6,  // below 1 = grows sooner
+    easeFrom: 0.8, easeUntil: 8,    // wilds start at 80% strength, full from stage 8
+    bossEvery: 5, bossBonus: 1.04,  // every 5th stage: stronger species, +4% stats
+    lastBonus: 0.97,                // the legendary at the end is strong enough already
     conditionMax: 0.15,       // care/bond can change performance by at most +-15%
     form: 0.12,               // each fight, each side is +-12% (good or bad day)
     power: { base: 4, perLevel: 0.4 },  // damage = power * ATK/DEF * randomness

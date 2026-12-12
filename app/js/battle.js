@@ -3,7 +3,7 @@
 // and the UI plays them back. Numbers come from RULES.battle.
 import { DEX, R_LEGENDARIO } from './data.js';
 import { RULES } from './rules.js';
-import { STATS, combatStats, noTraining, battleXp } from './growth.js';
+import { combatStats, noTraining, battleXp } from './growth.js';
 
 const B = () => RULES.battle;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
@@ -43,7 +43,8 @@ export function fighterFromPet(p) {
 // ---- the challenge ladder
 const ALL = Array.from({ length: DEX.length - 1 }, (_, i) => i + 1);  // national dex 1..151
 const legendary = (i) => DEX[i].rarity === R_LEGENDARIO;
-const total = (i) => DEX[i].hp + DEX[i].atk + DEX[i].def + DEX[i].spe;
+// what wins fights is the product of the stats (speed counts less), not their sum
+const total = (i) => DEX[i].hp * DEX[i].atk * DEX[i].def * Math.sqrt(DEX[i].spe);
 // non-legendary species from weakest to strongest; stages walk up this list
 const BY_STRENGTH = ALL.filter((i) => !legendary(i)).sort((x, y) => total(x) - total(y));
 
@@ -54,7 +55,7 @@ export function stageLevel(n) {
 // points per stat a wild has on this stage (even build)
 export function stageTraining(n) {
   const b = B(), f = clamp((n - b.trainingFrom) / (b.stages - b.trainingFrom), 0, 1);
-  return Math.round((RULES.training.totalCap / STATS.length) * f);
+  return Math.round(b.trainingMax * Math.pow(f, b.trainingCurve));
 }
 
 export function stageInfo(n) {
@@ -72,9 +73,14 @@ export function stageInfo(n) {
   return { n, dex, level: stageLevel(n), boss: boss || last, last };
 }
 
+// multiplies a wild's stats: gentle first stages, slightly stronger bosses
+function stageStrength(s) {
+  const b = B(), ease = b.easeFrom + (1 - b.easeFrom) * clamp((s.n - 1) / (b.easeUntil - 1), 0, 1);
+  return ease * (s.last ? b.lastBonus : s.boss ? b.bossBonus : 1);
+}
 export function wildFighter(n) {
   const s = stageInfo(n), t = stageTraining(n);
-  const f = makeFighter(s.dex, s.level, { hp: t, atk: t, def: t, spe: t }, { boss: s.boss ? B().bossBonus : 1 });
+  const f = makeFighter(s.dex, s.level, { hp: t, atk: t, def: t, spe: t }, { boss: stageStrength(s) });
   return { ...f, name: DEX[s.dex].name, shiny: false, cond: 0, stage: s };
 }
 

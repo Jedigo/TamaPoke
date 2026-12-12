@@ -1,0 +1,54 @@
+import './env.mjs';
+import test, { beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { v3 } from './saves.mjs';
+const { Game } = await import('../js/game.js');
+const { Pet, Player, eggBlocked } = await import('../js/pet.js');
+const { DEX } = await import('../js/data.js');
+const battle = await import('../js/battle.js');
+const { RULES } = await import('../js/rules.js');
+
+beforeEach(() => localStorage.clear());
+const load = (save) => { localStorage.setItem('tp.world', JSON.stringify(save)); const g = new Game(); g.load(); return g; };
+
+test('random eggs never repeat habitat, reserve or unhatched species', () => {
+  const g = load(v3()), owned = g.ownedSpecies();
+  assert.deepEqual(owned, [5, 9, 6, 10, 10, 25]);  // the last one is an egg
+  const p = new Pet(g.player);
+  for (let i = 0; i < 6000; i++) assert.ok(!owned.includes(p.pickEggSpecies(owned)));
+});
+test('filling every slot from the nest gives six different species', () => {
+  for (let k = 0; k < 150; k++) {
+    localStorage.clear(); const g = new Game(); g.load();
+    g.pets[0].chooseStarter(4); g.pets[0].hatch();
+    while (g.ownedCount() < 6) { g.player.nestReadyAt = 0; assert.ok(g.takeNestEgg()); }
+    assert.equal(new Set(g.ownedSpecies()).size, 6);
+  }
+});
+test('a species can come back once it is gone, even when discovered or everything is', () => {
+  const pl = new Player(); pl.dexReg = Array(19).fill(255); pl.dexReg[18] = 127;
+  const p = new Pet(pl), seen = new Set();
+  for (let i = 0; i < 40000; i++) seen.add(p.pickEggSpecies([]));
+  assert.equal(seen.size, DEX.filter((d, i) => i && d.rarity > 0).length);
+  const one = new Player(); one.dexReg[1] = 0b110; one.dexReg[2] = 0; one.dexReg[1] |= 0b1000;  // one whole line discovered
+  const q = new Pet(one); let again = false;
+  for (let i = 0; i < 20000 && !again; i++) again = [10].includes(q.pickEggSpecies([]));
+  assert.ok(again);
+});
+test('existing duplicates stay, and evolving into an owned species is allowed', () => {
+  const g = load(v3()); assert.equal(g.owned.filter((p) => p.speciesId === 10).length, 2);
+  const p = g.pets[0]; p.lv = 36; p.evolve(); assert.equal(p.speciesId, 6);
+  assert.ok(eggBlocked(6, g.ownedSpecies()));
+});
+test('ladder: a hatchling can start, and difficulty has no walls or gaps', () => {
+  const r = battle.rng(11), base = DEX.map((d, i) => i).filter((i) => i && DEX[i].rarity === 1), top = DEX.map((d, i) => i).filter((i) => i && !DEX[i].evolvesTo && DEX[i].rarity !== 3);
+  const win = (n, extra = 0) => {
+    const foe = battle.wildFighter(n), lv = foe.level, t = Math.round(25 * Math.min(1, lv / 36)), pool = lv < 16 ? base : top; let w = 0;
+    for (let i = 0; i < 900; i++) w += battle.simulate(battle.makeFighter(pool[i % pool.length], Math.min(100, lv + extra), { hp: t, atk: t, def: t, spe: t }), foe, r).winner === 0;
+    return w / 900;
+  };
+  const same = Array.from({ length: RULES.battle.stages }, (_x, i) => win(i + 1));
+  assert.ok(same[0] > 0.6, `stage 1: ${same[0]}`); assert.ok(same[29] > 0.1 && same[29] < 0.6, `last: ${same[29]}`);
+  for (let n = 1; n <= 24; n++) assert.ok(win(n, 3) > 0.45, `stage ${n} with 3 more levels: ${win(n, 3)}`);
+  for (let n = 1; n < 30; n++) assert.ok(battle.stageLevel(n + 1) >= battle.stageLevel(n));
+});
