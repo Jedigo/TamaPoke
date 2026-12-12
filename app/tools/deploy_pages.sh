@@ -13,6 +13,7 @@ rm -rf "$OUT/tools" "$OUT/test" "$OUT/serve.mjs"
 touch "$OUT/.nojekyll"
 # bump the service-worker cache so phones pick up the new version
 sed -i "s/const VERSION = 'tp-[^']*'/const VERSION = 'tp-$(git -C "$ROOT" rev-parse --short HEAD)'/" "$OUT/sw.js"
+echo "export const BUILD = '$(git -C "$ROOT" rev-parse --short HEAD)';" > "$OUT/js/version.js"
 
 cd "$OUT"
 git init -q -b gh-pages

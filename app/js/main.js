@@ -9,7 +9,11 @@ import {
 } from './pet.js';
 import { Game } from './game.js';
 import { STATS } from './growth.js';
+import { Playground, canPlay } from './play.js';
+import { MINIGAMES } from './minigames.js';
+import { DRAW } from './trainui.js';
 import { RULES } from './rules.js';
+import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS } from './battle.js';
 import {
   PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
@@ -41,7 +45,7 @@ const ui = {
   cardPage: 0, resetArmedUntil: 0,
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
-  bath: null, game: null, sack: null,
+  bath: null, train: null,
   toast: '', toastUntil: 0,
   lastTouch: millis(),
 };
@@ -99,6 +103,56 @@ function worldScale(m) {
   return idle ? Math.max(2, Math.min(4, Math.round(110 / idle.h))) : 3;
 }
 
+// ---- play: toys and social play move the actors themselves (play.js)
+const playground = new Playground();
+let playLast = 0, playScene = -1;
+function updatePlay(now) {
+  const sc = currentScene(), dt = now - playLast;
+  playLast = now;
+  if (sc !== playScene) { playground.clear(); playScene = sc; }
+  if (ui.screen !== 'world' || ui.train || game.starterPet() || game.player.news || game.activeCeremony()) return;  // off screen: paused
+  const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
+  for (const p of game.pets) actorOf(p);
+  for (const e of playground.update(game.pets, actors, field, now, dt)) {
+    const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
+    if (e.kind === 'met') say(e.a, 'Play with me!');
+    else if (e.kind === 'toyDone') say(e.a, 'That was fun!');
+    for (const p of [e.a, e.b]) if (p && e.kind !== 'met') { const a = actors.get(p.uid); if (a) a.until = 0; }
+  }
+}
+function giveToy(p) {
+  if (playground.toys.has(p.uid)) { toast('Already playing'); return; }
+  if (!playground.giveToy(p, actorOf(p), { clearPath: (...q) => clearPath(currentScene(), ...q), randomSpot: () => randomSpot(currentScene()) })) {
+    toast(p.sleeping ? 'It is sleeping' : 'Busy right now'); sfx('deny'); return;
+  }
+  ui.sel = 0;  // close the care panel: the fun is watching it play
+  sfx('play');
+}
+// a simple two-tone toy ball, drawn in code
+function drawToy(x, y, r, roll = 0) {
+  fillCircle(x, y, r, '#f2c14e');
+  g.save(); g.translate(x, y); g.rotate(roll);
+  g.beginPath(); g.arc(0, 0, r, -0.5, 0.5); g.arc(0, 0, r, Math.PI - 0.5, Math.PI + 0.5); g.closePath();
+  g.fillStyle = '#3fa58e'; g.fill();
+  g.restore();
+  strokeCircle(x, y, r, UI.UI_INK, 1.8);
+}
+function petPet(p) {  // stroke or tap
+  if (p.sleeping) return;
+  p.caress();
+  const a = actorOf(p), m = monOf(p);
+  if (m && !a.pose && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = millis(); a.until = a.t0 + Math.max(900, m.acts[PMD_POSE].total); }
+  sfx('heart');
+}
+// what the actor shows while playing: [action, time, extra height]
+function playPose(a, m, now) {
+  const { act, t = 0 } = a.pose;
+  const has = (id, d = PMD_IDLE) => (m.has(id) ? id : d);
+  if (act === 'hop') return [has(PMD_HOP), t, m.has(PMD_HOP) ? 0 : 22 * Math.sin(Math.min(1, t / 600) * Math.PI)];
+  if (act === 'pose') return [has(PMD_POSE), t, 0];
+  return [act === 'right' ? has(PMD_WALKR) : act === 'left' ? has(PMD_WALKL) : PMD_IDLE, now, 0];
+}
+
 function behNext(a, m, now) {
   a.t0 = now;
   const r = rand(100);
@@ -137,7 +191,8 @@ function stepActor(p, a, m, now) {
   const mood = p.mood();
   if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
   if (mood === MOOD_EATING && m.has(PMD_EAT)) { a.t0 = 0; return PMD_EAT; }
-  if (mood === MOOD_SAD && m.has(PMD_HURT)) return PMD_HURT;
+  if (mood === MOOD_SAD && !a.pose && !(a.mode === 2 && now < a.until) && m.has(PMD_HURT)) return PMD_HURT;
+  if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn by playPose
   if (now > a.until) behNext(a, m, now);
   if (a.mode !== 1) a.walkLast = 0;
   if (a.mode === 1) {
@@ -186,6 +241,15 @@ function drawEvolveFX(p, now) {  // full-screen evolution sequence over the dimm
   ctext(STR.EVOLVING, 380, 2, '#fff');
 }
 
+function drawToyOnGround(b) { fillEllipse(b.x, b.y, 9, 3, 'rgba(0,0,0,0.25)'); drawToy(b.x, b.y - 9, 9, b.roll); }
+function drawHearts(p, a, now) {  // three hearts floating up
+  const k = 1 - timeLeft(p.heartUntil) / 1500;
+  for (let i = 0; i < 3; i++) {
+    const t = k * 1.4 - i * 0.2;
+    if (t > 0 && t < 1) drawMap('HEART', a.x - 24 + i * 18 + 4 * Math.sin(now / 160 + i), a.y - 62 - t * 44, 1);
+  }
+}
+
 function renderWorld(now) {
   const sc = currentScene();
   g.drawImage(sceneCanvas(sc), 0, 0);
@@ -205,8 +269,12 @@ function renderWorld(now) {
     }
     if (p.isEgg()) { drawEgg(p, a.x, a.y, now); continue; }
     if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); continue; }
-    drawPmd(g, m, act, a.x, a.y, now - a.t0, a.mode !== 2 || act === PMD_IDLE, false, worldScale(m));
-    if (p.showHeart()) drawMap('HEART', a.x + 10, a.y - 90, 1);
+    const toy = playground.toys.get(p.uid);
+    if (toy && toy.ball.y < a.y) drawToyOnGround(toy.ball);
+    if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, worldScale(m)); }
+    else drawPmd(g, m, act, a.x, a.y, now - a.t0, a.mode !== 2 || act === PMD_IDLE, false, worldScale(m));
+    if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
+    if (p.showHeart()) drawHearts(p, a, now);
   }
 
   drawLighting(g, now, sceneHour(), false);
@@ -258,7 +326,7 @@ function drawDock(now) {
 }
 
 // ---- care panel (a pet is selected)
-const BUTTONS = [[140, 404, 'ICON_FOOD'], [202, 416, 'ICON_PLAY'], [264, 416, 'ICON_LIGHT'], [326, 404, 'ICON_CLEAN']];
+const BUTTONS = [[140, 404, 'ICON_FOOD'], [202, 416, 'TOY'], [264, 416, 'ICON_LIGHT'], [326, 404, 'ICON_CLEAN']];
 const PANEL_Y = 296;
 const EVO_BTN = { x: CX - 120, y: 228, w: 240, h: 52 };
 const FAR_BTN = { x: CX - 190, y: 230, w: 380, h: 50 };
@@ -268,6 +336,8 @@ function statusMsg(p) {
   if (ui.bath && ui.bath.uid === p.uid) return 'Splish splash!';
   if (p.sleeping) return 'Zzz...';
   if (p.eating()) return STR.EATING;
+  if (playground.toys.has(p.uid)) return 'Playing with the ball!';
+  if (playground.busy(p.uid)) return 'Playing with a friend!';
   if (p.showHeart()) return STR.LIKES;
   if (p.fullness < 25) return STR.HUNGRY;
   if (p.hygiene < 25) return STR.NEEDS_BATH;
@@ -315,7 +385,8 @@ function drawCarePanel(p, now) {
     const off = p.sleeping && i !== 2;
     fillRound(cx - 22, cy - 22, 44, 44, 12, off ? '#e6e1d2' : '#fff');
     strokeRound(cx - 22, cy - 22, 44, 44, 12, UI.UI_INK);
-    if (!off) drawMap(icon, cx - 16, cy - 16, 2);
+    if (!off && icon === 'TOY') drawToy(cx, cy, 13, playground.toys.has(p.uid) ? now / 250 : 0.4);
+    else if (!off) drawMap(icon, cx - 16, cy - 16, 2);
   });
   g.restore();
   // decisions float above the panel
@@ -476,7 +547,7 @@ const APPS = [
   { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
   { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
   { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
-  { id: 'play', label: 'PLAY', icon: '⚽', col: '#58b868' },
+  { id: 'toy', label: 'TOY', icon: '', col: '#58b868' },
   { id: 'train', label: 'TRAIN', icon: '🥊', col: '#c75f80' },
   { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
   { id: 'battle', label: 'BATTLE', icon: '⚔️', col: '#d9534f' },
@@ -490,7 +561,7 @@ function renderApps() {
     fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.15)');
     fillRound(r.x, r.y, r.w, r.h, 18, a.col);
     if (a.id === 'nest' && game.nestReady()) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 20, UI.UI_BAR_WARN, 3);
-    emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
+    if (a.id === 'toy') drawToy(r.x + r.w / 2, r.y + r.h / 2, 18, 0.4); else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
     ctext(a.label, r.y + r.h + 8, 1.4, UI.UI_INK, r.x + r.w / 2);
   });
 }
@@ -504,11 +575,11 @@ function appsTap(x, y) {
   else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
   else if (id === 'card') {
     if (p.isEgg()) toast('Hatch an egg first'); else { ui.screen = 'card'; ui.cardPage = 0; }
-  } else if (id === 'play' || id === 'train') {
+  } else if (id === 'toy' || id === 'train') {
     const who = [selected(), ...game.pets].find((q) => q && !q.isEgg() && !q.sleeping && !q.ceremony);
     if (!who) { toast('Nobody is awake to play'); return; }
     ui.screen = 'world';
-    if (id === 'play') startGame(who); else startSack(who);
+    if (id === 'toy') giveToy(who); else startTraining(who, 'atk');
   } else ui.screen = id;
 }
 
@@ -825,92 +896,20 @@ function nestTap(x, y) {
   ui.screen = 'world';
 }
 
-// ---------------------------------------------------------------- minigame: keep the pokeball up
-function startGame(p) {
-  ui.game = { uid: p.uid, overUntil: 0, score: 0, misses: 0, newHi: false, hitTime: 0, hitX: 0, hitY: 0, petX: CX, last: millis() };
-  respawnBall();
-}
-function respawnBall() {
-  const gm = ui.game, sp = Math.min(4, 1.6 + gm.score * 0.05);
-  gm.bx = 150 + rand(166); gm.by = 96; gm.vx = rand(2) ? sp : -sp; gm.vy = 0;
-}
-function gameTap(x, y) {
-  const gm = ui.game;
-  if (gm.overUntil) return;
-  const dx = gm.bx - x, dy = gm.by - y, hit = dx * dx + dy * dy < 74 * 74;
-  if (!hit && y < 40) { ui.game = null; return; }
-  if (hit) {
-    gm.score++;
-    sfx('play');
-    gm.vy = -(6.6 + (gm.score > 16 ? 3.5 : gm.score * 0.22));
-    gm.vx = Math.max(-6.5, Math.min(6.5, gm.vx + dx * 0.12));
-    gm.hitX = gm.bx; gm.hitY = gm.by; gm.hitTime = millis();
-  }
-}
-function drawPlayground() {  // the minigame happens in the current scene
+function drawPlayground() {  // training happens in the current scene
   g.drawImage(sceneCanvas(currentScene()), 0, 0);
   fillRect(0, 0, W, W, 'rgba(255,255,255,0.15)');
 }
-function renderGame(now) {
-  const gm = ui.game, p = petByUid(gm.uid);
-  if (!p) { ui.game = null; return; }
-  drawPlayground();
-  const ik = UI.UI_INK;
-  if (gm.overUntil) {
-    if (!timeLeft(gm.overUntil)) { ui.game = null; return; }
-    fillRound(83, 130, 300, 160, 20, 'rgba(255,255,255,0.9)');
-    ctext(fmt(STR.SCORE_FMT, gm.score), 160, 4, ik);
-    if (gm.newHi && gm.score > 0) ctext(STR.NEW_RECORD, 214, 2, UI.UI_BAR_WARN);
-    else ctext(fmt(STR.RECORD_FMT, game.player.gameHi), 214, 2, ik);
-    ctext(gm.score >= 10 ? STR.GREAT_JOY : STR.PLUS_JOY, 250, 2, ik);
-    return;
-  }
-  const k = Math.min(3, (now - gm.last) / 85);
-  gm.last = now;
-  gm.vy += Math.min(0.8, 0.4 + gm.score * 0.013) * k;
-  gm.bx += gm.vx * k; gm.by += gm.vy * k;
-  const dx = gm.bx - CX, dy = gm.by - CY, d = Math.hypot(dx, dy);
-  if (d > 205) {
-    const nx = dx / d, ny = dy / d, dot = gm.vx * nx + gm.vy * ny;
-    if (dot > 0) { gm.vx = (gm.vx - 2 * dot * nx) * 0.85; gm.vy = (gm.vy - 2 * dot * ny) * 0.85; }
-    gm.bx = CX + nx * 205; gm.by = CY + ny * 205;
-  }
-  if (gm.by > 384) {
-    if (++gm.misses >= 3) {
-      gm.newHi = gm.score > game.player.gameHi;
-      p.playResult(gm.score);
-      sfx(gm.newHi && gm.score > 0 ? 'medal' : 'level');
-      gm.overUntil = now + 4000;
-    } else respawnBall();
-  }
-  gm.petX += Math.max(-7, Math.min(7, (gm.bx - gm.petX) * 0.12)) * k;
-  fillRound(CX - 60, 22, 120, 96, 16, 'rgba(255,255,255,0.8)');
-  ctext(String(gm.score), 30, 4, ik);
-  ctext(fmt(STR.REC_FMT, game.player.gameHi), 72, 1.6, ik);
-  for (let i = 0; i < 3; i++) {
-    if (i < 3 - gm.misses) fillCircle(205 + i * 28, 100, 6, UI.UI_BAR_BAD);
-    else strokeCircle(205 + i * 28, 100, 6, UI.UI_TRACK);
-  }
-  const m = monOf(p);
-  let act = gm.bx > gm.petX + 4 ? PMD_WALKR : gm.bx < gm.petX - 4 ? PMD_WALKL : PMD_IDLE;
-  if (m && !m.has(act)) act = PMD_IDLE;
-  fillEllipse(gm.petX, 394, 22, 7, 'rgba(0,0,0,0.25)');
-  drawPmd(g, m, act, gm.petX, 394, now, true, false, 3);
-  const ht = now - gm.hitTime;
-  if (gm.hitTime && ht < 260) {
-    strokeCircle(gm.hitX, gm.hitY, 22 + ht / 6, C(0xff, 0xe7, 0x9f));
-    strokeCircle(gm.hitX, gm.hitY, 20 + ht / 6, C(0xff, 0xd9, 0x8a));
-  }
-  drawMap('ICON_PLAY', gm.bx - 24, gm.by - 24, 3);
-}
-
-// ---------------------------------------------------------------- training bag
-function startSack(p) {
+// ---------------------------------------------------------------- training sessions
+// The exercise itself is in minigames.js, its drawing in trainui.js.
+const TRAIN_EXIT = { x: CX, y: 420, r: 22 };
+function startTraining(p, stat) {
   const why = p.whyCantTrain();
   if (why) { toast(why); sfx('deny'); return; }
   startEffort();
   p.startTraining();  // energy is paid now: leaving early gives nothing back
-  ui.sack = { uid: p.uid, until: millis() + RULES.training.bag.seconds * 1000, overUntil: 0, hits: 0, shake: 0, result: null, newHi: false };
+  getMon(p.speciesId, p.shiny, 'b');
+  ui.train = { uid: p.uid, stat, game: MINIGAMES[stat].make(), last: millis(), result: null, resultAt: 0 };
 }
 // shared result box for every training session
 const STAT_NAME = { hp: 'HP', atk: 'ATTACK', def: 'DEFENSE', spe: 'SPEED' };
@@ -924,40 +923,38 @@ function trainingResult(r, p, detail) {
   ctext(`${STAT_NAME[r.stat]} ${p.train[r.stat]}/${t.statCap}   TOTAL ${p.trainingUsed()}/${t.totalCap}`, 208, 1.5, UI.UI_INK);
   ctext(xpLine(r, p), 236, 1.8, r.gained ? UI.UI_BAR_OK : UI.UI_INK);
   const note = r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
-  ctext(note, 274, 1.25, '#6c6a72');
+  ctext(note, 266, 1.25, '#6c6a72');
 }
-function renderSack(now) {
-  const sk = ui.sack, p = petByUid(sk.uid);
-  if (!p) { ui.sack = null; return; }
-  drawPlayground();
-  const ik = UI.UI_INK;
-  if (sk.overUntil) {
-    if (!timeLeft(sk.overUntil)) { ui.sack = null; return; }
-    trainingResult(sk.result, p, `${sk.hits} hits${sk.newHi && sk.hits ? ' - new record!' : ''}`);
-    return;
-  }
-  if (!timeLeft(sk.until)) {
-    sk.newHi = sk.hits > game.player.strHi;
-    sk.result = p.trainStrength(sk.hits);
+function renderTraining(now) {
+  const t = ui.train, p = petByUid(t.uid);
+  if (!p) { ui.train = null; return; }
+  const mon = getMon(p.speciesId, p.shiny, 'b'), dt = now - t.last;
+  t.last = now;
+  if (mon && !t.result) t.game.update(dt);  // waits for the sprite
+  if (t.game.done && !t.result) {
+    t.result = p.finishTraining(t.stat, t.game.rating());
+    t.resultAt = now;
     endEffort(p, 'trainings');
-    sfx(sk.newHi ? 'medal' : 'play');
-    sk.overUntil = now + 3500;
+    sfx(t.result.rating === 'excellent' ? 'medal' : 'play');
+  }
+  drawPlayground();
+  DRAW[t.stat]({ game: t.game, mon, now });
+  if (t.result) {
+    trainingResult(t.result, p, `${MINIGAMES[t.stat].name}  ${Math.round(100 * t.game.score())}%`);
+    ctext('tap to continue', 292, 1.25, '#6c6a72');
     return;
   }
-  sk.shake *= 0.84;
-  const sx = CX + sk.shake * Math.sin(now * 0.05), top = 86;
-  fillRect(CX - 3, 56, 6, top - 56, ik);
-  fillRect(sx - 4, top - 30, 8, 34, ik);
-  fillRound(sx - 42, top, 84, 150, 26, C(0xb5, 0x3a, 0x3a));
-  fillRound(sx - 42, top, 84, 22, 18, C(0x7e, 0x28, 0x28));
-  strokeRound(sx - 42, top, 84, 150, 26, ik);
-  fillRect(sx - 42, top + 70, 84, 4, C(0x7e, 0x28, 0x28));
-  fillRound(CX - 90, 250, 180, 96, 16, 'rgba(255,255,255,0.85)');
-  ctext(String(sk.hits), 256, 5, ik);
-  ctext(STR.HIT_FAST, 318, 1.8, ik);
-  const bw = 280, fw = (bw * (sk.until - now)) / (RULES.training.bag.seconds * 1000);
-  fillRound(CX - bw / 2, 360, bw, 16, 5, UI.UI_TRACK);
-  if (fw > 2) fillRound(CX - bw / 2, 360, fw, 16, 5, UI.UI_BAR_OK);
+  if (t.game.state === 'ready') ctext(MINIGAMES[t.stat].hint, 396, 1.4, '#fff');
+  fillCircle(TRAIN_EXIT.x, TRAIN_EXIT.y, 15, 'rgba(255,255,255,0.75)');
+  ctext('x', TRAIN_EXIT.y - 10, 2, UI.UI_INK);
+}
+// presses count on touch-down, so timing feels exact
+function trainingPress(x, y) {
+  const t = ui.train;
+  if (t.result) { if (millis() - t.resultAt > 700) ui.train = null; return; }
+  if (Math.hypot(x - TRAIN_EXIT.x, y - TRAIN_EXIT.y) <= TRAIN_EXIT.r) { ui.train = null; toast('Stopped: no reward'); return; }
+  const hit = t.game.tap();
+  if (hit) sfx(hit === 'miss' ? 'tap' : hit === 'perfect' ? 'play' : 'eat');
 }
 
 // ---------------------------------------------------------------- stat card
@@ -1067,7 +1064,7 @@ function cardTap(x, y) {
   const p = focusPet();
   if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
   ui.screen = 'world';
-  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) startSack(p);
+  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) startTraining(p, 'atk');
   else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
     ui.sel = p.uid; ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
   }
@@ -1140,15 +1137,20 @@ function renderSettings() {
   const armed = timeLeft(ui.resetArmedUntil) > 0;
   fillRound(113, 268, 240, 52, 12, armed ? UI.UI_BAR_BAD : UI.UI_TRACK);
   ctext(armed ? 'TAP AGAIN TO WIPE' : 'RESET GAME', 284, 2, armed ? '#fff' : UI.UI_INK);
-  ctext(STR.CLOCK_CANCEL, 360, 2, UI.UI_TRACK);
+  fillRound(113, 336, 240, 40, 12, '#fff');
+  strokeRound(113, 336, 240, 40, 12, UI.UI_TRACK);
+  ctext('CHECK FOR UPDATE', 349, 1.6, UI.UI_INK);
+  ctext(`version ${BUILD}`, 388, 1.5, '#6c6a72');
+  ctext('tap outside: back', 410, 1.3, '#6c6a72');
 }
 function settingsTap(x, y) {
   if (x >= 113 && x <= 353 && y >= 200 && y <= 252) { audio.setEnabled(!audio.enabled); sfx('tap'); return; }
   if (x >= 113 && x <= 353 && y >= 268 && y <= 320) {
-    if (timeLeft(ui.resetArmedUntil)) { game.reset(); location.reload(); }
-    else ui.resetArmedUntil = millis() + 3000;
+    if (timeLeft(ui.resetArmedUntil)) { game.reset(); location.reload(); return; }
+    ui.resetArmedUntil = millis() + 3000;
     return;
   }
+  if (x >= 113 && x <= 353 && y >= 336 && y <= 376) { sfx('tap'); checkUpdate(true); return; }
   ui.screen = 'world';
 }
 
@@ -1160,8 +1162,7 @@ function render(now) {
   const cer = game.activeCeremony();
   if (game.starterPet()) renderStarterSelect();
   else if (game.player.news) renderNews();
-  else if (ui.game) renderGame(now);
-  else if (ui.sack) renderSack(now);
+  else if (ui.train) renderTraining(now);
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'team') renderTeam(now);
@@ -1237,7 +1238,7 @@ function worldTap(x, y) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= 30 * 30) {
         sfx('tap');
         if (i === 0) { if (!p.sleeping) ui.feedMenuUntil = millis() + 6000; }
-        else if (i === 1) { if (!p.sleeping) startGame(p); }
+        else if (i === 1) giveToy(p);
         else if (i === 2) p.toggleLight();
         else startBath(p);
         return;
@@ -1250,7 +1251,7 @@ function worldTap(x, y) {
   const hit = petAt(x, y);
   if (hit) {
     if (hit.isEgg()) { hit.eggTap(); sfx('tap'); ui.sel = hit.uid; return; }
-    if (hit.uid === ui.sel) { hit.caress(); if (!hit.sleeping) sfx('heart'); }
+    if (hit.uid === ui.sel) petPet(hit);
     else { ui.sel = hit.uid; sfx('tap'); }
     return;
   }
@@ -1268,8 +1269,6 @@ function onTap(x, y) {
     return;
   }
   if (game.player.news) { if (y > 350) { game.player.news = null; game.save(); sfx('tap'); } return; }
-  if (ui.game) return gameTap(x, y);
-  if (ui.sack) return;
   if (game.activeCeremony()) return;
   switch (ui.screen) {
     case 'apps': return appsTap(x, y);
@@ -1286,7 +1285,7 @@ function onTap(x, y) {
 
 function onSwipeV(dir) {  // dir +1 = down
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
-  if (game.starterPet() || game.player.news || ui.game || ui.sack || game.activeCeremony()) return;
+  if (game.starterPet() || game.player.news || ui.train || game.activeCeremony()) return;
   if (ui.screen !== 'world') { if (ui.screen === 'card' && dir > 0) return; ui.screen = 'world'; return; }
   if (dir > 0) ui.screen = 'settings';
   else if (!focusPet().isEgg()) { ui.screen = 'card'; ui.cardPage = 0; }
@@ -1294,7 +1293,7 @@ function onSwipeV(dir) {  // dir +1 = down
 
 function onSwipe(dir) {  // dir +1 = right
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
-  if (game.starterPet() || game.player.news || ui.game || ui.sack) return;
+  if (game.starterPet() || game.player.news || ui.train) return;
   if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
   if (ui.screen === 'world') {
     if (!game.activeCeremony()) { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
@@ -1308,6 +1307,9 @@ function onSwipe(dir) {  // dir +1 = right
 }
 
 let touch = null;
+// petting by stroking works on the plain habitat view, with no menu on top
+const canStroke = () => !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
+  !ui.choiceKind && !ui.confirmUntil && !ui.feedMenuUntil && !ui.bath;
 function toLogical(e) {
   const r = canvas.getBoundingClientRect();
   return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * W) / r.height];
@@ -1317,19 +1319,28 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = toLogical(e);
   ui.actTaps++;
-  touch = { x0: x, y0: y, x, y, t0: millis(), held: false };
-  if (ui.sack && !ui.sack.overUntil) {  // the bag counts presses: hit fast!
-    if (y < 60) ui.sack = null;
-    else if (timeLeft(ui.sack.until)) { ui.sack.hits++; ui.sack.shake = 16; }
-    touch = null;
-  }
+  touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
+  if (ui.screen === 'world' && canStroke() && y < (ui.sel ? PANEL_Y : W)) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
+  if (ui.train) { trainingPress(x, y); touch = null; }
 });
-canvas.addEventListener('pointermove', (e) => { if (touch) [touch.x, touch.y] = toLogical(e); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!touch) return;
+  const [x, y] = toLogical(e);
+  if (touch.pet) {  // stroking a pet: no swipes or taps from this touch
+    touch.rub += Math.hypot(x - touch.x, y - touch.y);
+    if (touch.rub >= RULES.joy.pet.strokePx) {
+      touch.rub = 0; touch.stroked = true;
+      const p = petByUid(touch.pet);
+      if (p && !p.showHeart()) petPet(p);
+    }
+  }
+  [touch.x, touch.y] = [x, y];
+});
 canvas.addEventListener('pointerup', () => {
   audio.unlock();
   if (!touch) return;
   const dx = touch.x - touch.x0, dy = touch.y - touch.y0, dt = millis() - touch.t0;
-  if (!touch.held) {
+  if (!touch.held && !touch.stroked) {
     if (Math.abs(dx) > 80 && Math.abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
     else if (Math.abs(dy) > 80 && Math.abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
     else if (dt < 1500 && Math.abs(dx) < 40 && Math.abs(dy) < 40) onTap(touch.x0, touch.y0);
@@ -1340,7 +1351,7 @@ canvas.addEventListener('pointercancel', () => { touch = null; });
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function checkHold(now) {  // hold a selected pet 3 s = release dialog
-  if (!touch || touch.held || ui.screen !== 'world' || ui.game || ui.sack) return;
+  if (!touch || touch.held || touch.stroked || ui.screen !== 'world' || ui.train) return;
   const p = selected();
   if (!RULES.allowRelease || !p || p.isEgg() || p.ceremony || ui.confirmUntil) return;
   if (now - touch.t0 > 3000 && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 && petAt(touch.x0, touch.y0) === p) {
@@ -1378,6 +1389,7 @@ function frame() {
   for (const uid of actors.keys()) if (!petByUid(uid)) actors.delete(uid);
   if (ui.sel && now - ui.lastTouch > 30000 && !ui.feedMenuUntil && !ui.choiceKind && !ui.confirmUntil) ui.sel = 0;  // panel auto-hides
   checkHold(now);
+  updatePlay(now);
   render(now);
   requestAnimationFrame(frame);
 }
@@ -1392,17 +1404,40 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 game.load();
-window.__tp = { game, ui, actors, RULES };
+window.__tp = { game, ui, actors, RULES, playground };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);
 
-// Offline support; reload once when a new version takes over so updates show immediately.
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// ---------------------------------------------------------------- offline support and updates
+// A new version is looked for on launch, whenever the app comes back to the screen
+// (installed apps are usually resumed, not restarted) and every half hour. It is
+// applied with one reload at a quiet moment, never in the middle of a fight or session.
+let swReg = null, updateReady = false, lastCheck = 0;
+const quiet = () => document.hidden || (!ui.train && !ui.bath && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
+  document.getElementById('rename').hidden && !game.activeCeremony() && !game.pets.some((p) => p.evolving()));
+function applyUpdate() {
+  if (!updateReady || !quiet()) return;
+  updateReady = false;
+  game.flush();
+  location.reload();
+}
+async function checkUpdate(tell = false) {
+  if (!swReg) { if (tell) toast('Updates need the installed app'); return; }
+  if (!tell && millis() - lastCheck < 60000) return;
+  lastCheck = millis();
+  if (tell) toast('Checking...');
+  try {
+    await swReg.update();
+    if (tell) toast(swReg.installing || swReg.waiting || updateReady ? 'Updating...' : 'You have the latest version');
+  } catch { if (tell) toast('No connection'); }
+}
+// ?sw=1 turns it on for local testing
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) {
   const hadController = !!navigator.serviceWorker.controller;
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !reloaded) { reloaded = true; game.flush(); location.reload(); }
-  });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update());
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) updateReady = true; });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; checkUpdate(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60000);
+  setInterval(applyUpdate, 500);
 }

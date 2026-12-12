@@ -34,7 +34,7 @@ It should support quick check-ins through the day as well as longer play session
 
 Installable PWA, offline play, saves on the device, automatic updates. A top-down
 living habitat with autonomous movement and chatter, a care panel per pet, need
-alerts, 8 scenes, day/night lighting, the Pokédex, the minigame, the training bag,
+alerts, 8 scenes, day/night lighting, the Pokédex, training,
 stat cards, evolution and the nest. The game rules come from the TamaPoke firmware
 (`pet.cpp`) unless changed below.
 
@@ -150,11 +150,12 @@ Each pet records its battles, sessions, time and taps, plus a snapshot at levels
 and 100 (`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
 Concern to watch: about 20 activities per pet per day may be repetitive with three pets.
 
-### Training activities
-- APPROVED, NOT BUILT: Power Strike (Attack), Obstacle Course (Speed), Guard Practice
-  (Defense), Endurance (HP).
-- Until then the old punching bag trains Attack (under 20 hits Poor, 20+ Good, 40+ Excellent).
-- The ball minigame is for joy only, TEMPORARY until play and joy are redesigned.
+### Training activities (`js/minigames.js` rules, `js/trainui.js` drawing)
+- **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
+  each time. Yellow = perfect (3), green = good (2), else 0. Score: 40% Good, 75% Excellent.
+  About 10-15 s. The exercise pauses while the app is in the background. X = stop, no reward.
+- APPROVED, NOT BUILT: Obstacle Course (Speed), Guard Practice (Defense), Endurance (HP).
+- Training gives no joy (decided 2026-12-12).
 
 ### Evolution (APPROVED)
 - Level is the only condition. Always optional and started by the player; after "Keep form"
@@ -177,6 +178,24 @@ is never written again and stays as a backup, except that "Reset game" erases ev
 - The old level, training and hidden potential are kept in each pet's `legacy`.
 - A one-time message lists old and new levels.
 
+## 5d. Joy and play (APPROVED 2026-12-12, implemented; numbers are playtest values)
+
+The old ball keep-up minigame is removed. Joy comes from being with the pets and watching
+them, never from a skill game. Nothing here gives XP or training points.
+Code: `js/play.js`. Numbers: `RULES.joy`.
+
+- **Petting:** stroke or tap a pet. It always reacts (hearts, happy pose); joy +10 counts
+  once per 30 s, so repeated tapping is never needed.
+- **Toy:** the ball button in the care panel, or Apps > Toy. The pet chases and bats the ball
+  by itself for about 15 s: joy +24 in total. Always available, costs nothing.
+- **Social play:** now and then one active pet walks up to another and they hop or play chase:
+  joy +6 each, then both rest 10-20 min. Only while the app is open on the habitat. Pets that
+  are asleep, hungry, dirty or tired (below 25) don't take part. Simulated with three pets: it
+  returns about 27% of the joy lost.
+- NOT approved: toy inventory, shop, decorations, personalities, favorite toys.
+- FUTURE (not built): social play while the player is away, as part of the autonomous
+  behavior system.
+
 ## 6. Living habitat (FUTURE, needs design)
 
 PROPOSED: personalities and quirks, autonomous sleeping and resting, friendships and
@@ -198,7 +217,7 @@ unlockable destinations.
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
 3. Automatic battles: ✅ first version
-4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens; next: the four training activities, evolution, egg duplicates, balance
+4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens, evolution, joy and play, Power Strike; next: the other three training activities, egg duplicates, balance
 5. Care, autonomous behavior and personalities
 6. Expeditions and exploration
 7. Economy, items and habitat customization
@@ -217,4 +236,3 @@ The earlier economy-first plan is superseded.
 5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
 6. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
 7. Should egg duplicate prevention cover whole evolution families, or only the exact species (current rule)?
-8. Training gives no joy now that the two are separate. Right call?

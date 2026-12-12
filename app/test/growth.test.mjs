@@ -33,9 +33,9 @@ test('age does not change the level, live or offline', () => {
   assert.ok(p.ageMinutes > 7000);
   assert.deepEqual([p.level(), p.xp], [7, 3]);
 });
-test('routine care and the ball game give no XP and no training', () => {
+test('routine care, petting and toys give no XP and no training', () => {
   const p = pet({ lv: 7, xp: 3 });
-  p.feedBerry(0); p.feedCandy(); p.clean(); p.caress(); p.playResult(50); p.toggleLight(); p.toggleLight();
+  p.feedBerry(0); p.feedCandy(); p.clean(); p.caress(); p.addJoy(50); p.finishToy(); p.toggleLight(); p.toggleLight();
   for (let i = 0; i < 1500; i++) { p.fullness = p.joy = p.energy = p.hygiene = 100; p.tick(); }  // a day of perfect care
   assert.deepEqual([p.lv, p.xp, p.trainingUsed()], [7, 3, 0]);
 });
@@ -53,14 +53,14 @@ test('training respects the stat cap and the total cap', () => {
 });
 test('a session: energy up front, rating sets the points, XP even at full capacity', () => {
   const p = pet({ energy: 35 });
-  for (const [hits, pts] of [[5, 1], [25, 2], [60, 3]]) {
+  for (const [rating, pts] of [['poor', 1], ['good', 2], ['excellent', 3]]) {
     const e = p.energy; assert.ok(p.startTraining()); assert.equal(p.energy, e - 10);
-    const r = p.trainStrength(hits); assert.equal(r.points, pts); assert.ok(r.amount > 0);
+    const r = p.finishTraining('atk', rating); assert.equal(r.points, pts); assert.ok(r.amount > 0);
     assert.equal(p.energy, e - 10);
   }
   assert.equal(p.startTraining(), false);  // 5 energy left
   p.energy = 100; p.train = { hp: 0, atk: 50, def: 50, spe: 0 };
-  const before = [p.lv, p.xp]; p.startTraining(); const r = p.trainStrength(60);
+  const before = [p.lv, p.xp]; p.startTraining(); const r = p.finishTraining('atk', 'excellent');
   assert.equal(r.points, 0); assert.notDeepEqual([p.lv, p.xp], before);
 });
 test('an abandoned session costs energy and gives nothing', () => {

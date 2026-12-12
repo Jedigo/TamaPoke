@@ -56,8 +56,35 @@ export const RULES = {
     // (DESIGN.md §5b): linear keeps species differences better.
     scaling: 'linear',
     perPoint: 1 / 75,     // 25 points = +33%: a quarter of the final stat
-    // punching bag: temporary until Power Strike replaces it (hits in 10 s)
-    bag: { seconds: 10, good: 20, excellent: 40 },
+    weightLoss: 4,        // a chubby pet slims down a little each session
+    // the exercises (minigames.js). Scores are 0..1; good/excellent are the thresholds.
+    games: {
+      atk: {  // Power Strike
+        strikes: 6, readyMs: 1600,
+        sweepMs: 1150, speedUp: 0.93,  // one way across the bar; 7% faster each strike
+        maxSweeps: 4,                  // no tap after two round trips = a miss
+        zone: 0.11, perfect: 0.035,    // half-widths, as a share of the bar
+        strikeMs: 950,                 // blow + swing before the next strike
+        value: { perfect: 3, good: 2, miss: 0 },
+        good: 0.4, excellent: 0.75,
+      },
+    },
+  },
+
+  // ---- joy (APPROVED 2026-12-12; numbers are first playtest values). Awake pets lose
+  // about 1 joy per minute. None of this gives XP or training points.
+  joy: {
+    // petting: stroke or tap. It always reacts; joy counts once per restSec, so one
+    // stroke is enough and tapping over and over adds nothing.
+    pet: { joy: 10, bond: 1, restSec: 30, strokePx: 70 },
+    // the ball: the pet plays by itself for about 15 s. Always available.
+    toy: { hits: 6, joyPerHit: 4, bond: 2, speed: 70, ballSpeed: 130 },
+    // pets playing together, only while the app is open. Tried every checkSec with this
+    // chance; then both rest restMin..+restExtraMin. About a third of the joy lost.
+    social: {
+      checkSec: 40, chance: 0.4, restMin: 10, restExtraMin: 10, joy: 6, minNeeds: 25,
+      walkSpeed: 45, runSpeed: 75, gap: 52, hops: 6, legs: 4,
+    },
   },
 
   // ---- evolution (APPROVED): level is the only condition, always the player's choice.

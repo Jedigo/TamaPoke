@@ -43,7 +43,8 @@ test('v2 with four pets and the v1 single pet', () => {
   assert.ok(localStorage.getItem('tp.pet'));
 });
 test('reset really starts over', () => {
-  const g = start('tp.world', v3()); g.reset(); const h = new Game(); h.load();
+  const g = start('tp.world', v3()); g.reset(); g.save(); g.flush(); g.update(Date.now());  // the page saves again as it unloads
+  const h = new Game(); h.load();
   assert.equal(h.ownedCount(), 1); assert.ok(h.pets[0].isEgg());
 });
 test('thousands of random old pets: limits hold and nothing is lost', () => {

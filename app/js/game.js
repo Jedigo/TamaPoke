@@ -24,6 +24,7 @@ export class Game {
     this.pets = [];      // in the habitat
     this.reserve = [];   // off-screen
     this.dirty = false;
+    this.wiped = false;
     this.lastWrite = 0;
     this.notes = [];     // one-off messages for the UI (e.g. what a migration did)
   }
@@ -106,6 +107,7 @@ export class Game {
   // pets call this on every change; writes are coalesced to once per frame
   save() { this.dirty = true; }
   flush() {
+    if (this.wiped) return;  // reset: the page saves once more while it reloads
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
       pets: this.pets.map((p) => p.toJSON()), reserve: this.reserve.map((p) => p.toJSON()),
@@ -194,6 +196,7 @@ export class Game {
   starterPet() { return this.pets.find((p) => p.awaitingStarter()) || null; }
 
   reset() {
+    this.wiped = true;
     localStorage.removeItem(SAVE_KEY);
     localStorage.removeItem(V3_SAVE_KEY);  // or the old save would be upgraded again
     localStorage.removeItem(OLD_SAVE_KEY);

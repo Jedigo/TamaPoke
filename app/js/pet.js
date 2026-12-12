@@ -89,7 +89,7 @@ export class Pet {
     this.eggTarget = 1; this.eggShiny = false; this.eggTaps = 0; this.mistakeCooldown = 0;
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0; this.starterPick = false;
     this.neglectTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
-    this.medalUntil = 0;
+    this.medalUntil = 0; this.petAgainAt = 0;
   }
 
   // level and XP, training points (see growth.js), ladder stages this pet has beaten,
@@ -389,6 +389,8 @@ export class Pet {
   finishTraining(stat, rating) {
     const points = addTraining(this.train, stat, RULES.training.points[rating]);
     this.fullness = dropTo(this.fullness, RULES.training.fullness, 5);
+    this.weight = Math.max(0, this.weight - RULES.training.weightLoss);
+    if (rating !== 'poor') this.heartUntil = millis() + HEART_MS;
     this.addBond(2);
     this.registerCare();
     const xp = this.gainXp(trainingXp(this.lv));
@@ -486,28 +488,17 @@ export class Pet {
     this.save();
   }
 
-  // ball minigame: joy only (no training points, no XP) until play is redesigned
-  playResult(fullScore) {
-    if (this.ceremony !== CER_NONE || this.isEgg()) return;
-    const score = Math.min(255, fullScore);
-    this.joy = clamp100(this.joy + 5 + (score > 15 ? 30 : score * 2));
-    this.energy = dropTo(this.energy, 10 + Math.floor(score / 2), 5);
-    this.fullness = dropTo(this.fullness, 5, 5);
-    this.weight = Math.max(0, this.weight - score * 2);
-    if (score >= 5) this.heartUntil = millis() + HEART_MS;
-    if (fullScore > this.pl.gameHi) this.pl.gameHi = fullScore;
-    this.addBond(2);
-    this.registerCare();
+  // ---- joy (never XP or training points): toys and social play call these (play.js)
+  addJoy(n, heart = false) {
+    this.joy = clamp100(this.joy + n);
+    if (heart) this.heartUntil = millis() + HEART_MS;
     this.save();
   }
-
-  // punching bag (temporary, until Power Strike): hits -> rating -> ATK training
-  trainStrength(hits) {
-    const b = RULES.training.bag;
-    this.weight = Math.max(0, this.weight - Math.floor(hits / 3));
-    if (hits > this.pl.strHi) this.pl.strHi = hits;
-    if (hits >= b.good) this.heartUntil = millis() + HEART_MS;
-    return this.finishTraining('atk', hits >= b.excellent ? 'excellent' : hits >= b.good ? 'good' : 'poor');
+  finishToy() {  // the player gave the toy, so it counts as care
+    this.addJoy(0, true);
+    this.addBond(RULES.joy.toy.bond);
+    this.registerCare();
+    this.save();
   }
 
   toggleLight() {
@@ -525,12 +516,18 @@ export class Pet {
     this.save();
   }
 
+  // Petting: always a happy reaction; joy once per restSec. Returns the joy gained.
   caress() {
-    if (this.ceremony !== CER_NONE || this.isEgg() || this.sleeping) return;
-    this.joy = clamp100(this.joy + 5);
+    if (this.ceremony !== CER_NONE || this.isEgg() || this.sleeping) return 0;
+    const c = RULES.joy.pet;
     this.heartUntil = millis() + HEART_MS;
-    this.addBond(1);
+    if (timeLeft(this.petAgainAt)) return 0;
+    this.petAgainAt = millis() + c.restSec * 1000;
+    const before = this.joy;
+    this.addJoy(c.joy, true);
+    this.addBond(c.bond);
     this.registerCare();
+    return this.joy - before;
   }
 
   eggTap() {
@@ -557,8 +554,6 @@ export class Pet {
   registeredCount() { return this.pl.registeredCount(); }
   get streak() { return this.pl.streak; }
   get bestStreak() { return this.pl.bestStreak; }
-  get gameHi() { return this.pl.gameHi; }
-  get strHi() { return this.pl.strHi; }
   lowestStat() { return Math.min(this.fullness, this.joy, this.energy, this.hygiene); }
   mood() {
     if (this.sleeping) return MOOD_SLEEPING;

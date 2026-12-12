@@ -29,6 +29,8 @@ node app/tools/balance.mjs          # balance simulations (scaling, speed, matri
 | `js/growth.js` | new: XP, levels, stats and training points (pure functions) |
 | `js/migrate.js` | new: upgrade from age-based levels (save v3) to XP levels (v4) |
 | `js/battle.js` | new: automatic battles and the challenge ladder |
+| `js/play.js` | new: toys and pets playing together |
+| `js/minigames.js`, `js/trainui.js` | new: training exercises (rules, drawing) |
 | `js/reserve.js` | new: what happens to pets in reserve (provisional) |
 | `js/main.js` | `TamaPoke.ino` screens, rebuilt around a top-down world: pets roam, tap one to care for it, an apps grid |
 | `js/scenes.js` | new: 8 top-down scenes drawn in code, day/night lighting, where pets can walk |
