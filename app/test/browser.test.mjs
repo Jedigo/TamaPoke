@@ -1,0 +1,122 @@
+// Bugs that only show in a real page: saves written back while reloading, updates on a
+// resumed app, offline start. Drives headless Chrome; skipped if Chrome isn't installed
+// (set CHROME=/path to choose one). Uses its own temporary profile and ports.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { v3 } from './saves.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const CHROME = [process.env.CHROME, 'google-chrome', 'chromium', 'chromium-browser'].filter(Boolean)
+  .find((c) => spawnSync(c, ['--version'], { stdio: 'ignore' }).status === 0);
+const opt = { skip: CHROME ? false : 'Chrome not found', timeout: 60000 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+
+let version = 'v1', online = true, server, base, chrome, profile, ws, id = 0;
+const waiting = {}, errors = [];
+const send = (method, params = {}) => new Promise((r) => { waiting[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+async function ev(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.error || r.result.exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${r.error?.message || r.result.exceptionDetails.exception?.description}`);
+  return r.result.result.value;
+}
+async function until(expression, ms = 15000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { try { if (await ev(expression)) return; } catch { /* page is reloading */ } }
+  throw new Error(`timed out: ${expression}`);
+}
+const READY = `document.readyState==='complete'&&!!window.__tp&&__tp.game.ownedCount()>0`;
+async function open(query = '') { await send('Page.navigate', { url: `${base}?hour=13${query}` }); await sleep(300); await until(READY); }
+async function seed(save) {
+  await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300);
+  await ev(`localStorage.clear();localStorage.setItem('tp.world',${JSON.stringify(JSON.stringify(save))})`);
+}
+async function tap(x, y) {
+  const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`);
+  const p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
+}
+const BUILD = `import('./js/version.js').then((m)=>m.BUILD)`;
+
+before(async () => {
+  if (!CHROME) return;
+  server = createServer(async (req, res) => {
+    const path = new URL(req.url, 'http://x').pathname, file = path === '/' ? 'index.html' : path.slice(1);
+    if (!online) { req.socket.destroy(); return; }
+    try {
+      let body = await readFile(join(ROOT, file));
+      if (file === 'sw.js') body = String(body).replace(/tp-[\w]+/, `tp-${version}`);       // what deploy_pages.sh does
+      if (file === 'js/version.js') body = `export const BUILD = '${version}';\n`;
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://localhost:${server.address().port}/`;
+  profile = mkdtempSync(join(tmpdir(), 'tp-test-'));
+  chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  await sleep(200);
+  const port = readFileSync(portFile, 'utf8').split('\n')[0];
+  const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => { ws.onopen = r; });
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) waiting[d.id](d); else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description); };
+  await send('Runtime.enable'); await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 480, height: 480, deviceScaleFactor: 1, mobile: true });
+});
+after(async () => {
+  if (!CHROME) return;
+  const gone = new Promise((r) => chrome.once('exit', r));
+  send('Browser.close'); await Promise.race([gone, sleep(5000).then(() => chrome.kill())]);
+  ws?.close(); server?.close(); server?.closeAllConnections();
+  for (let i = 0; i < 20; i++) { try { rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(250); } }  // Chrome's helpers close a bit later
+});
+
+test('reset: the old game is not written back while the page reloads', opt, async () => {
+  await seed(v3()); await open();
+  assert.equal(await ev('__tp.game.ownedCount()'), 6);
+  await tap(233, 386);  // the "new growth" message
+  await ev(`window.__old=1;__tp.ui.screen='settings'`);
+  await tap(233, 294);
+  assert.equal(await ev('__tp.game.ownedCount()'), 6);  // one tap only arms it
+  await tap(233, 294);
+  await until(`!window.__old&&${READY}`);
+  assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].isEgg(),__tp.game.player.streak]'), [1, true, 0]);
+  await open();  // and it stays that way
+  assert.deepEqual(await ev(`[__tp.game.ownedCount(),localStorage.getItem('tp.world')]`), [1, null]);
+});
+test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
+  await seed(v3()); await open('&sw=1');
+  await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');
+  await until('!!navigator.serviceWorker.controller'); await tap(233, 386);
+  assert.equal(await ev(BUILD), 'v1');
+  await ev(`window.__old=1;__tp.ui.trainUid=1;__tp.ui.screen='train'`); await tap(310, 177);
+  assert.equal(await ev('!!__tp.ui.train'), true);
+  version = 'v2';
+  // Chrome also looks for updates by itself now and then, so count the app's own checks
+  await ev(`(()=>{window.__checks=0;const P=ServiceWorkerRegistration.prototype,u=P.update;P.update=function(){window.__checks++;return u.call(this)}})()`);
+  // back from the background two minutes later
+  await ev(`(()=>{const n=Date.now;Date.now=()=>n()+120000;document.dispatchEvent(new Event('visibilitychange'))})()`);
+  assert.equal(await ev('window.__checks'), 1, 'coming back to the app must check for updates');
+  await until(`caches.keys().then((k)=>k.includes('tp-v2')&&!k.includes('tp-v1'))`);
+  await sleep(1200);
+  assert.equal(await ev('!!window.__old&&!!__tp.ui.train'), true);  // not in the middle of a session
+  await tap(233, 420);  // leave the session
+  await until(`!window.__old&&${READY}`);
+  assert.equal(await ev(BUILD), 'v2');
+  assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].lv,__tp.game.pets[0].energy<=70]'), [6, 16, true]);
+});
+test('offline: the app starts without a connection and keeps the save', opt, async () => {
+  online = false;
+  await open('&sw=1');
+  assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].lv]'), [6, 16]);
+  online = true;
+});
+test('no script errors in any of it', opt, () => assert.deepEqual(errors, []));

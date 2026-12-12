@@ -24,6 +24,8 @@ A virtual pet, not a traditional Pokémon RPG. It blends:
 It should support quick check-ins through the day as well as longer play sessions with meaningful things to do.
 
 ### Development principles
+- Every reported bug gets an automated regression test. Reset, updates and offline start are
+  tested in a real browser (`app/test/browser.test.mjs`).
 - Approachable and relaxing; avoid needless micromanagement and feature bloat.
 - Individual Pokémon matter.
 - Systems are modular and data-driven where practical (undecided rules live in `js/rules.js`).
@@ -175,11 +177,12 @@ Concern to watch: about 20 activities per pet per day may be repetitive with thr
   The branch picked for 133 (an undiscovered one first) is also a placeholder.
 
 ## 5e. Random eggs (APPROVED 2026-12-12, implemented)
-- A random egg is never a species the player owns: habitat, reserve and unhatched eggs count.
+- A random egg is never from an evolution family the player owns any member of, branches
+  included: habitat, reserve and unhatched eggs count. The family returns once its last
+  member is gone. Random eggs only: other ways to get pets may have different rules later.
 - Species that are gone can come back, whatever the collection says. 75% of eggs favor lines not
-  fully discovered (PROVISIONAL, `RULES.eggs.preferNew`); the rest can be anything.
-- Existing duplicates stay, and evolving into a species already owned is allowed.
-- Whole-family filtering is undecided (`eggBlocked` in `js/pet.js`).
+  fully discovered (APPROVED for playtesting, `RULES.eggs.preferNew`); the rest can be anything.
+- Existing duplicates and relatives stay, and evolving is never blocked.
 
 ## 5c. Save upgrade v3 -> v4 (APPROVED 2026-12-12, implemented)
 
@@ -232,7 +235,7 @@ unlockable destinations.
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
 3. Automatic battles: ✅ first version
-4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance; next: phone playtesting and tuning
+4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. Care, autonomous behavior and personalities
 6. Expeditions and exploration
 7. Economy, items and habitat customization
@@ -250,4 +253,3 @@ The earlier economy-first plan is superseded.
 4. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
 5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
 6. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
-7. Should egg duplicate prevention cover whole evolution families, or only the exact species (current rule)?

@@ -7,22 +7,32 @@ const { Pet, Player, eggBlocked } = await import('../js/pet.js');
 const { DEX } = await import('../js/data.js');
 const battle = await import('../js/battle.js');
 const { RULES } = await import('../js/rules.js');
+const { familyOf } = await import('../js/growth.js');
 
 beforeEach(() => localStorage.clear());
 const load = (save) => { localStorage.setItem('tp.world', JSON.stringify(save)); const g = new Game(); g.load(); return g; };
 
-test('random eggs never repeat habitat, reserve or unhatched species', () => {
+test('families: every member of a line shares one root, branches included', () => {
+  for (const line of [[4, 5, 6], [10, 11, 12], [133, 134, 135, 136], [63, 64, 65], [25, 26], [143]]) for (const d of line) assert.equal(familyOf(d), line[0]);
+  DEX.forEach((d, i) => { if (i && d.evolvesTo) assert.equal(familyOf(i), familyOf(d.evolvesTo)); });
+});
+test('owning any member blocks the family, and it returns when the last one is gone', () => {
+  const pl = new Player(); pl.dexReg[0] = 1; const p = new Pet(pl);
+  const roll = (owned) => { const s = new Set(); for (let i = 0; i < 12000; i++) s.add(p.pickEggSpecies(owned)); return s; };
+  for (const [owned, root] of [[6, 4], [135, 133], [134, 133], [12, 10]]) { assert.ok(!roll([owned]).has(root)); assert.ok(roll([]).has(root)); }
+});
+test('random eggs never repeat a family from habitat, reserve or unhatched eggs', () => {
   const g = load(v3()), owned = g.ownedSpecies();
   assert.deepEqual(owned, [5, 9, 6, 10, 10, 25]);  // the last one is an egg
   const p = new Pet(g.player);
-  for (let i = 0; i < 6000; i++) assert.ok(!owned.includes(p.pickEggSpecies(owned)));
+  for (let i = 0; i < 6000; i++) { const d = p.pickEggSpecies(owned); assert.ok(!owned.some((o) => familyOf(o) === familyOf(d))); }
 });
-test('filling every slot from the nest gives six different species', () => {
+test('filling every slot from the nest gives six different families', () => {
   for (let k = 0; k < 150; k++) {
     localStorage.clear(); const g = new Game(); g.load();
     g.pets[0].chooseStarter(4); g.pets[0].hatch();
     while (g.ownedCount() < 6) { g.player.nestReadyAt = 0; assert.ok(g.takeNestEgg()); }
-    assert.equal(new Set(g.ownedSpecies()).size, 6);
+    assert.equal(new Set(g.ownedSpecies().map(familyOf)).size, 6);
   }
 });
 test('a species can come back once it is gone, even when discovered or everything is', () => {

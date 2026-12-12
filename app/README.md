@@ -15,7 +15,8 @@ Add `?reserve=rest` to try the alternative reserve rule.
 ## Tests and balance
 
 ```bash
-node --test app/test/*.test.mjs     # growth, training, battles, save upgrade
+node --test app/test/*.test.mjs     # all rules, plus reset/update/offline in a real browser
+                                    # (browser.test.mjs needs Chrome, else it is skipped)
 node app/tools/balance.mjs          # balance simulations (scaling, speed, matrix, pace, ladder)
 ```
 

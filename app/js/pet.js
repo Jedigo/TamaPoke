@@ -8,7 +8,7 @@
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
 import { RULES } from './rules.js';
-import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining } from './growth.js';
+import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining, familyOf } from './growth.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
@@ -66,9 +66,9 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt'];
 
-// may a random egg hold this species? owned: species of every pet and unhatched egg
+// is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
-  return RULES.eggs.unique === 'species' && owned.includes(dex);
+  return RULES.eggs.unique === 'family' ? owned.some((o) => familyOf(o) === familyOf(dex)) : owned.includes(dex);
 }
 
 export class Pet {

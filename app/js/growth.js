@@ -71,6 +71,11 @@ export function trainingFull(training, stat) {
 const PREV = {};
 DEX.forEach((d, i) => { if (d.evolvesTo) PREV[d.evolvesTo] = i; });
 for (const i of RULES.evolution.branches.to) PREV[i] = RULES.evolution.branches.from;
+// The first form of the line, branches included: two species with the same root are family.
+export function familyOf(dex) {
+  for (let guard = 0; PREV[dex] && guard < 4; guard++) dex = PREV[dex];
+  return dex;
+}
 export function formLevel(dex) {
   let lv = 1;
   for (let i = PREV[dex], guard = 0; i && guard < 4; i = PREV[i], guard++) lv = Math.max(lv, DEX[i].evolveLevel);

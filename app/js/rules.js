@@ -111,9 +111,10 @@ export const RULES = {
 
   // ---- random eggs (APPROVED 2026-12-12)
   eggs: {
-    // never a species the player owns (habitat, reserve, unhatched eggs). Only the exact
-    // species counts; 'family' is undecided and would be added in eggBlocked (pet.js).
-    unique: 'species',
+    // never a relative of a pet the player owns (habitat, reserve, unhatched eggs).
+    // 'family' = the whole evolution line, 'species' = only the exact species. Random
+    // eggs only: evolving is never restricted.
+    unique: 'family',
     preferNew: 0.75,  // chance to favor lines not fully discovered; otherwise any species
   },
 
