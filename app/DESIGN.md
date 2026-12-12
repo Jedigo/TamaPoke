@@ -35,7 +35,7 @@ It should support quick check-ins through the day as well as longer play session
 ## 2. Current implementation (preserved)
 
 Installable PWA, offline play, saves on the device, automatic updates. A top-down
-living habitat with autonomous movement and chatter, a care panel per pet, need
+living habitat with autonomous movement and chatter, care buttons around the tapped pet, need
 alerts, 8 scenes, day/night lighting, the Pokédex, training,
 stat cards, evolution and the nest. The game rules come from the TamaPoke firmware
 (`pet.cpp`) unless changed below.
@@ -204,7 +204,7 @@ Code: `js/play.js`. Numbers: `RULES.joy`.
 
 - **Petting:** stroke or tap a pet. It always reacts (hearts, happy pose); joy +10 counts
   once per 30 s, so repeated tapping is never needed.
-- **Toy:** the ball button in the care panel, or Apps > Toy. The pet chases and bats the ball
+- **Toy:** the ball button around the pet (§5f), or Apps > Toy. The pet chases and bats the ball
   by itself for about 15 s: joy +24 in total. Always available, costs nothing.
 - **Social play:** now and then one active pet walks up to another and they hop or play chase:
   joy +6 each, then both rest 10-20 min. Only while the app is open on the habitat. Pets that
@@ -213,6 +213,19 @@ Code: `js/play.js`. Numbers: `RULES.joy`.
 - NOT approved: toy inventory, shop, decorations, personalities, favorite toys.
 - FUTURE (not built): social play while the player is away, as part of the autonomous
   behavior system.
+
+## 5f. Care buttons (APPROVED 2026-12-12, implemented)
+
+They replace the old care panel, which covered the bottom third of the habitat.
+Code: `js/radial.js` (placement), `drawCare` / `careTap` in `js/main.js`.
+
+- Tap a pet: its name and four round buttons (food, ball, sleep, bath) open around it.
+- The ring on each button is the need it fills: hunger, joy, energy, cleanliness.
+- Food swaps the buttons for the three berries and the candy, in the same spots.
+- They close after a choice, on a tap on the ground, or after 5 s. The pet stands still
+  meanwhile; a game it was in waits. Near an edge the group slides inward.
+- Evolve and goodbye prompts sit at the bottom of the screen while the buttons are open.
+- The other screens open on the last pet tapped, also after its buttons have closed.
 
 ## 6. Living habitat (FUTURE, needs design)
 

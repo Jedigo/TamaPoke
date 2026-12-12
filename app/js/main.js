@@ -1,5 +1,5 @@
 // TamaPoke web: a round top-down world with up to 3 pets. Tap a pet to select
-// it (care panel), tap the ground to close the panel, APPS for everything else.
+// it (care buttons around it), tap the ground to close them, APPS for everything else.
 // Gestures: swipe left/right = Pokedex, up = stat card, down = settings,
 // hold a selected pet 3 s = release.
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
@@ -10,6 +10,7 @@ import {
 import { Game } from './game.js';
 import { STATS } from './growth.js';
 import { Playground, canPlay } from './play.js';
+import { careLayout, BTN_R, TAG_H } from './radial.js';
 import { MINIGAMES } from './minigames.js';
 import { DRAW, GUARD_AT } from './trainui.js';
 import { RULES } from './rules.js';
@@ -38,13 +39,16 @@ const isNight = () => { const h = sceneHour(); return h < 6 || h >= 20; };
 
 // ---------------------------------------------------------------- UI state
 const ui = {
-  sel: 0,                 // uid of the selected pet (0 = none: world view with dock)
+  sel: 0,                 // uid of the pet whose care buttons are open (0 = none: world view with dock)
+  last: 0,                // uid of the last pet tapped: what the other screens open on
+  feeding: false,         // the care buttons show the foods
+  selT0: 0,
   screen: 'world',        // world | apps | team | scenes | nest | gallery | card | settings
   teamPick: 0,            // uid picked on the team screen, waiting for a second tap
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
   cardPage: 0, resetArmedUntil: 0,
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
-  feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
+  confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
   bath: null, train: null, trainUid: 0,
   toast: '', toastUntil: 0,
   lastTouch: millis(),
@@ -52,10 +56,14 @@ const ui = {
 const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
 const selected = () => petByUid(ui.sel);
 // the pet screens like the stat card act on: the selection, else the first hatched pet
-const focusPet = () => selected() || game.pets.find((p) => !p.isEgg()) || game.pets[0];
+const focusPet = () => selected() || game.pets.find((p) => p.uid === ui.last && !p.isEgg()) || game.pets.find((p) => !p.isEgg()) || game.pets[0];
 const petName = (p) => p.nick || DEX[p.speciesId].name;
 const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
 const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
+function openCare(p) { ui.sel = ui.last = p.uid; ui.feeding = false; ui.selT0 = ui.lastTouch = millis(); }
+function closeCare() { ui.sel = 0; ui.feeding = false; }
+// a pet stands still while its buttons are open and while it's in the bath
+const held = (p) => ui.sel === p.uid || (!!ui.bath && ui.bath.uid === p.uid);
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
 function currentScene() {
@@ -113,6 +121,10 @@ function updatePlay(now) {
   if (ui.screen !== 'world' || ui.train || game.starterPet() || game.player.news || game.activeCeremony()) return;  // off screen: paused
   const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
   for (const p of game.pets) actorOf(p);
+  if (game.pets.some((p) => held(p) && playground.busy(p.uid))) {  // playing waits until its buttons close
+    for (const p of game.pets) if (playground.busy(p.uid)) actorOf(p).pose = { act: 'idle' };
+    return;
+  }
   for (const e of playground.update(game.pets, actors, field, now, dt)) {
     const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
     if (e.kind === 'met') say(e.a, 'Play with me!');
@@ -121,12 +133,12 @@ function updatePlay(now) {
   }
 }
 function giveToy(p) {
-  if (playground.toys.has(p.uid)) { toast('Already playing'); return; }
+  if (playground.toys.has(p.uid)) { toast('Already playing'); return false; }
   if (!playground.giveToy(p, actorOf(p), { clearPath: (...q) => clearPath(currentScene(), ...q), randomSpot: () => randomSpot(currentScene()) })) {
-    toast(p.sleeping ? 'It is sleeping' : 'Busy right now'); sfx('deny'); return;
+    toast(p.sleeping ? 'It is sleeping' : p.eating() ? 'Still eating' : 'Busy right now'); sfx('deny'); return false;
   }
-  ui.sel = 0;  // close the care panel: the fun is watching it play
   sfx('play');
+  return true;
 }
 // a simple two-tone toy ball, drawn in code
 function drawToy(x, y, r, roll = 0) {
@@ -193,7 +205,9 @@ function stepActor(p, a, m, now) {
   if (mood === MOOD_EATING && m.has(PMD_EAT)) { a.t0 = 0; return PMD_EAT; }
   if (mood === MOOD_SAD && !a.pose && !(a.mode === 2 && now < a.until) && m.has(PMD_HURT)) return PMD_HURT;
   if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn by playPose
-  if (now > a.until) behNext(a, m, now);
+  if (held(p)) {
+    if (a.mode === 1 || now > a.until) { a.mode = 0; a.t0 = now; a.until = now + 600; }
+  } else if (now > a.until) behNext(a, m, now);
   if (a.mode !== 1) a.walkLast = 0;
   if (a.mode === 1) {
     const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
@@ -285,6 +299,7 @@ function renderWorld(now) {
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m) : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
     const alert = !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
+    if (p.uid === ui.sel) continue;  // its name tag is there
     if (timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
     else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
   }
@@ -304,7 +319,7 @@ function renderWorld(now) {
 
   const p = selected();
   if (p && p.evolving()) { drawEvolveFX(p, now); return; }
-  if (p) drawCarePanel(p, now); else drawDock(now);
+  if (p) drawCare(p, now); else drawDock(now);
   drawCelebration();
   drawOverlays(p);
 }
@@ -325,81 +340,71 @@ function drawDock(now) {
   ctext(`${game.ownedCount()}/${RULES.maxOwned}`, DOCK_APPS.y - 8, 1.6, '#fff', CX + 80);
 }
 
-// ---- care panel (a pet is selected)
-const BUTTONS = [[140, 404, 'ICON_FOOD'], [202, 416, 'TOY'], [264, 416, 'ICON_LIGHT'], [326, 404, 'ICON_CLEAN']];
-const PANEL_Y = 296;
-const EVO_BTN = { x: CX - 120, y: 228, w: 240, h: 52 };
-const FAR_BTN = { x: CX - 190, y: 230, w: 380, h: 50 };
+// ---- care buttons around the tapped pet. Each ring shows the need its button fills.
+const CARE = [
+  { icon: 'ICON_FOOD', need: 'fullness' }, { icon: 'TOY', need: 'joy' },
+  { icon: 'ICON_LIGHT', need: 'energy' }, { icon: 'ICON_CLEAN', need: 'hygiene' },
+];
+const FOODS = ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'];
+const CARE_MS = 5000;  // they close by themselves
+const DECIDE = { x: CX - 128, y: 372, w: 256, h: 48 };  // evolve / goodbye, at the bottom of the screen
+const deciding = (p) => !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton());
 
-function statusMsg(p) {
-  if (p.evolving()) return STR.EVOLVING;
-  if (ui.bath && ui.bath.uid === p.uid) return 'Splish splash!';
-  if (p.sleeping) return 'Zzz...';
-  if (p.eating()) return STR.EATING;
-  if (playground.toys.has(p.uid)) return 'Playing with the ball!';
-  if (playground.busy(p.uid)) return 'Playing with a friend!';
-  if (p.showHeart()) return STR.LIKES;
-  if (p.fullness < 25) return STR.HUNGRY;
-  if (p.hygiene < 25) return STR.NEEDS_BATH;
-  if (p.energy < 25) return STR.EXHAUSTED;
-  if (p.joy < 25) return STR.SAD;
-  if (p.weight > 60) return STR.CHUBBY;
-  if (p.shiny && p.ageMinutes < 15) return STR.IS_SHINY;
-  return STR.HAPPY;
+function careTag(p) {
+  if (!p.isEgg()) return fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
+  const r = p.eggRarity();
+  return r === R_LEGENDARIO ? STR.EGG_LEGEND : r >= R_RARO ? STR.EGG_RARE : [STR.EGG_TOUCH, STR.EGG_MOVES][p.eggCracks()] || STR.EGG_ALMOST;
 }
-
-function miniBar(x, y, label, val) {
-  text(label, x, y, 1.5, UI.UI_INK);
-  const bx = x + 42, bw = 70, bh = 11;
-  const fill = val >= 50 ? UI.UI_BAR_OK : val >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD;
-  fillRound(bx, y + 1, bw, bh, 3, UI.UI_TRACK);
-  const fw = ((bw - 4) * val) / 100;
-  if (fw > 0) fillRound(bx + 2, y + 3, fw, bh - 4, 2, fill);
+function careSpots(p) {
+  const a = actorOf(p), m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1;
+  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20, deciding(p) ? DECIDE.y - 8 : W);
 }
+function careButtonAt(p, x, y) {  // 0..3, or -1
+  if (p.isEgg()) return -1;
+  return careSpots(p).spots.findIndex(([bx, by]) => Math.hypot(x - bx, y - by) <= BTN_R + 5);
+}
+const inDecide = (p, x, y) => deciding(p) && x >= DECIDE.x && x <= DECIDE.x + DECIDE.w && y >= DECIDE.y && y <= DECIDE.y + DECIDE.h;
 
-function drawCarePanel(p, now) {
-  g.save();
-  fillRound(-10, PANEL_Y, W + 20, W, 26, 'rgba(242,239,225,0.96)');
-  line(40, PANEL_Y, W - 40, PANEL_Y, 'rgba(42,42,54,0.15)', 2);
-  if (p.isEgg()) {
-    const msg = [STR.EGG_TOUCH, STR.EGG_MOVES][p.eggCracks()] || STR.EGG_ALMOST;
-    ctext(STR.EGG_HDR, PANEL_Y + 14, 2.4, UI.UI_INK);
-    ctext(msg, PANEL_Y + 44, 1.8, UI.UI_INK);
-    if (p.eggRarity() >= R_RARO) {
-      const leg = p.eggRarity() === R_LEGENDARIO;
-      ctext(leg ? STR.EGG_LEGEND : STR.EGG_RARE, PANEL_Y + 70, 1.8, leg ? UI.UI_BAR_WARN : PAL.B);
+function drawCare(p, now) {
+  if (ui.choiceKind || ui.confirmUntil) return;  // a question is on top
+  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), tw = textW(name, 1.8) + 20;
+  fillRound(tx - tw / 2, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
+  ctext(name, ty + 5, 1.8, '#fff', tx);
+  if (p.isEgg()) return;
+  const mx = (spots[0][0] + spots[1][0]) / 2, my = (spots[0][1] + spots[2][1]) / 2;
+  const k = Math.min(1, 0.4 + (now - ui.selT0) / 200);  // they pop out from the pet
+  spots.forEach(([bx, by], i) => {
+    const x = mx + (bx - mx) * k, y = my + (by - my) * k, off = p.sleeping && i !== 2, v = p[CARE[i].need];
+    fillCircle(x, y + 2, BTN_R, 'rgba(0,0,0,0.25)');
+    fillCircle(x, y, BTN_R, '#fffdf4');
+    if (ui.feeding) { drawMap(FOODS[i], x - 16, y - 16, 2); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
+    g.globalAlpha = off ? 0.3 : 1;
+    if (i === 1) drawToy(x, y, 12, 0.4); else drawMap(CARE[i].icon, x - 16, y - 16, 2);
+    g.globalAlpha = 1;
+    strokeCircle(x, y, BTN_R - 2.5, UI.UI_TRACK, 5);
+    if (v > 0) {
+      g.beginPath(); g.arc(x, y, BTN_R - 2.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(100, v)) / 100);
+      g.strokeStyle = v >= 50 ? UI.UI_BAR_OK : v >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD; g.lineWidth = 5; g.stroke();
     }
-    ctext('tap the egg to help it hatch', PANEL_Y + 98, 1.4, UI.UI_TRACK);
-    g.restore();
-    return;
-  }
-  const d = DEX[p.speciesId];
-  const name = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
-  ctext(name, PANEL_Y + 8, textW(name, 2.2) > 300 ? 1.8 : 2.2, d.accent);
-  ctext(statusMsg(p), PANEL_Y + 30, 1.5, UI.UI_INK);
-  miniBar(108, PANEL_Y + 50, STR.BAR_FOOD, p.fullness);
-  miniBar(244, PANEL_Y + 50, STR.BAR_JOY, p.joy);
-  miniBar(108, PANEL_Y + 67, STR.BAR_ENE, p.energy);
-  miniBar(244, PANEL_Y + 67, STR.BAR_HYG, p.hygiene);
-  BUTTONS.forEach(([cx, cy, icon], i) => {
-    const off = p.sleeping && i !== 2;
-    fillRound(cx - 22, cy - 22, 44, 44, 12, off ? '#e6e1d2' : '#fff');
-    strokeRound(cx - 22, cy - 22, 44, 44, 12, UI.UI_INK);
-    if (!off && icon === 'TOY') drawToy(cx, cy, 13, playground.toys.has(p.uid) ? now / 250 : 0.4);
-    else if (!off) drawMap(icon, cx - 16, cy - 16, 2);
   });
-  g.restore();
-  // decisions float above the panel
-  if (p.wantEvolveButton()) {
-    const k = 5 * Math.sin(now * 0.006);
-    fillRound(EVO_BTN.x - k, EVO_BTN.y - k, EVO_BTN.w + 2 * k, EVO_BTN.h + 2 * k, 16, UI.UI_BAR_BAD);
-    strokeRound(EVO_BTN.x - k + 3, EVO_BTN.y - k + 3, EVO_BTN.w + 2 * k - 6, EVO_BTN.h + 2 * k - 6, 13, '#fff');
-    ctext(STR.EVO_TAP, EVO_BTN.y + 14, 2.6, '#fff');
-  } else if (p.canRunawayNow() || p.wantFarewellButton()) {
-    const run = p.canRunawayNow();
-    fillRound(FAR_BTN.x, FAR_BTN.y, FAR_BTN.w, FAR_BTN.h, 14, run ? C(0x3a, 0x44, 0x5a) : UI.UI_BAR_WARN);
-    ctext(fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p)), FAR_BTN.y + 17, 1.7, run ? C(0xc8, 0xd2, 0xe0) : UI.UI_INK);
+  if (!deciding(p)) return;
+  const b = DECIDE, evo = p.wantEvolveButton(), run = !evo && p.canRunawayNow();
+  const label = evo ? STR.EVO_TAP : fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p));
+  const n = evo ? 2.6 : Math.min(1.7, (1.7 * (b.w - 20)) / textW(label, 1.7));
+  fillRound(b.x, b.y, b.w, b.h, 16, evo ? UI.UI_BAR_BAD : run ? C(0x3a, 0x44, 0x5a) : UI.UI_BAR_WARN);
+  strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 13, evo ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(now * 0.006)})` : 'rgba(255,255,255,0.4)');
+  ctext(label, b.y + b.h / 2 - 4.25 * n, n, evo ? '#fff' : run ? C(0xc8, 0xd2, 0xe0) : UI.UI_INK);
+}
+function careTap(p, i) {
+  if (ui.feeding) {
+    if (i === 3) p.feedCandy(); else p.feedBerry(i);
+    sfx('eat'); closeCare(); return;
   }
+  if (p.sleeping && i !== 2) { toast('It is sleeping'); sfx('deny'); return; }
+  sfx('tap');
+  if (i === 0) { ui.feeding = true; return; }
+  if (i === 1) { if (!giveToy(p)) return; } else if (i === 2) p.toggleLight(); else startBath(p);
+  closeCare();
 }
 
 function drawCelebration() {
@@ -419,14 +424,6 @@ function drawCelebration() {
 }
 
 function drawOverlays(p) {
-  if (ui.feedMenuUntil) {
-    if (!timeLeft(ui.feedMenuUntil) || !p) ui.feedMenuUntil = 0;
-    else {
-      fillRound(101, 238, 264, 64, 14, '#fff');
-      strokeRound(101, 238, 264, 64, 14, UI.UI_INK);
-      ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'].forEach((ic, i) => drawMap(ic, 110 + i * 66, 246, 3));
-    }
-  }
   if (ui.confirmUntil) {
     if (!timeLeft(ui.confirmUntil) || !p) ui.confirmUntil = 0;
     else {
@@ -889,7 +886,7 @@ function nestTap(x, y) {
     const egg = game.takeNestEgg();
     sfx('hatch');
     ui.screen = 'world';
-    if (game.pets.includes(egg)) ui.sel = egg.uid;
+    if (game.pets.includes(egg)) openCare(egg);
     else toast('Habitat full: egg sent to reserve');
     return;
   }
@@ -1107,7 +1104,7 @@ function cardTap(x, y) {
   ui.screen = 'world';
   if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) openTraining(p);
   else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
-    ui.sel = p.uid; ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
+    openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
   }
 }
 
@@ -1255,49 +1252,26 @@ function worldTap(x, y) {
     ui.confirmUntil = 0;
     return;
   }
-  if (ui.feedMenuUntil && p) {
-    if (timeLeft(ui.feedMenuUntil) && y >= 238 && y <= 302 && x >= 101 && x < 365) {
-      const item = Math.floor((x - 101) / 66);
-      if (item === 3) p.feedCandy(); else p.feedBerry(item);
-      sfx('eat');
+  if (p) {  // care buttons
+    const i = careButtonAt(p, x, y);
+    if (i >= 0) { careTap(p, i); return; }
+    if (inDecide(p, x, y)) {
+      if (p.wantEvolveButton()) ui.choiceKind = 1;
+      else if (p.canRunawayNow()) { p.startRunaway(); return; }
+      else ui.choiceKind = 2;
+      ui.choiceUntil = millis() + 12000; return;
     }
-    ui.feedMenuUntil = 0;
-    return;
-  }
-  if (p && !p.isEgg()) {
-    if (p.wantEvolveButton() && x >= EVO_BTN.x && x <= EVO_BTN.x + EVO_BTN.w && y >= EVO_BTN.y && y <= EVO_BTN.y + EVO_BTN.h) {
-      ui.choiceKind = 1; ui.choiceUntil = millis() + 12000; return;
-    }
-    if ((p.canRunawayNow() || p.wantFarewellButton()) && x >= FAR_BTN.x && x <= FAR_BTN.x + FAR_BTN.w && y >= FAR_BTN.y && y <= FAR_BTN.y + FAR_BTN.h) {
-      if (p.canRunawayNow()) p.startRunaway(); else { ui.choiceKind = 2; ui.choiceUntil = millis() + 12000; }
-      return;
-    }
-  }
-  if (p && y >= PANEL_Y) {  // care panel
-    if (p.isEgg()) return;
-    for (let i = 0; i < 4; i++) {
-      const [cx, cy] = BUTTONS[i];
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= 30 * 30) {
-        sfx('tap');
-        if (i === 0) { if (!p.sleeping) ui.feedMenuUntil = millis() + 6000; }
-        else if (i === 1) giveToy(p);
-        else if (i === 2) p.toggleLight();
-        else startBath(p);
-        return;
-      }
-    }
-    return;
   }
   if (!p && Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); ui.screen = 'apps'; return; }
   if (!p && game.nestReady() && Math.hypot(x - DOCK_NEST.x, y - DOCK_NEST.y) <= DOCK_NEST.r + 6) { sfx('tap'); ui.screen = 'nest'; return; }
   const hit = petAt(x, y);
   if (hit) {
-    if (hit.isEgg()) { hit.eggTap(); sfx('tap'); ui.sel = hit.uid; return; }
+    if (hit.isEgg()) { hit.eggTap(); sfx('tap'); openCare(hit); return; }
     if (hit.uid === ui.sel) petPet(hit);
-    else { ui.sel = hit.uid; sfx('tap'); }
+    else { openCare(hit); sfx('tap'); }
     return;
   }
-  ui.sel = 0;  // tapped the ground: close the panel
+  closeCare();  // tapped the ground
 }
 
 function onTap(x, y) {
@@ -1306,7 +1280,7 @@ function onTap(x, y) {
   if (st) {
     for (let i = 0; i < 3; i++) {
       const ry = 110 + i * 78;
-      if (x >= 70 && x <= 396 && y >= ry && y <= ry + 70) { st.chooseStarter([1, 4, 7][i]); ui.sel = st.uid; sfx('tap'); break; }
+      if (x >= 70 && x <= 396 && y >= ry && y <= ry + 70) { st.chooseStarter([1, 4, 7][i]); openCare(st); sfx('tap'); break; }
     }
     return;
   }
@@ -1352,7 +1326,7 @@ function onSwipe(dir) {  // dir +1 = right
 let touch = null;
 // petting by stroking works on the plain habitat view, with no menu on top
 const canStroke = () => !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
-  !ui.choiceKind && !ui.confirmUntil && !ui.feedMenuUntil && !ui.bath;
+  !ui.choiceKind && !ui.confirmUntil && !ui.bath;
 function toLogical(e) {
   const r = canvas.getBoundingClientRect();
   return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * W) / r.height];
@@ -1363,7 +1337,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const [x, y] = toLogical(e);
   ui.actTaps++;
   touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
-  if (ui.screen === 'world' && canStroke() && y < (ui.sel ? PANEL_Y : W)) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
+  const s = selected(), onMenu = s && (careButtonAt(s, x, y) >= 0 || inDecide(s, x, y));
+  if (ui.screen === 'world' && canStroke() && !onMenu) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
   if (ui.train) { trainingPress(x, y); touch = null; }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -1403,7 +1378,7 @@ function checkHold(now) {  // hold a selected pet 3 s = release dialog
   }
 }
 window.addEventListener('keydown', (e) => {
-  const m = { ArrowLeft: () => onSwipe(-1), ArrowRight: () => onSwipe(1), ArrowUp: () => onSwipeV(-1), ArrowDown: () => onSwipeV(1), Escape: () => { ui.screen = 'world'; ui.sel = 0; } };
+  const m = { ArrowLeft: () => onSwipe(-1), ArrowRight: () => onSwipe(1), ArrowUp: () => onSwipeV(-1), ArrowDown: () => onSwipeV(1), Escape: () => { ui.screen = 'world'; closeCare(); } };
   if (m[e.key] && document.getElementById('rename').hidden) { audio.unlock(); m[e.key](); e.preventDefault(); }
 });
 
@@ -1430,7 +1405,8 @@ function frame() {
   game.update(now);
   if (ui.sel && !petByUid(ui.sel)) ui.sel = 0;
   for (const uid of actors.keys()) if (!petByUid(uid)) actors.delete(uid);
-  if (ui.sel && now - ui.lastTouch > 30000 && !ui.feedMenuUntil && !ui.choiceKind && !ui.confirmUntil) ui.sel = 0;  // panel auto-hides
+  if (touch) ui.lastTouch = now;
+  if (ui.sel && now - ui.lastTouch > CARE_MS && !ui.choiceKind && !ui.confirmUntil) closeCare();
   checkHold(now);
   updatePlay(now);
   render(now);
@@ -1447,7 +1423,7 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 game.load();
-window.__tp = { game, ui, actors, RULES, playground };
+window.__tp = { game, ui, actors, RULES, playground, careSpots };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

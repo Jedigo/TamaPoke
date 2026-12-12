@@ -92,6 +92,37 @@ test('reset: the old game is not written back while the page reloads', opt, asyn
   await open();  // and it stays that way
   assert.deepEqual(await ev(`[__tp.game.ownedCount(),localStorage.getItem('tp.world')]`), [1, null]);
 });
+test('care buttons: they open around a pet, work and go away', opt, async () => {
+  await seed(v3()); await open(); await tap(233, 386);
+  // one awake pet in the middle of the habitat, the others out of the way
+  await ev(`(()=>{const {game,actors}=__tp;game.pets.forEach((p,i)=>{const a=actors.get(p.uid);p.sleeping=false;p.energy=60;p.fullness=40;p.hygiene=40;p.joy=40;a.mode=0;a.until=Date.now()+60000;if(i){a.x=60;a.y=220+i*40}else{a.x=250;a.y=300}})})()`);
+  const uid = await ev('__tp.game.pets[0].uid');
+  const body = [250, 290], openIt = async () => { await tap(...body); await sleep(250); assert.equal(await ev('__tp.ui.sel'), uid); };
+  const press = async (i) => {
+    const found = await ev(`__tp.careSpots(__tp.game.pets[0]).spots`); await tap(...found[i]);
+  };
+  await openIt();
+  await ev(`(()=>{const a=__tp.actors.get(${uid});a.mode=1;a.tx=150;a.ty=300;a.until=Date.now()+9000})()`);  // it was walking
+  await sleep(400);
+  assert.equal(await ev(`__tp.actors.get(${uid}).x`), 250, 'it stands still while the buttons are open');
+  await press(0); assert.equal(await ev('__tp.ui.feeding'), true);
+  await press(3); assert.deepEqual(await ev('[__tp.game.pets[0].fullness>=49,__tp.ui.sel,__tp.ui.feeding]'), [true, 0, false]);
+  const still = `(()=>{const a=__tp.actors.get(${uid});a.x=250;a.y=300;a.mode=0;a.until=Date.now()+60000})()`;
+  await ev(still); await openIt(); await press(2);
+  assert.deepEqual(await ev('[__tp.game.pets[0].sleeping,__tp.ui.sel]'), [true, 0]);
+  await openIt(); await press(3);
+  assert.deepEqual(await ev('[!!__tp.ui.bath,__tp.ui.sel]'), [false, uid], 'no bath while asleep');
+  await press(2); assert.equal(await ev('__tp.game.pets[0].sleeping'), false);
+  await until('!__tp.game.pets[0].eating()');  // no toy with its mouth full
+  await ev(still); await openIt(); await press(1);
+  assert.deepEqual(await ev(`[__tp.playground.toys.has(${uid}),__tp.ui.sel]`), [true, 0]);
+  await ev(`__tp.playground.clear();${still}`); await openIt(); await press(3);
+  assert.equal(await ev('!!__tp.ui.bath'), true);
+  await until('!__tp.ui.bath'); assert.equal(await ev('__tp.game.pets[0].hygiene>=99'), true);
+  await ev(still); await openIt(); await tap(233, 440); assert.equal(await ev('__tp.ui.sel'), 0, 'the ground closes them');
+  await ev(still); await openIt(); await sleep(3500); assert.equal(await ev('__tp.ui.sel'), uid);
+  await sleep(2000); assert.equal(await ev('__tp.ui.sel'), 0, 'they close by themselves');
+});
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');
