@@ -1,0 +1,78 @@
+// Canvas drawing helpers shared by every screen (466x466 logical space).
+import { PAL, MAPS } from './data.js';
+
+export const W = 466, CX = 233, CY = 233;
+export const canvas = document.getElementById('screen');
+export const g = canvas.getContext('2d');
+export const INK_K = PAL.k;
+
+export function resize() {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const size = canvas.getBoundingClientRect().width;
+  canvas.width = canvas.height = Math.round(size * dpr);
+  g.setTransform(canvas.width / W, 0, 0, canvas.height / W, 0, 0);
+  g.imageSmoothingEnabled = false;
+}
+
+export const toHex = (r, gg, b) => '#' + [r, gg, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+export const C = toHex;
+const hexToRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export function lerpCol(a, b, i, n) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return toHex(...A.map((v, k) => Math.round(v + ((B[k] - v) * i) / n)));
+}
+
+export function fillRect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+export function fillRound(x, y, w, h, r, c) { rr(x, y, w, h, r); g.fillStyle = c; g.fill(); }
+export function strokeRound(x, y, w, h, r, c, lw = 2) { rr(x + 0.5, y + 0.5, w - 1, h - 1, r); g.strokeStyle = c; g.lineWidth = lw; g.stroke(); }
+export function fillCircle(x, y, r, c) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+export function strokeCircle(x, y, r, c, lw = 2) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.strokeStyle = c; g.lineWidth = lw; g.stroke(); }
+export function fillEllipse(x, y, rx, ry, c) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+export function fillTri(x0, y0, x1, y1, x2, y2, c) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x2, y2); g.closePath(); g.fillStyle = c; g.fill(); }
+export function line(x0, y0, x1, y1, c, lw = 2) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = c; g.lineWidth = lw; g.stroke(); }
+
+// text: size n ~ the firmware's GFX textsize
+export const font = (n) => `bold ${Math.round(8.5 * n)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+export function textW(s, n) { g.font = font(n); return g.measureText(s).width; }
+export function text(s, x, y, n, c) { g.font = font(n); g.fillStyle = c; g.textBaseline = 'top'; g.fillText(s, x, y); }
+export function ctext(s, y, n, c, cx = CX) { text(s, cx - textW(s, n) / 2, y, n, c); }
+export function fmt(s, ...a) { let i = 0; return s.replace(/%(?:l?u|d|s)/g, () => String(a[i++])); }
+export function emoji(s, x, y, px) {
+  g.font = `${px}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(s, x, y); g.textAlign = 'left';
+}
+
+// pixel-art maps (species.h) prerendered to canvases
+const mapCache = {};
+function mapCanvas(name, sil) {
+  const key = name + (sil ? '#s' : '');
+  if (mapCache[key]) return mapCache[key];
+  const rows = MAPS[name], n = rows.length, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const cg = c.getContext('2d');
+  for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) {
+    const ch = rows[r][x];
+    if (ch === '.') continue;
+    cg.fillStyle = sil ? INK_K : PAL[ch] || INK_K;
+    cg.fillRect(x, r, 1, 1);
+  }
+  return (mapCache[key] = c);
+}
+export function drawMap(name, x, y, s, sil = false) {
+  const c = mapCanvas(name, sil);
+  g.drawImage(c, Math.round(x), Math.round(y), c.width * s, c.height * s);
+}
+export function drawThumb(t, x, y, s, sil, cell = 80) {
+  g.drawImage(sil ? t.sil : t.normal, x + (cell - t.w * s) / 2, y + (cell - t.h * s) / 2, t.w * s, t.h * s);
+}
+
+// speech bubble with a tail pointing down at (x, y)
+export function bubble(s, x, y, n = 1.6) {
+  const w = textW(s, n) + 14, h = 8.5 * n + 10;
+  const bx = Math.max(30, Math.min(W - 30 - w, x - w / 2)), by = y - h - 8;
+  fillRound(bx, by, w, h, 8, '#ffffff');
+  fillTri(x - 5, by + h - 1, x + 5, by + h - 1, x, by + h + 7, '#ffffff');
+  strokeRound(bx, by, w, h, 8, 'rgba(42,42,54,0.6)', 1.5);
+  text(s, bx + 7, by + 5, n, '#2a2a36');
+}

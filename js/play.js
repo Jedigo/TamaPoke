@@ -1,0 +1,143 @@
+// Joy in the habitat: toys and pets playing together (DESIGN.md §5d). Pure logic,
+// no drawing and no storage. It moves the actors ({x, y}) and says which action each
+// one shows; the UI draws that. Numbers: RULES.joy (rules.js).
+//
+// field: { walkable(x, y), clearPath(x0, y0, x1, y1), randomSpot() } for the scene.
+import { RULES } from './rules.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// can this pet play right now? Social play also wants it in reasonable shape.
+export const canPlay = (p) => !p.isEgg() && !p.sleeping && !p.ceremony && !p.evolving() && !p.eating();
+const feelsSocial = (p) => canPlay(p) && p.fullness >= RULES.joy.social.minNeeds && p.hygiene >= RULES.joy.social.minNeeds && p.energy >= RULES.joy.social.minNeeds;
+
+// a reachable spot about `min`..`max` away
+function spotFrom(a, field, min, max) {
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = field.randomSpot(), d = Math.hypot(x - a.x, y - a.y);
+    if (d >= min && d <= max && field.clearPath(a.x, a.y, x, y)) return { x, y };
+  }
+  return null;
+}
+// walk straight to t; true when there
+function walk(a, t, speed, dt) {
+  const d = dist(a, t), step = (speed * dt) / 1000;
+  if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; return true; }
+  a.pose = { act: t.x >= a.x ? 'right' : 'left' };
+  a.x += ((t.x - a.x) / d) * step; a.y += ((t.y - a.y) / d) * step;
+  return false;
+}
+
+export class Playground {
+  constructor(rand = Math.random) {
+    this.rand = rand;
+    this.toys = new Map();   // uid -> toy session
+    this.social = null;      // one pair at a time
+    this.nextTry = 0;
+    this.rested = new Map();  // uid -> when it may start social play again
+  }
+  busy(uid) { return this.toys.has(uid) || (!!this.social && (this.social.a === uid || this.social.b === uid)); }
+  // call when the scene changes: everybody is placed somewhere else
+  clear() { this.toys.clear(); this.social = null; }
+
+  // ---- toy: the pet chases the ball and bats it around, on its own
+  giveToy(p, actor, field) {
+    if (!canPlay(p)) return false;
+    if (this.social && this.busy(p.uid)) this.endSocial();
+    const s = spotFrom(actor, field, 40, 130) || { x: actor.x, y: actor.y };
+    this.toys.set(p.uid, { ball: { x: s.x, y: s.y, roll: 0 }, goal: null, hits: 0, wait: 500, hop: 0, scene: 0 });
+    return true;
+  }
+  stepToy(p, a, t, field, dt) {
+    const c = RULES.joy.toy;
+    if (t.goal) {  // the ball rolls to where it was knocked
+      const d = dist(t.ball, t.goal), step = (c.ballSpeed * dt) / 1000;
+      if (d <= step) { t.ball.x = t.goal.x; t.ball.y = t.goal.y; t.goal = null; }
+      else { const k = step / d, dx = t.goal.x - t.ball.x; t.ball.x += dx * k; t.ball.y += (t.goal.y - t.ball.y) * k; t.ball.roll += (Math.sign(dx) || 1) * step / 9; }
+    }
+    if (t.wait > 0) { t.wait -= dt; a.pose = { act: t.hop ? 'hop' : 'idle', t: t.hop += dt }; return false; }
+    t.hop = 0;
+    if (t.hits >= c.hits) return true;
+    if (!walk(a, t.ball, c.speed, dt)) return false;
+    t.hits++; t.hop = 1; t.wait = 650;
+    t.goal = spotFrom(t.ball, field, 50, 140);
+    p.addJoy(c.joyPerHit);
+    return false;
+  }
+
+  // ---- social play: one pet walks up to another, then they hop together or chase
+  trySocial(pets, actors, field, now) {
+    const c = RULES.joy.social;
+    if (now < this.nextTry) return;
+    const first = !this.nextTry;
+    this.nextTry = now + c.checkSec * 1000;
+    if (first || this.social || this.rand() > c.chance) return;
+    const free = pets.filter((p) => feelsSocial(p) && !this.busy(p.uid) && now >= (this.rested.get(p.uid) || 0));
+    if (free.length < 2) return;
+    const i = Math.floor(this.rand() * free.length), a = free.splice(i, 1)[0], b = free[Math.floor(this.rand() * free.length)];
+    const A = actors.get(a.uid), B = actors.get(b.uid);
+    if (A && B) this.startSocial(a, b, A, B, field, this.rand() < 0.5 ? 'hop' : 'chase');
+  }
+  startSocial(a, b, A, B, field, kind) {
+    for (const side of A.x <= B.x ? [-1, 1] : [1, -1]) {  // a free place next to the other one
+      const t = { x: B.x + side * RULES.joy.social.gap, y: B.y };
+      if (!field.walkable(t.x, t.y) || !field.clearPath(A.x, A.y, t.x, t.y)) continue;
+      this.social = { a: a.uid, b: b.uid, kind, phase: 'meet', meet: t, time: 0, legs: 0, trail: [], goal: null };
+      return true;
+    }
+    return false;
+  }
+  endSocial() { this.social = null; }
+  stepSocial(pets, actors, field, now, dt) {
+    const s = this.social, c = RULES.joy.social;
+    const a = pets.find((p) => p.uid === s.a), b = pets.find((p) => p.uid === s.b), A = actors.get(s.a), B = actors.get(s.b);
+    if (!a || !b || !A || !B || !canPlay(a) || !canPlay(b)) { this.endSocial(); return null; }
+    s.time += dt;
+    A.pose = { act: 'idle' }; B.pose = { act: 'idle' };
+    if (s.phase === 'meet') {
+      if (walk(A, s.meet, c.walkSpeed, dt)) { s.phase = s.kind; s.time = 0; return { kind: 'met', a, b }; }
+      if (s.time > 15000) this.endSocial();
+    } else if (s.phase === 'hop') {  // take turns hopping
+      const beat = Math.floor(s.time / 600), who = beat % 2 ? B : A;
+      who.pose = { act: 'hop', t: s.time % 600 };
+      if (beat >= c.hops) s.phase = 'finish', s.time = 0;
+    } else if (s.phase === 'chase') {  // B runs away, A follows the same path
+      if (!s.goal) {
+        s.goal = s.legs < c.legs ? spotFrom(B, field, 60, 170) : null;
+        s.legs++;
+        if (s.goal) s.trail.push({ x: B.x, y: B.y });
+      }
+      if (s.goal) { if (walk(B, s.goal, c.runSpeed, dt)) s.goal = null; }
+      const next = s.trail[0] || B;
+      if (s.time > 500 && (s.trail.length || dist(A, B) > c.gap) && walk(A, next, c.runSpeed * 0.95, dt)) s.trail.shift();
+      if ((!s.goal && s.legs > c.legs && !s.trail.length && dist(A, B) <= c.gap) || s.time > 20000) { s.phase = 'finish'; s.time = 0; }
+    } else {  // both are happy; only now do they get the joy
+      A.pose = { act: 'pose', t: s.time }; B.pose = { act: 'pose', t: s.time };
+      if (s.time >= 1200) {
+        for (const p of [a, b]) {
+          p.addJoy(c.joy, true);
+          this.rested.set(p.uid, now + (c.restMin + this.rand() * c.restExtraMin) * 60000);
+        }
+        this.endSocial();
+        return { kind: 'played', a, b };
+      }
+    }
+    return null;
+  }
+
+  // Advance everything. Returns events for the UI: {kind: 'toyDone'|'met'|'played', ...}
+  update(pets, actors, field, now, dt) {
+    const out = [];
+    dt = Math.min(dt, 100);  // the app was in the background: don't jump
+    for (const a of actors.values()) a.pose = null;
+    for (const [uid, t] of this.toys) {
+      const p = pets.find((q) => q.uid === uid), a = actors.get(uid);
+      if (!p || !a || !canPlay(p)) { this.toys.delete(uid); continue; }
+      a.pose = { act: 'idle' };
+      if (this.stepToy(p, a, t, field, dt)) { this.toys.delete(uid); p.finishToy(); out.push({ kind: 'toyDone', a: p }); }
+    }
+    this.trySocial(pets, actors, field, now);
+    if (this.social) { const e = this.stepSocial(pets, actors, field, now, dt); if (e) out.push(e); }
+    return out;
+  }
+}

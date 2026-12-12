@@ -1,0 +1,28 @@
+// Offline support: app shell precached, sprites cached the first time they load.
+const VERSION = 'tp-1aabb1a';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
+  'js/main.js', 'js/version.js', 'js/pet.js', 'js/game.js', 'js/gfx.js', 'js/scenes.js', 'js/rules.js', 'js/growth.js', 'js/migrate.js', 'js/reserve.js', 'js/battle.js', 'js/play.js', 'js/minigames.js', 'js/trainui.js', 'js/data.js', 'js/sprites.js', 'js/audio.js', 'mons/thumbs.bin'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const sprite = e.request.url.includes('/mons/');
+  e.respondWith(caches.open(VERSION).then(async (c) => {
+    const hit = await c.match(e.request);
+    if (hit && sprite) return hit;  // sprites never change: cache-first
+    try {  // shell: network-first so updates land, cache as fallback
+      const res = await fetch(e.request, { cache: 'no-cache' });  // revalidate, don't trust the HTTP cache
+      if (res.ok) c.put(e.request, res.clone());
+      return res;
+    } catch (err) {
+      if (hit) return hit;
+      throw err;
+    }
+  }));
+});

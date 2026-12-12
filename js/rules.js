@@ -1,0 +1,162 @@
+// Game rules that are still being decided live here, in one place, so they can
+// change without touching the game code. See app/DESIGN.md for what is approved
+// and what is only provisional.
+//
+// Playtest overrides (URL): ?reserve=rest  switches the reserve simulation.
+
+const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+
+export const RULES = {
+  // ---- approved: capacity
+  maxActive: 3,    // pets living (and roaming) in the habitat
+  maxReserve: 3,   // pets kept off-screen
+  get maxOwned() { return this.maxActive + this.maxReserve; },
+
+  // ---- NOT decided: what happens to a pet while it sits in reserve.
+  // 'stasis' (temporary default): time stops for it. No aging, no needs
+  //          dropping, no care needed. Back in the habitat it resumes exactly
+  //          where it left off.
+  // 'rest':  it recovers instead of decaying: energy refills, the other needs
+  //          hold steady, no mess, no care mistakes. Aging is a separate switch.
+  reserveMode: q.get('reserve') === 'rest' ? 'rest' : 'stasis',
+  reserveRest: { energyPerMin: 1, ages: false },
+
+  // ---- approved: no mandatory endings
+  // The firmware's automatic/prompted endings are switched off. Retirement will
+  // replace them once its rules are approved.
+  farewellEnding: false,  // firmware: final form + 3 days -> farewell prompt
+  runawayEnding: false,   // firmware: 60 min fully neglected -> runs away
+
+  // ---- existing feature, pending review: hold a pet 3 s -> confirm -> it leaves
+  // for good. Kept because it is the only way to free a slot until retirement
+  // exists. Set to false to turn it off.
+  allowRelease: true,
+
+  // ---- growth (APPROVED 2026-12-12; the numbers are first playtest values)
+  growth: {
+    maxLevel: 100,
+    // XP from level L to L+1 = base + linear*L + square*L^2. Cheap early levels,
+    // then about 2 activities per level because rewards grow with level too.
+    xpCurve: { base: 20, linear: 5, square: 0.03 },
+    battleXp: { base: 20, perFoeLevel: 3, lossShare: 0.4 },  // win = base + perFoeLevel * wild level
+    trainingXp: { base: 12, perLevel: 2 },                   // same for any rating, even at full capacity
+    milestones: [16, 36, 50, 100],  // levels where the pace so far is recorded (for balancing)
+  },
+
+  // ---- training (APPROVED 2026-12-12)
+  training: {
+    totalCap: 100,        // lifetime points per pet
+    statCap: 50,          // per stat
+    points: { poor: 1, good: 2, excellent: 3 },
+    energy: 10,           // paid when a session starts, so restarting is never free
+    minEnergy: 10,
+    fullness: 5,          // hunger per finished session
+    // what points do to a stat: 'linear' = 1 + points*perPoint, 'compound' = same
+    // value at 25 points but accelerating. Compared with tools/balance.mjs
+    // (DESIGN.md §5b): linear keeps species differences better.
+    scaling: 'linear',
+    perPoint: 1 / 75,     // 25 points = +33%: a quarter of the final stat
+    weightLoss: 4,        // a chubby pet slims down a little each session
+    // the exercises (minigames.js). Scores are 0..1; good/excellent are the thresholds.
+    games: {
+      atk: {  // Power Strike
+        strikes: 6, readyMs: 1600,
+        sweepMs: 1150, speedUp: 0.93,  // one way across the bar; 7% faster each strike
+        maxSweeps: 4,                  // no tap after two round trips = a miss
+        zone: 0.11, perfect: 0.035,    // half-widths, as a share of the bar
+        strikeMs: 950,                 // blow + swing before the next strike
+        value: { perfect: 3, good: 2, miss: 0 },
+        good: 0.4, excellent: 0.75,
+      },
+      spe: {  // Obstacle Course: judge the distance and jump
+        hurdles: 10, readyMs: 1600, endMs: 900,
+        gapMs: [1050, 1750],           // time between hurdles, random in this range
+        speed: 0.2, speedUp: 1.035,    // px per ms, a bit faster after each hurdle
+        jumpMs: 620, jumpHeight: 78, landMs: 330,  // landMs: no new jump right after landing
+        kinds: [{ w: 12, h: 30 }, { w: 44, h: 24 }],  // a tall fence, a long log
+        margin: 6,                     // forgiveness in px at each side
+        good: 0.6, excellent: 0.85,
+      },
+      def: {  // Guard Practice: guard the side the ball comes from, when it arrives
+        balls: 12, readyMs: 1600, endMs: 900,
+        everyMs: 1050, flightMs: 1150, speedUp: 0.96,  // each ball flies a bit faster
+        guardMs: 380, recoverMs: 220,  // how long a guard holds, then the pause before the next
+        good: 0.5, excellent: 0.85,
+      },
+      hp: {  // Endurance: keep the rhythm; consistency counts, fast tapping costs points
+        beats: 16, countIn: 3, readyMs: 1200, endMs: 700,
+        beatMs: [800, 640],            // first half, second half
+        perfect: 90, ok: 180,          // ms off the beat
+        value: { perfect: 1, good: 0.6 }, extraTap: 0.5,
+        good: 0.5, excellent: 0.8,
+      },
+    },
+  },
+
+  // ---- joy (APPROVED 2026-12-12; numbers are first playtest values). Awake pets lose
+  // about 1 joy per minute. None of this gives XP or training points.
+  joy: {
+    // petting: stroke or tap. It always reacts; joy counts once per restSec, so one
+    // stroke is enough and tapping over and over adds nothing.
+    pet: { joy: 10, bond: 1, restSec: 30, strokePx: 70 },
+    // the ball: the pet plays by itself for about 15 s. Always available.
+    toy: { hits: 6, joyPerHit: 4, bond: 2, speed: 70, ballSpeed: 130 },
+    // pets playing together, only while the app is open. Tried every checkSec with this
+    // chance; then both rest restMin..+restExtraMin. About a third of the joy lost.
+    social: {
+      checkSec: 40, chance: 0.4, restMin: 10, restExtraMin: 10, joy: 6, minNeeds: 25,
+      walkSpeed: 45, runSpeed: 75, gap: 52, hops: 6, legs: 4,
+    },
+  },
+
+  // ---- random eggs (APPROVED 2026-12-12)
+  eggs: {
+    // never a relative of a pet the player owns (habitat, reserve, unhatched eggs).
+    // 'family' = the whole evolution line, 'species' = only the exact species. Random
+    // eggs only: evolving is never restricted.
+    unique: 'family',
+    preferNew: 0.75,  // chance to favor lines not fully discovered; otherwise any species
+  },
+
+  // ---- evolution (APPROVED): level is the only condition, always the player's choice.
+  evolution: {
+    // PLACEHOLDERS: these evolve by stone or trade in the traditional games. Until
+    // items and trading exist they keep the firmware's stand-in level (dex.h).
+    stonePlaceholders: [25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133],
+    tradePlaceholders: [64, 67, 75, 93],
+    branches: { from: 133, to: [134, 135, 136] },  // which branch is picked is also a placeholder
+  },
+
+  // ---- save upgrade v3 -> v4 (APPROVED 2026-12-12)
+  migration: {
+    trainingScale: 0.25, maxPerStat: 25,  // old 0-100 points -> at most 25 each
+    oldPointsPerSession: 18,              // best old punching-bag session, to estimate past sessions
+  },
+
+  // ---- battles (automatic 1v1). Formulas in battle.js; numbers are provisional.
+  battle: {
+    stages: 30,               // challenge ladder length
+    // wild level = 1 + 99 * ((stage-1)/(stages-1))^levelCurve: small steps early
+    levelCurve: 1.6,
+    // wilds have no training up to trainingFrom, then an even build that grows to
+    // trainingMax points per stat at the last stage
+    trainingFrom: 8, trainingMax: 20, trainingCurve: 0.6,  // below 1 = grows sooner
+    easeFrom: 0.8, easeUntil: 8,    // wilds start at 80% strength, full from stage 8
+    bossEvery: 5, bossBonus: 1.04,  // every 5th stage: stronger species, +4% stats
+    lastBonus: 0.97,                // the legendary at the end is strong enough already
+    conditionMax: 0.15,       // care/bond can change performance by at most +-15%
+    form: 0.12,               // each fight, each side is +-12% (good or bad day)
+    power: { base: 4, perLevel: 0.4 },  // damage = power * ATK/DEF * randomness
+    randomness: 0.2,          // damage +-20%
+    critChance: 0.1, critMult: 1.5,
+    maxHitShare: 0.4,         // one hit takes at most 40% of max HP
+    // speed: the faster side goes first, gets a few extra turns and dodges more
+    extraTurns: 0.35,         // turns ratio = (speed ratio)^this; 0 = strictly alternating
+    dodge: { base: 0.07, bySpeed: 0.3, min: 0.03, max: 0.22 },
+    minEnergy: 20,            // too tired below this
+    cost: { energy: 15, fullness: 10 },
+    win: { bond: 3, joy: 10 },
+    lose: { bond: 1, joy: -5 },
+    cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
+  },
+};

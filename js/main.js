@@ -1,0 +1,1486 @@
+// TamaPoke web: a round top-down world with up to 3 pets. Tap a pet to select
+// it (care panel), tap the ground to close the panel, APPS for everything else.
+// Gestures: swipe left/right = Pokedex, up = stat card, down = settings,
+// hold a selected pet 3 s = release.
+import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
+import {
+  millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
+  MOOD_SLEEPING, MOOD_EATING, MOOD_SAD,
+} from './pet.js';
+import { Game } from './game.js';
+import { STATS } from './growth.js';
+import { Playground, canPlay } from './play.js';
+import { MINIGAMES } from './minigames.js';
+import { DRAW, GUARD_AT } from './trainui.js';
+import { RULES } from './rules.js';
+import { BUILD } from './version.js';
+import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS } from './battle.js';
+import {
+  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
+  PMD_NOD, PMD_BREATH,
+} from './sprites.js';
+import { SCENES, sceneCanvas, drawLighting, walkable, clearPath, randomSpot } from './scenes.js';
+import {
+  W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, bubble,
+} from './gfx.js';
+import { audio, sfx } from './audio.js';
+
+window.addEventListener('resize', resize);
+
+const game = new Game();
+const thumbs = new Thumbs();
+const rand = (n) => Math.floor(Math.random() * n);
+// ?hour=13 in the URL pins the time of day (for testing the lighting)
+const HOUR_OVERRIDE = new URLSearchParams(location.search).get('hour');
+const sceneHour = () => (HOUR_OVERRIDE !== null ? +HOUR_OVERRIDE : new Date().getHours());
+const isNight = () => { const h = sceneHour(); return h < 6 || h >= 20; };
+
+// ---------------------------------------------------------------- UI state
+const ui = {
+  sel: 0,                 // uid of the selected pet (0 = none: world view with dock)
+  screen: 'world',        // world | apps | team | scenes | nest | gallery | card | settings
+  teamPick: 0,            // uid picked on the team screen, waiting for a second tap
+  galleryPage: 0, galleryDetail: 0, galleryPmd: null,
+  cardPage: 0, resetArmedUntil: 0,
+  actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
+  feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
+  bath: null, train: null, trainUid: 0,
+  toast: '', toastUntil: 0,
+  lastTouch: millis(),
+};
+const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
+const selected = () => petByUid(ui.sel);
+// the pet screens like the stat card act on: the selection, else the first hatched pet
+const focusPet = () => selected() || game.pets.find((p) => !p.isEgg()) || game.pets[0];
+const petName = (p) => p.nick || DEX[p.speciesId].name;
+const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
+const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
+function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
+
+function currentScene() {
+  if (game.player.scene >= 0 && game.player.scene < SCENES.length) return game.player.scene;
+  const first = game.pets.find((p) => !p.isEgg());
+  const biome = first ? DEX[first.speciesId].biome : 0;
+  const i = SCENES.findIndex((s) => s.biome === biome);
+  return i < 0 ? 0 : i;
+}
+
+// ---------------------------------------------------------------- sprites
+const monCache = new Map();  // "25" / "25s" -> PmdMon (or 'loading')
+function getMon(dex, shiny, prefix = 'p') {  // prefix 'b' = right-facing battle sprites
+  const key = `${prefix}${dex}${shiny ? 's' : ''}`;
+  const m = monCache.get(key);
+  if (m === undefined) {
+    monCache.set(key, 'loading');
+    PmdMon.fetch(dex, shiny, prefix).then((mm) => monCache.set(key, mm));
+    return null;
+  }
+  return m === 'loading' ? null : m;
+}
+const monOf = (p) => (p.isEgg() ? null : getMon(p.speciesId, p.shiny));
+const evoFrom = new Map();  // uid -> previous form's PmdMon during the evolution flicker
+
+// ---------------------------------------------------------------- actors (pets in the world)
+const actors = new Map();
+function actorOf(p) {
+  let a = actors.get(p.uid);
+  if (!a) {
+    const [x, y] = randomSpot(currentScene());
+    a = { x, y, tx: x, ty: y, mode: 0, act: PMD_IDLE, t0: millis(), until: 0, walkLast: 0, say: '', sayUntil: 0, nextSay: millis() + 3000 + rand(8000), poops: [] };
+    actors.set(p.uid, a);
+  }
+  // poop piles live next to their owner
+  while (a.poops.length < p.poops) {
+    const [x, y] = randomSpot(currentScene());
+    a.poops.push([x, y]);
+  }
+  if (a.poops.length > p.poops) a.poops.length = p.poops;
+  return a;
+}
+function worldScale(m) {
+  const idle = m && m.acts[PMD_IDLE];
+  return idle ? Math.max(2, Math.min(4, Math.round(110 / idle.h))) : 3;
+}
+
+// ---- play: toys and social play move the actors themselves (play.js)
+const playground = new Playground();
+let playLast = 0, playScene = -1;
+function updatePlay(now) {
+  const sc = currentScene(), dt = now - playLast;
+  playLast = now;
+  if (sc !== playScene) { playground.clear(); playScene = sc; }
+  if (ui.screen !== 'world' || ui.train || game.starterPet() || game.player.news || game.activeCeremony()) return;  // off screen: paused
+  const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
+  for (const p of game.pets) actorOf(p);
+  for (const e of playground.update(game.pets, actors, field, now, dt)) {
+    const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
+    if (e.kind === 'met') say(e.a, 'Play with me!');
+    else if (e.kind === 'toyDone') say(e.a, 'That was fun!');
+    for (const p of [e.a, e.b]) if (p && e.kind !== 'met') { const a = actors.get(p.uid); if (a) a.until = 0; }
+  }
+}
+function giveToy(p) {
+  if (playground.toys.has(p.uid)) { toast('Already playing'); return; }
+  if (!playground.giveToy(p, actorOf(p), { clearPath: (...q) => clearPath(currentScene(), ...q), randomSpot: () => randomSpot(currentScene()) })) {
+    toast(p.sleeping ? 'It is sleeping' : 'Busy right now'); sfx('deny'); return;
+  }
+  ui.sel = 0;  // close the care panel: the fun is watching it play
+  sfx('play');
+}
+// a simple two-tone toy ball, drawn in code
+function drawToy(x, y, r, roll = 0) {
+  fillCircle(x, y, r, '#f2c14e');
+  g.save(); g.translate(x, y); g.rotate(roll);
+  g.beginPath(); g.arc(0, 0, r, -0.5, 0.5); g.arc(0, 0, r, Math.PI - 0.5, Math.PI + 0.5); g.closePath();
+  g.fillStyle = '#3fa58e'; g.fill();
+  g.restore();
+  strokeCircle(x, y, r, UI.UI_INK, 1.8);
+}
+function petPet(p) {  // stroke or tap
+  if (p.sleeping) return;
+  p.caress();
+  const a = actorOf(p), m = monOf(p);
+  if (m && !a.pose && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = millis(); a.until = a.t0 + Math.max(900, m.acts[PMD_POSE].total); }
+  sfx('heart');
+}
+// what the actor shows while playing: [action, time, extra height]
+function playPose(a, m, now) {
+  const { act, t = 0 } = a.pose;
+  const has = (id, d = PMD_IDLE) => (m.has(id) ? id : d);
+  if (act === 'hop') return [has(PMD_HOP), t, m.has(PMD_HOP) ? 0 : 22 * Math.sin(Math.min(1, t / 600) * Math.PI)];
+  if (act === 'pose') return [has(PMD_POSE), t, 0];
+  return [act === 'right' ? has(PMD_WALKR) : act === 'left' ? has(PMD_WALKL) : PMD_IDLE, now, 0];
+}
+
+function behNext(a, m, now) {
+  a.t0 = now;
+  const r = rand(100);
+  if (r < 45 && m && (m.has(PMD_WALKL) || m.has(PMD_WALKR))) {
+    const sc = currentScene();
+    for (let i = 0; i < 12; i++) {
+      const [x, y] = randomSpot(sc);
+      if (Math.hypot(x - a.x, y - a.y) > 40 && clearPath(sc, a.x, a.y, x, y)) { a.mode = 1; a.tx = x; a.ty = y; a.until = now + 15000; return; }
+    }
+  }
+  if (r < 70 && m) {
+    const pick = [PMD_POSE, PMD_NOD, PMD_BREATH].filter((f) => m.has(f));
+    if (pick.length) { a.mode = 2; a.act = pick[rand(pick.length)]; a.until = now + m.acts[a.act].total; return; }
+  }
+  a.mode = 0; a.until = now + 2000 + rand(4000);
+}
+
+function chatter(p) {  // what a pet says on its own (no AI: picked from its state)
+  if (p.isEgg()) return ['...', '*wobble*'][rand(2)];
+  if (p.sleeping) return 'Zzz...';
+  if (p.fullness < 25) return ['Hungry...', 'Food?', 'My tummy...'][rand(3)];
+  if (p.hygiene < 25) return ['Itchy!', 'I need a bath'][rand(2)];
+  if (p.energy < 25) return ['So sleepy...', '*yawn*'][rand(2)];
+  if (p.joy < 25) return ['Bored...', 'Play with me?'][rand(2)];
+  if (p.wantEvolveButton()) return 'I feel strange!';
+  const others = game.pets.filter((q) => q !== p && !q.isEgg());
+  if (others.length && rand(3) === 0) return `Hi ${petName(others[rand(others.length)])}!`;
+  return ['La la la~', 'What a day!', 'Hehe', '♪', 'Hello!', 'Nice spot!', ':)'][rand(7)];
+}
+
+function stepActor(p, a, m, now) {
+  if (now > a.nextSay && !p.sleeping) {
+    a.say = chatter(p); a.sayUntil = now + 2600; a.nextSay = now + 12000 + rand(20000);
+  }
+  if (p.isEgg() || !m) return PMD_IDLE;
+  const mood = p.mood();
+  if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
+  if (mood === MOOD_EATING && m.has(PMD_EAT)) { a.t0 = 0; return PMD_EAT; }
+  if (mood === MOOD_SAD && !a.pose && !(a.mode === 2 && now < a.until) && m.has(PMD_HURT)) return PMD_HURT;
+  if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn by playPose
+  if (now > a.until) behNext(a, m, now);
+  if (a.mode !== 1) a.walkLast = 0;
+  if (a.mode === 1) {
+    const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
+    if (d < 3) { behNext(a, m, now); return PMD_IDLE; }
+    const dt = Math.min(a.walkLast ? now - a.walkLast : 16, 100);
+    a.walkLast = now;
+    const step = Math.min((32 * dt) / 1000, d);
+    a.x += (dx / d) * step; a.y += (dy / d) * step;
+    const act = dx >= 0 ? PMD_WALKR : PMD_WALKL;
+    return m.has(act) ? act : PMD_IDLE;
+  }
+  return a.mode === 2 && m.has(a.act) ? a.act : PMD_IDLE;
+}
+
+// ---------------------------------------------------------------- world screen
+const CRACK1 = [[15, 8], [16, 9], [15, 10]];
+const CRACK2 = [[11, 13], [12, 14], [11, 15], [20, 12], [19, 13], [20, 14]];
+
+function drawEgg(p, x, y, now) {
+  const s = 2.5, wob = p.eggCracks() ? Math.sin(now / 90) * p.eggCracks() * 1.5 : Math.sin(now / 700) * 0.8;
+  const x0 = x - 16 * s + wob, y0 = y - 30 * s;
+  drawMap('EGG', x0, y0, s);
+  if (p.eggCracks() >= 1) for (const [cx, cy] of CRACK1) fillRect(x0 + cx * s, y0 + cy * s, s, s, INK_K);
+  if (p.eggCracks() >= 2) for (const [cx, cy] of CRACK2) fillRect(x0 + cx * s, y0 + cy * s, s, s, INK_K);
+}
+
+function drawEvolveFX(p, now) {  // full-screen evolution sequence over the dimmed world
+  fillRect(0, 0, W, W, 'rgba(10,12,30,0.75)');
+  const t = p.evolveT(), cx = CX, cy = 210, ground = 300;
+  const halo = 36 + t * 150 + 8 * Math.sin(now * 0.02);
+  for (let k = 0; k < 4; k++) strokeCircle(cx, cy, halo - k * 7, '#fff', 1);
+  const base = now * 0.004;
+  for (let i = 0; i < 12; i++) {
+    const ang = base + (i * Math.PI) / 6, len = 90 + 70 * (0.5 + 0.5 * Math.sin(now * 0.012 + i));
+    line(cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len, '#fff', 1);
+  }
+  const period = 60 + 220 * (1 - t), old = evoFrom.get(p.uid);
+  const showOld = t < 0.9 && old && Math.floor(now / period) % 2 === 0;
+  drawPmd(g, showOld ? old : monOf(p), PMD_IDLE, cx, ground, 0, true, true, 5);
+  for (let i = 0; i < 10; i++) {
+    const ang = (i * Math.PI) / 5 + t * 4, d = (Math.floor(now / 14) + i * 33) % 200;
+    fillRect(cx + Math.cos(ang) * d - 2, cy + Math.sin(ang) * d - 2, 5, 5, i & 1 ? C(0xff, 0xe0, 0x70) : '#fff');
+  }
+  if (t > 0.9) fillCircle(cx, cy, (300 * (t - 0.9)) / 0.1, '#fff');
+  ctext(STR.EVOLVING, 380, 2, '#fff');
+}
+
+function drawToyOnGround(b) { fillEllipse(b.x, b.y, 9, 3, 'rgba(0,0,0,0.25)'); drawToy(b.x, b.y - 9, 9, b.roll); }
+function drawHearts(p, a, now) {  // three hearts floating up
+  const k = 1 - timeLeft(p.heartUntil) / 1500;
+  for (let i = 0; i < 3; i++) {
+    const t = k * 1.4 - i * 0.2;
+    if (t > 0 && t < 1) drawMap('HEART', a.x - 24 + i * 18 + 4 * Math.sin(now / 160 + i), a.y - 62 - t * 44, 1);
+  }
+}
+
+function renderWorld(now) {
+  const sc = currentScene();
+  g.drawImage(sceneCanvas(sc), 0, 0);
+  SCENES[sc].anim(g, now);
+
+  // pets + eggs, depth sorted by y
+  const list = game.pets.map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
+  for (const it of list) it.act = stepActor(it.p, it.a, it.m, now);
+  for (const { a } of list) for (const [x, y] of a.poops) drawMap('POOP', x - 16, y - 24, 1);
+  list.sort((u, v) => u.a.y - v.a.y);
+  for (const { p, a, m, act } of list) {
+    fillEllipse(a.x, a.y, 18, 6, 'rgba(0,0,0,0.22)');
+    if (p.uid === ui.sel) {
+      const pulse = 2 * Math.sin(now / 200);
+      g.beginPath(); g.ellipse(a.x, a.y, 24 + pulse, 9 + pulse / 2, 0, 0, Math.PI * 2);
+      g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
+    }
+    if (p.isEgg()) { drawEgg(p, a.x, a.y, now); continue; }
+    if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); continue; }
+    const toy = playground.toys.get(p.uid);
+    if (toy && toy.ball.y < a.y) drawToyOnGround(toy.ball);
+    if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, worldScale(m)); }
+    else drawPmd(g, m, act, a.x, a.y, now - a.t0, a.mode !== 2 || act === PMD_IDLE, false, worldScale(m));
+    if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
+    if (p.showHeart()) drawHearts(p, a, now);
+  }
+
+  drawLighting(g, now, sceneHour(), false);
+  if (ui.bath) drawBath(now);
+
+  // labels over the lighting so they stay readable
+  for (const { p, a, m } of list) {
+    const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m) : 80) - 4;
+    if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
+    const alert = !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
+    if (timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
+    else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
+  }
+
+  // top bar: clock + streak
+  const d = new Date();
+  const clock = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  ctext(clock, 24, 2.4, 'rgba(0,0,0,0.35)', CX + 1.5);
+  ctext(clock, 22, 2.4, '#fff');
+  if (game.player.streak > 0) {
+    const s = String(game.player.streak), w = textW(s, 1.6) + 20, x = CX - w / 2, y = 50;
+    fillRound(x - 4, y - 3, w + 8, 20, 10, 'rgba(0,0,0,0.25)');
+    fillTri(x + 6, y - 1, x, y + 13, x + 12, y + 13, UI.UI_BAR_BAD);
+    fillTri(x + 6, y + 5, x + 3, y + 13, x + 9, y + 13, UI.UI_BAR_WARN);
+    text(s, x + 18, y, 1.6, '#fff');
+  }
+
+  const p = selected();
+  if (p && p.evolving()) { drawEvolveFX(p, now); return; }
+  if (p) drawCarePanel(p, now); else drawDock(now);
+  drawCelebration();
+  drawOverlays(p);
+}
+
+// ---- dock (nothing selected)
+const DOCK_APPS = { x: CX, y: 408, r: 30 };
+const DOCK_NEST = { x: CX - 78, y: 394, r: 24 };
+function drawDock(now) {
+  fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)');
+  fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1');
+  strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
+  for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
+  if (game.nestReady()) {
+    const b = 3 * Math.sin(now / 250);
+    fillCircle(DOCK_NEST.x, DOCK_NEST.y, DOCK_NEST.r + b / 2, 'rgba(255,220,120,0.9)');
+    drawMap('EGG', DOCK_NEST.x - 16, DOCK_NEST.y - 18, 1);
+  }
+  ctext(`${game.ownedCount()}/${RULES.maxOwned}`, DOCK_APPS.y - 8, 1.6, '#fff', CX + 80);
+}
+
+// ---- care panel (a pet is selected)
+const BUTTONS = [[140, 404, 'ICON_FOOD'], [202, 416, 'TOY'], [264, 416, 'ICON_LIGHT'], [326, 404, 'ICON_CLEAN']];
+const PANEL_Y = 296;
+const EVO_BTN = { x: CX - 120, y: 228, w: 240, h: 52 };
+const FAR_BTN = { x: CX - 190, y: 230, w: 380, h: 50 };
+
+function statusMsg(p) {
+  if (p.evolving()) return STR.EVOLVING;
+  if (ui.bath && ui.bath.uid === p.uid) return 'Splish splash!';
+  if (p.sleeping) return 'Zzz...';
+  if (p.eating()) return STR.EATING;
+  if (playground.toys.has(p.uid)) return 'Playing with the ball!';
+  if (playground.busy(p.uid)) return 'Playing with a friend!';
+  if (p.showHeart()) return STR.LIKES;
+  if (p.fullness < 25) return STR.HUNGRY;
+  if (p.hygiene < 25) return STR.NEEDS_BATH;
+  if (p.energy < 25) return STR.EXHAUSTED;
+  if (p.joy < 25) return STR.SAD;
+  if (p.weight > 60) return STR.CHUBBY;
+  if (p.shiny && p.ageMinutes < 15) return STR.IS_SHINY;
+  return STR.HAPPY;
+}
+
+function miniBar(x, y, label, val) {
+  text(label, x, y, 1.5, UI.UI_INK);
+  const bx = x + 42, bw = 70, bh = 11;
+  const fill = val >= 50 ? UI.UI_BAR_OK : val >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD;
+  fillRound(bx, y + 1, bw, bh, 3, UI.UI_TRACK);
+  const fw = ((bw - 4) * val) / 100;
+  if (fw > 0) fillRound(bx + 2, y + 3, fw, bh - 4, 2, fill);
+}
+
+function drawCarePanel(p, now) {
+  g.save();
+  fillRound(-10, PANEL_Y, W + 20, W, 26, 'rgba(242,239,225,0.96)');
+  line(40, PANEL_Y, W - 40, PANEL_Y, 'rgba(42,42,54,0.15)', 2);
+  if (p.isEgg()) {
+    const msg = [STR.EGG_TOUCH, STR.EGG_MOVES][p.eggCracks()] || STR.EGG_ALMOST;
+    ctext(STR.EGG_HDR, PANEL_Y + 14, 2.4, UI.UI_INK);
+    ctext(msg, PANEL_Y + 44, 1.8, UI.UI_INK);
+    if (p.eggRarity() >= R_RARO) {
+      const leg = p.eggRarity() === R_LEGENDARIO;
+      ctext(leg ? STR.EGG_LEGEND : STR.EGG_RARE, PANEL_Y + 70, 1.8, leg ? UI.UI_BAR_WARN : PAL.B);
+    }
+    ctext('tap the egg to help it hatch', PANEL_Y + 98, 1.4, UI.UI_TRACK);
+    g.restore();
+    return;
+  }
+  const d = DEX[p.speciesId];
+  const name = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
+  ctext(name, PANEL_Y + 8, textW(name, 2.2) > 300 ? 1.8 : 2.2, d.accent);
+  ctext(statusMsg(p), PANEL_Y + 30, 1.5, UI.UI_INK);
+  miniBar(108, PANEL_Y + 50, STR.BAR_FOOD, p.fullness);
+  miniBar(244, PANEL_Y + 50, STR.BAR_JOY, p.joy);
+  miniBar(108, PANEL_Y + 67, STR.BAR_ENE, p.energy);
+  miniBar(244, PANEL_Y + 67, STR.BAR_HYG, p.hygiene);
+  BUTTONS.forEach(([cx, cy, icon], i) => {
+    const off = p.sleeping && i !== 2;
+    fillRound(cx - 22, cy - 22, 44, 44, 12, off ? '#e6e1d2' : '#fff');
+    strokeRound(cx - 22, cy - 22, 44, 44, 12, UI.UI_INK);
+    if (!off && icon === 'TOY') drawToy(cx, cy, 13, playground.toys.has(p.uid) ? now / 250 : 0.4);
+    else if (!off) drawMap(icon, cx - 16, cy - 16, 2);
+  });
+  g.restore();
+  // decisions float above the panel
+  if (p.wantEvolveButton()) {
+    const k = 5 * Math.sin(now * 0.006);
+    fillRound(EVO_BTN.x - k, EVO_BTN.y - k, EVO_BTN.w + 2 * k, EVO_BTN.h + 2 * k, 16, UI.UI_BAR_BAD);
+    strokeRound(EVO_BTN.x - k + 3, EVO_BTN.y - k + 3, EVO_BTN.w + 2 * k - 6, EVO_BTN.h + 2 * k - 6, 13, '#fff');
+    ctext(STR.EVO_TAP, EVO_BTN.y + 14, 2.6, '#fff');
+  } else if (p.canRunawayNow() || p.wantFarewellButton()) {
+    const run = p.canRunawayNow();
+    fillRound(FAR_BTN.x, FAR_BTN.y, FAR_BTN.w, FAR_BTN.h, 14, run ? C(0x3a, 0x44, 0x5a) : UI.UI_BAR_WARN);
+    ctext(fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p)), FAR_BTN.y + 17, 1.7, run ? C(0xc8, 0xd2, 0xe0) : UI.UI_INK);
+  }
+}
+
+function drawCelebration() {
+  let l1 = null, l2 = null;
+  const medal = game.pets.find((p) => p.showMedal());
+  if (medal) {
+    for (let i = 0; i < MED_COUNT; i++) if (medal.newMedal & (1 << i)) { l2 = MEDALS.name[i]; break; }
+    l1 = STR.MEDAL_BANNER;
+  } else if (game.player.showMilestone()) {
+    l1 = STR.GREAT; l2 = fmt(STR.STREAK_DAYS_FMT, game.player.streak);
+  }
+  if (!l1) return;
+  fillRound(73, 120, 320, 90, 16, UI.UI_BAR_WARN);
+  strokeRound(73, 120, 320, 90, 16, UI.UI_INK);
+  ctext(l1, 140, 3, UI.UI_INK);
+  ctext(l2, 180, 2, UI.UI_INK);
+}
+
+function drawOverlays(p) {
+  if (ui.feedMenuUntil) {
+    if (!timeLeft(ui.feedMenuUntil) || !p) ui.feedMenuUntil = 0;
+    else {
+      fillRound(101, 238, 264, 64, 14, '#fff');
+      strokeRound(101, 238, 264, 64, 14, UI.UI_INK);
+      ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'].forEach((ic, i) => drawMap(ic, 110 + i * 66, 246, 3));
+    }
+  }
+  if (ui.confirmUntil) {
+    if (!timeLeft(ui.confirmUntil) || !p) ui.confirmUntil = 0;
+    else {
+      fillRound(94, 150, 278, 152, 16, '#fff');
+      strokeRound(94, 150, 278, 152, 16, UI.UI_INK);
+      ctext(fmt(STR.RELEASE_FMT, DEX[p.speciesId].name), 176, 2, UI.UI_INK);
+      fillRound(118, 234, 100, 52, 12, UI.UI_BAR_OK); ctext(STR.YES, 250, 2, '#fff', 168);
+      fillRound(248, 234, 100, 52, 12, UI.UI_BAR_BAD); ctext(STR.NO, 250, 2, '#fff', 298);
+    }
+  }
+  if (ui.choiceKind) {
+    if (!timeLeft(ui.choiceUntil) || !p) ui.choiceKind = 0;
+    else {
+      const evo = ui.choiceKind === 1;
+      const [q, o1, o2] = evo ? [STR.EVO_Q, STR.EVO_TAP, STR.EVO_KEEP] : [STR.FAR_Q, STR.FAR_GO, STR.FAR_STAY];
+      const [c1, t1, c2, t2] = evo ? [UI.UI_BAR_BAD, '#fff', UI.UI_TRACK, UI.UI_INK] : [UI.UI_BAR_WARN, UI.UI_INK, UI.UI_BAR_OK, '#fff'];
+      fillRound(73, 120, 320, 188, 16, '#fff');
+      strokeRound(73, 120, 320, 188, 16, UI.UI_INK);
+      ctext(q, 138, 2, UI.UI_INK);
+      fillRound(93, 170, 280, 52, 12, c1); ctext(o1, 186, 2, t1);
+      fillRound(93, 232, 280, 52, 12, c2); ctext(o2, 248, 2, t2);
+    }
+  }
+}
+
+// ---- bath: bubbles over the selected pet, then it's clean
+function startBath(p) {
+  if (p.isEgg() || p.sleeping || p.ceremony || ui.bath) return;
+  const a = actorOf(p);
+  ui.bath = {
+    uid: p.uid, until: millis() + 3000,
+    bubbles: Array.from({ length: 12 }, () => ({ x: a.x - 40 + rand(80), y: a.y - rand(80), r: 6 + rand(12), ph: rand(64) })),
+  };
+}
+function drawBath(now) {
+  const b = ui.bath, p = petByUid(b.uid);
+  if (!p || !timeLeft(b.until)) {
+    ui.bath = null;
+    if (p) {
+      p.clean();
+      const a = actorOf(p), m = monOf(p);
+      if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
+    }
+    return;
+  }
+  const left = b.until - now;
+  if (left > 700) {
+    for (const u of b.bubbles) {
+      const bx = u.x + Math.sin(now / 220 + u.ph) * 5, by = u.y - (3000 - left) / 100;
+      fillCircle(bx, by, u.r, '#fff'); strokeCircle(bx, by, u.r, PAL.b, 1);
+      fillCircle(bx - u.r / 3, by - u.r / 3, u.r / 4, UI.UI_BG_DAY);
+    }
+  } else {
+    for (let i = 0; i < 8; i++) {
+      const u = b.bubbles[i], col = i % 2 ? UI.UI_BAR_WARN : '#fff';
+      fillRect(u.x - 6, u.y - 20, 13, 3, col); fillRect(u.x - 1, u.y - 25, 3, 13, col);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- ceremony (one pet leaving)
+function renderCeremony(p, now) {
+  const sc = currentScene();
+  g.drawImage(sceneCanvas(sc), 0, 0);
+  const m = monOf(p), t = p.ceremonyT(), y = 300;
+  const d = DEX[p.speciesId];
+  const msg = p.ceremony === CER_FAREWELL ? STR.FAREWELL : p.ceremony === CER_RUNAWAY ? STR.RUNAWAY : STR.GOODBYE;
+  let x = CX, act = PMD_IDLE;
+  if (p.ceremony === CER_RUNAWAY) {
+    fillRect(0, 0, W, W, 'rgba(20,28,50,0.55)');
+    for (let i = 0; i < 46; i++) {
+      const rx = (i * 47 + Math.floor(now / 3)) % W, ry = (i * 91 + Math.floor(now / 2)) % (W + 4);
+      line(rx, ry, rx - 3, ry + 12, C(0x6a, 0x84, 0xb0), 1);
+    }
+    let fade = false;
+    if (m) {
+      if (t < 0.3) { act = m.has(PMD_HURT) ? PMD_HURT : PMD_IDLE; x = CX + 4 * Math.sin(now * 0.04); }
+      else { act = m.has(PMD_WALKL) ? PMD_WALKL : PMD_IDLE; x = CX - ((t - 0.3) / 0.7) * (CX + 120); fade = t > 0.6 && Math.floor(now / 160) % 2 === 0; }
+      drawPmd(g, m, act, x, y, now, true, fade, 5);
+    }
+  } else {
+    fillRect(0, 0, W, W, 'rgba(255,230,170,0.25)');
+    for (let k = 0; k < 4; k++) strokeCircle(CX, y - 96, 60 + k * 34 + 10 * Math.sin(now * 0.02), C(0xff, 0xdf, 0x8a), 1);
+    for (let i = 0; i < 16; i++) {
+      const px = (i * 71 + 28) % W, py = 410 - ((Math.floor(now / 8) + i * 70) % 360);
+      if (py < 30) continue;
+      if (i % 4 === 0) drawMap('HEART', px - 8, py - 8, 1);
+      else fillRect(px, py, 4, 4, i % 2 ? C(0xff, 0xe7, 0x9f) : C(0xff, 0x9a, 0xc0));
+    }
+    if (m) {
+      if (t < 0.45) act = m.has(PMD_POSE) ? PMD_POSE : m.has(PMD_NOD) ? PMD_NOD : PMD_IDLE;
+      else { act = m.has(PMD_WALKR) ? PMD_WALKR : PMD_IDLE; x = CX + ((t - 0.45) / 0.55) * (CX + 140); }
+      drawPmd(g, m, act, x, y, now, true, false, 5);
+    }
+  }
+  ctext(d.name, 50, 3, d.accent);
+  ctext(msg, 90, 2, '#fff');
+}
+
+// ---------------------------------------------------------------- starter pick (first run)
+function renderStarterSelect() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext(STR.CHOOSE_STARTER, 62, 2, UI.UI_INK);
+  [1, 4, 7].forEach((d, i) => {
+    const ry = 110 + i * 78, de = DEX[d];
+    fillRound(70, ry, 326, 70, 14, lerpCol(de.accent, '#ffffff', 6, 8));
+    strokeRound(70, ry, 326, 70, 14, de.accent);
+    const t = thumbs.get(d);
+    if (t) drawThumb(t, 76, ry - 5, 2, false);
+    text(de.name, 168, ry + 22, 3, UI.UI_INK);
+  });
+}
+
+// ---------------------------------------------------------------- apps grid
+const APPS = [
+  { id: 'team', label: 'TEAM', icon: '🏡', col: '#3fa58e' },
+  { id: 'gallery', label: 'POKEDEX', icon: '📖', col: '#e8503a' },
+  { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
+  { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
+  { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
+  { id: 'toy', label: 'TOY', icon: '', col: '#58b868' },
+  { id: 'train', label: 'TRAIN', icon: '🥊', col: '#c75f80' },
+  { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
+  { id: 'battle', label: 'BATTLE', icon: '⚔️', col: '#d9534f' },
+];
+const appRect = (i) => ({ x: 105 + (i % 3) * 92, y: 96 + Math.floor(i / 3) * 100, w: 72, h: 72 });
+function renderApps() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('APPS', 50, 2.6, UI.UI_INK);
+  APPS.forEach((a, i) => {
+    const r = appRect(i);
+    fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.15)');
+    fillRound(r.x, r.y, r.w, r.h, 18, a.col);
+    if (a.id === 'nest' && game.nestReady()) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 20, UI.UI_BAR_WARN, 3);
+    if (a.id === 'toy') drawToy(r.x + r.w / 2, r.y + r.h / 2, 18, 0.4); else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
+    ctext(a.label, r.y + r.h + 8, 1.4, UI.UI_INK, r.x + r.w / 2);
+  });
+}
+function appsTap(x, y) {
+  const i = APPS.findIndex((_, k) => { const r = appRect(k); return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h + 20; });
+  if (i < 0) { ui.screen = 'world'; return; }
+  sfx('tap');
+  const id = APPS[i].id, p = focusPet();
+  if (id === 'battle') openBattle();
+  else if (id === 'team') { ui.screen = 'team'; ui.teamPick = 0; }
+  else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
+  else if (id === 'card') {
+    if (p.isEgg()) toast('Hatch an egg first'); else { ui.screen = 'card'; ui.cardPage = 0; }
+  } else if (id === 'toy' || id === 'train') {
+    const who = [selected(), ...game.pets].find((q) => q && !q.isEgg() && !q.sleeping && !q.ceremony);
+    if (!who) { toast('Nobody is awake to play'); return; }
+    ui.screen = 'world';
+    if (id === 'toy') giveToy(who); else openTraining(who);
+  } else ui.screen = id;
+}
+
+// ---------------------------------------------------------------- team: habitat <-> reserve
+// Two rows of slots. Tap a Pokemon to pick it, then tap one in the other row to
+// swap them, or an empty slot to move it there. Tap it again to cancel.
+const TEAM_ROWS = [{ y: 100, label: 'HABITAT', list: () => game.pets, max: () => RULES.maxActive },
+  { y: 262, label: 'RESERVE', list: () => game.reserve, max: () => RULES.maxReserve }];
+const teamSlot = (row, i) => ({ x: CX + (i - 1) * 112, y: TEAM_ROWS[row].y + 52, r: 40 });
+function teamItems() {
+  const out = [];
+  TEAM_ROWS.forEach((row, ri) => {
+    const list = row.list(), n = Math.max(row.max(), list.length);
+    for (let i = 0; i < n; i++) out.push({ row: ri, i, p: list[i] || null, ...teamSlot(ri, i % 3) });
+  });
+  return out;
+}
+function renderTeam(now) {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('TEAM', 34, 2.6, UI.UI_INK);
+  TEAM_ROWS.forEach((row, ri) => {
+    const sub = ri === 0 ? 'roams the habitat' : RULES.reserveMode === 'rest' ? 'resting, no care needed' : 'paused, no care needed';
+    ctext(`${row.label} ${row.list().length}/${row.max()}`, row.y - 20, 1.7, UI.UI_INK);
+    ctext(sub, row.y - 2, 1.2, '#6c6a72');
+  });
+  const pick = ui.teamPick && game.owned.find((p) => p.uid === ui.teamPick);
+  for (const it of teamItems()) {
+    const { x, y, r, p } = it;
+    const picked = p && p.uid === ui.teamPick;
+    const target = pick && !picked && (p ? game.pets.includes(p) !== game.pets.includes(pick) : game.pets.includes(pick) !== (it.row === 0));
+    fillCircle(x, y, r, p ? '#fff' : 'rgba(42,42,54,0.07)');
+    if (p) {
+      if (p.isEgg()) drawMap('EGG', x - 24, y - 30, 1.5);
+      else { const t = thumbs.get(p.speciesId); if (t) drawThumb(t, x - 40, y - 42, 2, false); }
+      const label = p.isEgg() ? 'EGG' : `${petName(p).slice(0, 10)}`;
+      ctext(label, y + r + 5, 1.3, UI.UI_INK, x);
+      if (!p.isEgg()) ctext(`Lv.${p.level()}`, y + r + 19, 1.2, UI.UI_TRACK, x);
+      if (it.row === 0 && !p.isEgg() && p.lowestStat() < 25) { fillCircle(x + r - 8, y - r + 8, 9, UI.UI_BAR_WARN); ctext('!', y - r + 2, 1.4, '#fff', x + r - 8); }
+    }
+    const pulse = 2 * Math.sin(now / 180);
+    if (picked) strokeCircle(x, y, r + 3 + pulse, UI.UI_BAR_OK, 4);
+    else if (target) strokeCircle(x, y, r + 1, UI.UI_BAR_OK, 2);
+    else strokeCircle(x, y, r, p ? UI.UI_INK : UI.UI_TRACK, p ? 2 : 1.5);
+  }
+  const hint = pick ? (game.canMove(pick) ? 'tap a green slot to move or swap' : 'busy right now') : 'tap a Pokemon to move it';
+  ctext(hint, 408, 1.4, UI.UI_INK);
+}
+function teamTap(x, y) {
+  const hit = teamItems().find((it) => Math.hypot(x - it.x, y - it.y) <= it.r + 8);
+  if (!hit) { ui.teamPick = 0; ui.screen = 'world'; return; }
+  const pick = ui.teamPick && game.owned.find((p) => p.uid === ui.teamPick);
+  if (!pick) { if (hit.p) { ui.teamPick = hit.p.uid; sfx('tap'); } return; }
+  if (hit.p === pick) { ui.teamPick = 0; return; }
+  const pickInHab = game.pets.includes(pick);
+  let err;
+  if (hit.p && game.pets.includes(hit.p) === pickInHab) { ui.teamPick = hit.p.uid; sfx('tap'); return; }  // same row: pick that one instead
+  if (hit.p) err = game.transfer(pick, hit.p);
+  else if ((hit.row === 0) !== pickInHab) err = game.transfer(pick);
+  else { ui.teamPick = 0; return; }
+  if (err) { toast(err); sfx('deny'); } else sfx('play');
+  ui.teamPick = 0;
+}
+
+// ---------------------------------------------------------------- battle (automatic 1v1)
+// Pick a stage and a habitat pet; the fight is resolved up front (battle.js) and
+// the result applied immediately, then played back as an animation. Tap = 3x speed.
+const EV_MS = 1100, INTRO_MS = 1600, OUTRO_MS = 2200;
+const BT_ME = { x: 160, y: 350 }, BT_FOE = { x: 306, y: 214 };
+
+function openBattle() {
+  startEffort();
+  ui.screen = 'battle';
+  ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
+}
+function startFight(p) {
+  const bt = ui.bt, me = fighterFromPet(p), foe = wildFighter(bt.stage);
+  const sim = simulate(me, foe);
+  const won = sim.winner === 0;
+  const reward = applyResult(p, won, bt.stage);  // applied now: closing the app can't undo it
+  Object.assign(bt, { phase: 'fight', uid: p.uid, me, foe, sim, won, reward, t0: millis(), clock: 0, last: millis(), fast: false });
+  getMon(foe.dex, false, 'b');
+  getMon(p.speciesId, p.shiny, 'b');
+  sfx('tap');
+}
+const btPetSlot = (i) => ({ x: CX + (i - 1) * 110, y: 306, r: 40 });
+
+function renderBattle(now) {
+  const bt = ui.bt;
+  if (!bt) { ui.screen = 'world'; return; }
+  if (bt.phase === 'pick') return renderBattlePick(now);
+  // battle clock: pauses until both sprites are loaded; tap for 3x speed
+  const p = petByUid(bt.uid), mMe = p && getMon(p.speciesId, p.shiny, 'b'), mFoe = getMon(bt.foe.dex, false, 'b');
+  const dt = now - bt.last; bt.last = now;
+  if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : 1);
+  const evs = bt.sim.events, tFight = bt.clock - INTRO_MS;
+  const idx = tFight < 0 ? -1 : Math.min(evs.length, Math.floor(tFight / EV_MS));
+  const te = tFight - idx * EV_MS;               // time into the current event
+  const over = idx >= evs.length;
+  if (over && bt.phase === 'fight') { bt.phase = 'end'; bt.endAt = bt.clock; sfx(bt.won ? 'medal' : 'deny'); }
+
+  g.drawImage(sceneCanvas(currentScene()), 0, 0);
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.25)');
+  // arena shadows
+  fillEllipse(BT_FOE.x, BT_FOE.y, 46, 12, 'rgba(0,0,0,0.25)');
+  fillEllipse(BT_ME.x, BT_ME.y, 52, 14, 'rgba(0,0,0,0.25)');
+
+  // HP shown: after the hit lands in the current event, else the previous event's
+  const HIT_AT = 260;
+  const hpAt = (k) => (k < 0 ? [bt.me.hp, bt.foe.hp] : evs[Math.min(k, evs.length - 1)].hp);
+  const hp = idx < 0 ? hpAt(-1) : over ? hpAt(evs.length - 1) : te >= HIT_AT ? hpAt(idx) : hpAt(idx - 1);
+
+  const pose = [{ act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }, { act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }];
+  let pop = null;
+  if (!over && idx >= 0) {
+    const ev = evs[idx], a = ev.who, d = 1 - a;
+    const dir = a === 0 ? [1, -0.85] : [-1, 0.85];  // me -> up-right, foe -> down-left
+    const lunge = te < HIT_AT ? Math.sin((te / HIT_AT) * Math.PI) * 46 : 0;
+    pose[a] = { act: PMD_ATTACK, dx: dir[0] * lunge, dy: dir[1] * lunge, t: te, loop: false };
+    if (te >= HIT_AT) {
+      const k = te - HIT_AT;
+      if (ev.kind === 'dodge') pose[d] = { act: PMD_HOP, dx: -dir[0] * 18 * Math.sin(Math.min(1, k / 300) * Math.PI), dy: 0, t: k, loop: false };
+      else pose[d] = { act: PMD_HURT, dx: Math.sin(k * 0.08) * (k < 350 ? 6 : 0), dy: 0, t: k, loop: false, flash: k < 120 };
+      if (k < 30 && !bt[`snd${idx}`]) { bt[`snd${idx}`] = 1; sfx(ev.kind === 'dodge' ? 'tap' : ev.crit ? 'play' : 'eat'); }
+      pop = { who: d, text: ev.kind === 'dodge' ? 'MISS' : `${ev.crit ? 'CRIT ' : ''}-${ev.dmg}`, k, crit: ev.crit };
+    }
+  }
+  if (over) {
+    const k = bt.clock - bt.endAt, w = bt.won ? 0 : 1;
+    pose[w] = { act: PMD_POSE, dx: 0, dy: 0, t: k, loop: true };
+    pose[1 - w] = { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
+  }
+  // battle sprites face right: mine as-is, the opponent mirrored to face left
+  const draw = (m, pos, at, s, mirror) => {
+    if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
+    const act = m.has(pos.act) ? pos.act : PMD_IDLE;
+    g.save();
+    if (pos.fade) g.globalAlpha = 0.35;
+    if (mirror && m.facing === 'right') {
+      g.translate(at.x + pos.dx, 0); g.scale(-1, 1);
+      drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+    } else drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+    g.restore();
+  };
+  draw(mFoe, pose[1], BT_FOE, 3, true);
+  draw(mMe, pose[0], BT_ME, 3, false);
+
+  // info boxes
+  const box = (f, cur, x, y, tag) => {
+    fillRound(x, y, 170, 44, 10, 'rgba(255,255,255,0.92)');
+    strokeRound(x, y, 170, 44, 10, UI.UI_INK, 1.5);
+    text(`${f.shiny ? '*' : ''}${f.name.slice(0, 10)}`, x + 10, y + 6, 1.4, UI.UI_INK);
+    text(`L${f.level}`, x + 128, y + 6, 1.3, UI.UI_TRACK);
+    if (tag) text(tag, x + 10, y - 16, 1.3, UI.UI_BAR_WARN);
+    const share = cur / f.maxHp, bw = 150;
+    fillRound(x + 10, y + 24, bw, 10, 3, UI.UI_TRACK);
+    if (share > 0) fillRound(x + 10, y + 24, bw * share, 10, 3, share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD);
+  };
+  box(bt.foe, hp[1], 70, 92, bt.foe.stage.boss ? 'BOSS' : '');
+  box(bt.me, hp[0], 226, 360, '');
+
+  if (pop) {
+    const at = pop.who === 0 ? BT_ME : BT_FOE, rise = Math.min(30, pop.k / 12);
+    const mm = pop.who === 0 ? mMe : mFoe, top = mm && mm.acts[PMD_IDLE] ? (mm.acts[PMD_IDLE].base || mm.acts[PMD_IDLE].h) * 3 : 90;
+    const n = pop.crit ? 2.4 : 2, w2 = textW(pop.text, n);
+    text(pop.text, at.x - w2 / 2 + 1, at.y - top - 24 - rise + 1, n, '#000');
+    text(pop.text, at.x - w2 / 2, at.y - top - 24 - rise, n, pop.text === 'MISS' ? '#fff' : pop.crit ? UI.UI_BAR_WARN : '#ff6b5a');
+  }
+  if (idx < 0) {
+    const label = bt.foe.stage.last ? 'FINAL STAGE' : `STAGE ${bt.stage}${bt.foe.stage.boss ? ' BOSS' : ''}`;
+    fillRound(83, 196, 300, 70, 16, 'rgba(42,42,54,0.9)');
+    ctext(label, 206, 2, UI.UI_BAR_WARN);
+    ctext(`Wild ${bt.foe.name} appeared!`, 236, 1.6, '#fff');
+  }
+  if (bt.fast && !over) ctext('>> x3', 40, 1.5, '#fff');
+  if (over && bt.clock - bt.endAt > OUTRO_MS) renderBattleResult();
+}
+
+// "+45 XP" or "+45 XP   LEVEL UP! Lv.12"
+const xpLine = (r, p) => (r.gained ? `+${r.amount} XP  LEVEL UP! Lv.${r.level}` : p && !p.xpNeeded() ? 'Top level' : `+${r.amount} XP`);
+function renderBattleResult() {
+  const bt = ui.bt, r = bt.reward, cleared = bt.won && bt.stage === game.player.challengeStage - 1;
+  fillRound(73, 118, 320, 200, 18, 'rgba(255,255,255,0.95)');
+  strokeRound(73, 118, 320, 200, 18, UI.UI_INK);
+  ctext(bt.won ? 'YOU WIN!' : 'LOST...', 134, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
+  ctext(cleared ? (bt.stage >= RULES.battle.stages ? 'Challenge complete!' : `Stage ${bt.stage} cleared!`) : bt.won ? 'Rematch won' : 'Train and try again', 178, 1.6, UI.UI_INK);
+  const p = petByUid(bt.uid);
+  const lines = [xpLine(r, p), `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`,
+    `Energy -${RULES.battle.cost.energy}   Food -${RULES.battle.cost.fullness}`];
+  lines.forEach((l, i) => ctext(l, 208 + i * 25, i ? 1.4 : 1.7, !i && r.gained ? UI.UI_BAR_OK : UI.UI_INK));
+  ctext('tap to continue', 290, 1.3, UI.UI_TRACK);
+}
+
+function renderBattlePick(now) {
+  const bt = ui.bt, info = stageInfo(bt.stage), b = RULES.battle;
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('CHALLENGE', 34, 2.6, UI.UI_INK);
+  const best = Math.min(game.player.challengeStage, b.stages);
+  const cleared = bt.stage < game.player.challengeStage;
+  // stage selector: < STAGE n >
+  ctext(`STAGE ${bt.stage}/${b.stages}`, 70, 2, info.boss ? UI.UI_BAR_WARN : UI.UI_INK);
+  if (bt.stage > 1) fillTri(122, 78, 140, 66, 140, 90, UI.UI_INK);
+  if (bt.stage < best) fillTri(344, 78, 326, 66, 326, 90, UI.UI_INK);
+  // the opponent
+  fillCircle(CX, 152, 50, 'rgba(42,42,54,0.08)');
+  const t = thumbs.get(info.dex);
+  if (t) drawThumb(t, CX - 40, 112, 2, false);
+  const d = DEX[info.dex];
+  ctext(`${info.boss ? 'BOSS ' : ''}${d.name}  Lv.${info.level}`, 208, 1.6, UI.UI_INK);
+  ctext(cleared ? 'cleared: rematch' : 'not cleared yet', 228, 1.3, cleared ? UI.UI_BAR_OK : UI.UI_TRACK);
+  ctext('Who fights?', 252, 1.5, UI.UI_INK);
+  game.pets.forEach((p, i) => {
+    const { x, y, r } = btPetSlot(i), why = whyCantFight(p);
+    fillCircle(x, y, r, why ? '#e6e1d2' : '#fff');
+    strokeCircle(x, y, r, why ? UI.UI_TRACK : UI.UI_BAR_OK, why ? 1.5 : 3);
+    if (p.isEgg()) drawMap('EGG', x - 24, y - 30, 1.5);
+    else { const th = thumbs.get(p.speciesId); if (th) drawThumb(th, x - 40, y - 42, 2, false); }
+    const status = why === 'Resting' ? `Rest ${Math.ceil(cooldownLeftS(p) / 60)}m` : why || `Lv.${p.level()}`;
+    ctext(p.isEgg() ? 'EGG' : petName(p).slice(0, 10), y + r + 4, 1.3, UI.UI_INK, x);
+    ctext(status, y + r + 20, 1.2, why ? UI.UI_BAR_BAD : UI.UI_BAR_OK, x);
+  });
+}
+
+function battleTap(x, y) {
+  const bt = ui.bt;
+  if (!bt) { ui.screen = 'world'; return; }
+  if (bt.phase === 'pick') {
+    if (y >= 56 && y <= 100) {
+      if (x < 160 && bt.stage > 1) { bt.stage--; sfx('tap'); return; }
+      if (x > 306 && bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages)) { bt.stage++; sfx('tap'); return; }
+    }
+    for (let i = 0; i < game.pets.length; i++) {
+      const s = btPetSlot(i), p = game.pets[i];
+      if (Math.hypot(x - s.x, y - s.y) <= s.r + 8) {
+        const why = whyCantFight(p);
+        if (why) { toast(why === 'Resting' ? `Resting: ${Math.ceil(cooldownLeftS(p) / 60)} min` : why); sfx('deny'); }
+        else startFight(p);
+        return;
+      }
+    }
+    if (y > 384 || y < 50) { ui.screen = 'world'; ui.bt = null; }
+    return;
+  }
+  if (bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // result shown: back to the ladder
+    endEffort(petByUid(bt.uid), 'battles');
+    ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
+    return;
+  }
+  bt.fast = !bt.fast;
+}
+
+// ---------------------------------------------------------------- scenes picker
+const sceneRect = (i) => ({ x: 63 + (i % 3) * 116, y: 92 + Math.floor(i / 3) * 112, s: 96 });
+function renderScenes() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('SCENES', 44, 3, UI.UI_INK);
+  const cur = game.player.scene;
+  const items = [...SCENES.map((s, i) => ({ i, name: s.name })), { i: -1, name: 'AUTO' }];
+  items.forEach((it, k) => {
+    const r = sceneRect(k);
+    g.save();
+    g.beginPath(); g.arc(r.x + r.s / 2, r.y + r.s / 2, r.s / 2, 0, Math.PI * 2); g.clip();
+    if (it.i >= 0) g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s);
+    else { fillRect(r.x, r.y, r.s, r.s, '#d8d2bd'); emoji('✨', r.x + r.s / 2, r.y + r.s / 2, 34); }
+    g.restore();
+    strokeCircle(r.x + r.s / 2, r.y + r.s / 2, r.s / 2, it.i === cur ? UI.UI_BAR_OK : UI.UI_INK, it.i === cur ? 5 : 2);
+    ctext(it.name.toUpperCase(), r.y + r.s + 2, 1.3, UI.UI_INK, r.x + r.s / 2);
+  });
+}
+function scenesTap(x, y) {
+  for (let k = 0; k <= SCENES.length; k++) {
+    const r = sceneRect(k);
+    if (Math.hypot(x - (r.x + r.s / 2), y - (r.y + r.s / 2)) <= r.s / 2) {
+      game.player.scene = k < SCENES.length ? k : -1;
+      game.save();
+      actors.clear();  // re-place everyone in the new scene
+      sfx('tap');
+      ui.screen = 'world';
+      return;
+    }
+  }
+  ui.screen = 'world';
+}
+
+// ---------------------------------------------------------------- nest
+function renderNest(now) {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('NEST', 56, 3, UI.UI_INK);
+  fillEllipse(CX, 250, 90, 30, '#b48a55');
+  fillEllipse(CX, 244, 76, 22, '#8a6a3a');
+  const ready = game.nestReady(), full = game.ownedCount() >= RULES.maxOwned;
+  if (ready) drawMap('EGG', CX - 48, 140 + Math.sin(now / 300) * 3, 3);
+  if (full) { ctext(`No room: ${RULES.maxOwned}/${RULES.maxOwned} Pokemon`, 296, 1.8, UI.UI_INK); ctext('habitat and reserve are full', 322, 1.5, UI.UI_TRACK); }
+  else if (ready) {
+    ctext('A new egg is waiting!', 296, 2, UI.UI_INK);
+    fillRound(123, 330, 220, 52, 14, UI.UI_BAR_OK);
+    ctext('TAKE EGG', 346, 2.2, '#fff');
+  } else if (game.player.registeredCount() === 0) ctext('Hatch your first egg first', 300, 1.8, UI.UI_INK);
+  else {
+    const s = game.nestWaitS();
+    ctext('Next egg in', 290, 1.8, UI.UI_INK);
+    ctext(`${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`, 316, 3, UI.UI_INK);
+  }
+  ctext('tap outside: back', 410, 1.4, UI.UI_TRACK);
+}
+function nestTap(x, y) {
+  if (game.nestReady() && x >= 123 && x <= 343 && y >= 330 && y <= 382) {
+    const egg = game.takeNestEgg();
+    sfx('hatch');
+    ui.screen = 'world';
+    if (game.pets.includes(egg)) ui.sel = egg.uid;
+    else toast('Habitat full: egg sent to reserve');
+    return;
+  }
+  ui.screen = 'world';
+}
+
+function drawPlayground() {  // training happens in the current scene
+  g.drawImage(sceneCanvas(currentScene()), 0, 0);
+  fillRect(0, 0, W, W, 'rgba(255,255,255,0.15)');
+}
+// ---------------------------------------------------------------- training menu: pick an exercise
+const TRAIN_TILES = [['hp', 'HP'], ['atk', 'ATTACK'], ['def', 'DEFENSE'], ['spe', 'SPEED']]
+  .map(([stat, label], i) => ({ stat, label, x: CX - 150 + (i % 2) * 154, y: 126 + Math.floor(i / 2) * 112, w: 146, h: 102 }));
+function openTraining(p) { ui.trainUid = p.uid; ui.screen = 'train'; }
+function renderTrainMenu() {
+  const p = petByUid(ui.trainUid);
+  if (!p || p.isEgg()) { ui.screen = 'world'; return; }
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('TRAINING', 34, 2.6, UI.UI_INK);
+  const t = RULES.training, why = p.whyCantTrain();
+  ctext(`${petName(p)}  Lv.${p.level()}`, 66, 1.7, DEX[p.speciesId].accent);
+  ctext(`POINTS ${p.trainingUsed()}/${t.totalCap}   ENERGY ${p.energy}`, 92, 1.5, UI.UI_INK);
+  for (const b of TRAIN_TILES) {
+    const pts = p.train[b.stat];
+    fillRound(b.x, b.y, b.w, b.h, 16, why ? '#e6e1d2' : '#fff');
+    strokeRound(b.x, b.y, b.w, b.h, 16, why ? UI.UI_TRACK : STAT_COL[b.stat], 3);
+    const cx = b.x + b.w / 2;
+    ctext(b.label, b.y + 14, 2, UI.UI_INK, cx);
+    ctext(MINIGAMES[b.stat].name, b.y + 38, 1.2, GREY, cx);
+    fillRound(b.x + 18, b.y + 60, b.w - 36, 10, 4, UI.UI_TRACK);
+    if (pts) fillRound(b.x + 18, b.y + 60, Math.max(5, ((b.w - 36) * pts) / t.statCap), 10, 4, STAT_COL[b.stat]);
+    ctext(pts >= t.statCap ? 'MAX (XP only)' : `${pts}/${t.statCap}`, b.y + 78, 1.3, UI.UI_INK, cx);
+  }
+  ctext(why || `each session: ${t.energy} energy`, 360, 1.5, why ? UI.UI_BAR_BAD : GREY);
+  if (game.pets.filter((q) => !q.isEgg()).length > 1) {
+    fillRound(CX - 80, 382, 160, 34, 12, UI.UI_TRACK);
+    ctext('OTHER POKEMON', 392, 1.5, UI.UI_INK);
+  }
+}
+function trainMenuTap(x, y) {
+  const p = petByUid(ui.trainUid), b = TRAIN_TILES.find((r) => inBox(r, x, y));
+  if (b && p) { startTraining(p, b.stat); return; }
+  const list = game.pets.filter((q) => !q.isEgg());
+  if (list.length > 1 && inBox({ x: CX - 80, y: 382, w: 160, h: 34 }, x, y)) { ui.trainUid = list[(list.indexOf(p) + 1) % list.length].uid; sfx('tap'); return; }
+  ui.screen = 'world';
+}
+
+// ---------------------------------------------------------------- training sessions
+// The exercise itself is in minigames.js, its drawing in trainui.js.
+const TRAIN_EXIT = { x: CX, y: 420, r: 22 };
+function startTraining(p, stat) {
+  const why = p.whyCantTrain();
+  if (why) { toast(why); sfx('deny'); return; }
+  startEffort();
+  p.startTraining();  // energy is paid now: leaving early gives nothing back
+  getMon(p.speciesId, p.shiny, 'b');
+  ui.screen = 'world';
+  ui.train = { uid: p.uid, stat, game: MINIGAMES[stat].make(), last: millis(), result: null, resultAt: 0 };
+}
+// shared result box for every training session
+const STAT_NAME = { hp: 'HP', atk: 'ATTACK', def: 'DEFENSE', spe: 'SPEED' };
+function trainingResult(r, p, detail) {
+  fillRound(73, 108, 320, 206, 20, 'rgba(255,255,255,0.94)');
+  strokeRound(73, 108, 320, 206, 20, UI.UI_INK);
+  ctext(`${r.rating.toUpperCase()}!`, 122, 3, r.rating === 'excellent' ? UI.UI_BAR_OK : r.rating === 'good' ? UI.UI_BAR_WARN : UI.UI_INK);
+  ctext(detail, 156, 1.5, UI.UI_INK);
+  ctext(r.points ? `${STAT_NAME[r.stat]} TRAINING +${r.points}` : 'NO TRAINING POINTS LEFT', 184, 1.8, r.points ? UI.UI_BAR_BAD : UI.UI_INK);
+  const t = RULES.training;
+  ctext(`${STAT_NAME[r.stat]} ${p.train[r.stat]}/${t.statCap}   TOTAL ${p.trainingUsed()}/${t.totalCap}`, 208, 1.5, UI.UI_INK);
+  ctext(xpLine(r, p), 236, 1.8, r.gained ? UI.UI_BAR_OK : UI.UI_INK);
+  const note = r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
+  ctext(note, 266, 1.25, '#6c6a72');
+}
+function renderTraining(now) {
+  const t = ui.train, p = petByUid(t.uid);
+  if (!p) { ui.train = null; return; }
+  const mon = getMon(p.speciesId, p.shiny, 'b'), front = monOf(p), dt = now - t.last;
+  t.last = now;
+  if (mon && front && !t.result) t.game.update(dt);  // waits for the sprites
+  for (const e of t.game.events.splice(0)) sfx({ tap: 'tap', good: 'eat', perfect: 'play', miss: 'tap' }[e]);
+  if (t.game.done && !t.result) {
+    t.result = p.finishTraining(t.stat, t.game.rating());
+    t.resultAt = now;
+    endEffort(p, 'trainings');
+    sfx(t.result.rating === 'excellent' ? 'medal' : 'play');
+  }
+  drawPlayground();
+  DRAW[t.stat]({ game: t.game, mon, front, now });
+  if (t.result) {
+    trainingResult(t.result, p, `${MINIGAMES[t.stat].name}  ${Math.round(100 * t.game.score())}%`);
+    ctext('tap to continue', 292, 1.25, '#6c6a72');
+    return;
+  }
+  if (t.game.state === 'ready') ctext(MINIGAMES[t.stat].hint, 396, 1.4, '#fff');
+  fillCircle(TRAIN_EXIT.x, TRAIN_EXIT.y, 15, 'rgba(255,255,255,0.75)');
+  ctext('x', TRAIN_EXIT.y - 10, 2, UI.UI_INK);
+}
+// presses count on touch-down, so timing feels exact
+function trainingPress(x, y) {
+  const t = ui.train;
+  if (t.result) {
+    if (millis() - t.resultAt > 700) { ui.train = null; openTraining(petByUid(t.uid) || focusPet()); }  // back to the menu
+    return;
+  }
+  if (Math.hypot(x - TRAIN_EXIT.x, y - TRAIN_EXIT.y) <= TRAIN_EXIT.r) { ui.train = null; toast('Stopped: no reward'); return; }
+  t.game.tap(x - GUARD_AT.x, y - (GUARD_AT.y - 34));
+}
+
+// ---------------------------------------------------------------- stat card
+// Pages: 0 identity, 1 combat stats + training, 2 progress, 3 battle record, 4 medals
+const CARD_PAGES = 5, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
+const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
+const GREY = '#6c6a72';
+function cardStat(y, label, val, max, color) {
+  text(label, 96, y, 2, UI.UI_INK);
+  text(String(val), 330, y, 2, UI.UI_INK);
+  const bx = 150, bw = 310 - bx, fw = Math.min(bw, (val * bw) / max);
+  fillRound(bx, y + 2, bw, 11, 3, UI.UI_TRACK);
+  if (fw > 2) fillRound(bx, y + 2, fw, 11, 3, color);
+}
+const ageText = (p) => { const d = Math.floor(p.ageMinutes / 1440), h = Math.floor((p.ageMinutes % 1440) / 60); return d ? `${d}d ${h}h` : `${h}h`; };
+function renderCard(now) {
+  const p = focusPet();
+  if (!p || p.isEgg()) { ui.screen = 'world'; return; }
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  const d = DEX[p.speciesId], t = RULES.training;
+  if (ui.cardPage === 0) {
+    const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
+    ctext(head, 34, textW(head, 3) <= 220 ? 3 : 2, d.accent);
+    if (p.nick) ctext(`(${d.name})`, 66, 2, GREY);
+    drawPmd(g, monOf(p), PMD_IDLE, CX, 206, now, true, false, 4);
+    const sx = 138, sy = 224;
+    fillTri(sx + 8, sy, sx + 1, sy + 18, sx + 15, sy + 18, UI.UI_BAR_BAD);
+    fillTri(sx + 8, sy + 7, sx + 4, sy + 18, sx + 12, sy + 18, UI.UI_BAR_WARN);
+    text(fmt(STR.STREAK_FMT, p.streak, p.bestStreak), sx + 24, sy + 2, 2, UI.UI_INK);
+    cardStat(254, STR.VIN, p.bond, 100, C(0xd4, 0x52, 0x7e));
+    cardStat(278, STR.STAT_WGT, p.weight, 100, PAL.c);
+    const berry = !p.berryKnown ? STR.BERRY_UNK : p.lovesBerry(0) ? STR.BERRY_RED : p.lovesBerry(1) ? STR.BERRY_BLUE : STR.BERRY_GREEN;
+    ctext(`${berry}   AGE ${ageText(p)}`, 308, 1.8, UI.UI_INK);
+    ctext(STR.RENAME_HINT, 336, 1.6, GREY);
+  } else if (ui.cardPage === 1) {
+    ctext('STATS', 34, 2.8, UI.UI_INK);
+    ctext(`Lv.${p.level()} ${d.name}`, 66, 1.5, GREY);
+    text('IN BATTLE', 150, 92, 1.2, GREY);
+    text('TRAINING', 262, 92, 1.2, GREY);
+    STATS.forEach((k, i) => {
+      const y = 112 + i * 40, pts = p.train[k], bw = 104;
+      text(STAT_NAME[k], 62, y + 2, 1.7, UI.UI_INK);
+      text(String(p.stat(k)), 164, y, 2.2, UI.UI_INK);
+      fillRound(236, y + 4, bw, 12, 4, UI.UI_TRACK);
+      if (pts) fillRound(236, y + 4, Math.max(5, (bw * pts) / t.statCap), 12, 4, STAT_COL[k]);
+      text(pts >= t.statCap ? 'MAX' : `${pts}/${t.statCap}`, 350, y + 3, 1.5, pts >= t.statCap ? UI.UI_BAR_BAD : UI.UI_INK);
+    });
+    const used = p.trainingUsed(), left = t.totalCap - used;
+    ctext(`TOTAL TRAINING ${used}/${t.totalCap}`, 278, 1.7, UI.UI_INK);
+    ctext(left ? `${left} points left to train` : 'All potential used. Training still gives XP.', 300, 1.3, GREY);
+    fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, UI.UI_BAR_BAD);
+    ctext('TRAIN', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
+  } else if (ui.cardPage === 2) {
+    ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
+    ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
+    const need = p.xpNeeded(), bx = 93, bw = 280, by = 146, bh = 22;
+    fillRound(bx, by, bw, bh, 6, UI.UI_TRACK);
+    const fw = need ? ((bw - 4) * p.xp) / need : bw - 4;
+    if (fw > 1) fillRound(bx + 2, by + 2, fw, bh - 4, 5, UI.UI_BAR_OK);
+    ctext(need ? `${p.xp} / ${need} XP to Lv.${p.level() + 1}` : 'Top level reached', by + 30, 1.7, UI.UI_INK);
+    ctext('from battles and training', by + 50, 1.3, GREY);
+    ctext(STR.EVO_LABEL, 236, 1.8, GREY);
+    if (d.evolvesTo === 0) ctext(STR.FINAL_FORM, 270, 2, UI.UI_INK);
+    else if (p.canEvolveNow()) {
+      fillRound(CARD_EVO.x, CARD_EVO.y, CARD_EVO.w, CARD_EVO.h, 12, UI.UI_BAR_OK);
+      ctext('READY: EVOLVE?', CARD_EVO.y + 14, 2, '#fff');
+    } else {
+      ctext(`Possible at Lv.${d.evolveLevel}`, 264, 2, UI.UI_INK);
+      ctext('always your choice', 290, 1.3, GREY);
+    }
+    ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
+  } else if (ui.cardPage === 3) {
+    ctext(STR.BATTLE, 44, 2.8, UI.UI_INK);
+    ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 82, 1.8, UI.UI_INK);
+    const n = RULES.battle.stages;
+    ctext(`STAGES BEATEN ${p.stages.length}/${n}`, 112, 1.6, GREY);
+    for (let i = 1; i <= n; i++) {
+      const x = 80 + ((i - 1) % 10) * 34, y = 154 + Math.floor((i - 1) / 10) * 40, ok = p.stages.includes(i), boss = i % RULES.battle.bossEvery === 0;
+      fillCircle(x, y, 14, ok ? (boss ? UI.UI_BAR_WARN : UI.UI_BAR_OK) : UI.UI_TRACK);
+      ctext(String(i), y - 6, 1.3, ok ? '#fff' : '#848284', x);
+    }
+    const a = p.act;
+    ctext(`${a.battles} battles + ${a.trainings} trainings`, 282, 1.5, UI.UI_INK);
+    ctext(`${Math.round(a.sec / 60)} min, ${a.taps} taps${a.from > 1 ? ` since Lv.${a.from}` : ''}`, 304, 1.5, UI.UI_INK);
+    ctext(p.legacy ? 'older battles: wins and losses only' : 'effort so far', 328, 1.2, GREY);
+  } else {
+    let got = 0;
+    for (let i = 0; i < MED_COUNT; i++) if (p.hasMedal(1 << i)) got++;
+    ctext(fmt(STR.MEDALS_FMT, got, MED_COUNT), 48, 3, UI.UI_INK);
+    for (let i = 0; i < MED_COUNT; i++) {
+      const x = 28 + (i % 2) * 206, y = 104 + Math.floor(i / 2) * 54, ok = p.hasMedal(1 << i);
+      fillRound(x, y, 196, 44, 10, ok ? UI.UI_BAR_OK : UI.UI_TRACK);
+      if (ok) { fillCircle(x + 22, y + 22, 11, UI.UI_BG_DAY); text('v', x + 17, y + 12, 2, UI.UI_BAR_OK); }
+      const desc = MEDALS.desc[i], n = textW(desc, 2) > 140 ? 1.6 : 2;
+      text(desc, x + 42, y + 14, n, ok ? UI.UI_BG_DAY : '#848284');
+    }
+  }
+  for (let i = 0; i < CARD_PAGES; i++) {
+    const x = CX + (i - (CARD_PAGES - 1) / 2) * 24;
+    if (i === ui.cardPage) fillCircle(x, 378, 5, UI.UI_INK);
+    else strokeCircle(x, 378, 4, UI.UI_INK, 1.5);
+  }
+  ctext(STR.BACK, 398, 1.8, GREY);
+}
+const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+function cardTap(x, y) {
+  const p = focusPet();
+  if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
+  ui.screen = 'world';
+  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) openTraining(p);
+  else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+    ui.sel = p.uid; ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
+  }
+}
+
+// ---------------------------------------------------------------- one-time message after the v4 save upgrade
+function renderNews() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('NEW: GROWTH', 44, 2.6, UI.UI_INK);
+  ['Levels now come from battles', 'and training, not from age.', 'Your levels were recalculated:'].forEach((l, i) => ctext(l, 84 + i * 20, 1.5, UI.UI_INK));
+  game.player.news.list.slice(0, 6).forEach((e, i) => {
+    const y = 162 + i * 28;
+    text((e.name || DEX[e.dex].name).slice(0, 11), 92, y, 1.7, DEX[e.dex].accent);
+    text(`Lv.${e.was} > Lv.${e.now}`, 240, y, 1.7, UI.UI_INK);
+  });
+  ctext('Forms, medals and records are kept.', 342, 1.3, GREY);
+  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
+  ctext('OK', 378, 2.2, '#fff');
+}
+
+// ---------------------------------------------------------------- Pokedex
+const GAL_X = 73, GAL_Y = 84, GAL_CELL = 80;
+function renderGallery(now) {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  const pl = game.player;
+  if (ui.galleryDetail) {
+    const dex = ui.galleryDetail, d = DEX[dex], reg = pl.isRegistered(dex);
+    const head = `N.${String(dex).padStart(3, '0')} ${pl.isShinyRegistered(dex) ? '*' : ''}${reg ? d.name : '???'}`;
+    ctext(head, 56, textW(head, 3) <= 260 ? 3 : 2, reg ? d.accent : UI.UI_INK);
+    if (ui.galleryPmd && ui.galleryPmd.loaded) drawPmd(g, ui.galleryPmd, PMD_IDLE, CX, 300, reg ? now : 0, true, !reg, 6);
+    else { const t = thumbs.get(dex); if (t) drawThumb(t, CX - GAL_CELL, 135, 4, !reg); }
+    ctext(STR.DETAIL_BACK, 408, 2, UI.UI_INK);
+    return;
+  }
+  ctext(fmt(STR.POKEDEX_FMT, pl.registeredCount()), 36, 3, UI.UI_INK);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const dex = ui.galleryPage * 16 + r * 4 + c + 1;
+    if (dex > 151) break;
+    const x = GAL_X + c * GAL_CELL, y = GAL_Y + r * GAL_CELL, t = thumbs.get(dex);
+    if (t) {
+      drawThumb(t, x, y, 2, !pl.isRegistered(dex));
+      if (pl.isShinyRegistered(dex)) text('*', x + 62, y + 4, 2, UI.UI_BAR_WARN);
+    } else text(String(dex), x + 24, y + 32, 2, UI.UI_TRACK);
+  }
+  for (let i = 0; i < 10; i++) {
+    if (i === ui.galleryPage) fillCircle(170 + i * 14, 436, 4, UI.UI_INK);
+    else strokeCircle(170 + i * 14, 436, 3, UI.UI_INK, 1.2);
+  }
+}
+function galleryTap(x, y) {
+  if (ui.galleryDetail) { ui.galleryDetail = 0; ui.galleryPmd = null; return; }
+  if (y < 72) { ui.screen = 'world'; return; }
+  if (x < GAL_X || y < GAL_Y) return;
+  const c = Math.floor((x - GAL_X) / GAL_CELL), r = Math.floor((y - GAL_Y) / GAL_CELL);
+  if (c > 3 || r > 3) return;
+  const dex = ui.galleryPage * 16 + r * 4 + c + 1;
+  if (dex > 151) return;
+  ui.galleryDetail = dex;
+  ui.galleryPmd = null;
+  PmdMon.fetch(dex, game.player.isShinyRegistered(dex)).then((m) => { if (ui.galleryDetail === dex) ui.galleryPmd = m; });
+}
+
+// ---------------------------------------------------------------- settings
+function renderSettings() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('SETTINGS', 60, 3, UI.UI_INK);
+  ctext(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 110, 5, UI.UI_INK);
+  fillRound(113, 200, 240, 52, 12, audio.enabled ? UI.UI_BAR_OK : UI.UI_TRACK);
+  ctext(audio.enabled ? STR.SND_ON : STR.SND_OFF, 216, 2, audio.enabled ? '#fff' : UI.UI_INK);
+  const armed = timeLeft(ui.resetArmedUntil) > 0;
+  fillRound(113, 268, 240, 52, 12, armed ? UI.UI_BAR_BAD : UI.UI_TRACK);
+  ctext(armed ? 'TAP AGAIN TO WIPE' : 'RESET GAME', 284, 2, armed ? '#fff' : UI.UI_INK);
+  fillRound(113, 336, 240, 40, 12, '#fff');
+  strokeRound(113, 336, 240, 40, 12, UI.UI_TRACK);
+  ctext('CHECK FOR UPDATE', 349, 1.6, UI.UI_INK);
+  ctext(`version ${BUILD}`, 388, 1.5, '#6c6a72');
+  ctext('tap outside: back', 410, 1.3, '#6c6a72');
+}
+function settingsTap(x, y) {
+  if (x >= 113 && x <= 353 && y >= 200 && y <= 252) { audio.setEnabled(!audio.enabled); sfx('tap'); return; }
+  if (x >= 113 && x <= 353 && y >= 268 && y <= 320) {
+    if (timeLeft(ui.resetArmedUntil)) { game.reset(); location.reload(); return; }
+    ui.resetArmedUntil = millis() + 3000;
+    return;
+  }
+  if (x >= 113 && x <= 353 && y >= 336 && y <= 376) { sfx('tap'); checkUpdate(true); return; }
+  ui.screen = 'world';
+}
+
+// ---------------------------------------------------------------- render dispatch
+function render(now) {
+  g.save();
+  g.beginPath(); g.arc(CX, CY, W / 2, 0, Math.PI * 2); g.clip();
+  fillRect(0, 0, W, W, '#000');
+  const cer = game.activeCeremony();
+  if (game.starterPet()) renderStarterSelect();
+  else if (game.player.news) renderNews();
+  else if (ui.train) renderTraining(now);
+  else if (cer) renderCeremony(cer, now);
+  else if (ui.screen === 'apps') renderApps();
+  else if (ui.screen === 'team') renderTeam(now);
+  else if (ui.screen === 'train') renderTrainMenu();
+  else if (ui.screen === 'battle') renderBattle(now);
+  else if (ui.screen === 'scenes') renderScenes();
+  else if (ui.screen === 'nest') renderNest(now);
+  else if (ui.screen === 'gallery') renderGallery(now);
+  else if (ui.screen === 'card') renderCard(now);
+  else if (ui.screen === 'settings') renderSettings();
+  else renderWorld(now);
+  if (timeLeft(ui.toastUntil)) {
+    const w = textW(ui.toast, 1.7) + 28;
+    fillRound(CX - w / 2, 54, w, 32, 16, 'rgba(42,42,54,0.9)');
+    ctext(ui.toast, 62, 1.7, '#fff');
+  }
+  g.restore();
+}
+
+// ---------------------------------------------------------------- input
+function petAt(x, y) {  // topmost pet whose sprite box contains the point
+  let best = null;
+  for (const p of game.pets) {
+    const a = actors.get(p.uid);
+    if (!a) continue;
+    const m = monOf(p), s = m ? worldScale(m) : 2.5;
+    const idle = m && m.acts[PMD_IDLE];
+    const h = idle ? (idle.base || idle.h) * s : 75, w = idle ? idle.w * s : 80;
+    if (x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10)
+      if (!best || a.y > actors.get(best.uid).y) best = p;
+  }
+  return best;
+}
+
+function worldTap(x, y) {
+  const p = selected();
+  if (ui.choiceKind && p) {
+    const b1 = x >= 93 && x <= 373 && y >= 170 && y <= 222, b2 = x >= 93 && x <= 373 && y >= 232 && y <= 284;
+    if (ui.choiceKind === 1) {
+      if (b1) { evoFrom.set(p.uid, monOf(p)); p.evolve(); }
+      else if (b2) p.declineEvolve();
+    } else if (b1) p.startFarewell();
+    else if (b2) p.declineFarewell();
+    ui.choiceKind = 0;
+    return;
+  }
+  if (ui.confirmUntil && p) {
+    if (RULES.allowRelease && timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286) p.release();
+    ui.confirmUntil = 0;
+    return;
+  }
+  if (ui.feedMenuUntil && p) {
+    if (timeLeft(ui.feedMenuUntil) && y >= 238 && y <= 302 && x >= 101 && x < 365) {
+      const item = Math.floor((x - 101) / 66);
+      if (item === 3) p.feedCandy(); else p.feedBerry(item);
+      sfx('eat');
+    }
+    ui.feedMenuUntil = 0;
+    return;
+  }
+  if (p && !p.isEgg()) {
+    if (p.wantEvolveButton() && x >= EVO_BTN.x && x <= EVO_BTN.x + EVO_BTN.w && y >= EVO_BTN.y && y <= EVO_BTN.y + EVO_BTN.h) {
+      ui.choiceKind = 1; ui.choiceUntil = millis() + 12000; return;
+    }
+    if ((p.canRunawayNow() || p.wantFarewellButton()) && x >= FAR_BTN.x && x <= FAR_BTN.x + FAR_BTN.w && y >= FAR_BTN.y && y <= FAR_BTN.y + FAR_BTN.h) {
+      if (p.canRunawayNow()) p.startRunaway(); else { ui.choiceKind = 2; ui.choiceUntil = millis() + 12000; }
+      return;
+    }
+  }
+  if (p && y >= PANEL_Y) {  // care panel
+    if (p.isEgg()) return;
+    for (let i = 0; i < 4; i++) {
+      const [cx, cy] = BUTTONS[i];
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= 30 * 30) {
+        sfx('tap');
+        if (i === 0) { if (!p.sleeping) ui.feedMenuUntil = millis() + 6000; }
+        else if (i === 1) giveToy(p);
+        else if (i === 2) p.toggleLight();
+        else startBath(p);
+        return;
+      }
+    }
+    return;
+  }
+  if (!p && Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); ui.screen = 'apps'; return; }
+  if (!p && game.nestReady() && Math.hypot(x - DOCK_NEST.x, y - DOCK_NEST.y) <= DOCK_NEST.r + 6) { sfx('tap'); ui.screen = 'nest'; return; }
+  const hit = petAt(x, y);
+  if (hit) {
+    if (hit.isEgg()) { hit.eggTap(); sfx('tap'); ui.sel = hit.uid; return; }
+    if (hit.uid === ui.sel) petPet(hit);
+    else { ui.sel = hit.uid; sfx('tap'); }
+    return;
+  }
+  ui.sel = 0;  // tapped the ground: close the panel
+}
+
+function onTap(x, y) {
+  ui.lastTouch = millis();
+  const st = game.starterPet();
+  if (st) {
+    for (let i = 0; i < 3; i++) {
+      const ry = 110 + i * 78;
+      if (x >= 70 && x <= 396 && y >= ry && y <= ry + 70) { st.chooseStarter([1, 4, 7][i]); ui.sel = st.uid; sfx('tap'); break; }
+    }
+    return;
+  }
+  if (game.player.news) { if (y > 350) { game.player.news = null; game.save(); sfx('tap'); } return; }
+  if (game.activeCeremony()) return;
+  switch (ui.screen) {
+    case 'apps': return appsTap(x, y);
+    case 'team': return teamTap(x, y);
+    case 'train': return trainMenuTap(x, y);
+    case 'battle': return battleTap(x, y);
+    case 'scenes': return scenesTap(x, y);
+    case 'nest': return nestTap(x, y);
+    case 'gallery': return galleryTap(x, y);
+    case 'settings': return settingsTap(x, y);
+    case 'card': return cardTap(x, y);
+    default: return worldTap(x, y);
+  }
+}
+
+function onSwipeV(dir) {  // dir +1 = down
+  if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
+  if (game.starterPet() || game.player.news || ui.train || game.activeCeremony()) return;
+  if (ui.screen !== 'world') { if (ui.screen === 'card' && dir > 0) return; ui.screen = 'world'; return; }
+  if (dir > 0) ui.screen = 'settings';
+  else if (!focusPet().isEgg()) { ui.screen = 'card'; ui.cardPage = 0; }
+}
+
+function onSwipe(dir) {  // dir +1 = right
+  if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
+  if (game.starterPet() || game.player.news || ui.train) return;
+  if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
+  if (ui.screen === 'world') {
+    if (!game.activeCeremony()) { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
+    return;
+  }
+  if (ui.screen !== 'gallery') { ui.screen = 'world'; return; }
+  if (ui.galleryDetail) { ui.galleryDetail = 0; ui.galleryPmd = null; return; }
+  const np = ui.galleryPage - dir;
+  if (np < 0) { ui.screen = 'world'; return; }
+  ui.galleryPage = Math.min(9, np);
+}
+
+let touch = null;
+// petting by stroking works on the plain habitat view, with no menu on top
+const canStroke = () => !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
+  !ui.choiceKind && !ui.confirmUntil && !ui.feedMenuUntil && !ui.bath;
+function toLogical(e) {
+  const r = canvas.getBoundingClientRect();
+  return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * W) / r.height];
+}
+canvas.addEventListener('pointerdown', (e) => {
+  audio.unlock();
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = toLogical(e);
+  ui.actTaps++;
+  touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
+  if (ui.screen === 'world' && canStroke() && y < (ui.sel ? PANEL_Y : W)) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
+  if (ui.train) { trainingPress(x, y); touch = null; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!touch) return;
+  const [x, y] = toLogical(e);
+  if (touch.pet) {  // stroking a pet: no swipes or taps from this touch
+    touch.rub += Math.hypot(x - touch.x, y - touch.y);
+    if (touch.rub >= RULES.joy.pet.strokePx) {
+      touch.rub = 0; touch.stroked = true;
+      const p = petByUid(touch.pet);
+      if (p && !p.showHeart()) petPet(p);
+    }
+  }
+  [touch.x, touch.y] = [x, y];
+});
+canvas.addEventListener('pointerup', () => {
+  audio.unlock();
+  if (!touch) return;
+  const dx = touch.x - touch.x0, dy = touch.y - touch.y0, dt = millis() - touch.t0;
+  if (!touch.held && !touch.stroked) {
+    if (Math.abs(dx) > 80 && Math.abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
+    else if (Math.abs(dy) > 80 && Math.abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
+    else if (dt < 1500 && Math.abs(dx) < 40 && Math.abs(dy) < 40) onTap(touch.x0, touch.y0);
+  }
+  touch = null;
+});
+canvas.addEventListener('pointercancel', () => { touch = null; });
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function checkHold(now) {  // hold a selected pet 3 s = release dialog
+  if (!touch || touch.held || touch.stroked || ui.screen !== 'world' || ui.train) return;
+  const p = selected();
+  if (!RULES.allowRelease || !p || p.isEgg() || p.ceremony || ui.confirmUntil) return;
+  if (now - touch.t0 > 3000 && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 && petAt(touch.x0, touch.y0) === p) {
+    ui.confirmUntil = now + 10000;
+    touch.held = true;
+  }
+}
+window.addEventListener('keydown', (e) => {
+  const m = { ArrowLeft: () => onSwipe(-1), ArrowRight: () => onSwipe(1), ArrowUp: () => onSwipeV(-1), ArrowDown: () => onSwipeV(1), Escape: () => { ui.screen = 'world'; ui.sel = 0; } };
+  if (m[e.key] && document.getElementById('rename').hidden) { audio.unlock(); m[e.key](); e.preventDefault(); }
+});
+
+// rename: native text input overlay
+const renameBox = document.getElementById('rename');
+const renameInput = renameBox.querySelector('input');
+let renameTarget = null;
+function openRename(p) {
+  renameTarget = p;
+  renameInput.value = p.nick;
+  renameBox.hidden = false;
+  renameInput.focus();
+}
+renameBox.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (renameTarget) renameTarget.rename(renameInput.value.toUpperCase().replace(/[^A-Z0-9 .\-]/g, '').trim());
+  renameBox.hidden = true;
+});
+renameBox.querySelector('[data-cancel]').addEventListener('click', () => { renameBox.hidden = true; });
+
+// ---------------------------------------------------------------- loop
+function frame() {
+  const now = millis();
+  game.update(now);
+  if (ui.sel && !petByUid(ui.sel)) ui.sel = 0;
+  for (const uid of actors.keys()) if (!petByUid(uid)) actors.delete(uid);
+  if (ui.sel && now - ui.lastTouch > 30000 && !ui.feedMenuUntil && !ui.choiceKind && !ui.confirmUntil) ui.sel = 0;  // panel auto-hides
+  checkHold(now);
+  updatePlay(now);
+  render(now);
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    const e = Math.floor(Date.now() / 1000);
+    for (const p of game.pets) p.lastSeenEpoch = e;
+    game.flush();
+  }
+});
+
+resize();
+game.load();
+window.__tp = { game, ui, actors, RULES, playground };
+if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
+thumbs.load();
+requestAnimationFrame(frame);
+
+// ---------------------------------------------------------------- offline support and updates
+// A new version is looked for on launch, whenever the app comes back to the screen
+// (installed apps are usually resumed, not restarted) and every half hour. It is
+// applied with one reload at a quiet moment, never in the middle of a fight or session.
+let swReg = null, updateReady = false, lastCheck = 0;
+const quiet = () => document.hidden || (!ui.train && !ui.bath && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
+  document.getElementById('rename').hidden && !game.activeCeremony() && !game.pets.some((p) => p.evolving()));
+function applyUpdate() {
+  if (!updateReady || !quiet()) return;
+  updateReady = false;
+  game.flush();
+  location.reload();
+}
+async function checkUpdate(tell = false) {
+  if (!swReg) { if (tell) toast('Updates need the installed app'); return; }
+  if (!tell && millis() - lastCheck < 60000) return;
+  lastCheck = millis();
+  if (tell) toast('Checking...');
+  try {
+    await swReg.update();
+    if (tell) toast(swReg.installing || swReg.waiting || updateReady ? 'Updating...' : 'You have the latest version');
+  } catch { if (tell) toast('No connection'); }
+}
+// ?sw=1 turns it on for local testing
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) updateReady = true; });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; checkUpdate(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60000);
+  setInterval(applyUpdate, 500);
+}
