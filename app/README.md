@@ -12,6 +12,13 @@ Game design (what is approved, provisional or proposed): [DESIGN.md](DESIGN.md).
 
 Add `?reserve=rest` to try the alternative reserve rule.
 
+## Tests and balance
+
+```bash
+node --test app/test/*.test.mjs     # growth, training, battles, save upgrade
+node app/tools/balance.mjs          # balance simulations (scaling, speed, matrix, pace, ladder)
+```
+
 ## Files
 
 | File | Ported from |
@@ -19,6 +26,9 @@ Add `?reserve=rest` to try the alternative reserve rule.
 | `js/pet.js` | `pet.cpp` / `pet.h`: game logic, close to line-for-line, split into a shared `Player` and per-pet `Pet` |
 | `js/game.js` | new: the save (player, habitat, reserve), team moves, the nest, migrating old saves |
 | `js/rules.js` | new: rules that are still being decided (capacity, reserve mode, endings, release) |
+| `js/growth.js` | new: XP, levels, stats and training points (pure functions) |
+| `js/migrate.js` | new: upgrade from age-based levels (save v3) to XP levels (v4) |
+| `js/battle.js` | new: automatic battles and the challenge ladder |
 | `js/reserve.js` | new: what happens to pets in reserve (provisional) |
 | `js/main.js` | `TamaPoke.ino` screens, rebuilt around a top-down world: pets roam, tap one to care for it, an apps grid |
 | `js/scenes.js` | new: 8 top-down scenes drawn in code, day/night lighting, where pets can walk |

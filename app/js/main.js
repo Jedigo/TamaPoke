@@ -1,13 +1,14 @@
-// TamaPoke web: a round top-down world with up to 4 pets. Tap a pet to select
+// TamaPoke web: a round top-down world with up to 3 pets. Tap a pet to select
 // it (care panel), tap the ground to close the panel, APPS for everything else.
 // Gestures: swipe left/right = Pokedex, up = stat card, down = settings,
 // hold a selected pet 3 s = release.
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
 import {
-  millis, timeLeft, MINUTES_PER_LEVEL, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
+  millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
   MOOD_SLEEPING, MOOD_EATING, MOOD_SAD,
 } from './pet.js';
 import { Game } from './game.js';
+import { STATS } from './growth.js';
 import { RULES } from './rules.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS } from './battle.js';
 import {
@@ -38,6 +39,7 @@ const ui = {
   teamPick: 0,            // uid picked on the team screen, waiting for a second tap
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
   cardPage: 0, resetArmedUntil: 0,
+  actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   feedMenuUntil: 0, confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
   bath: null, game: null, sack: null,
   toast: '', toastUntil: 0,
@@ -48,6 +50,8 @@ const selected = () => petByUid(ui.sel);
 // the pet screens like the stat card act on: the selection, else the first hatched pet
 const focusPet = () => selected() || game.pets.find((p) => !p.isEgg()) || game.pets[0];
 const petName = (p) => p.nick || DEX[p.speciesId].name;
+const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
+const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
 function currentScene() {
@@ -575,6 +579,7 @@ const EV_MS = 1100, INTRO_MS = 1600, OUTRO_MS = 2200;
 const BT_ME = { x: 160, y: 350 }, BT_FOE = { x: 306, y: 214 };
 
 function openBattle() {
+  startEffort();
   ui.screen = 'battle';
   ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
 }
@@ -681,15 +686,18 @@ function renderBattle(now) {
   if (over && bt.clock - bt.endAt > OUTRO_MS) renderBattleResult();
 }
 
+// "+45 XP" or "+45 XP   LEVEL UP! Lv.12"
+const xpLine = (r, p) => (r.gained ? `+${r.amount} XP  LEVEL UP! Lv.${r.level}` : p && !p.xpNeeded() ? 'Top level' : `+${r.amount} XP`);
 function renderBattleResult() {
   const bt = ui.bt, r = bt.reward, cleared = bt.won && bt.stage === game.player.challengeStage - 1;
   fillRound(73, 118, 320, 200, 18, 'rgba(255,255,255,0.95)');
   strokeRound(73, 118, 320, 200, 18, UI.UI_INK);
   ctext(bt.won ? 'YOU WIN!' : 'LOST...', 134, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
   ctext(cleared ? (bt.stage >= RULES.battle.stages ? 'Challenge complete!' : `Stage ${bt.stage} cleared!`) : bt.won ? 'Rematch won' : 'Train and try again', 178, 1.6, UI.UI_INK);
-  const lines = [`${r.stat} training +${r.gain}`, `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`,
+  const p = petByUid(bt.uid);
+  const lines = [xpLine(r, p), `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`,
     `Energy -${RULES.battle.cost.energy}   Food -${RULES.battle.cost.fullness}`];
-  lines.forEach((l, i) => ctext(l, 210 + i * 24, 1.5, UI.UI_INK));
+  lines.forEach((l, i) => ctext(l, 208 + i * 25, i ? 1.4 : 1.7, !i && r.gained ? UI.UI_BAR_OK : UI.UI_INK));
   ctext('tap to continue', 290, 1.3, UI.UI_TRACK);
 }
 
@@ -744,6 +752,7 @@ function battleTap(x, y) {
     return;
   }
   if (bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // result shown: back to the ladder
+    endEffort(petByUid(bt.uid), 'battles');
     ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
     return;
   }
@@ -897,7 +906,25 @@ function renderGame(now) {
 
 // ---------------------------------------------------------------- training bag
 function startSack(p) {
-  ui.sack = { uid: p.uid, until: millis() + 10000, overUntil: 0, hits: 0, shake: 0, gain: 0, newHi: false };
+  const why = p.whyCantTrain();
+  if (why) { toast(why); sfx('deny'); return; }
+  startEffort();
+  p.startTraining();  // energy is paid now: leaving early gives nothing back
+  ui.sack = { uid: p.uid, until: millis() + RULES.training.bag.seconds * 1000, overUntil: 0, hits: 0, shake: 0, result: null, newHi: false };
+}
+// shared result box for every training session
+const STAT_NAME = { hp: 'HP', atk: 'ATTACK', def: 'DEFENSE', spe: 'SPEED' };
+function trainingResult(r, p, detail) {
+  fillRound(73, 108, 320, 206, 20, 'rgba(255,255,255,0.94)');
+  strokeRound(73, 108, 320, 206, 20, UI.UI_INK);
+  ctext(`${r.rating.toUpperCase()}!`, 122, 3, r.rating === 'excellent' ? UI.UI_BAR_OK : r.rating === 'good' ? UI.UI_BAR_WARN : UI.UI_INK);
+  ctext(detail, 156, 1.5, UI.UI_INK);
+  ctext(r.points ? `${STAT_NAME[r.stat]} TRAINING +${r.points}` : 'NO TRAINING POINTS LEFT', 184, 1.8, r.points ? UI.UI_BAR_BAD : UI.UI_INK);
+  const t = RULES.training;
+  ctext(`${STAT_NAME[r.stat]} ${p.train[r.stat]}/${t.statCap}   TOTAL ${p.trainingUsed()}/${t.totalCap}`, 208, 1.5, UI.UI_INK);
+  ctext(xpLine(r, p), 236, 1.8, r.gained ? UI.UI_BAR_OK : UI.UI_INK);
+  const note = r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
+  ctext(note, 274, 1.25, '#6c6a72');
 }
 function renderSack(now) {
   const sk = ui.sack, p = petByUid(sk.uid);
@@ -906,16 +933,13 @@ function renderSack(now) {
   const ik = UI.UI_INK;
   if (sk.overUntil) {
     if (!timeLeft(sk.overUntil)) { ui.sack = null; return; }
-    fillRound(83, 120, 300, 170, 20, 'rgba(255,255,255,0.9)');
-    ctext(fmt(STR.HITS_FMT, sk.hits), 150, 4, ik);
-    ctext(fmt(STR.STR_GAIN_FMT, sk.gain), 210, 3, UI.UI_BAR_BAD);
-    if (sk.newHi && sk.hits > 0) ctext(STR.NEW_RECORD, 256, 2, UI.UI_BAR_WARN);
-    else ctext(fmt(STR.RECORD_FMT, game.player.strHi), 256, 2, ik);
+    trainingResult(sk.result, p, `${sk.hits} hits${sk.newHi && sk.hits ? ' - new record!' : ''}`);
     return;
   }
   if (!timeLeft(sk.until)) {
     sk.newHi = sk.hits > game.player.strHi;
-    sk.gain = p.trainStrength(sk.hits);
+    sk.result = p.trainStrength(sk.hits);
+    endEffort(p, 'trainings');
     sfx(sk.newHi ? 'medal' : 'play');
     sk.overUntil = now + 3500;
     return;
@@ -931,12 +955,16 @@ function renderSack(now) {
   fillRound(CX - 90, 250, 180, 96, 16, 'rgba(255,255,255,0.85)');
   ctext(String(sk.hits), 256, 5, ik);
   ctext(STR.HIT_FAST, 318, 1.8, ik);
-  const bw = 280, fw = (bw * (sk.until - now)) / 10000;
+  const bw = 280, fw = (bw * (sk.until - now)) / (RULES.training.bag.seconds * 1000);
   fillRound(CX - bw / 2, 360, bw, 16, 5, UI.UI_TRACK);
   if (fw > 2) fillRound(CX - bw / 2, 360, fw, 16, 5, UI.UI_BAR_OK);
 }
 
-// ---------------------------------------------------------------- stat card (4 pages)
+// ---------------------------------------------------------------- stat card
+// Pages: 0 identity, 1 combat stats + training, 2 progress, 3 battle record, 4 medals
+const CARD_PAGES = 5, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
+const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
+const GREY = '#6c6a72';
 function cardStat(y, label, val, max, color) {
   text(label, 96, y, 2, UI.UI_INK);
   text(String(val), 330, y, 2, UI.UI_INK);
@@ -944,34 +972,78 @@ function cardStat(y, label, val, max, color) {
   fillRound(bx, y + 2, bw, 11, 3, UI.UI_TRACK);
   if (fw > 2) fillRound(bx, y + 2, fw, 11, 3, color);
 }
+const ageText = (p) => { const d = Math.floor(p.ageMinutes / 1440), h = Math.floor((p.ageMinutes % 1440) / 60); return d ? `${d}d ${h}h` : `${h}h`; };
 function renderCard(now) {
   const p = focusPet();
   if (!p || p.isEgg()) { ui.screen = 'world'; return; }
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  const d = DEX[p.speciesId];
+  const d = DEX[p.speciesId], t = RULES.training;
   if (ui.cardPage === 0) {
     const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
     ctext(head, 34, textW(head, 3) <= 220 ? 3 : 2, d.accent);
-    if (p.nick) ctext(`(${d.name})`, 66, 2, UI.UI_TRACK);
+    if (p.nick) ctext(`(${d.name})`, 66, 2, GREY);
     drawPmd(g, monOf(p), PMD_IDLE, CX, 206, now, true, false, 4);
     const sx = 138, sy = 224;
     fillTri(sx + 8, sy, sx + 1, sy + 18, sx + 15, sy + 18, UI.UI_BAR_BAD);
     fillTri(sx + 8, sy + 7, sx + 4, sy + 18, sx + 12, sy + 18, UI.UI_BAR_WARN);
     text(fmt(STR.STREAK_FMT, p.streak, p.bestStreak), sx + 24, sy + 2, 2, UI.UI_INK);
-    cardStat(258, STR.VIN, p.bond, 100, C(0xd4, 0x52, 0x7e));
+    cardStat(254, STR.VIN, p.bond, 100, C(0xd4, 0x52, 0x7e));
+    cardStat(278, STR.STAT_WGT, p.weight, 100, PAL.c);
     const berry = !p.berryKnown ? STR.BERRY_UNK : p.lovesBerry(0) ? STR.BERRY_RED : p.lovesBerry(1) ? STR.BERRY_BLUE : STR.BERRY_GREEN;
-    ctext(fmt(STR.INFO_FMT, berry, Math.floor(p.ageMinutes / 1440)), 296, 2, UI.UI_INK);
-    ctext(STR.RENAME_HINT, 332, 2, UI.UI_TRACK);
+    ctext(`${berry}   AGE ${ageText(p)}`, 308, 1.8, UI.UI_INK);
+    ctext(STR.RENAME_HINT, 336, 1.6, GREY);
   } else if (ui.cardPage === 1) {
-    ctext(STR.BATTLE, 40, 3, UI.UI_INK);
-    ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 78, 1.6, UI.UI_TRACK);
-    cardStat(118, STR.STAT_ATK, p.atkStat(), 260, UI.UI_BAR_BAD);
-    cardStat(160, STR.STAT_DEF, p.defStat(), 260, PAL.B);
-    cardStat(202, STR.STAT_SPE, p.speStat(), 260, UI.UI_BAR_WARN);
-    cardStat(244, STR.STAT_WGT, p.weight, 100, PAL.c);
-    fillRound(96, 300, 274, 40, 12, UI.UI_BAR_BAD);
-    ctext(STR.TRAIN_STR, 311, 2, UI.UI_BG_DAY);
+    ctext('STATS', 34, 2.8, UI.UI_INK);
+    ctext(`Lv.${p.level()} ${d.name}`, 66, 1.5, GREY);
+    text('IN BATTLE', 150, 92, 1.2, GREY);
+    text('TRAINING', 262, 92, 1.2, GREY);
+    STATS.forEach((k, i) => {
+      const y = 112 + i * 40, pts = p.train[k], bw = 104;
+      text(STAT_NAME[k], 62, y + 2, 1.7, UI.UI_INK);
+      text(String(p.stat(k)), 164, y, 2.2, UI.UI_INK);
+      fillRound(236, y + 4, bw, 12, 4, UI.UI_TRACK);
+      if (pts) fillRound(236, y + 4, Math.max(5, (bw * pts) / t.statCap), 12, 4, STAT_COL[k]);
+      text(pts >= t.statCap ? 'MAX' : `${pts}/${t.statCap}`, 350, y + 3, 1.5, pts >= t.statCap ? UI.UI_BAR_BAD : UI.UI_INK);
+    });
+    const used = p.trainingUsed(), left = t.totalCap - used;
+    ctext(`TOTAL TRAINING ${used}/${t.totalCap}`, 278, 1.7, UI.UI_INK);
+    ctext(left ? `${left} points left to train` : 'All potential used. Training still gives XP.', 300, 1.3, GREY);
+    fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, UI.UI_BAR_BAD);
+    ctext('TRAIN ATTACK', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
   } else if (ui.cardPage === 2) {
+    ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
+    ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
+    const need = p.xpNeeded(), bx = 93, bw = 280, by = 146, bh = 22;
+    fillRound(bx, by, bw, bh, 6, UI.UI_TRACK);
+    const fw = need ? ((bw - 4) * p.xp) / need : bw - 4;
+    if (fw > 1) fillRound(bx + 2, by + 2, fw, bh - 4, 5, UI.UI_BAR_OK);
+    ctext(need ? `${p.xp} / ${need} XP to Lv.${p.level() + 1}` : 'Top level reached', by + 30, 1.7, UI.UI_INK);
+    ctext('from battles and training', by + 50, 1.3, GREY);
+    ctext(STR.EVO_LABEL, 236, 1.8, GREY);
+    if (d.evolvesTo === 0) ctext(STR.FINAL_FORM, 270, 2, UI.UI_INK);
+    else if (p.canEvolveNow()) {
+      fillRound(CARD_EVO.x, CARD_EVO.y, CARD_EVO.w, CARD_EVO.h, 12, UI.UI_BAR_OK);
+      ctext('READY: EVOLVE?', CARD_EVO.y + 14, 2, '#fff');
+    } else {
+      ctext(`Possible at Lv.${d.evolveLevel}`, 264, 2, UI.UI_INK);
+      ctext('always your choice', 290, 1.3, GREY);
+    }
+    ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
+  } else if (ui.cardPage === 3) {
+    ctext(STR.BATTLE, 44, 2.8, UI.UI_INK);
+    ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 82, 1.8, UI.UI_INK);
+    const n = RULES.battle.stages;
+    ctext(`STAGES BEATEN ${p.stages.length}/${n}`, 112, 1.6, GREY);
+    for (let i = 1; i <= n; i++) {
+      const x = 80 + ((i - 1) % 10) * 34, y = 154 + Math.floor((i - 1) / 10) * 40, ok = p.stages.includes(i), boss = i % RULES.battle.bossEvery === 0;
+      fillCircle(x, y, 14, ok ? (boss ? UI.UI_BAR_WARN : UI.UI_BAR_OK) : UI.UI_TRACK);
+      ctext(String(i), y - 6, 1.3, ok ? '#fff' : '#848284', x);
+    }
+    const a = p.act;
+    ctext(`${a.battles} battles + ${a.trainings} trainings`, 282, 1.5, UI.UI_INK);
+    ctext(`${Math.round(a.sec / 60)} min, ${a.taps} taps${a.from > 1 ? ` since Lv.${a.from}` : ''}`, 304, 1.5, UI.UI_INK);
+    ctext(p.legacy ? 'older battles: wins and losses only' : 'effort so far', 328, 1.2, GREY);
+  } else {
     let got = 0;
     for (let i = 0; i < MED_COUNT; i++) if (p.hasMedal(1 << i)) got++;
     ctext(fmt(STR.MEDALS_FMT, got, MED_COUNT), 48, 3, UI.UI_INK);
@@ -982,32 +1054,38 @@ function renderCard(now) {
       const desc = MEDALS.desc[i], n = textW(desc, 2) > 140 ? 1.6 : 2;
       text(desc, x + 42, y + 14, n, ok ? UI.UI_BG_DAY : '#848284');
     }
-  } else {
-    ctext(STR.PROGRESS, 44, 3, UI.UI_INK);
-    ctext(fmt(STR.LVL_FMT, p.level()), 86, 5, UI.UI_INK);
-    const into = p.ageMinutes % MINUTES_PER_LEVEL, bx = 93, bw = 280, by = 158, bh = 22;
-    fillRound(bx, by, bw, bh, 6, UI.UI_TRACK);
-    const fw = ((bw - 4) * into) / MINUTES_PER_LEVEL;
-    if (fw > 0) fillRound(bx + 2, by + 2, fw, bh - 4, 5, UI.UI_BAR_OK);
-    ctext(fmt(STR.NEXT_LVL_FMT, MINUTES_PER_LEVEL - into, p.level() + 1), by + 32, 2, UI.UI_INK);
-    ctext(STR.EVO_LABEL, 230, 2, UI.UI_TRACK);
-    let evo, col = UI.UI_INK;
-    if (d.evolvesTo === 0) evo = STR.FINAL_FORM;
-    else {
-      const needed = d.evolveLevel + p.careMistakes;
-      if (p.level() >= needed) {
-        if (p.lowestStat() >= 40) { evo = STR.EVO_READY; col = UI.UI_BAR_OK; }
-        else { evo = STR.EVO_BLOCKED; col = UI.UI_BAR_BAD; }
-      } else evo = fmt(STR.EVO_IN_FMT, needed - p.level());
-    }
-    ctext(evo, 256, 2, col);
-    ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 312, 2, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
   }
-  for (let i = 0; i < 4; i++) {
-    if (i === ui.cardPage) fillCircle(194 + i * 26, 374, 5, UI.UI_INK);
-    else strokeCircle(194 + i * 26, 374, 4, UI.UI_INK, 1.5);
+  for (let i = 0; i < CARD_PAGES; i++) {
+    const x = CX + (i - (CARD_PAGES - 1) / 2) * 24;
+    if (i === ui.cardPage) fillCircle(x, 378, 5, UI.UI_INK);
+    else strokeCircle(x, 378, 4, UI.UI_INK, 1.5);
   }
-  ctext(STR.BACK, 398, 2, UI.UI_TRACK);
+  ctext(STR.BACK, 398, 1.8, GREY);
+}
+const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+function cardTap(x, y) {
+  const p = focusPet();
+  if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
+  ui.screen = 'world';
+  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) startSack(p);
+  else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+    ui.sel = p.uid; ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
+  }
+}
+
+// ---------------------------------------------------------------- one-time message after the v4 save upgrade
+function renderNews() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('NEW: GROWTH', 44, 2.6, UI.UI_INK);
+  ['Levels now come from battles', 'and training, not from age.', 'Your levels were recalculated:'].forEach((l, i) => ctext(l, 84 + i * 20, 1.5, UI.UI_INK));
+  game.player.news.list.slice(0, 6).forEach((e, i) => {
+    const y = 162 + i * 28;
+    text((e.name || DEX[e.dex].name).slice(0, 11), 92, y, 1.7, DEX[e.dex].accent);
+    text(`Lv.${e.was} > Lv.${e.now}`, 240, y, 1.7, UI.UI_INK);
+  });
+  ctext('Forms, medals and records are kept.', 342, 1.3, GREY);
+  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
+  ctext('OK', 378, 2.2, '#fff');
 }
 
 // ---------------------------------------------------------------- Pokedex
@@ -1081,6 +1159,7 @@ function render(now) {
   fillRect(0, 0, W, W, '#000');
   const cer = game.activeCeremony();
   if (game.starterPet()) renderStarterSelect();
+  else if (game.player.news) renderNews();
   else if (ui.game) renderGame(now);
   else if (ui.sack) renderSack(now);
   else if (cer) renderCeremony(cer, now);
@@ -1188,6 +1267,7 @@ function onTap(x, y) {
     }
     return;
   }
+  if (game.player.news) { if (y > 350) { game.player.news = null; game.save(); sfx('tap'); } return; }
   if (ui.game) return gameTap(x, y);
   if (ui.sack) return;
   if (game.activeCeremony()) return;
@@ -1199,22 +1279,14 @@ function onTap(x, y) {
     case 'nest': return nestTap(x, y);
     case 'gallery': return galleryTap(x, y);
     case 'settings': return settingsTap(x, y);
-    case 'card': {
-      const p = focusPet();
-      if (ui.cardPage === 0 && y < 84) openRename(p);
-      else if (ui.cardPage === 1 && y >= 300 && y <= 340 && x >= 96 && x <= 370) {
-        ui.screen = 'world';
-        if (!p.sleeping) startSack(p); else toast('It is sleeping');
-      } else ui.screen = 'world';
-      return;
-    }
+    case 'card': return cardTap(x, y);
     default: return worldTap(x, y);
   }
 }
 
 function onSwipeV(dir) {  // dir +1 = down
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
-  if (game.starterPet() || ui.game || ui.sack || game.activeCeremony()) return;
+  if (game.starterPet() || game.player.news || ui.game || ui.sack || game.activeCeremony()) return;
   if (ui.screen !== 'world') { if (ui.screen === 'card' && dir > 0) return; ui.screen = 'world'; return; }
   if (dir > 0) ui.screen = 'settings';
   else if (!focusPet().isEgg()) { ui.screen = 'card'; ui.cardPage = 0; }
@@ -1222,8 +1294,8 @@ function onSwipeV(dir) {  // dir +1 = down
 
 function onSwipe(dir) {  // dir +1 = right
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
-  if (game.starterPet() || ui.game || ui.sack) return;
-  if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(3, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
+  if (game.starterPet() || game.player.news || ui.game || ui.sack) return;
+  if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
   if (ui.screen === 'world') {
     if (!game.activeCeremony()) { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
     return;
@@ -1244,6 +1316,7 @@ canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = toLogical(e);
+  ui.actTaps++;
   touch = { x0: x, y0: y, x, y, t0: millis(), held: false };
   if (ui.sack && !ui.sack.overUntil) {  // the bag counts presses: hit fast!
     if (y < 60) ui.sack = null;

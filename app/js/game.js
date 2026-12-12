@@ -3,15 +3,18 @@
 // Persisted as a single JSON blob in localStorage.
 //
 // Save versions: 1 = 'tp.pet' single pet (first web port), 2 = up to 4 pets all
-// in the habitat, 3 = habitat + reserve. Older saves are upgraded on load and
-// nothing is deleted: extra pets go to reserve.
+// in the habitat, 3 = habitat + reserve, 4 = XP levels and training points
+// (migrate.js). Older saves are upgraded on load and nothing is deleted: v4 lives
+// under its own key, so the save it came from stays in storage as a backup.
 import { Pet, Player, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
+import { migrateV3 } from './migrate.js';
 import { reserveUpdate, leaveReserve } from './reserve.js';
 
-const SAVE_KEY = 'tp.world';
+const SAVE_KEY = 'tp.save4';
+const V3_SAVE_KEY = 'tp.world';  // v2/v3 save: read once, never written again
 const OLD_SAVE_KEY = 'tp.pet';  // single-pet save from the first web port
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 const NEST_COOLDOWN_S = 12 * 3600;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
 
@@ -35,9 +38,13 @@ export class Game {
   ownedCount() { return this.pets.length + this.reserve.length; }
 
   load() {
-    let raw = localStorage.getItem(SAVE_KEY);
-    if (!raw && localStorage.getItem(OLD_SAVE_KEY)) raw = this.migrateV1(JSON.parse(localStorage.getItem(OLD_SAVE_KEY)));
-    const o = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+    const read = (k) => JSON.parse(localStorage.getItem(k) || 'null');
+    let o = read(SAVE_KEY);
+    if (!o) {
+      const old = read(V3_SAVE_KEY), first = old ? null : read(OLD_SAVE_KEY);
+      o = old || (first && this.migrateV1(first));
+      if (o) o = this.upgradeToV4(o);
+    }
     if (o) {
       this.player.load(o.player || {});
       const mk = (po) => {
@@ -83,11 +90,17 @@ export class Game {
   migrateV1(old) {
     const player = new Player();
     player.load(old);
-    const pet = new Pet(player);
-    pet.load(old);
-    pet.uid = player.nextUid++;
-    localStorage.removeItem(OLD_SAVE_KEY);
-    return { v: 2, player: player.toJSON(), pets: [pet.toJSON()] };
+    const pet = { ...old, uid: player.nextUid++ };  // raw: the v4 upgrade needs the old fields
+    return { v: 2, player: player.toJSON(), pets: [pet] };
+  }
+
+  // v2/v3 -> v4, plus the one-time message about what changed
+  upgradeToV4(old) {
+    const o = migrateV3(old);
+    const list = [...o.pets, ...o.reserve].filter((p) => p.legacy)
+      .map((p) => ({ dex: p.speciesId, name: p.nick || '', was: p.legacy.level, now: p.lv }));
+    o.player = { ...o.player, news: list.length ? { kind: 'growth', list } : null };
+    return o;
   }
 
   // pets call this on every change; writes are coalesced to once per frame
@@ -182,6 +195,7 @@ export class Game {
 
   reset() {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(V3_SAVE_KEY);  // or the old save would be upgraded again
     localStorage.removeItem(OLD_SAVE_KEY);
   }
 }

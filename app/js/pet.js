@@ -8,11 +8,11 @@
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
 import { RULES } from './rules.js';
+import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining } from './growth.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
 export const PET_TICK_MS = 60000 / SPEED;
-export const MINUTES_PER_LEVEL = 60;
 export const EAT_ANIM_MS = 2500, HEART_MS = 1500, EVOLVE_ANIM_MS = 5200, CEREMONY_MS = 10000;
 const FAREWELL_AGE_MIN = 3 * 24 * 60;
 const RUNAWAY_TICKS = 60;
@@ -38,7 +38,7 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
@@ -48,6 +48,7 @@ export class Player {
     this.scene = -1;        // background scene (-1 = follow the first pet's biome)
     this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
     this.nextUid = 1;
+    this.news = null;       // one-time message after a save upgrade, until dismissed
     this.milestoneUntil = 0;
   }
   isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
@@ -59,10 +60,10 @@ export class Player {
 }
 
 // per-pet fields persisted to localStorage
-const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'weight', 'geneAtk', 'geneDef', 'geneSpe',
-  'trAtk', 'trDef', 'trSpe', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
+const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'weight', 'lv', 'xp', 'train',
+  'stages', 'act', 'marks', 'legacy', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
-  'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'goodTicks', 'bondToday', 'evoDeclinedLv',
+  'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt'];
 
 export class Pet {
@@ -74,8 +75,8 @@ export class Pet {
     this.finished = false;  // ceremony over: the Game removes it
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
     this.poops = 0; this.weight = 0;
-    this.geneAtk = 100; this.geneDef = 100; this.geneSpe = 100;
-    this.trAtk = 0; this.trDef = 0; this.trSpe = 0;
+    this.resetGrowth();
+    this.legacy = null;  // what the pet had before the v4 save upgrade (kept, not used)
     this.berryKnown = false; this.shiny = false;
     this.ageMinutes = 0; this.speciesId = -1; this.prevSpeciesId = -1;
     this.careMistakes = 0; this.sleeping = false; this.lastSeenEpoch = 0;
@@ -87,8 +88,16 @@ export class Pet {
     this.lastTick = 0; this.eatUntil = 0; this.heartUntil = 0; this.evolveUntil = 0;
     this.eggTarget = 1; this.eggShiny = false; this.eggTaps = 0; this.mistakeCooldown = 0;
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0; this.starterPick = false;
-    this.neglectTicks = 0; this.goodTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
+    this.neglectTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
     this.medalUntil = 0;
+  }
+
+  // level and XP, training points (see growth.js), ladder stages this pet has beaten,
+  // and the effort spent so far (to balance the pace: seconds and taps are measured)
+  resetGrowth() {
+    this.lv = 1; this.xp = 0; this.train = noTraining();
+    this.stages = []; this.marks = {};
+    this.act = { from: 1, battles: 0, trainings: 0, sec: 0, taps: 0 };
   }
 
   // after load (or creation): apply the time that passed while the app was closed
@@ -196,23 +205,12 @@ export class Pet {
       this.save();
       return;
     }
-    if (this.ageMinutes % MINUTES_PER_LEVEL === 0) sfx('level');
-
     this.fullness = clamp100(this.fullness - 2);
     this.energy = clamp100(this.energy - 1);
     if (this.fullness > 40 && this.poops < 3 && random(100) < 15) this.poops++;
     this.hygiene = clamp100(this.hygiene - 1 - 4 * this.poops);
     if (this.weight > 50) this.energy = clamp100(this.energy - 1);
     if (this.weight > 0 && this.ageMinutes % 3 === 0) this.weight--;
-
-    if (this.lowestStat() >= 40) {
-      if (++this.goodTicks >= 720) {
-        this.goodTicks = 0;
-        if (this.trDef < 100) this.trDef++;
-      }
-    } else {
-      this.goodTicks = 0;
-    }
 
     let dJoy = -1;
     if (this.fullness < 30) dJoy -= 2;
@@ -345,10 +343,57 @@ export class Pet {
 
   rename(name) { this.nick = name.slice(0, 11); this.save(); }
 
-  calcStat(base, gene, tr) { return Math.floor((base * gene) / 100) + this.level() + tr; }
-  atkStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].atk, this.geneAtk, this.trAtk); }
-  defStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].def, this.geneDef, this.trDef); }
-  speStat() { return this.isEgg() ? 0 : this.calcStat(DEX[this.speciesId].spe, this.geneSpe, this.trSpe); }
+  // ---- growth
+  level() { return this.lv; }
+  xpNeeded() { return xpToNext(this.lv); }
+  stat(k) { return this.isEgg() ? 0 : combatStat(this.speciesId, k, this.lv, this.train); }
+  trainingUsed() { return trainingTotal(this.train); }
+  trainingFull(k) { return trainingFull(this.train, k); }
+
+  // the only way to level up; callers are battles and finished training sessions
+  gainXp(amount) {
+    const r = addXp(this.lv, this.xp, amount);
+    this.lv = r.level; this.xp = r.xp;
+    if (r.gained) { sfx('level'); this.checkMedals(); }
+    this.save();
+    return { amount, gained: r.gained, level: r.level };
+  }
+  clearStage(n) { if (!this.stages.includes(n)) this.stages = [...this.stages, n].sort((a, b) => a - b); }
+
+  // effort log: called when a battle or session is over
+  track(kind, sec, taps) {
+    const a = this.act;
+    a[kind]++; a.sec += Math.min(180, Math.round(sec)); a.taps += taps;
+    for (const m of RULES.growth.milestones) {
+      if (a.from < m && this.lv >= m && !this.marks[m])
+        this.marks[m] = { age: this.ageMinutes, battles: a.battles, trainings: a.trainings, sec: a.sec, taps: a.taps };
+    }
+    this.save();
+  }
+
+  whyCantTrain() {
+    if (this.isEgg()) return 'Still an egg';
+    if (this.sleeping) return 'It is sleeping';
+    if (this.ceremony !== CER_NONE || this.evolving()) return 'Busy';
+    return this.energy < RULES.training.minEnergy ? 'Too tired to train' : '';
+  }
+  // Energy is paid up front, so an abandoned or restarted session is never free
+  // and gives nothing: rewards only come from finishTraining().
+  startTraining() {
+    if (this.whyCantTrain()) return false;
+    this.energy = clamp100(this.energy - RULES.training.energy);
+    this.save();
+    return true;
+  }
+  // rating: 'poor' | 'good' | 'excellent'
+  finishTraining(stat, rating) {
+    const points = addTraining(this.train, stat, RULES.training.points[rating]);
+    this.fullness = dropTo(this.fullness, RULES.training.fullness, 5);
+    this.addBond(2);
+    this.registerCare();
+    const xp = this.gainXp(trainingXp(this.lv));
+    return { stat, rating, points, full: this.trainingFull(stat), ...xp };
+  }
 
   // the firmware's endings are switched off by RULES (approved: no mandatory endings)
   canFarewellNow() {
@@ -375,10 +420,8 @@ export class Pet {
   hatch() {
     this.speciesId = this.eggTarget;
     this.shiny = this.eggShiny;
-    this.geneAtk = 90 + random(21);
-    this.geneDef = 90 + random(21);
-    this.geneSpe = 90 + random(21);
-    this.trAtk = this.trDef = this.trSpe = 0;
+    this.resetGrowth();
+    this.battleWins = 0; this.battleLosses = 0;
     this.berryKnown = false;
     this.bond = 0; this.bondToday = 0;
     this.medals = 0; this.newMedal = 0;
@@ -390,11 +433,12 @@ export class Pet {
     this.save();
   }
 
+  // Level is the only condition (approved). Stone and trade evolutions use
+  // placeholder levels for now: RULES.evolution.
   canEvolveNow() {
-    if (this.isEgg() || this.sleeping || this.ceremony !== CER_NONE) return false;
+    if (this.isEgg() || this.ceremony !== CER_NONE || this.evolving()) return false;
     const d = DEX[this.speciesId];
-    if (d.evolvesTo === 0) return false;
-    return this.level() >= d.evolveLevel + this.careMistakes && this.lowestStat() >= 40;
+    return d.evolvesTo !== 0 && this.lv >= d.evolveLevel;
   }
 
   evolve() {
@@ -442,10 +486,10 @@ export class Pet {
     this.save();
   }
 
+  // ball minigame: joy only (no training points, no XP) until play is redesigned
   playResult(fullScore) {
     if (this.ceremony !== CER_NONE || this.isEgg()) return;
     const score = Math.min(255, fullScore);
-    this.trSpe = Math.min(100, this.trSpe + Math.floor(score / 5));
     this.joy = clamp100(this.joy + 5 + (score > 15 ? 30 : score * 2));
     this.energy = dropTo(this.energy, 10 + Math.floor(score / 2), 5);
     this.fullness = dropTo(this.fullness, 5, 5);
@@ -457,21 +501,13 @@ export class Pet {
     this.save();
   }
 
+  // punching bag (temporary, until Power Strike): hits -> rating -> ATK training
   trainStrength(hits) {
-    if (this.ceremony !== CER_NONE || this.isEgg()) return 0;
-    const gain = Math.min(18, Math.floor(hits / 4));
-    const before = this.trAtk;
-    this.trAtk = Math.min(100, this.trAtk + gain);
-    this.energy = dropTo(this.energy, 12, 5);
-    this.fullness = dropTo(this.fullness, 5, 5);
+    const b = RULES.training.bag;
     this.weight = Math.max(0, this.weight - Math.floor(hits / 3));
-    this.joy = clamp100(this.joy + 6);
-    if (hits >= 20) this.heartUntil = millis() + HEART_MS;
     if (hits > this.pl.strHi) this.pl.strHi = hits;
-    this.addBond(2);
-    this.registerCare();
-    this.save();
-    return this.trAtk - before;
+    if (hits >= b.good) this.heartUntil = millis() + HEART_MS;
+    return this.finishTraining('atk', hits >= b.excellent ? 'excellent' : hits >= b.good ? 'good' : 'poor');
   }
 
   toggleLight() {
@@ -516,7 +552,6 @@ export class Pet {
   declineFarewell() { this.farDeclinedAge = this.ageMinutes + 1440; this.save(); }
   awaitingStarter() { return this.starterPick; }
   chooseStarter(dex) { this.eggTarget = dex; this.starterPick = false; this.save(); }
-  level() { return Math.min(999, 1 + Math.floor(this.ageMinutes / MINUTES_PER_LEVEL)); }
   isRegistered(dex) { return this.pl.isRegistered(dex); }
   isShinyRegistered(dex) { return this.pl.isShinyRegistered(dex); }
   registeredCount() { return this.pl.registeredCount(); }

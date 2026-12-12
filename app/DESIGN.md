@@ -93,55 +93,89 @@ and rewards** are approved.
 PROPOSED rewards (not approved): unlocking egg groups, inherited traits, habitat or
 expedition unlocks, commemorative decorations, a legacy journal.
 
-## 5. Battles (APPROVED direction, NOT BUILT)
+## 5. Battles (APPROVED, implemented)
 
-- Pokémon fight **automatically**. The player is the trainer, with no move selection during combat.
-- Short and fun to watch: animated attacks, hits, dodges, victory reactions.
-- Care, training and development influence performance; randomness adds uncertainty.
-- The first version is **1v1**. No turn-based or manual move-selection prototypes.
-- UNDECIDED: stats, damage formula, moves, type advantages, special abilities, team battles.
+- Automatic 1v1. The player is the trainer, with no move selection during combat.
+- Outcome = species + level + training + care condition + randomness.
+- Not approved: movesets, type advantages, special abilities, team battles.
+- Engine: `js/battle.js` (pure logic: the fight is resolved first, then animated).
+  Numbers: `RULES.battle`.
+- **Turn order and speed:** the faster side acts first, dodges more and gets a few extra
+  turns. Extra turns are APPROVED FOR TESTING (`extraTurns`, 0 = strictly alternating).
+- **Damage:** `(4 + 0.4 x level) x ATK/DEF`, +-20%, 10% chance of a x1.5 critical hit,
+  at most 40% of max HP per hit. Each side also has a good or bad day (+-12%).
+- **Care:** needs and bond move ATK, DEF and SPE by up to +-15%.
+- **Energy (unchanged):** a battle costs 15 and needs at least 20. No rest timer.
+- **Rewards:** XP (§5b). Win: bond +3, joy +10. Loss: bond +1, joy -5. Either way food -10.
+  Battles no longer give training points: those are limited, so only the player spends them.
+- **Balance goal:** no build that beats everything. Builds may have good and bad matchups.
 
-## 5a. Battles v1 (APPROVED as proposed 2026-12-11, implemented; numbers PROVISIONAL)
+### Challenge ladder (APPROVED as a TEMPORARY testing ground)
+- 30 stages, a boss every 5th, a legendary last. Unlocks are shared by all pets and stay
+  when a pet leaves. Beaten stages can be replayed.
+- Each pet records the stages it has beaten itself (from save v4 on).
+- Wild level = `1 + 99 x ((stage-1)/29)^1.6`, so early steps are small. Wilds have even
+  training from stage 8 on, reaching 100 points at stage 30.
+- Difficulty is a first pass. The balance slice will retune it.
 
-Apps → Battle. All tuning numbers are in `RULES.battle` (`js/rules.js`); the engine
-is `js/battle.js` (pure logic: the whole fight is resolved first, then animated).
+## 5b. Growth and training (APPROVED 2026-12-12; numbers are first playtest values)
 
-What was built on top of the proposal below (provisional choices, open to change):
-- Ladder: 30 stages, wild level = 5 × stage. Opponents come from a strength-sorted
-  species list, a boss every 5th stage (+10%), and a legendary on stage 30.
-  Cleared stages can be replayed with the < > arrows.
-- Only habitat pets fight. The result is applied when the fight starts, so closing the app can't undo it.
-- Each fight, each side rolls a "form" of ±12% (good or bad day), so upsets happen.
-  One hit takes at most 40% of max HP, so fights last at least 3 exchanges.
-- No timer: energy is the only limit. Each battle costs 15 energy and a pet needs at least 20, so about 4–5 fights before it needs rest or care. (`cooldownMin` in `rules.js` can bring back a rest timer.)
-- Win: bond +3, joy +10, +2 training to a random stat (ATK/DEF/SPE). Loss: bond +1, joy −5, +1 training.
-  Either way: energy −15, food −10.
-- The fighters face each other: right-facing battle sprites (`bNNN.bin`), mirrored for the opponent.
-- Tap during a fight for 3× speed. Wins and losses show on the stat card's battle page.
+Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
 
-**Stats: reuse what exists.** The firmware already gives each pet
-ATK / DEF / SPE = species base × genes + level + training. Training already feeds them:
-the punching bag → ATK, the minigame → SPE, good care → DEF. No new stat screens.
+- Level and age are independent. Pets start at level 1, the maximum is 100, levels are never lost.
+- XP comes only from battles and finished training sessions. Care, feeding, petting and
+  play give none. No daily caps or cooldowns.
+- XP to the next level: `20 + 5L + 0.03L^2`. Win: `20 + 3 x wild level`. Loss: 40% of a win.
+  Training: `12 + 2 x level`, for any rating.
+- Stats: HP, Attack, Defense, Speed. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
+- No individual differences: same species, level and training = same stats.
+- Training: 100 points per pet for life, at most 50 per stat. Poor 1, Good 2, Excellent 3.
+  Points past a cap are not awarded and never moved. Training at capacity still gives XP.
+- A session costs 10 energy, paid at the start, so abandoned sessions lose the energy and give nothing.
+- Retraining: approved in principle, NOT BUILT.
 
-**Condition at fight time** (care matters): needs, bond and mood scale performance,
-for example ±15%. A hungry or tired pet fights worse. A sleeping pet or an egg can't fight.
+### Training formula: linear (compared 2026-12-12, `node app/tools/balance.mjs scaling`)
+`stat x (1 + points/75)`: 25 points = +33%, so an even build is 25% of the final stat.
 
-**The fight** (about 20–40 s, watched, no input):
-- Turn order and dodge chance come from SPE.
-- Damage ≈ ATK vs DEF with ±20% randomness, plus a small crit chance.
-- HP comes from level + DEF.
-- Animations use the PMD actions already in the sprite files (attack, hurt, hop/dodge,
-  pose for victory), plus code-drawn hit effects.
+| | linear (used) | compounding |
+|---|---|---|
+| 50 points | x1.67 | x1.78 |
+| a lower natural stat at 50 points beats a higher one at 25 | 43% of species pairs | 54% |
+| average win rate of the builds at Lv100 | 42-58% | 43-57% |
 
-**Opponents (first version):** a **Challenge ladder** of stages with wild Pokémon
-whose level and stats rise step by step. A wild encounter system can come later with expeditions.
+Balance is equal, and linear keeps species differences better. `scaling` switches between them.
 
-**Costs and results** (keeps it relaxing):
-- A battle costs energy and some hunger; there's no permanent harm and no death.
-- Winning raises bond/joy and gives a small training boost. Losing gives a smaller boost and a sad reaction.
-- A per-pet cooldown or daily limit, so battling doesn't replace care.
+### Pace
+Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36, 50
+and 100 (`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
+Concern to watch: about 20 activities per pet per day may be repetitive with three pets.
 
-**Not in v1:** type advantages, special abilities, teams, items, catching.
+### Training activities
+- APPROVED, NOT BUILT: Power Strike (Attack), Obstacle Course (Speed), Guard Practice
+  (Defense), Endurance (HP).
+- Until then the old punching bag trains Attack (under 20 hits Poor, 20+ Good, 40+ Excellent).
+- The ball minigame is for joy only, TEMPORARY until play and joy are redesigned.
+
+### Evolution (APPROVED)
+- Level is the only condition. Always optional and started by the player; after "Keep form"
+  it stays available on the stat card's progress page.
+- Keeps level, XP, training, records and identity.
+- **PLACEHOLDERS:** these evolve by stone or trade in the traditional games and use a stand-in level
+  until those systems exist (`RULES.evolution`, national numbers):
+  stones 25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133; trades 64, 67, 75, 93.
+  The branch picked for 133 (an undiscovered one first) is also a placeholder.
+
+## 5c. Save upgrade v3 -> v4 (APPROVED 2026-12-12, implemented)
+
+Code: `js/migrate.js`. v4 is stored under a new key (`tp.save4`); the v3 save (`tp.world`)
+is never written again and stays as a backup, except that "Reset game" erases everything.
+
+- Level = the higher of what past battles and training earned and what the current form
+  needs; never above the old level or 100.
+- Old training / 4 (at most 25 per stat), HP starts at 0.
+- Identity, forms, age, bond, medals, records, places, collection, unlocks and duplicates stay.
+- The old level, training and hidden potential are kept in each pet's `legacy`.
+- A one-time message lists old and new levels.
 
 ## 6. Living habitat (FUTURE, needs design)
 
@@ -163,9 +197,9 @@ unlockable destinations.
 
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
-3. **Automatic battles** (moved up 2026-12-11)
-4. Care, autonomous behavior and personalities
-5. Growth, training and evolution
+3. Automatic battles: ✅ first version
+4. **Growth, training and evolution** (in progress): ✅ data model, save upgrade, stats screens; next: the four training activities, evolution, egg duplicates, balance
+5. Care, autonomous behavior and personalities
 6. Expeditions and exploration
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
@@ -181,6 +215,6 @@ The earlier economy-first plan is superseded.
 3. Retirement eligibility, confirmation flow and rewards.
 4. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
 5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
-6. Battle balance: level is age (+1/hour, +24/day), so an older pet climbs the ladder
-   mostly by waiting. Should level weigh less in battle stats, or should growth change (roadmap phase 5)?
-7. Battle tuning after playtesting: costs and rewards, ladder length and steepness.
+6. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
+7. Should egg duplicate prevention cover whole evolution families, or only the exact species (current rule)?
+8. Training gives no joy now that the two are separate. Right call?

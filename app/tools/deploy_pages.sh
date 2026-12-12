@@ -9,7 +9,7 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
 cp -rL "$ROOT/app/." "$OUT/"
-rm -rf "$OUT/tools" "$OUT/serve.mjs"
+rm -rf "$OUT/tools" "$OUT/test" "$OUT/serve.mjs"
 touch "$OUT/.nojekyll"
 # bump the service-worker cache so phones pick up the new version
 sed -i "s/const VERSION = 'tp-[^']*'/const VERSION = 'tp-$(git -C "$ROOT" rev-parse --short HEAD)'/" "$OUT/sw.js"

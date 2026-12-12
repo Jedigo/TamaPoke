@@ -1,0 +1,130 @@
+import './env.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { DEX } = await import('../js/data.js');
+const { RULES } = await import('../js/rules.js');
+const G = await import('../js/growth.js');
+const B = await import('../js/battle.js');
+const { Pet, Player } = await import('../js/pet.js');
+const { rng } = B;
+
+const pet = (o = {}) => { const p = new Pet(new Player()); Object.assign(p, { speciesId: 4, ageMinutes: 500, lastSeenEpoch: Math.floor(Date.now() / 1000) }, o); return p; };
+
+test('the XP curve always increases and stops at the top level', () => {
+  for (let l = 2; l < 100; l++) assert.ok(G.xpToNext(l) > G.xpToNext(l - 1));
+  assert.equal(G.xpToNext(100), 0);
+});
+test('one big XP gain resolves several levels and keeps the remainder', () => {
+  const r = G.addXp(1, 0, G.xpToNext(1) + G.xpToNext(2) + 7);
+  assert.deepEqual(r, { level: 3, xp: 7, gained: 2 });
+});
+test('level never passes 100', () => {
+  assert.deepEqual(G.addXp(98, 0, 1e9), { level: 100, xp: 0, gained: 2 });
+  assert.deepEqual(G.addXp(100, 0, 500), { level: 100, xp: 0, gained: 0 });
+});
+test('wins pay more than losses, and losses still pay', () => {
+  for (const l of [1, 20, 100]) { assert.ok(G.battleXp(l, true) > G.battleXp(l, false)); assert.ok(G.battleXp(l, false) > 0); }
+});
+test('age does not change the level, live or offline', () => {
+  const p = pet({ lv: 7, xp: 3 });
+  for (let i = 0; i < 300; i++) p.tick();
+  assert.equal(p.ageMinutes, 800);
+  p.lastSeenEpoch -= 5 * 86400; p.syncClock(Math.floor(Date.now() / 1000));
+  assert.ok(p.ageMinutes > 7000);
+  assert.deepEqual([p.level(), p.xp], [7, 3]);
+});
+test('routine care and the ball game give no XP and no training', () => {
+  const p = pet({ lv: 7, xp: 3 });
+  p.feedBerry(0); p.feedCandy(); p.clean(); p.caress(); p.playResult(50); p.toggleLight(); p.toggleLight();
+  for (let i = 0; i < 1500; i++) { p.fullness = p.joy = p.energy = p.hygiene = 100; p.tick(); }  // a day of perfect care
+  assert.deepEqual([p.lv, p.xp, p.trainingUsed()], [7, 3, 0]);
+});
+test('training respects the stat cap and the total cap', () => {
+  const t = G.noTraining();
+  assert.equal(G.addTraining(t, 'atk', 49), 49);
+  assert.equal(G.addTraining(t, 'atk', 3), 1);
+  assert.equal(G.trainingFull(t, 'atk'), 'stat');
+  assert.equal(G.addTraining(t, 'spe', 49), 49);
+  assert.equal(G.addTraining(t, 'hp', 3), 1);
+  assert.equal(G.trainingTotal(t), 100);
+  assert.equal(G.addTraining(t, 'def', 3), 0);
+  assert.equal(G.trainingFull(t, 'def'), 'total');
+  assert.deepEqual(t, { hp: 1, atk: 50, def: 0, spe: 49 });
+});
+test('a session: energy up front, rating sets the points, XP even at full capacity', () => {
+  const p = pet({ energy: 35 });
+  for (const [hits, pts] of [[5, 1], [25, 2], [60, 3]]) {
+    const e = p.energy; assert.ok(p.startTraining()); assert.equal(p.energy, e - 10);
+    const r = p.trainStrength(hits); assert.equal(r.points, pts); assert.ok(r.amount > 0);
+    assert.equal(p.energy, e - 10);
+  }
+  assert.equal(p.startTraining(), false);  // 5 energy left
+  p.energy = 100; p.train = { hp: 0, atk: 50, def: 50, spe: 0 };
+  const before = [p.lv, p.xp]; p.startTraining(); const r = p.trainStrength(60);
+  assert.equal(r.points, 0); assert.notDeepEqual([p.lv, p.xp], before);
+});
+test('an abandoned session costs energy and gives nothing', () => {
+  const p = pet({ energy: 50 });
+  p.startTraining(); p.startTraining();
+  assert.deepEqual([p.energy, p.lv, p.xp, p.trainingUsed()], [30, 1, 0, 0]);
+});
+test('same species, level and training = identical stats', () => {
+  const a = pet({ lv: 30, train: { hp: 5, atk: 20, def: 0, spe: 9 } }), b = pet({ lv: 30, train: { hp: 5, atk: 20, def: 0, spe: 9 }, ageMinutes: 99999 });
+  for (const k of G.STATS) assert.equal(a.stat(k), b.stat(k));
+});
+test('evolution: level only, optional, keeps everything, changes the stats', () => {
+  const p = pet({ lv: 15, careMistakes: 9, fullness: 5, joy: 5 });
+  assert.equal(p.canEvolveNow(), false);
+  p.lv = 16; assert.equal(p.canEvolveNow(), true);
+  p.declineEvolve(); assert.equal(p.wantEvolveButton(), false); assert.equal(p.canEvolveNow(), true);
+  Object.assign(p, { xp: 11, train: { hp: 1, atk: 30, def: 2, spe: 3 }, battleWins: 4, stages: [1, 2], nick: 'ZED', uid: 77 });
+  const atk = p.stat('atk'); p.evolve();
+  assert.equal(p.speciesId, 5);
+  assert.deepEqual([p.lv, p.xp, p.train, p.battleWins, p.stages, p.nick, p.uid], [16, 11, { hp: 1, atk: 30, def: 2, spe: 3 }, 4, [1, 2], 'ZED', 77]);
+  assert.ok(p.stat('atk') > atk);
+  p.evolveUntil = 0; assert.equal(p.canEvolveNow(), false);
+});
+test('every placeholder evolution really exists in the species data', () => {
+  for (const i of [...RULES.evolution.stonePlaceholders, ...RULES.evolution.tradePlaceholders]) assert.ok(DEX[i].evolvesTo && DEX[i].evolveLevel);
+});
+test('battles: XP for both results, shared unlocks, own records, replays', () => {
+  const pl = new Player(), a = pet(), b = pet(); a.pl = pl; b.pl = pl;
+  const win = B.applyResult(a, true, 1), lose = B.applyResult(b, false, 1);
+  assert.ok(win.amount > lose.amount && lose.amount > 0);
+  assert.equal(pl.challengeStage, 2);
+  assert.deepEqual([a.stages, b.stages, a.battleWins, b.battleLosses], [[1], [], 1, 1]);
+  B.applyResult(b, true, 1); B.applyResult(b, true, 1);
+  assert.equal(pl.challengeStage, 2); assert.deepEqual(b.stages, [1]);
+  assert.equal(a.trainingUsed() + b.trainingUsed(), 0);  // battles never spend training points
+  a.energy = 19; assert.equal(B.whyCantFight(a), 'Too tired'); a.energy = 20; assert.equal(B.whyCantFight(a), '');
+});
+test('species, level and training all change the outcome', () => {
+  const r = rng(5), rate = (x, y) => { let w = 0; for (let i = 0; i < 1500; i++) w += B.simulate(x, y, r).winner === 0; return w / 1500; };
+  const even = { hp: 25, atk: 25, def: 25, spe: 25 };
+  assert.ok(rate(B.makeFighter(6, 50), B.makeFighter(12, 50)) > 0.7);
+  assert.ok(rate(B.makeFighter(6, 55), B.makeFighter(6, 50)) > 0.6);
+  assert.ok(rate(B.makeFighter(6, 50, even), B.makeFighter(6, 50)) > 0.8);
+  const same = rate(B.makeFighter(6, 50), B.makeFighter(6, 50)); assert.ok(same > 0.45 && same < 0.55, `mirror ${same}`);
+});
+test('no training build beats every other build', () => {
+  const r = rng(9), T = (hp, atk, def, spe) => ({ hp, atk, def, spe });
+  const builds = [T(25, 25, 25, 25), T(0, 50, 0, 50), T(0, 50, 50, 0), T(50, 50, 0, 0), T(50, 0, 50, 0), T(50, 0, 0, 50), T(0, 0, 50, 50), T(10, 50, 10, 30), T(40, 10, 50, 0)];
+  for (const lv of [16, 60, 100]) for (const a of builds) {
+    const beaten = builds.filter((b) => b !== a).some((b) => {
+      let w = 0, n = 0; for (const d of [6, 9, 59, 65, 94, 112, 143]) for (let i = 0; i < 200; i++, n++) w += B.simulate(B.makeFighter(d, lv, a), B.makeFighter(d, lv, b), r).winner === 0;
+      return w / n < 0.5;
+    });
+    assert.ok(beaten, `unbeaten build at Lv${lv}: ${JSON.stringify(a)}`);
+  }
+});
+test('fights always end, and at a watchable length', () => {
+  const r = rng(3); let n = 0;
+  for (let i = 0; i < 3000; i++) { const lv = 1 + (i % 100); const s = B.simulate(B.makeFighter(1 + (i % 151), lv), B.makeFighter(1 + ((i * 7) % 151), lv), r); assert.ok(s.events.length >= 1 && s.events.length <= 60); n += s.events.length; }
+  assert.ok(n / 3000 > 5 && n / 3000 < 25, `average ${n / 3000}`);
+});
+test('effort milestones are recorded once, from the level the pet started at', () => {
+  const p = pet(); p.lv = 16; p.track('battles', 30, 12); p.track('trainings', 9999, 5);
+  assert.equal(p.marks[16].battles, 1); assert.equal(p.act.sec, 210); assert.equal(p.act.taps, 17);
+  const q = pet({ lv: 40, act: { from: 36, battles: 0, trainings: 0, sec: 0, taps: 0 } }); q.track('battles', 1, 1);
+  assert.deepEqual(q.marks, {});
+});

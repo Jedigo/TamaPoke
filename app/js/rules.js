@@ -32,21 +32,70 @@ export const RULES = {
   // exists. Set to false to turn it off.
   allowRelease: true,
 
-  // ---- battles v1 (APPROVED as proposed 2026-12-11; the numbers are provisional)
+  // ---- growth (APPROVED 2026-12-12; the numbers are first playtest values)
+  growth: {
+    maxLevel: 100,
+    // XP from level L to L+1 = base + linear*L + square*L^2. Cheap early levels,
+    // then about 2 activities per level because rewards grow with level too.
+    xpCurve: { base: 20, linear: 5, square: 0.03 },
+    battleXp: { base: 20, perFoeLevel: 3, lossShare: 0.4 },  // win = base + perFoeLevel * wild level
+    trainingXp: { base: 12, perLevel: 2 },                   // same for any rating, even at full capacity
+    milestones: [16, 36, 50, 100],  // levels where the pace so far is recorded (for balancing)
+  },
+
+  // ---- training (APPROVED 2026-12-12)
+  training: {
+    totalCap: 100,        // lifetime points per pet
+    statCap: 50,          // per stat
+    points: { poor: 1, good: 2, excellent: 3 },
+    energy: 10,           // paid when a session starts, so restarting is never free
+    minEnergy: 10,
+    fullness: 5,          // hunger per finished session
+    // what points do to a stat: 'linear' = 1 + points*perPoint, 'compound' = same
+    // value at 25 points but accelerating. Compared with tools/balance.mjs
+    // (DESIGN.md §5b): linear keeps species differences better.
+    scaling: 'linear',
+    perPoint: 1 / 75,     // 25 points = +33%: a quarter of the final stat
+    // punching bag: temporary until Power Strike replaces it (hits in 10 s)
+    bag: { seconds: 10, good: 20, excellent: 40 },
+  },
+
+  // ---- evolution (APPROVED): level is the only condition, always the player's choice.
+  evolution: {
+    // PLACEHOLDERS: these evolve by stone or trade in the traditional games. Until
+    // items and trading exist they keep the firmware's stand-in level (dex.h).
+    stonePlaceholders: [25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133],
+    tradePlaceholders: [64, 67, 75, 93],
+    branches: { from: 133, to: [134, 135, 136] },  // which branch is picked is also a placeholder
+  },
+
+  // ---- save upgrade v3 -> v4 (APPROVED 2026-12-12)
+  migration: {
+    trainingScale: 0.25, maxPerStat: 25,  // old 0-100 points -> at most 25 each
+    oldPointsPerSession: 18,              // best old punching-bag session, to estimate past sessions
+  },
+
+  // ---- battles (automatic 1v1). Formulas in battle.js; numbers are provisional.
   battle: {
     stages: 30,               // challenge ladder length
-    levelPerStage: 5,         // wild level = stage * this (pets gain 1 level per hour)
-    trainingPerStage: 3,      // wild training bonus per stage (max 100)
-    bossEvery: 5,             // every 5th stage: evolved species, +10% stats
+    // wild level = 1 + 99 * ((stage-1)/(stages-1))^levelCurve: small steps early
+    levelCurve: 1.6,
+    trainingFrom: 8,          // wilds have no training up to this stage, then an even
+                              // build that reaches full capacity at the last stage
+    bossEvery: 5, bossBonus: 1.1,  // every 5th stage: stronger species, +10% stats
     conditionMax: 0.15,       // care/bond can change performance by at most +-15%
-    randomness: 0.3,          // damage +-30%
-    critChance: 0.1, critMult: 1.6,
     form: 0.12,               // each fight, each side is +-12% (good or bad day)
+    power: { base: 4, perLevel: 0.4 },  // damage = power * ATK/DEF * randomness
+    randomness: 0.2,          // damage +-20%
+    critChance: 0.1, critMult: 1.5,
     maxHitShare: 0.4,         // one hit takes at most 40% of max HP
+    // speed: the faster side goes first, gets a few extra turns and dodges more
+    extraTurns: 0.35,         // turns ratio = (speed ratio)^this; 0 = strictly alternating
+    dodge: { base: 0.07, bySpeed: 0.3, min: 0.03, max: 0.22 },
     minEnergy: 20,            // too tired below this
     cost: { energy: 15, fullness: 10 },
-    win: { bond: 3, joy: 10, training: 2 },
-    lose: { bond: 1, joy: -5, training: 1 },
+    win: { bond: 3, joy: 10 },
+    lose: { bond: 1, joy: -5 },
     cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
   },
 };

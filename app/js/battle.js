@@ -3,6 +3,7 @@
 // and the UI plays them back. Numbers come from RULES.battle.
 import { DEX, R_LEGENDARIO } from './data.js';
 import { RULES } from './rules.js';
+import { STATS, combatStats, noTraining, battleXp } from './growth.js';
 
 const B = () => RULES.battle;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
@@ -20,9 +21,6 @@ export function rng(seed) {
   };
 }
 
-// HP grows with the stats so a fight lasts a similar number of hits at any level
-const hpOf = (base, level, def) => Math.round(def * 1.1 + level * 0.8 + base * 0.6 + 20);
-
 // ---- fighters
 // Care matters: average needs and bond move performance by up to +-conditionMax.
 export function condition(p) {
@@ -31,11 +29,15 @@ export function condition(p) {
   return clamp(c, -B().conditionMax, B().conditionMax);
 }
 
+// A fighter from species + level + training; k scales everything but HP (care),
+// boss scales everything. Same species, level and training = same fighter.
+export function makeFighter(dex, level, training = noTraining(), { k = 1, boss = 1 } = {}) {
+  const s = combatStats(dex, level, training), hp = Math.round(s.hp * boss), q = k * boss;
+  return { dex, level, atk: s.atk * q, def: s.def * q, spe: s.spe * q, hp, maxHp: hp };
+}
 export function fighterFromPet(p) {
-  const d = DEX[p.speciesId], cond = condition(p), k = 1 + cond;
-  const atk = Math.round(p.atkStat() * k), def = Math.round(p.defStat() * k), spe = Math.round(p.speStat() * k);
-  const hp = hpOf(d.hp, p.level(), def);
-  return { name: p.nick || d.name, dex: p.speciesId, shiny: p.shiny, level: p.level(), atk, def, spe, hp, maxHp: hp, cond };
+  const cond = condition(p);
+  return { ...makeFighter(p.speciesId, p.level(), p.train, { k: 1 + cond }), name: p.nick || DEX[p.speciesId].name, shiny: p.shiny, cond };
 }
 
 // ---- the challenge ladder
@@ -44,6 +46,16 @@ const legendary = (i) => DEX[i].rarity === R_LEGENDARIO;
 const total = (i) => DEX[i].hp + DEX[i].atk + DEX[i].def + DEX[i].spe;
 // non-legendary species from weakest to strongest; stages walk up this list
 const BY_STRENGTH = ALL.filter((i) => !legendary(i)).sort((x, y) => total(x) - total(y));
+
+export function stageLevel(n) {
+  const b = B(), f = clamp((n - 1) / (b.stages - 1), 0, 1);
+  return 1 + Math.round((RULES.growth.maxLevel - 1) * Math.pow(f, b.levelCurve));
+}
+// points per stat a wild has on this stage (even build)
+export function stageTraining(n) {
+  const b = B(), f = clamp((n - b.trainingFrom) / (b.stages - b.trainingFrom), 0, 1);
+  return Math.round((RULES.training.totalCap / STATS.length) * f);
+}
 
 export function stageInfo(n) {
   const r = rng(n * 7919 + 17), b = B();
@@ -57,21 +69,18 @@ export function stageInfo(n) {
     const lo = Math.max(0, center - (boss ? 0 : win)), hi = Math.min(len - 1, center + win);
     dex = BY_STRENGTH[lo + Math.floor(r() * (hi - lo + 1))];
   }
-  return { n, dex, level: n * b.levelPerStage, boss: boss || last, last };
+  return { n, dex, level: stageLevel(n), boss: boss || last, last };
 }
 
 export function wildFighter(n) {
-  const s = stageInfo(n), d = DEX[s.dex], b = B();
-  const tr = Math.min(100, n * b.trainingPerStage), k = s.boss ? 1.1 : 1;
-  const atk = Math.round((d.atk + s.level + tr) * k), def = Math.round((d.def + s.level + tr) * k);
-  const spe = Math.round((d.spe + s.level + tr) * k);
-  const hp = hpOf(d.hp, s.level, def);
-  return { name: d.name, dex: s.dex, shiny: false, level: s.level, atk, def, spe, hp, maxHp: hp, cond: 0, stage: s };
+  const s = stageInfo(n), t = stageTraining(n);
+  const f = makeFighter(s.dex, s.level, { hp: t, atk: t, def: t, spe: t }, { boss: s.boss ? B().bossBonus : 1 });
+  return { ...f, name: DEX[s.dex].name, shiny: false, cond: 0, stage: s };
 }
 
 // ---- the fight
-// Speed fills an action gauge (faster pets act more often and dodge more).
-// Damage ~ ATK vs DEF with randomness and the odd critical hit.
+// The faster side acts first and now and then gets an extra turn; it also dodges
+// more. Damage = power(level) * ATK/DEF, with randomness and the odd critical hit.
 // Events: {who: 0|1, kind: 'hit'|'dodge', dmg, crit, hp: [hpA, hpB]}
 export function simulate(a, b, rand = Math.random) {
   const cfg = B();
@@ -79,20 +88,25 @@ export function simulate(a, b, rand = Math.random) {
   const form = (x) => { const k = 1 - cfg.form + rand() * 2 * cfg.form; return { ...x, atk: x.atk * k, def: x.def * k, spe: x.spe * k }; };
   const f = [form(a), form(b)], g = [0, 0], events = [];
   const act = (i) => {
-    const me = f[i], foe = f[1 - i];
-    const dodge = clamp(0.08 + ((foe.spe - me.spe) / (foe.spe + me.spe)) * 0.3, 0.03, 0.3);
+    const me = f[i], foe = f[1 - i], d = cfg.dodge;
+    const dodge = clamp(d.base + ((foe.spe - me.spe) / (foe.spe + me.spe)) * d.bySpeed, d.min, d.max);
     if (rand() < dodge) { events.push({ who: i, kind: 'dodge', dmg: 0, crit: false, hp: [f[0].hp, f[1].hp] }); return; }
     const crit = rand() < cfg.critChance;
     const swing = 1 - cfg.randomness + rand() * 2 * cfg.randomness;
-    let dmg = 0.22 * me.atk * Math.sqrt(me.atk / foe.def) * swing * (crit ? cfg.critMult : 1);
+    let dmg = (cfg.power.base + cfg.power.perLevel * me.level) * (me.atk / foe.def) * swing * (crit ? cfg.critMult : 1);
     dmg = Math.max(1, Math.round(Math.min(dmg, foe.maxHp * cfg.maxHitShare)));
     foe.hp = Math.max(0, foe.hp - dmg);
     events.push({ who: i, kind: 'hit', dmg, crit, hp: [f[0].hp, f[1].hp] });
   };
-  for (let step = 0; step < 2000 && events.length < 40 && f[0].hp > 0 && f[1].hp > 0; step++) {
-    for (const i of f[0].spe >= f[1].spe ? [0, 1] : [1, 0]) {
-      g[i] += f[i].spe;
-      if (g[i] >= 200 && f[0].hp > 0 && f[1].hp > 0) { g[i] -= 200; act(i); }
+  // each round the faster side gains a full turn, the slower one a bit less
+  const order = f[0].spe === f[1].spe ? (rand() < 0.5 ? [0, 1] : [1, 0]) : f[0].spe > f[1].spe ? [0, 1] : [1, 0];
+  const [fast, slow] = order, gain = [1, 1];
+  gain[slow] = Math.pow(f[slow].spe / f[fast].spe, cfg.extraTurns);
+  g[slow] = 1 - gain[slow];  // the first round is always one turn each
+  while (events.length < 60 && f[0].hp > 0 && f[1].hp > 0) {
+    for (const i of order) {
+      g[i] += gain[i];
+      if (g[i] >= 1 - 1e-9 && f[0].hp > 0 && f[1].hp > 0) { g[i] -= 1; act(i); }
     }
   }
   // out of time: whoever has more HP left (as a share of max) wins
@@ -120,13 +134,11 @@ export function applyResult(p, won, stageN) {
   p.fullness = c100(p.fullness - b.cost.fullness);
   p.joy = c100(p.joy + r.joy);
   p.bond = c100(p.bond + r.bond);
-  const stat = ['trAtk', 'trDef', 'trSpe'][Math.floor(Math.random() * 3)];
-  const before = p[stat];
-  p[stat] = Math.min(100, p[stat] + r.training);
   p.battleWins = (p.battleWins || 0) + (won ? 1 : 0);
   p.battleLosses = (p.battleLosses || 0) + (won ? 0 : 1);
   p.battleReadyAt = nowEpoch() + b.cooldownMin * 60;
+  if (won) p.clearStage(stageN);
   if (won && stageN === p.pl.challengeStage) p.pl.challengeStage = Math.min(b.stages + 1, stageN + 1);
-  p.save();
-  return { stat: { trAtk: 'ATK', trDef: 'DEF', trSpe: 'SPE' }[stat], gain: p[stat] - before, bond: r.bond, joy: r.joy };
+  const xp = p.gainXp(battleXp(stageLevel(stageN), won));  // saves
+  return { ...xp, bond: r.bond, joy: r.joy };
 }
