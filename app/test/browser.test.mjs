@@ -163,6 +163,24 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   await tap(233, 440); await swipe(90, 60, 400, 60); assert.equal((await at())[0], 'pasture');
   assert.equal(await ev('__tp.ui.screen=__tp.ui.home'), 'pasture');
 });
+test('stat card in the pasture: care page, and releasing with a 3 second hold and a question', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await ev(`__tp.goTo('pasture')`);
+  const uid = await ev('__tp.game.pasture[1].uid'), count = () => ev('[__tp.game.ownedCount(),__tp.game.companionUid]');
+  const card = () => ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=0})()`);
+  await card(); await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(200);
+  for (const uidAny of [uid, 1]) { await ev(`__tp.ui.cardUid=${uidAny}`); await sleep(150); assert.equal(await ev('__tp.ui.screen'), 'card'); }
+  await card(); await tap(233, 353); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.confirmUntil]'), ['card', 0], 'a tap is not enough');
+  const hold = async (ms) => {
+    const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), p = { x: l + w / 2, y: t + (353 * w) / 466, button: 'left', clickCount: 1 };
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await sleep(ms); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
+  };
+  await hold(1500); assert.equal(await ev('__tp.ui.confirmUntil'), 0, 'too short');
+  await card(); await hold(3300); assert.ok(await ev('__tp.ui.confirmUntil>0'));
+  await tap(298, 260); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.ui.screen]'), [0, 'card']); assert.deepEqual(await count(), [6, 1], 'NO keeps it');
+  await hold(3300); await tap(168, 260); assert.equal(await ev('__tp.game.activeCeremony().uid'), uid);
+  await ev('__tp.game.activeCeremony().ceremonyUntil=Date.now()-1'); await sleep(300);
+  assert.deepEqual(await count(), [5, 1]); assert.equal(await ev(`__tp.game.pets.some(p=>p.uid===${uid})`), false); assert.equal(await ev('__tp.ui.screen'), 'pasture');
+});
 test('pasture: the feeder fills with a tap and pets walk to it and to the pond', opt, async () => {
   await ev(`(()=>{const {game,ui}=__tp;__tp.goTo('pasture');game.yard.food=10;game.pets.forEach((p)=>{p.sleeping=false;p.energy=90;p.fullness=80;p.hygiene=80})})()`);
   await sleep(300); await tap(122, 190); assert.equal(await ev('__tp.game.yard.food'), 72);

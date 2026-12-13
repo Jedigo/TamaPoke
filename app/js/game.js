@@ -88,9 +88,9 @@ export class Game {
         p.ceremony = CER_NONE; p.ceremonyUntil = 0; p.heartUntil = 0;
       }
     }
-    // the starter pick and goodbyes happen in the habitat
-    const busy = this.pets.find((p) => p.awaitingStarter() || p.ceremony !== CER_NONE);
-    if (busy) this.companionUid = busy.uid;
+    // the starter pick happens in the habitat
+    const starter = this.starterPet();
+    if (starter) this.companionUid = starter.uid;
   }
 
   // first web port stored everything on one object: split it into player + pet
@@ -134,6 +134,7 @@ export class Game {
   update(now) {
     if (this.companion) this.companion.update(now);
     this.updatePasture();
+    for (const p of this.pasture) if (p.ceremony !== CER_NONE) p.update(now);  // a goodbye in the pasture
     // a finished release frees the slot
     if (this.pets.some((p) => p.finished)) {
       this.pets = this.pets.filter((p) => !p.finished);

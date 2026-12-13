@@ -93,6 +93,26 @@ test('a released companion leaves an empty habitat; the last pet of all is follo
   assert.ok(g.pets.length === 1 && g.companion.isEgg());
 });
 
+test('releasing from the pasture: that one leaves, the companion stays, room and family are free again', () => {
+  const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; })), p = g.pets[1], others = g.pets.filter((q) => q !== p), before = others.map(look);
+  assert.equal(g.nestReady(), false); assert.ok(g.ownedSpecies().some((d) => familyOf(d) === 7));
+  p.release(); assert.equal(g.activeCeremony(), p); assert.equal(g.companionUid, 1);
+  g.update(Date.now()); assert.equal(g.pets.length, 6);  // still saying goodbye
+  p.ceremonyUntil = Date.now() - 1; g.update(Date.now());
+  assert.deepEqual([g.pets.length, g.companionUid, g.activeCeremony()], [5, 1, null]); assert.deepEqual(others.map(look), before);
+  assert.ok(!g.ownedSpecies().some((d) => familyOf(d) === 7)); assert.equal(g.nestReady(), true);
+  g.flush(); assert.deepEqual(open().pets.map((q) => q.uid), [1, 3, 4, 5, 6]);
+});
+test('closing the app during a pasture goodbye: it still leaves, and the companion is the same', () => {
+  const g = fromV4(v4()); g.pets[2].release(); g.pets[2].ceremonyUntil = Date.now() - 1; g.flush();
+  const h = open(); assert.equal(h.companionUid, 1); h.update(Date.now());
+  assert.deepEqual([h.companionUid, h.pets.map((q) => q.uid)], [1, [1, 2, 4, 5, 6]]);
+});
+test('releasing one of two relatives keeps the family blocked', () => {
+  const g = fromV4(v4()), p = g.pets[3]; p.release(); p.ceremonyUntil = Date.now() - 1; g.update(Date.now());
+  assert.ok(g.ownedSpecies().some((d) => familyOf(d) === 10));  // the other 10 is still here
+});
+
 // ---- eggs
 test('new eggs go to the pasture, even with an empty habitat, and never replace the companion', () => {
   for (const empty of [false, true]) {

@@ -2,7 +2,7 @@
 // it: care buttons around it); the pasture has all the others (tap one: stats, or make it
 // the companion). APPS for everything else.
 // Gestures: swipe left/right = habitat <-> pasture, up = stat card, down = settings,
-// hold the selected companion 3 s = release.
+// hold the selected companion 3 s = release (or the button on any pet's stat card).
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
 import {
   millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
@@ -74,7 +74,7 @@ function needCompanion() {
   return null;
 }
 const cardPet = () => petByUid(ui.cardUid) || game.companion;
-function openCard(p) { ui.cardUid = p.uid; ui.screen = 'card'; ui.cardPage = 0; }
+function openCard(p) { ui.confirmUntil = 0; ui.cardUid = p.uid; ui.screen = 'card'; ui.cardPage = 0; }
 const petName = (p) => p.nick || DEX[p.speciesId].name;
 const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
 const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
@@ -559,17 +559,28 @@ function drawCelebration() {
   ctext(l2, 180, 2, UI.UI_INK);
 }
 
+// "release this one?", over the habitat or the stat card. It says exactly who.
+function drawConfirm(p) {
+  if (!ui.confirmUntil) return;
+  if (!timeLeft(ui.confirmUntil) || !p) { ui.confirmUntil = 0; return; }
+  const name = fmt(STR.RELEASE_FMT, petName(p)), n = Math.min(2.2, (2.2 * 250) / textW(name, 2.2));
+  fillRound(94, 138, 278, 166, 16, '#fff');
+  strokeRound(94, 138, 278, 166, 16, UI.UI_INK);
+  ctext(name, 152, n, UI.UI_INK);
+  ctext(`${p.shiny ? 'shiny ' : ''}${DEX[p.speciesId].name}  Lv.${p.level()}`, 180, 1.6, DEX[p.speciesId].accent);
+  ctext('It leaves for good.', 204, 1.5, UI.UI_BAR_BAD);
+  fillRound(118, 234, 100, 52, 12, UI.UI_BAR_OK); ctext(STR.YES, 250, 2, '#fff', 168);
+  fillRound(248, 234, 100, 52, 12, UI.UI_BAR_BAD); ctext(STR.NO, 250, 2, '#fff', 298);
+}
+// answers it; returns true if it was the YES button
+function confirmTap(p, x, y) {
+  const yes = RULES.allowRelease && timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286;
+  ui.confirmUntil = 0;
+  if (yes) p.release();
+  return yes;
+}
 function drawOverlays(p) {
-  if (ui.confirmUntil) {
-    if (!timeLeft(ui.confirmUntil) || !p) ui.confirmUntil = 0;
-    else {
-      fillRound(94, 150, 278, 152, 16, '#fff');
-      strokeRound(94, 150, 278, 152, 16, UI.UI_INK);
-      ctext(fmt(STR.RELEASE_FMT, DEX[p.speciesId].name), 176, 2, UI.UI_INK);
-      fillRound(118, 234, 100, 52, 12, UI.UI_BAR_OK); ctext(STR.YES, 250, 2, '#fff', 168);
-      fillRound(248, 234, 100, 52, 12, UI.UI_BAR_BAD); ctext(STR.NO, 250, 2, '#fff', 298);
-    }
-  }
+  drawConfirm(p);
   if (ui.choiceKind) {
     if (!timeLeft(ui.choiceUntil) || !p) ui.choiceKind = 0;
     else {
@@ -622,8 +633,7 @@ function drawBath(now) {
 
 // ---------------------------------------------------------------- ceremony (one pet leaving)
 function renderCeremony(p, now) {
-  const sc = currentScene();
-  g.drawImage(sceneCanvas(sc), 0, 0);
+  g.drawImage(sceneCanvas(sceneOf(p)), 0, 0);
   const m = monOf(p), t = p.ceremonyT(), y = 300;
   const d = DEX[p.speciesId];
   const msg = p.ceremony === CER_FAREWELL ? STR.FAREWELL : p.ceremony === CER_RUNAWAY ? STR.RUNAWAY : STR.GOODBYE;
@@ -655,7 +665,7 @@ function renderCeremony(p, now) {
       drawPmd(g, m, act, x, y, now, true, false, 5);
     }
   }
-  ctext(d.name, 50, 3, d.accent);
+  ctext(petName(p), 50, 3, d.accent);
   ctext(msg, 90, 2, '#fff');
 }
 
@@ -1063,8 +1073,8 @@ function trainingPress(x, y) {
 }
 
 // ---------------------------------------------------------------- stat card
-// Pages: 0 identity, 1 combat stats + training, 2 progress, 3 battle record, 4 medals
-const CARD_PAGES = 5, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
+// Pages: 0 identity, 1 care, 2 combat stats + training, 3 progress, 4 battle record, 5 medals
+const CARD_PAGES = 6, RELEASE_BTN = { x: 138, y: 338, w: 190, h: 30 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
 function cardStat(y, label, val, max, color) {
@@ -1073,6 +1083,25 @@ function cardStat(y, label, val, max, color) {
   const bx = 150, bw = 310 - bx, fw = Math.min(bw, (val * bw) / max);
   fillRound(bx, y + 2, bw, 11, 3, UI.UI_TRACK);
   if (fw > 2) fillRound(bx, y + 2, fw, 11, 3, color);
+}
+// how it's doing: only information, nothing here asks for anything
+function renderCarePage(p, d) {
+  ctext('CARE', 34, 2.8, UI.UI_INK);
+  ctext(`${petName(p)}  Lv.${p.level()}`, 66, 1.6, d.accent);
+  [['FOOD', p.fullness, UI.UI_BAR_OK], ['JOY', p.joy, C(0xd4, 0x52, 0x7e)], ['ENERGY', p.energy, UI.UI_BAR_WARN], ['HYGIENE', p.hygiene, PAL.B], ['WEIGHT', p.weight, GREY]]
+    .forEach(([label, v, col], i) => {
+      const y = 98 + i * 34, bx = 166, bw = 160;
+      text(label, 76, y, 1.7, UI.UI_INK);
+      fillRound(bx, y + 1, bw, 13, 4, UI.UI_TRACK);
+      if (v > 1) fillRound(bx, y + 1, Math.max(6, (bw * v) / 100), 13, 4, col);
+      text(String(Math.round(v)), 340, y, 1.7, UI.UI_INK);
+    });
+  if (p.overweight()) { drawWeight(112, 273); text('Overweight: tires faster', 126, 267, 1.4, UI.UI_INK); }
+  else ctext('Weight is fine', 267, 1.4, GREY);
+  fillRound(143, 290, 180, 34, 12, '#fff');
+  strokeRound(143, 290, 180, 34, 12, UI.UI_TRACK);
+  ctext(p.sleeping ? 'SLEEPING  Zz' : 'AWAKE', 301, 1.7, UI.UI_INK);
+  ctext(inPasture(p) ? 'It looks after itself in the pasture' : 'Your companion', 338, 1.35, GREY);
 }
 const ageText = (p) => { const d = Math.floor(p.ageMinutes / 1440), h = Math.floor((p.ageMinutes % 1440) / 60); return d ? `${d}d ${h}h` : `${h}h`; };
 function renderCard(now) {
@@ -1093,8 +1122,16 @@ function renderCard(now) {
     cardStat(278, STR.STAT_WGT, p.weight, 100, PAL.c);
     const berry = !p.berryKnown ? STR.BERRY_UNK : p.lovesBerry(0) ? STR.BERRY_RED : p.lovesBerry(1) ? STR.BERRY_BLUE : STR.BERRY_GREEN;
     ctext(`${berry}   AGE ${ageText(p)}`, 308, 1.8, UI.UI_INK);
-    ctext(STR.RENAME_HINT, 336, 1.6, GREY);
+    ctext(STR.RENAME_HINT, 324, 1.3, GREY);
+    if (RULES.allowRelease) {
+      const b = RELEASE_BTN, k = holdingRelease() ? Math.min(1, (now - touch.t0) / HOLD_MS) : 0;
+      fillRound(b.x, b.y, b.w, b.h, 11, UI.UI_TRACK);
+      if (k > 0.04) fillRound(b.x, b.y, Math.max(22, b.w * k), b.h, 11, UI.UI_BAR_BAD);
+      ctext('HOLD TO RELEASE', b.y + 9, 1.4, k > 0.5 ? '#fff' : UI.UI_INK);
+    }
   } else if (ui.cardPage === 1) {
+    renderCarePage(p, d);
+  } else if (ui.cardPage === 2) {
     ctext('STATS', 34, 2.8, UI.UI_INK);
     ctext(`Lv.${p.level()} ${d.name}`, 66, 1.5, GREY);
     text('IN BATTLE', 150, 92, 1.2, GREY);
@@ -1113,7 +1150,7 @@ function renderCard(now) {
     const away = inPasture(p);  // training is for the companion
     fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, away ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
     ctext(away ? 'MAKE COMPANION' : 'TRAIN', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
-  } else if (ui.cardPage === 2) {
+  } else if (ui.cardPage === 3) {
     ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
     ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
     const need = p.xpNeeded(), bx = 93, bw = 280, by = 146, bh = 22;
@@ -1132,7 +1169,7 @@ function renderCard(now) {
       ctext('always your choice', 290, 1.3, GREY);
     }
     ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
-  } else if (ui.cardPage === 3) {
+  } else if (ui.cardPage === 4) {
     ctext(STR.BATTLE, 44, 2.8, UI.UI_INK);
     ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 82, 1.8, UI.UI_INK);
     const n = RULES.battle.stages;
@@ -1164,14 +1201,17 @@ function renderCard(now) {
     else strokeCircle(x, 378, 4, UI.UI_INK, 1.5);
   }
   ctext(STR.BACK, 398, 1.8, GREY);
+  drawConfirm(p);
 }
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function cardTap(x, y) {
   const p = cardPet();
+  if (ui.confirmUntil) { if (confirmTap(p, x, y)) goHome(); return; }
+  if (ui.cardPage === 0 && RULES.allowRelease && onRelease(x, y)) { toast('Keep holding to release'); return; }
   if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
   goHome();
-  if (ui.cardPage === 1 && inBox(TRAIN_BTN, x, y)) { if (inPasture(p)) makeCompanion(p); else openTraining(p); }
-  else if (ui.cardPage === 2 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+  if (ui.cardPage === 2 && inBox(TRAIN_BTN, x, y)) { if (inPasture(p)) makeCompanion(p); else openTraining(p); }
+  else if (ui.cardPage === 3 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
     if (inPasture(p)) { toast('Make it your companion first'); return; }
     goTo('world');
     openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
@@ -1357,8 +1397,7 @@ function worldTap(x, y) {
     return;
   }
   if (ui.confirmUntil && p) {
-    if (RULES.allowRelease && timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286) p.release();
-    ui.confirmUntil = 0;
+    confirmTap(p, x, y);
     return;
   }
   if (p) {  // care buttons
@@ -1411,6 +1450,7 @@ function onTap(x, y) {
 }
 
 function onSwipeV(dir) {  // dir +1 = down
+  ui.confirmUntil = 0;
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
   if (game.starterPet() || game.player.news || ui.train || game.activeCeremony()) return;
   if (ui.screen !== ui.home) { if (ui.screen === 'card' && dir > 0) return; goHome(); return; }
@@ -1420,6 +1460,7 @@ function onSwipeV(dir) {  // dir +1 = down
 }
 
 function onSwipe(dir) {  // dir +1 = right
+  ui.confirmUntil = 0;
   if (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') return;
   if (game.starterPet() || game.player.news || ui.train) return;
   if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
@@ -1480,17 +1521,25 @@ canvas.addEventListener('pointerup', () => {
 canvas.addEventListener('pointercancel', () => { touch = null; });
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-function checkHold(now) {  // hold a selected pet 3 s = release dialog
+// holding down: the release button of the stat card, or the selected companion itself
+const onRelease = (x, y) => inBox({ x: RELEASE_BTN.x, y: RELEASE_BTN.y - 4, w: RELEASE_BTN.w, h: RELEASE_BTN.h + 6 }, x, y);
+const holdingRelease = () => !!touch && !touch.held && !ui.confirmUntil && onRelease(touch.x0, touch.y0) && onRelease(touch.x, touch.y);
+function checkHold(now) {  // 3 s = release dialog
+  if (ui.screen === 'card' && ui.cardPage === 0 && RULES.allowRelease && holdingRelease()) {
+    const p = cardPet();
+    if (now - touch.t0 > HOLD_MS && p && !p.isEgg() && !p.ceremony && !p.evolving()) { ui.confirmUntil = now + 10000; touch.held = true; }
+    return;
+  }
   if (!touch || touch.held || touch.stroked || ui.screen !== 'world' || ui.train) return;
   const p = selected();
   if (!RULES.allowRelease || !p || p.isEgg() || p.ceremony || ui.confirmUntil) return;
-  if (now - touch.t0 > 3000 && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 && petAt(touch.x0, touch.y0) === p) {
+  if (now - touch.t0 > HOLD_MS && Math.abs(touch.x - touch.x0) < 30 && Math.abs(touch.y - touch.y0) < 30 && petAt(touch.x0, touch.y0) === p) {
     ui.confirmUntil = now + 10000;
     touch.held = true;
   }
 }
 window.addEventListener('keydown', (e) => {
-  const m = { ArrowLeft: () => onSwipe(-1), ArrowRight: () => onSwipe(1), ArrowUp: () => onSwipeV(-1), ArrowDown: () => onSwipeV(1), Escape: () => { goHome(); closeCare(); } };
+  const m = { ArrowLeft: () => onSwipe(-1), ArrowRight: () => onSwipe(1), ArrowUp: () => onSwipeV(-1), ArrowDown: () => onSwipeV(1), Escape: () => { ui.confirmUntil = 0; goHome(); closeCare(); } };
   if (m[e.key] && document.getElementById('rename').hidden) { audio.unlock(); m[e.key](); e.preventDefault(); }
 });
 

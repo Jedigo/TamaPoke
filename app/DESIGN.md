@@ -74,6 +74,10 @@ rest live together with almost no work. Replaces the old habitat of 3 + frozen r
 - Not in this milestone: decoration, passive training equipment, personalities, friendships,
   currency, items.
 
+### Care page (APPROVED 2026-12-13)
+The second page of the stat card, for any hatched pet: food, joy, energy, hygiene, weight
+(with the overweight note) and awake or asleep. Information only: no alerts, no duties.
+
 ### The companion's needs (`RULES.needs`)
 - Hunger drops 1 per minute (was 2).
 - App closed: food, joy and hygiene stop dropping at 30, 35 and 45, awake or asleep. Lower
@@ -99,7 +103,9 @@ rest live together with almost no work. Replaces the old habitat of 3 + frozen r
   unreachable. It is left in the code, inert, until retirement rewards are decided.
 
 ### Release (existing feature, PENDING REVIEW)
-Holding a selected pet for 3 s → confirm → it leaves for good. It is kept for now as
+Holding the selected companion for 3 s, or HOLD TO RELEASE on the first page of any pet's stat
+card (also in the pasture, APPROVED 2026-12-13) → a question that names the pet, its species and
+level → it leaves for good. Its slot and its egg family are free again. It is kept for now as
 the only way to free a slot, and it is behind `RULES.allowRelease`. It is irreversible,
 so it needs a decision: keep it as-is, hide it, or fold it into retirement.
 
@@ -299,8 +305,7 @@ The earlier economy-first plan is superseded.
 
 ## 9. Open questions
 
-
-2. Release: keep, hide, or replace with retirement?
-3. Retirement eligibility, confirmation flow and rewards.
-4. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
-6. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
+1. Release: keep, hide, or replace with retirement?
+2. Retirement eligibility, confirmation flow and rewards.
+3. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
+4. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
