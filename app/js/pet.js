@@ -38,7 +38,7 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
@@ -49,6 +49,7 @@ export class Player {
     this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
     this.nextUid = 1;
     this.news = null;       // one-time message after a save upgrade, until dismissed
+    this.lastUid = 0;       // the pet the player tapped last
     this.milestoneUntil = 0;
   }
   isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
@@ -64,7 +65,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'stages', 'act', 'marks', 'legacy', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
-  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt'];
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold'];
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -95,6 +96,9 @@ export class Pet {
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0; this.starterPick = false;
     this.neglectTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
     this.medalUntil = 0; this.petAgainAt = 0;
+    this.lightHold = 0;      // age (minutes) until which the player's sleep/wake choice holds
+    this.tiredMin = 0;       // quiet minutes spent tired, so far
+    this.engaged = false;    // set by the UI: training, fighting, playing... no dozing off
   }
 
   // level and XP, training points (see growth.js), ladder stages this pet has beaten,
@@ -134,8 +138,22 @@ export class Pet {
     this.eggTaps = 0;
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
     this.poops = 0; this.ageMinutes = 0; this.careMistakes = 0; this.mistakeCooldown = 0;
-    this.sleeping = false;
+    this.sleeping = false; this.lightHold = 0; this.tiredMin = 0;
     this.save();
+  }
+
+  // Doze off when tired, get up when rested (DESIGN.md §5h). Called once per minute,
+  // live and offline, after the minute's energy change.
+  autoSleep() {
+    const c = RULES.sleep;
+    if (!c.auto || this.isEgg() || this.ceremony !== CER_NONE || this.evolving()) return;
+    const held = this.ageMinutes < this.lightHold;
+    if (this.sleeping) {
+      if (this.energy >= c.wakeAt && !held) { this.sleeping = false; this.tiredMin = 0; }
+      return;
+    }
+    if (this.energy > c.sleepAt || this.engaged || held) { this.tiredMin = 0; return; }
+    if (++this.tiredMin >= c.tiredMin) { this.sleeping = true; this.tiredMin = 0; }
   }
 
   // offline progression: time passed but with mercy - bars bottom out at 15,
@@ -148,6 +166,8 @@ export class Pet {
     if (mins < 2 || this.ceremony !== CER_NONE || this.starterPick) { this.save(); return; }
     if (mins > 14 * 24 * 60) mins = 14 * 24 * 60;
     const E = RULES.energy;
+    let awake = 0;
+    this.engaged = false;
     for (let i = 0; i < mins; i++) {
       this.ageMinutes++;
       if (this.isEgg()) {
@@ -161,14 +181,17 @@ export class Pet {
           this.joy = dropTo(this.joy, 1, 35);
         }
         if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, 45);
+        this.autoSleep();
         continue;
       }
+      awake++;
       this.fullness = dropTo(this.fullness, 2, 15);
       if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
       this.hygiene = dropTo(this.hygiene, 1, 15);
       this.joy = dropTo(this.joy, 1, 15);
+      this.autoSleep();
     }
-    if (!this.isEgg() && !this.sleeping) this.poops = Math.min(3, this.poops + Math.floor(mins / 240));
+    this.poops = Math.max(this.poops, Math.min(3, this.poops + Math.floor(awake / 240)));
     console.log(`offline: ${mins} min applied (lv.${this.level()})`);
     this.save();
   }
@@ -209,6 +232,7 @@ export class Pet {
         this.joy = dropTo(this.joy, 1, 35);
       }
       if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, 45);
+      this.autoSleep();
       this.checkMedals();
       this.save();
       return;
@@ -238,6 +262,7 @@ export class Pet {
     } else {
       this.neglectTicks = 0;
     }
+    this.autoSleep();
     this.save();  // localStorage is cheap: no deferred flush needed
   }
 
@@ -512,6 +537,8 @@ export class Pet {
   toggleLight() {
     if (this.ceremony !== CER_NONE || this.isEgg()) return;
     this.sleeping = !this.sleeping;
+    this.lightHold = this.ageMinutes + (this.sleeping ? RULES.sleep.sleepHoldMin : RULES.sleep.awakeHoldMin);
+    this.tiredMin = 0;
     this.save();
   }
 

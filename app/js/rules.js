@@ -41,6 +41,16 @@ export const RULES = {
     sleepPerMin: 6,
   },
 
+  // ---- sleeping and waking on their own (APPROVED 2026-12-13; first playtest values)
+  sleep: {
+    auto: true,
+    sleepAt: 15, tiredMin: 3,  // dozes off after this many quiet minutes at or below sleepAt
+    wakeAt: 90,
+    // the player's choice holds for a while: after "wake up" it doesn't doze off again,
+    // after "go to sleep" it doesn't get up, even if it's already rested
+    awakeHoldMin: 30, sleepHoldMin: 20,
+  },
+
   // ---- growth (APPROVED 2026-12-12; the numbers are first playtest values)
   growth: {
     maxLevel: 100,

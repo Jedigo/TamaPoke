@@ -123,9 +123,19 @@ test('care buttons: they open around a pet, work and go away', opt, async () => 
   assert.equal(await ev('!!__tp.ui.bath'), true);
   await until('!__tp.ui.bath'); assert.equal(await ev('__tp.game.pets[0].hygiene>=99'), true);
   await ev(still); await openIt(); await tap(233, 440); assert.equal(await ev('__tp.ui.sel'), 0, 'the ground closes them');
+  assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save4')).player.lastUid`), uid, 'the last pet tapped is saved');
   await ev(still); await openIt(); await sleep(6000); await tap(...body); await sleep(6000);
   assert.equal(await ev('__tp.ui.sel'), uid, 'using it restarts the 10 seconds');
   await sleep(5000); assert.equal(await ev('__tp.ui.sel'), 0, 'they close by themselves');
+});
+test('sleep: a tired pet is not put to sleep during its training session', opt, async () => {
+  await seed(v3()); await open(); await tap(233, 386);
+  const ticks = `(()=>{const p=__tp.game.pets[0];for(let i=0;i<5;i++){p.energy=5;p.tick()}return p.sleeping})()`;
+  await ev(`(()=>{const p=__tp.game.pets[0];p.sleeping=false;p.energy=60;__tp.ui.trainUid=p.uid;__tp.ui.screen='train'})()`); await sleep(100);
+  await tap(310, 177); assert.equal(await ev('!!__tp.ui.train'), true);
+  assert.equal(await ev(ticks), false);
+  await tap(233, 420); await sleep(200);  // left the session
+  assert.equal(await ev(ticks), true);
 });
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');

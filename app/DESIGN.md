@@ -70,6 +70,21 @@ reserve is never applied as missed care.
 - A one-time message reports what moved.
 - If the rules ever shrink, extra pets are kept, never deleted. The nest simply stays closed until there is room.
 
+## 3b. Focused companion and pasture (direction APPROVED 2026-12-13, NOT BUILT)
+
+Replaces the 3 + 3 split above. The implementation and the save upgrade must be presented
+and approved before they are published.
+
+- One companion in the main habitat; everyone else lives in a shared pasture, up to six if the
+  companion joins them. Six owned in total. Switching is free, with no cooldown.
+- Swiping sideways goes between habitat and pasture. The Pokédex moves to Apps only.
+- Shared care: a feeding station refilled now and then, a pond, sleep and play on their own.
+  Pasture pets age, get no XP or training points, and are always safe.
+- Not in this milestone: decoration, passive training equipment, personalities, friendships,
+  currency, items.
+- UNDECIDED: food capacity and refill rhythm, what an empty feeder does, where eggs live.
+- The pet tapped last is saved (`lastUid`), so the upgrade can make it the companion.
+
 ## 4. Life cycle: no mandatory endings (APPROVED, implemented)
 
 - Pokémon can stay with the player indefinitely. Nothing leaves because of age or stage.
@@ -237,6 +252,19 @@ Numbers: `RULES.energy`. Energy is mostly for battles (15, needs 20) and trainin
 - Overweight (weight above 50): -2 every 3 minutes, only while the app is open, as before
   (PROVISIONAL). A small weight mark sits by the pet, explained when its buttons are open.
 - Asleep: +6 per minute.
+
+## 5h. Sleeping and waking on their own (APPROVED 2026-12-13, implemented)
+
+Numbers: `RULES.sleep` (first playtest values). Code: `autoSleep` in `js/pet.js`, the same
+rule minute by minute with the app open or closed.
+
+- At 15 energy or less, a pet dozes off after 3 quiet minutes. It gets up at 90.
+- Never in the middle of training, a battle, a game, a bath or with its care buttons open.
+- The sleep button still works and its choice holds: woken pets stay up for at least 30
+  minutes, pets put to bed stay there for at least 20, even if they are already rested.
+- Untouched, that is about 4 hours awake and 13 minutes asleep. A pet put to bed before closing
+  the app no longer sleeps until the player returns, so its food and the rest drop as when awake.
+- Reserve pets stay paused.
 
 ## 6. Living habitat (FUTURE, needs design)
 

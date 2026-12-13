@@ -40,7 +40,6 @@ const isNight = () => { const h = sceneHour(); return h < 6 || h >= 20; };
 // ---------------------------------------------------------------- UI state
 const ui = {
   sel: 0,                 // uid of the pet whose care buttons are open (0 = none: world view with dock)
-  last: 0,                // uid of the last pet tapped: what the other screens open on
   feeding: false,         // the care buttons show the foods
   selT0: 0,
   screen: 'world',        // world | apps | team | scenes | nest | gallery | card | settings
@@ -56,14 +55,21 @@ const ui = {
 const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
 const selected = () => petByUid(ui.sel);
 // the pet screens like the stat card act on: the selection, else the first hatched pet
-const focusPet = () => selected() || game.pets.find((p) => p.uid === ui.last && !p.isEgg()) || game.pets.find((p) => !p.isEgg()) || game.pets[0];
+const focusPet = () => selected() || game.pets.find((p) => p.uid === game.player.lastUid && !p.isEgg()) || game.pets.find((p) => !p.isEgg()) || game.pets[0];
 const petName = (p) => p.nick || DEX[p.speciesId].name;
 const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
 const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
-function openCare(p) { ui.sel = ui.last = p.uid; ui.feeding = false; ui.selT0 = ui.lastTouch = millis(); }
+function openCare(p) {
+  ui.sel = p.uid;
+  if (game.player.lastUid !== p.uid) { game.player.lastUid = p.uid; game.save(); }  // the other screens open on it
+  ui.feeding = false; ui.selT0 = ui.lastTouch = millis();
+}
 function closeCare() { ui.sel = 0; ui.feeding = false; }
 // a pet stands still while its buttons are open and while it's in the bath
 const held = (p) => ui.sel === p.uid || (!!ui.bath && ui.bath.uid === p.uid);
+// busy with the player or with a friend: it won't doze off in the middle of that
+const isEngaged = (p) => held(p) || playground.busy(p.uid) || (!!ui.train && ui.train.uid === p.uid) ||
+  (ui.screen === 'battle' && !!ui.bt && ui.bt.uid === p.uid);
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
 function currentScene() {
@@ -1414,6 +1420,7 @@ renameBox.querySelector('[data-cancel]').addEventListener('click', () => { renam
 // ---------------------------------------------------------------- loop
 function frame() {
   const now = millis();
+  for (const p of game.pets) p.engaged = isEngaged(p);
   game.update(now);
   if (ui.sel && !petByUid(ui.sel)) ui.sel = 0;
   for (const uid of actors.keys()) if (!petByUid(uid)) actors.delete(uid);
