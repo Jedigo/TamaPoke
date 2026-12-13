@@ -10,9 +10,9 @@ beforeEach(() => localStorage.clear());
 const start = (key, save) => { localStorage.setItem(key, JSON.stringify(save)); const g = new Game(); g.load(); return g; };
 
 test('v3: levels, training and everything else', () => {
-  const old = v3(), g = start('tp.world', old), all = g.owned;
+  const old = v3(), g = start('tp.world', old), all = g.pets;
   assert.deepEqual(all.map((p) => p.uid), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual([g.pets.length, g.reserve.length], [3, 3]);
+  assert.deepEqual([g.companion.uid, g.pasture.length], [1, 5]);
   assert.deepEqual(all.map((p) => p.lv), [16, 36, 47, 1, 3, 1]);
   assert.deepEqual(all.slice(0, 3).map((p) => p.train), [{ hp: 0, atk: 15, def: 1, spe: 8 }, { hp: 0, atk: 0, def: 1, spe: 0 }, { hp: 0, atk: 25, def: 25, spe: 25 }]);
   const before = [...old.pets, ...old.reserve];
@@ -36,7 +36,7 @@ test('a declined evolution can be offered again after the upgrade', () => {
   assert.ok(p.wantEvolveButton());
 });
 test('v2 with four pets and the v1 single pet', () => {
-  const g = start('tp.world', v2()); assert.deepEqual([g.pets.length, g.reserve.length], [3, 1]);
+  const g = start('tp.world', v2()); assert.deepEqual([g.companion.uid, g.pasture.length], [1, 3]);
   localStorage.clear();
   const h = start('tp.pet', v1()), p = h.pets[0];
   assert.deepEqual([p.speciesId, p.lv, p.train.atk, p.legacy.level, p.uid, h.player.challengeStage], [2, 16, 10, 26, 1, 12]);

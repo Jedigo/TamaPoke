@@ -296,13 +296,71 @@ export const SCENES = [
   },
 ];
 
+// ---- the shared pasture: not one of the habitat's scenes. Open grass with a feeder and a
+// pond; `feeder` and `pond` are the places where pets stand to use them.
+export const FEEDER = { x: 122, y: 196, w: 62, h: 26 };
+const POND = { x: 346, y: 142, r: 46 };
+export const PASTURE_SPOTS = { feeder: [[92, 244], [152, 242], [176, 190]], pond: [[284, 128], [294, 184], [348, 212]] };
+const PASTURE_SCENE = {
+  name: 'Pasture',
+  top: 124, bottom: 372,  // not behind the clock and the fence, nor under the buttons
+  obstacles: [[POND.x, POND.y, 48], [FEEDER.x, FEEDER.y, 26]],
+  draw(g, r) {
+    g.fillStyle = '#8ccb72'; g.fillRect(0, 0, W, W);
+    speckle(g, r, 900, ['#82c168', '#97d57e', '#7dbb63'], 4);
+    for (const [x, y, rx, ry] of [[160, 330, 120, 60], [300, 290, 110, 70], [200, 130, 90, 45]]) ellipse(g, x, y, rx, ry, 'rgba(255,250,190,0.13)');
+    path(g, [[-20, 300], [90, 262], [150, 250], [250, 232], [300, 190]], 20, '#d3c08c', '#bfa871');
+    // rail fence along the far side, trees behind it
+    for (const [x, y, rr] of [[70, 84, 34], [120, 46, 32], [180, 20, 34], [250, 10, 34], [320, 22, 32], [392, 58, 32], [20, 150, 32], [448, 120, 30]]) tree(g, x, y, rr, '#3f8a46', '#4fa155', '#6cbd6a');
+    const posts = []; for (let a = 200; a <= 340; a += 11) posts.push([CX + Math.cos((a * Math.PI) / 180) * 190, CY + Math.sin((a * Math.PI) / 180) * 190]);
+    for (const off of [-7, 0]) { g.strokeStyle = '#a5794a'; g.lineWidth = 4; g.beginPath(); posts.forEach(([x, y], i) => (i ? g.lineTo(x, y + off) : g.moveTo(x, y + off))); g.stroke(); }
+    for (const [x, y] of posts) { g.fillStyle = '#7d5833'; g.fillRect(x - 3, y - 12, 6, 17); g.fillStyle = '#b98c5a'; g.fillRect(x - 3, y - 12, 6, 3); }
+    pond(g, POND.x, POND.y, POND.r - 8, r);
+    ellipse(g, 366, 122, 8, 6, '#4f9a5a'); ellipse(g, 330, 160, 6, 5, '#4f9a5a');
+    for (const [x, y] of [[392, 176], [398, 160], [304, 106]]) rock(g, x, y, 8);
+    for (let i = 0; i < 70; i++) tuft(g, 30 + r() * 400, 60 + r() * 380, '#69ad55');
+    const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
+    for (let i = 0; i < 18; i++) { const cx = 40 + r() * 380, cy = 240 + r() * 190; for (let k = 0; k < 3; k++) flower(g, cx + r() * 18, cy + r() * 14, pet[i % 4]); }
+    bush(g, 404, 330, 18, '#4a944d', '#5cab5c'); bush(g, 62, 340, 16, '#4a944d', '#5cab5c');
+    ellipse(g, FEEDER.x, FEEDER.y + 12, 42, 14, '#c9b27c');  // worn ground around the feeder
+  },
+  anim(g, t) {
+    for (let i = 0; i < 4; i++) {  // sparkles on the water
+      const a = t / 1600 + i * 1.6;
+      g.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t / 220 + i)})`; g.fillRect(POND.x + Math.cos(a) * 22, POND.y + Math.sin(a * 1.3) * 16, 4, 2);
+    }
+    for (let i = 0; i < 2; i++) {
+      const x = 220 + Math.sin(t / 2300 + i * 2) * 140, y = 300 + Math.sin(t / 1800 + i * 3) * 80, f = Math.sin(t / 90 + i) > 0 ? 4 : 2;
+      g.fillStyle = ['#fff6a8', '#ffb3d1'][i]; g.fillRect(x - f, y, f, 3); g.fillRect(x + 1, y, f, 3);
+    }
+  },
+};
+// a wooden trough; the heap of berries shows how much is left (share 0..1)
+export function drawFeeder(g, share) {
+  const { x, y, w, h } = FEEDER, l = x - w / 2, t = y - h / 2;
+  ellipse(g, x + 2, y + h / 2, w / 2 + 2, 7, 'rgba(0,0,0,0.22)');
+  g.fillStyle = '#6b4a2a'; g.fillRect(l + 5, y, 5, h / 2 + 5); g.fillRect(l + w - 10, y, 5, h / 2 + 5);
+  g.fillStyle = '#4a3320'; g.fillRect(l, t, w, h - 6);
+  const cols = ['#e8503a', '#4f93c4', '#58b868', '#e8503a', '#f2c14e'], n = Math.ceil(share * 24);
+  for (let i = 0; i < n; i++) {  // fills in three rows, bottom to top
+    const row = Math.floor(i / 9), k = i % 9;
+    circle(g, l + 7 + k * 6 + row * 3, t + 13 - row * 6, 4.5, 'rgba(0,0,0,0.25)'); circle(g, l + 7 + k * 6 + row * 3, t + 12 - row * 6, 4, cols[(i * 7) % 5]);
+  }
+  g.fillStyle = '#a5794a'; g.fillRect(l - 3, y - 1, w + 6, 10); g.fillStyle = '#c39a66'; g.fillRect(l - 3, y - 1, w + 6, 3);
+  g.fillStyle = '#7d5833'; g.fillRect(l - 4, t + 2, 5, h - 4); g.fillRect(l + w - 1, t + 2, 5, h - 4);
+}
+
+export const PASTURE = SCENES.length;  // its number in the functions below
+const ALL = [...SCENES, PASTURE_SCENE];
+export const sceneAnim = (idx, g, t) => ALL[idx].anim(g, t);
+
 const cache = new Map();
 export function sceneCanvas(idx) {
   if (cache.has(idx)) return cache.get(idx);
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d');
-  SCENES[idx].draw(g, rng(idx * 7919 + 13));
+  ALL[idx].draw(g, rng(idx * 7919 + 13));
   cache.set(idx, c);
   return c;
 }
@@ -326,7 +384,8 @@ export function drawLighting(g, now, hour, sleeping) {
 
 export function walkable(sceneIdx, x, y) {
   if ((x - CX) ** 2 + (y - CY) ** 2 > 185 ** 2) return false;
-  for (const [ox, oy, r] of SCENES[sceneIdx].obstacles) if ((x - ox) ** 2 + (y - oy) ** 2 < (r + 14) ** 2) return false;
+  if (y < (ALL[sceneIdx].top || 0) || y > (ALL[sceneIdx].bottom || W)) return false;
+  for (const [ox, oy, r] of ALL[sceneIdx].obstacles) if ((x - ox) ** 2 + (y - oy) ** 2 < (r + 14) ** 2) return false;
   return true;
 }
 export function clearPath(sceneIdx, x0, y0, x1, y1) {
@@ -340,4 +399,23 @@ export function randomSpot(sceneIdx, rand = Math.random) {
     if (walkable(sceneIdx, x, y)) return [x, y];
   }
   return [CX, CY + 40];
+}
+// does the straight way from a to (x, y) stay `gap` away from all of `others`? (those it
+// already stands next to don't count)
+export function wayIsFree(a, x, y, others, gap) {
+  const dx = x - a.x, dy = y - a.y, len2 = dx * dx + dy * dy || 1;
+  return others.every((o) => {
+    const k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.y - a.y) * dy) / len2));
+    return Math.hypot(a.x + dx * k - o.x, a.y + dy * k - o.y) >= gap || Math.hypot(a.x - o.x, a.y - o.y) < gap;
+  });
+}
+// a spot that keeps its distance from `others` ([{x, y}]), or the most open one found
+export function openSpot(sceneIdx, others, gap, rand = Math.random) {
+  let best = null, room = -1;
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = randomSpot(sceneIdx, rand), d = Math.min(Infinity, ...others.map((o) => Math.hypot(o.x - x, o.y - y)));
+    if (d >= gap) return [x, y];
+    if (d > room) { room = d; best = [x, y]; }
+  }
+  return best;
 }

@@ -10,7 +10,6 @@ For testing, add `?speed=60` to the URL (1 game minute per real second) and/or `
 
 Game design (what is approved, provisional or proposed): [DESIGN.md](DESIGN.md).
 
-Add `?reserve=rest` to try the alternative reserve rule.
 
 ## Tests and balance
 
@@ -25,15 +24,16 @@ node app/tools/balance.mjs          # balance simulations (scaling, speed, matri
 | File | Ported from |
 |---|---|
 | `js/pet.js` | `pet.cpp` / `pet.h`: game logic, close to line-for-line, split into a shared `Player` and per-pet `Pet` |
-| `js/game.js` | new: the save (player, habitat, reserve), team moves, the nest, migrating old saves |
-| `js/rules.js` | new: rules that are still being decided (capacity, reserve mode, endings, release) |
+| `js/game.js` | new: the save (player, pets, companion, pasture), the nest, upgrading old saves |
+| `js/rules.js` | new: rules that are still being decided (capacity, pasture, sleep, endings, release) |
 | `js/growth.js` | new: XP, levels, stats and training points (pure functions) |
 | `js/migrate.js` | new: upgrade from age-based levels (save v3) to XP levels (v4) |
 | `js/battle.js` | new: automatic battles and the challenge ladder |
 | `js/play.js` | new: toys and pets playing together |
 | `js/radial.js` | new: where the care buttons go around a tapped pet |
 | `js/minigames.js`, `js/trainui.js` | new: training exercises (rules, drawing) |
-| `js/reserve.js` | new: what happens to pets in reserve (provisional) |
+| `js/pasture.js` | new: what a minute does to the pasture pets (app open or closed) |
+| `js/yardlife.js` | new: pasture pets walking to the feeder and the pond on screen |
 | `js/main.js` | `TamaPoke.ino` screens, rebuilt around a top-down world: pets roam, tap one to care for it, an apps grid |
 | `js/scenes.js` | new: 8 top-down scenes drawn in code, day/night lighting, where pets can walk |
 | `js/gfx.js` | canvas drawing helpers |

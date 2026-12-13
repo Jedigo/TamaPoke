@@ -40,50 +40,51 @@ alerts, 8 scenes, day/night lighting, the Pokédex, training,
 stat cards, evolution and the nest. The game rules come from the TamaPoke firmware
 (`pet.cpp`) unless changed below.
 
-## 3. Pokémon capacity (APPROVED, implemented)
+## 3. One companion and a shared pasture (APPROVED 2026-12-13, implemented)
 
-- **Habitat (active):** up to 3. Only these appear and roam in the world.
-- **Reserve:** up to 3, off-screen.
-- **Owned total:** up to 6.
-- Pets can be moved and swapped between the groups on the **Team** screen
-  (Apps → Team): tap a Pokémon, then tap a slot in the other row.
-  - The habitat always keeps at least one pet.
-  - A pet can't be moved while it is evolving, in a goodbye sequence, or waiting for its starter pick.
-- Nest eggs go to the habitat if there is room, otherwise to reserve.
-- Numbers are in `RULES.maxActive` / `RULES.maxReserve`.
+Why: three active pets felt like a checklist. The aim is to enjoy raising one Pokémon while the
+rest live together with almost no work. Replaces the old habitat of 3 + frozen reserve of 3.
 
-### Reserve behavior (UNDECIDED, PROVISIONAL)
-Configurable in `RULES.reserveMode`, with the code isolated in `js/reserve.js`:
+- **Owned:** up to six, eggs included (`RULES.maxOwned`).
+- **Habitat:** one companion, or nobody. Care, training, battles and evolving are about the companion.
+- **Pasture:** everyone else, up to all six. Switching is free and instant and changes nothing
+  about the pets. Sideways swipes (or the button next to Apps) go between the two.
+- Tap a pasture pet: name, STATS, MAKE COMPANION. Tap it again to pet it; stroking is for the
+  habitat only, because it would get in the way of swiping.
+- Without a companion, the habitat offers CHOOSE A COMPANION, and Stats, Train, Battle and Toy
+  lead to the pasture with a hint.
+- The Team screen is gone. The Pokédex is in Apps.
+- Nest eggs always go to the pasture and hatch there with the usual rules. They never replace
+  the companion. Exception: the starter egg of a new game, and the egg given when no pet is left
+  at all, are in the habitat.
 
-| Mode | Behavior | Status |
-|---|---|---|
-| `stasis` | time stops for the pet: no aging, needs frozen, no care needed. It resumes exactly where it left off. | **temporary default** |
-| `rest` | energy recovers (+1/min), other needs hold steady, no mess or care mistakes, wakes up. Aging is off by default (`reserveRest.ages`). | available for playtesting with `?reserve=rest` |
-
-Either way, a pet moved into the habitat starts its normal clock fresh. Time spent in
-reserve is never applied as missed care.
-
-### Save migration (implemented)
-- Save versions: v1 (single pet) → v2 (up to 4 pets, all in the habitat) → **v3** (habitat + reserve).
-- A v2 save with 4 pets keeps 3 in the habitat and moves the newest extra to reserve.
-  Pets that are busy on screen (starter pick, release) stay in the habitat.
-- A one-time message reports what moved.
-- If the rules ever shrink, extra pets are kept, never deleted. The nest simply stays closed until there is room.
-
-## 3b. Focused companion and pasture (direction APPROVED 2026-12-13, NOT BUILT)
-
-Replaces the 3 + 3 split above. The implementation and the save upgrade must be presented
-and approved before they are published.
-
-- One companion in the main habitat; everyone else lives in a shared pasture, up to six if the
-  companion joins them. Six owned in total. Switching is free, with no cooldown.
-- Swiping sideways goes between habitat and pasture. The Pokédex moves to Apps only.
-- Shared care: a feeding station refilled now and then, a pond, sleep and play on their own.
-  Pasture pets age, get no XP or training points, and are always safe.
+### Shared care (first playtest values in `RULES.pasture`; code `js/pasture.js`)
+- Hunger, hygiene and joy drop 1 every 6 minutes. Energy, sleep and age as everywhere.
+- Feeder: 72 meals, about 2 days for six. They eat at 40 hunger; a meal gives 40. One tap on it
+  fills it, free. The heap of food shows how much is left.
+- Empty feeder: they nibble around; hunger never goes below 30. No alert.
+- They wash in the pond at 40 hygiene. No mess, no care mistakes, no XP, no training points.
+- Joy does not go below 40, on screen or away (PROVISIONAL: the approved rule is for offline).
+  A pet that arrives with less recovers 1 every 6 minutes if it has company (PROVISIONAL).
+- The same rule runs minute by minute with the app open or closed. On screen they walk to the
+  feeder and pond (`js/yardlife.js`); if one can't get there in 5 minutes it counts anyway.
+- Now and then one goes for a drink: only for show.
+- Filling the feeder counts for the daily streak, only if something was missing. The daily bond
+  gift still goes to the first pet cared for directly.
 - Not in this milestone: decoration, passive training equipment, personalities, friendships,
   currency, items.
-- UNDECIDED: food capacity and refill rhythm, what an empty feeder does, where eggs live.
-- The pet tapped last is saved (`lastUid`), so the upgrade can make it the companion.
+
+### The companion's needs (`RULES.needs`)
+- Hunger drops 1 per minute (was 2).
+- App closed: food, joy and hygiene stop dropping at 30, 35 and 45, awake or asleep. Lower
+  values stay as they are: it's a limit, not recovery.
+
+### Save upgrade v4 -> v5 (`js/migrate.js`)
+- New key `tp.save5`. The v4 save (`tp.save4`) is never written again and stays as a backup;
+  only Reset erases it.
+- Companion: the pet tapped last if it was in the habitat, else the first hatched one there.
+- Every pet is copied as it is. Reserve pets were frozen: their clock starts at the upgrade.
+- Tested with every mix of habitat and reserve sizes, and with a save made by the version before.
 
 ## 4. Life cycle: no mandatory endings (APPROVED, implemented)
 
@@ -167,7 +168,7 @@ Balance is equal, and linear keeps species differences better. `scaling` switche
 ### Pace
 Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36, 50
 and 100 (`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
-Concern to watch: about 20 activities per pet per day may be repetitive with three pets.
+Concern to watch: about 20 activities per day may be repetitive.
 
 ### Training activities (`js/minigames.js` rules, `js/trainui.js` drawing)
 - **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
@@ -180,7 +181,7 @@ Concern to watch: about 20 activities per pet per day may be repetitive with thr
   side as the ball arrives. A wrong or early guard leaves the pet open. 50% / 85%.
 - **Endurance (HP): implemented.** Tap on the beat, 16 beats, faster in the second half. Extra
   taps cost points. 50% / 80%.
-- Apps > Train, or the stat card, opens a menu to pick the exercise and the pet.
+- Apps > Train, or the stat card, opens a menu to pick the companion's exercise.
 - Training gives no joy (decided 2026-12-12).
 
 ### Evolution (APPROVED)
@@ -194,7 +195,7 @@ Concern to watch: about 20 activities per pet per day may be repetitive with thr
 
 ## 5e. Random eggs (APPROVED 2026-12-12, implemented)
 - A random egg is never from an evolution family the player owns any member of, branches
-  included: habitat, reserve and unhatched eggs count. The family returns once its last
+  included: companion, pasture and unhatched eggs count. The family returns once its last
   member is gone. Random eggs only: other ways to get pets may have different rules later.
 - Species that are gone can come back, whatever the collection says. 75% of eggs favor lines not
   fully discovered (APPROVED for playtesting, `RULES.eggs.preferNew`); the rest can be anything.
@@ -222,8 +223,8 @@ Code: `js/play.js`. Numbers: `RULES.joy`.
   once per 30 s, so repeated tapping is never needed.
 - **Toy:** the ball button around the pet (§5f), or Apps > Toy. The pet chases and bats the ball
   by itself for about 15 s: joy +24 in total. Always available, costs nothing.
-- **Social play:** now and then one active pet walks up to another and they hop or play chase:
-  joy +6 each, then both rest 10-20 min. Only while the app is open on the habitat. Pets that
+- **Social play (pasture):** now and then one pet walks up to another and they hop or play chase:
+  joy +6 each, then both rest 10-20 min. Only while the pasture is on screen. Pets that
   are asleep, hungry, dirty or tired (below 25) don't take part. Simulated with three pets: it
   returns about 27% of the joy lost.
 - NOT approved: toy inventory, shop, decorations, personalities, favorite toys.
@@ -242,7 +243,7 @@ Code: `js/radial.js` (placement), `drawCare` / `careTap` in `js/main.js`.
 - They close after another choice, on a tap on the ground, or 10 s after the last tap. The pet stands still
   meanwhile; a game it was in waits. Near an edge the group slides inward.
 - Evolve and goodbye prompts sit at the bottom of the screen while the buttons are open.
-- The other screens open on the last pet tapped, also after its buttons have closed.
+- SEND TO PASTURE sits at the bottom of the screen while they are open.
 
 ## 5g. Energy (APPROVED 2026-12-13, implemented)
 
@@ -262,9 +263,8 @@ rule minute by minute with the app open or closed.
 - Never in the middle of training, a battle, a game, a bath or with its care buttons open.
 - The sleep button still works and its choice holds: woken pets stay up for at least 30
   minutes, pets put to bed stay there for at least 20, even if they are already rested.
-- Untouched, that is about 4 hours awake and 13 minutes asleep. A pet put to bed before closing
-  the app no longer sleeps until the player returns, so its food and the rest drop as when awake.
-- Reserve pets stay paused.
+- Untouched, that is about 4 hours awake and 13 minutes asleep. The gentle limits for
+  needs while the app is closed (§3) don't depend on sleeping.
 
 ## 6. Living habitat (FUTURE, needs design)
 
@@ -288,7 +288,8 @@ unlockable destinations.
 2. Capacity and foundational life-cycle changes: ✅ done
 3. Automatic battles: ✅ first version
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
-5. Care, autonomous behavior and personalities
+5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
+   Later: personalities
 6. Expeditions and exploration
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
@@ -299,9 +300,7 @@ The earlier economy-first plan is superseded.
 ## 9. Open questions
 
 
-1. Reserve: stasis or rest? If rest, should reserve pets age?
 2. Release: keep, hide, or replace with retirement?
 3. Retirement eligibility, confirmation flow and rewards.
 4. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
-5. Should reserve pets keep counting toward the daily care streak? (Today the streak is player-wide and driven by care in the habitat.)
 6. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.

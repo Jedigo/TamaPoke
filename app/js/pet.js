@@ -38,7 +38,7 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
@@ -49,14 +49,30 @@ export class Player {
     this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
     this.nextUid = 1;
     this.news = null;       // one-time message after a save upgrade, until dismissed
-    this.lastUid = 0;       // the pet the player tapped last
+    this.lastUid = 0;       // the pet the player tapped last (v4 only: the v5 upgrade made it the companion)
+    this.lastBondDay = 0;   // day the once-a-day bond gift was last given
     this.milestoneUntil = 0;
   }
   isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
   isShinyRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
   registeredCount() { let n = 0; for (let i = 1; i <= 151; i++) if (this.isRegistered(i)) n++; return n; }
   toJSON() { const o = {}; for (const k of PLAYER_FIELDS) o[k] = this[k]; return o; }
-  load(o) { for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k]; }
+  load(o) {
+    for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k];
+    if (!('lastBondDay' in o)) this.lastBondDay = this.lastCareDay;
+  }
+  // Any care counts for the daily streak, once per day. Returns the day (0 = no valid clock).
+  careToday() {
+    const d = localDay(nowEpoch());
+    if (d === 0 || d === this.lastCareDay || d + 1 === this.lastCareDay) return d;
+    if (this.lastCareDay === 0 || d === this.lastCareDay + 1) this.streak++;
+    else { this.streak = 1; this.lastMilestone = 0; }
+    this.lastCareDay = d;
+    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+    const ms = this.streak >= 100 ? 100 : this.streak >= 30 ? 30 : this.streak >= 7 ? 7 : this.streak >= 3 ? 3 : 0;
+    if (ms > this.lastMilestone) { this.lastMilestone = ms; this.milestoneUntil = millis() + 4500; }
+    return d;
+  }
   showMilestone() { return timeLeft(this.milestoneUntil) > 0; }
 }
 
@@ -65,7 +81,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'stages', 'act', 'marks', 'legacy', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
-  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold'];
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay'];
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -94,10 +110,11 @@ export class Pet {
     this.lastTick = 0; this.eatUntil = 0; this.heartUntil = 0; this.evolveUntil = 0;
     this.eggTarget = 1; this.eggShiny = false; this.eggTaps = 0; this.mistakeCooldown = 0;
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0; this.starterPick = false;
-    this.neglectTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0;
+    this.neglectTicks = 0; this.ceremonyUntil = 0; this.bondToday = 0; this.bondDay = 0;
     this.medalUntil = 0; this.petAgainAt = 0;
     this.lightHold = 0;      // age (minutes) until which the player's sleep/wake choice holds
     this.tiredMin = 0;       // quiet minutes spent tired, so far
+    this.waited = 0;         // pasture: minutes wanting the feeder or the pond
     this.engaged = false;    // set by the UI: training, fighting, playing... no dozing off
   }
 
@@ -115,8 +132,8 @@ export class Pet {
     this.syncClock(nowEpoch());
   }
 
-  // reserve pets don't run the normal simulation (see rules.js / reserve.js);
-  // this restarts the clock without applying the time spent away
+  // pasture pets run on the pasture's clock (pasture.js); this starts the habitat's
+  // clock for a new companion, with no time to catch up on
   resumeClock() {
     this.lastTick = millis();
     this.lastSeenEpoch = nowEpoch();
@@ -156,7 +173,7 @@ export class Pet {
     if (++this.tiredMin >= c.tiredMin) { this.sleeping = true; this.tiredMin = 0; }
   }
 
-  // offline progression: time passed but with mercy - bars bottom out at 15,
+  // offline progression: time passed but with mercy - needs stop at RULES.needs.offlineFloor,
   // no slip-ups or runaways while away (Pet::syncClock)
   syncClock(epoch) {
     const seen = this.lastSeenEpoch;
@@ -165,7 +182,7 @@ export class Pet {
     let mins = Math.floor((epoch - seen) / 60);
     if (mins < 2 || this.ceremony !== CER_NONE || this.starterPick) { this.save(); return; }
     if (mins > 14 * 24 * 60) mins = 14 * 24 * 60;
-    const E = RULES.energy;
+    const E = RULES.energy, F = RULES.needs.offlineFloor;
     let awake = 0;
     this.engaged = false;
     for (let i = 0; i < mins; i++) {
@@ -177,18 +194,18 @@ export class Pet {
       if (this.sleeping) {
         this.energy = clamp100(this.energy + E.sleepPerMin);
         if (this.ageMinutes % 2 === 0) {
-          this.fullness = dropTo(this.fullness, 1, 30);
-          this.joy = dropTo(this.joy, 1, 35);
+          this.fullness = dropTo(this.fullness, 1, F.fullness);
+          this.joy = dropTo(this.joy, 1, F.joy);
         }
-        if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, 45);
+        if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
         this.autoSleep();
         continue;
       }
       awake++;
-      this.fullness = dropTo(this.fullness, 2, 15);
+      this.fullness = dropTo(this.fullness, RULES.needs.hungerPerMin, F.fullness);
       if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
-      this.hygiene = dropTo(this.hygiene, 1, 15);
-      this.joy = dropTo(this.joy, 1, 15);
+      this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+      this.joy = dropTo(this.joy, 1, F.joy);
       this.autoSleep();
     }
     this.poops = Math.max(this.poops, Math.min(3, this.poops + Math.floor(awake / 240)));
@@ -237,7 +254,7 @@ export class Pet {
       this.save();
       return;
     }
-    this.fullness = clamp100(this.fullness - 2);
+    this.fullness = clamp100(this.fullness - RULES.needs.hungerPerMin);
     if (this.ageMinutes % E.drainEveryMin === 0) this.energy = clamp100(this.energy - E.drain - (this.overweight() ? E.overweightDrain : 0));
     if (this.fullness > 40 && this.poops < 3 && random(100) < 15) this.poops++;
     this.hygiene = clamp100(this.hygiene - 1 - 4 * this.poops);
@@ -325,28 +342,20 @@ export class Pet {
   registerCare() {
     if (this.isEgg() || this.ceremony !== CER_NONE) return;
     this.lastSeenEpoch = nowEpoch();
-    const d = this.today();
-    if (d === 0 || d === this.pl.lastCareDay || d + 1 === this.pl.lastCareDay) return;
-    if (this.pl.lastCareDay === 0 || d === this.pl.lastCareDay + 1) {
-      this.pl.streak++;
-    } else {
-      this.pl.streak = 1;
-      this.pl.lastMilestone = 0;
-    }
-    this.pl.lastCareDay = d;
-    this.bondToday = 0;
-    if (this.pl.streak > this.pl.bestStreak) this.pl.bestStreak = this.pl.streak;
-    this.bond = clamp100(this.bond + 4);
-    const ms = this.pl.streak >= 100 ? 100 : this.pl.streak >= 30 ? 30 : this.pl.streak >= 7 ? 7 : this.pl.streak >= 3 ? 3 : 0;
-    if (ms > this.pl.lastMilestone) {
-      this.pl.lastMilestone = ms;
-      this.pl.milestoneUntil = millis() + 4500;
+    const d = this.pl.careToday();
+    if (d > this.pl.lastBondDay) {  // the first pet cared for each day gets a little extra
+      this.pl.lastBondDay = d;
+      this.newBondDay();
+      this.bond = clamp100(this.bond + 4);
     }
     this.checkMedals();
     this.save();
   }
 
+  // the daily bond limit is per pet
+  newBondDay() { const d = this.today(); if (d > this.bondDay) { this.bondDay = d; this.bondToday = 0; } }
   addBond(amt) {
+    this.newBondDay();
     if (this.bondToday >= 20) return;
     this.bond = clamp100(this.bond + amt);
     this.bondToday += amt;
@@ -574,6 +583,7 @@ export class Pet {
   // ---- simple accessors (pet.h inlines) ----
   isEgg() { return this.speciesId < 0; }
   eggCracks() { return this.eggTaps; }
+  startEating(ms = EAT_ANIM_MS) { this.eatUntil = millis() + ms; }
   eating() { return timeLeft(this.eatUntil) > 0; }
   showHeart() { return timeLeft(this.heartUntil) > 0; }
   evolving() { return timeLeft(this.evolveUntil) > 0; }

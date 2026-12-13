@@ -41,3 +41,19 @@ export function migratePet(po) {
 export function migrateV3(o) {
   return { ...o, v: 4, migratedFrom: o.v || 2, pets: (o.pets || []).map(migratePet), reserve: (o.reserve || []).map(migratePet) };
 }
+
+// Save upgrade v4 -> v5 (DESIGN.md §3b, approved 2026-12-13): habitat + reserve become one
+// list, one of them the companion. Pets are copied as they are. Reserve pets were frozen,
+// so their clock starts now: the pause is never charged as age or hunger.
+export function migrateV4(o, now) {
+  const hab = o.pets || [], res = o.reserve || [], hatched = (p) => p.speciesId >= 1;
+  const busy = hab.find((p) => p.starterPick || p.ceremony === 3);  // something on screen right now
+  const first = busy || hab.find((p) => p.uid && p.uid === (o.player || {}).lastUid && hatched(p)) || hab.find(hatched) || hab[0];
+  const { reserve, ...rest } = o;
+  return {
+    ...rest, v: 5,
+    companion: first ? first.uid : 0,
+    pets: [...hab.map((p) => ({ ...p })), ...res.map((p) => ({ ...p, lastSeenEpoch: now }))],
+    yard: { food: RULES.pasture.meals, seen: now },
+  };
+}

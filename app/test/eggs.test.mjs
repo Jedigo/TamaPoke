@@ -21,7 +21,7 @@ test('owning any member blocks the family, and it returns when the last one is g
   const roll = (owned) => { const s = new Set(); for (let i = 0; i < 12000; i++) s.add(p.pickEggSpecies(owned)); return s; };
   for (const [owned, root] of [[6, 4], [135, 133], [134, 133], [12, 10]]) { assert.ok(!roll([owned]).has(root)); assert.ok(roll([]).has(root)); }
 });
-test('random eggs never repeat a family from habitat, reserve or unhatched eggs', () => {
+test('random eggs never repeat a family from habitat, pasture or unhatched eggs', () => {
   const g = load(v3()), owned = g.ownedSpecies();
   assert.deepEqual(owned, [5, 9, 6, 10, 10, 25]);  // the last one is an egg
   const p = new Pet(g.player);
@@ -46,7 +46,7 @@ test('a species can come back once it is gone, even when discovered or everythin
   assert.ok(again);
 });
 test('existing duplicates stay, and evolving into an owned species is allowed', () => {
-  const g = load(v3()); assert.equal(g.owned.filter((p) => p.speciesId === 10).length, 2);
+  const g = load(v3()); assert.equal(g.pets.filter((p) => p.speciesId === 10).length, 2);
   const p = g.pets[0]; p.lv = 36; p.evolve(); assert.equal(p.speciesId, 6);
   assert.ok(eggBlocked(6, g.ownedSpecies()));
 });

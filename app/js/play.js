@@ -20,7 +20,7 @@ function spotFrom(a, field, min, max) {
   return null;
 }
 // walk straight to t; true when there
-function walk(a, t, speed, dt) {
+export function walk(a, t, speed, dt) {
   const d = dist(a, t), step = (speed * dt) / 1000;
   if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; return true; }
   a.pose = { act: t.x >= a.x ? 'right' : 'left' };
@@ -34,6 +34,7 @@ export class Playground {
     this.toys = new Map();   // uid -> toy session
     this.social = null;      // one pair at a time
     this.nextTry = 0;
+    this.isFree = () => true;  // set by the UI: pets doing something else aren't invited
     this.rested = new Map();  // uid -> when it may start social play again
   }
   busy(uid) { return this.toys.has(uid) || (!!this.social && (this.social.a === uid || this.social.b === uid)); }
@@ -72,7 +73,7 @@ export class Playground {
     const first = !this.nextTry;
     this.nextTry = now + c.checkSec * 1000;
     if (first || this.social || this.rand() > c.chance) return;
-    const free = pets.filter((p) => feelsSocial(p) && !this.busy(p.uid) && now >= (this.rested.get(p.uid) || 0));
+    const free = pets.filter((p) => feelsSocial(p) && !this.busy(p.uid) && this.isFree(p.uid) && now >= (this.rested.get(p.uid) || 0));
     if (free.length < 2) return;
     const i = Math.floor(this.rand() * free.length), a = free.splice(i, 1)[0], b = free[Math.floor(this.rand() * free.length)];
     const A = actors.get(a.uid), B = actors.get(b.uid);

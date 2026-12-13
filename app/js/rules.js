@@ -1,25 +1,30 @@
 // Game rules that are still being decided live here, in one place, so they can
 // change without touching the game code. See app/DESIGN.md for what is approved
 // and what is only provisional.
-//
-// Playtest overrides (URL): ?reserve=rest  switches the reserve simulation.
-
-const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 
 export const RULES = {
-  // ---- approved: capacity
-  maxActive: 3,    // pets living (and roaming) in the habitat
-  maxReserve: 3,   // pets kept off-screen
-  get maxOwned() { return this.maxActive + this.maxReserve; },
+  // ---- ownership (APPROVED 2026-12-13): one companion in the habitat, the others in the pasture
+  maxOwned: 6,
 
-  // ---- NOT decided: what happens to a pet while it sits in reserve.
-  // 'stasis' (temporary default): time stops for it. No aging, no needs
-  //          dropping, no care needed. Back in the habitat it resumes exactly
-  //          where it left off.
-  // 'rest':  it recovers instead of decaying: energy refills, the other needs
-  //          hold steady, no mess, no care mistakes. Aging is a separate switch.
-  reserveMode: q.get('reserve') === 'rest' ? 'rest' : 'stasis',
-  reserveRest: { energyPerMin: 1, ages: false },
+  // ---- the shared pasture (APPROVED 2026-12-13; first playtest values)
+  pasture: {
+    drainEveryMin: 6,   // hunger, hygiene and joy each lose 1 this often
+    meals: 72,          // a full feeder: 2 days for six pets
+    eatAt: 40, meal: 40,
+    hungerFloor: 30,    // with an empty feeder they find enough food by themselves
+    washAt: 40,
+    joyFloor: 40,
+    patienceMin: 5,     // on screen: minutes to reach the feeder or pond before it just happens
+    visitSec: [50, 140], walkSpeed: 42,  // now and then one goes for a drink
+    minGap: 64,         // px: pets keep about this far from each other when they settle
+  },
+
+  // ---- the companion's needs (APPROVED 2026-12-13)
+  needs: {
+    hungerPerMin: 1,
+    // with the app closed needs stop dropping here, awake or asleep (never raised to it)
+    offlineFloor: { fullness: 30, joy: 35, hygiene: 45 },
+  },
 
   // ---- approved: no mandatory endings
   // The firmware's automatic/prompted endings are switched off. Retirement will
@@ -130,7 +135,7 @@ export const RULES = {
 
   // ---- random eggs (APPROVED 2026-12-12)
   eggs: {
-    // never a relative of a pet the player owns (habitat, reserve, unhatched eggs).
+    // never a relative of a pet the player owns (habitat, pasture, unhatched eggs).
     // 'family' = the whole evolution line, 'species' = only the exact species. Random
     // eggs only: evolving is never restricted.
     unique: 'family',
