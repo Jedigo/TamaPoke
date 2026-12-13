@@ -300,6 +300,7 @@ function renderWorld(now) {
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
     const alert = !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
     if (p.uid === ui.sel) continue;  // its name tag is there
+    if (p.overweight()) { const wx = a.x - 22, wy = a.y + 6; fillCircle(wx, wy, 10, 'rgba(42,42,54,0.8)'); drawWeight(wx, wy); }
     if (timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
     else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
   }
@@ -346,10 +347,15 @@ const CARE = [
   { icon: 'ICON_LIGHT', need: 'energy' }, { icon: 'ICON_CLEAN', need: 'hygiene' },
 ];
 const FOODS = ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'];
-const CARE_MS = 5000;  // they close by themselves
+const CARE_MS = 10000;  // they close by themselves
 const DECIDE = { x: CX - 128, y: 372, w: 256, h: 48 };  // evolve / goodbye, at the bottom of the screen
+const FAT_NOTE = { y: 426, h: 20, label: 'Overweight: tires faster' };
 const deciding = (p) => !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton());
 
+function drawWeight(x, y) {  // a little kettlebell: this pet is overweight
+  strokeCircle(x, y - 3, 3.5, UI.UI_BAR_WARN, 2);
+  fillCircle(x, y + 2, 5, UI.UI_BAR_WARN);
+}
 function careTag(p) {
   if (!p.isEgg()) return fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
   const r = p.eggRarity();
@@ -357,7 +363,7 @@ function careTag(p) {
 }
 function careSpots(p) {
   const a = actorOf(p), m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1;
-  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20, deciding(p) ? DECIDE.y - 8 : W);
+  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20, deciding(p) ? DECIDE.y - 8 : p.overweight() ? FAT_NOTE.y - 6 : W);
 }
 function careButtonAt(p, x, y) {  // 0..3, or -1
   if (p.isEgg()) return -1;
@@ -387,6 +393,12 @@ function drawCare(p, now) {
       g.strokeStyle = v >= 50 ? UI.UI_BAR_OK : v >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD; g.lineWidth = 5; g.stroke();
     }
   });
+  if (p.overweight()) {
+    const f = FAT_NOTE, w = textW(f.label, 1.3) + 34;
+    fillRound(CX - w / 2, f.y, w, f.h, f.h / 2, 'rgba(42,42,54,0.85)');
+    drawWeight(CX - w / 2 + 14, f.y + 10);
+    text(f.label, CX - w / 2 + 26, f.y + 4.5, 1.3, '#fff');
+  }
   if (!deciding(p)) return;
   const b = DECIDE, evo = p.wantEvolveButton(), run = !evo && p.canRunawayNow();
   const label = evo ? STR.EVO_TAP : fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p));
@@ -398,7 +410,7 @@ function drawCare(p, now) {
 function careTap(p, i) {
   if (ui.feeding) {
     if (i === 3) p.feedCandy(); else p.feedBerry(i);
-    sfx('eat'); closeCare(); return;
+    sfx('eat'); return;  // stays open: one tap, one snack
   }
   if (p.sleeping && i !== 2) { toast('It is sleeping'); sfx('deny'); return; }
   sfx('tap');

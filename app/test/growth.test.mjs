@@ -53,7 +53,7 @@ test('training respects the stat cap and the total cap', () => {
 });
 test('a session: energy up front, rating sets the points, XP even at full capacity', () => {
   const p = pet({ energy: 35 });
-  for (const [rating, pts] of [['poor', 1], ['good', 2], ['excellent', 3]]) {
+  for (const [rating, pts] of [['poor', 2], ['good', 4], ['excellent', 6]]) {
     const e = p.energy; assert.ok(p.startTraining()); assert.equal(p.energy, e - 10);
     const r = p.finishTraining('atk', rating); assert.equal(r.points, pts); assert.ok(r.amount > 0);
     assert.equal(p.energy, e - 10);
@@ -62,6 +62,18 @@ test('a session: energy up front, rating sets the points, XP even at full capaci
   p.energy = 100; p.train = { hp: 0, atk: 50, def: 50, spe: 0 };
   const before = [p.lv, p.xp]; p.startTraining(); const r = p.finishTraining('atk', 'excellent');
   assert.equal(r.points, 0); assert.notDeepEqual([p.lv, p.xp], before);
+});
+test('the bigger rewards still stop at both caps', () => {
+  const p = pet({ energy: 100, train: { hp: 0, atk: 47, def: 0, spe: 0 } });
+  p.startTraining(); let r = p.finishTraining('atk', 'excellent');
+  assert.deepEqual([r.points, p.train.atk, r.full], [3, 50, 'stat']);
+  p.train = { hp: 0, atk: 50, def: 49, spe: 0 };
+  p.startTraining(); r = p.finishTraining('spe', 'good');
+  assert.deepEqual([r.points, p.train.spe, r.full], [1, 1, 'total']);
+});
+test('loading a pet never changes the training it already has', () => {
+  const p = pet(); p.load({ train: { hp: 3, atk: 11, def: 0, spe: 7 } });
+  assert.deepEqual(p.train, { hp: 3, atk: 11, def: 0, spe: 7 });
 });
 test('an abandoned session costs energy and gives nothing', () => {
   const p = pet({ energy: 50 });

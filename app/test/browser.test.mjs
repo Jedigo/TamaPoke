@@ -106,7 +106,10 @@ test('care buttons: they open around a pet, work and go away', opt, async () => 
   await sleep(400);
   assert.equal(await ev(`__tp.actors.get(${uid}).x`), 250, 'it stands still while the buttons are open');
   await press(0); assert.equal(await ev('__tp.ui.feeding'), true);
-  await press(3); assert.deepEqual(await ev('[__tp.game.pets[0].fullness>=49,__tp.ui.sel,__tp.ui.feeding]'), [true, 0, false]);
+  const food = () => ev('__tp.game.pets[0].fullness'), f0 = await food();
+  await press(3); assert.deepEqual([await food() - f0, await ev('__tp.ui.feeding')], [10, true], 'one tap, one snack, and the foods stay open');
+  await press(3); assert.equal(await food() - f0, 20);
+  await tap(233, 440); assert.deepEqual(await ev('[__tp.ui.sel,__tp.ui.feeding]'), [0, false]);
   const still = `(()=>{const a=__tp.actors.get(${uid});a.x=250;a.y=300;a.mode=0;a.until=Date.now()+60000})()`;
   await ev(still); await openIt(); await press(2);
   assert.deepEqual(await ev('[__tp.game.pets[0].sleeping,__tp.ui.sel]'), [true, 0]);
@@ -120,8 +123,9 @@ test('care buttons: they open around a pet, work and go away', opt, async () => 
   assert.equal(await ev('!!__tp.ui.bath'), true);
   await until('!__tp.ui.bath'); assert.equal(await ev('__tp.game.pets[0].hygiene>=99'), true);
   await ev(still); await openIt(); await tap(233, 440); assert.equal(await ev('__tp.ui.sel'), 0, 'the ground closes them');
-  await ev(still); await openIt(); await sleep(3500); assert.equal(await ev('__tp.ui.sel'), uid);
-  await sleep(2000); assert.equal(await ev('__tp.ui.sel'), 0, 'they close by themselves');
+  await ev(still); await openIt(); await sleep(6000); await tap(...body); await sleep(6000);
+  assert.equal(await ev('__tp.ui.sel'), uid, 'using it restarts the 10 seconds');
+  await sleep(5000); assert.equal(await ev('__tp.ui.sel'), 0, 'they close by themselves');
 });
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');

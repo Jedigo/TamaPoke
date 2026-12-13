@@ -132,7 +132,8 @@ Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
   Training: `12 + 2 x level`, for any rating.
 - Stats: HP, Attack, Defense, Speed. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
 - No individual differences: same species, level and training = same stats.
-- Training: 100 points per pet for life, at most 50 per stat. Poor 1, Good 2, Excellent 3.
+- Training: 100 points per pet for life, at most 50 per stat. Poor 2, Good 4, Excellent 6
+  (doubled 2026-12-13 because sessions felt unrewarding; caps, XP and points already earned are unchanged).
   Points past a cap are not awarded and never moved. Training at capacity still gives XP.
 - A session costs 10 energy, paid at the start, so abandoned sessions lose the energy and give nothing.
 - Retraining: approved in principle, NOT BUILT.
@@ -222,10 +223,20 @@ Code: `js/radial.js` (placement), `drawCare` / `careTap` in `js/main.js`.
 - Tap a pet: its name and four round buttons (food, ball, sleep, bath) open around it.
 - The ring on each button is the need it fills: hunger, joy, energy, cleanliness.
 - Food swaps the buttons for the three berries and the candy, in the same spots.
-- They close after a choice, on a tap on the ground, or after 5 s. The pet stands still
+- The foods stay open so several can be given in a row: one tap, one snack.
+- They close after another choice, on a tap on the ground, or 10 s after the last tap. The pet stands still
   meanwhile; a game it was in waits. Near an edge the group slides inward.
 - Evolve and goodbye prompts sit at the bottom of the screen while the buttons are open.
 - The other screens open on the last pet tapped, also after its buttons have closed.
+
+## 5g. Energy (APPROVED 2026-12-13, implemented)
+
+Numbers: `RULES.energy`. Energy is mostly for battles (15, needs 20) and training (10).
+
+- Awake: -1 every 3 minutes, app open or closed. It stops at 15 while the app is closed.
+- Overweight (weight above 50): -2 every 3 minutes, only while the app is open, as before
+  (PROVISIONAL). A small weight mark sits by the pet, explained when its buttons are open.
+- Asleep: +6 per minute.
 
 ## 6. Living habitat (FUTURE, needs design)
 

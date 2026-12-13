@@ -32,6 +32,15 @@ export const RULES = {
   // exists. Set to false to turn it off.
   allowRelease: true,
 
+  // ---- energy (APPROVED 2026-12-13). Being awake costs little: energy is mostly for
+  // battles and training. Same drain with the app open or closed.
+  energy: {
+    drainEveryMin: 3, drain: 1,
+    overweight: 50, overweightDrain: 1,  // above this weight: this much more, while the app is open
+    offlineFloor: 15,
+    sleepPerMin: 6,
+  },
+
   // ---- growth (APPROVED 2026-12-12; the numbers are first playtest values)
   growth: {
     maxLevel: 100,
@@ -47,7 +56,7 @@ export const RULES = {
   training: {
     totalCap: 100,        // lifetime points per pet
     statCap: 50,          // per stat
-    points: { poor: 1, good: 2, excellent: 3 },
+    points: { poor: 2, good: 4, excellent: 6 },  // doubled 2026-12-13; the caps are the same
     energy: 10,           // paid when a session starts, so restarting is never free
     minEnergy: 10,
     fullness: 5,          // hunger per finished session

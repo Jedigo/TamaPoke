@@ -147,6 +147,7 @@ export class Pet {
     let mins = Math.floor((epoch - seen) / 60);
     if (mins < 2 || this.ceremony !== CER_NONE || this.starterPick) { this.save(); return; }
     if (mins > 14 * 24 * 60) mins = 14 * 24 * 60;
+    const E = RULES.energy;
     for (let i = 0; i < mins; i++) {
       this.ageMinutes++;
       if (this.isEgg()) {
@@ -154,7 +155,7 @@ export class Pet {
         continue;
       }
       if (this.sleeping) {
-        this.energy = clamp100(this.energy + 6);
+        this.energy = clamp100(this.energy + E.sleepPerMin);
         if (this.ageMinutes % 2 === 0) {
           this.fullness = dropTo(this.fullness, 1, 30);
           this.joy = dropTo(this.joy, 1, 35);
@@ -163,7 +164,7 @@ export class Pet {
         continue;
       }
       this.fullness = dropTo(this.fullness, 2, 15);
-      this.energy = dropTo(this.energy, 1, 15);
+      if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
       this.hygiene = dropTo(this.hygiene, 1, 15);
       this.joy = dropTo(this.joy, 1, 15);
     }
@@ -199,8 +200,9 @@ export class Pet {
       this.save();
       return;
     }
+    const E = RULES.energy;
     if (this.sleeping) {
-      this.energy = clamp100(this.energy + 6);
+      this.energy = clamp100(this.energy + E.sleepPerMin);
       if (this.weight > 0 && this.ageMinutes % 3 === 0) this.weight--;
       if (this.ageMinutes % 2 === 0) {
         this.fullness = dropTo(this.fullness, 1, 30);
@@ -212,10 +214,9 @@ export class Pet {
       return;
     }
     this.fullness = clamp100(this.fullness - 2);
-    this.energy = clamp100(this.energy - 1);
+    if (this.ageMinutes % E.drainEveryMin === 0) this.energy = clamp100(this.energy - E.drain - (this.overweight() ? E.overweightDrain : 0));
     if (this.fullness > 40 && this.poops < 3 && random(100) < 15) this.poops++;
     this.hygiene = clamp100(this.hygiene - 1 - 4 * this.poops);
-    if (this.weight > 50) this.energy = clamp100(this.energy - 1);
     if (this.weight > 0 && this.ageMinutes % 3 === 0) this.weight--;
 
     let dJoy = -1;
@@ -561,6 +562,7 @@ export class Pet {
   registeredCount() { return this.pl.registeredCount(); }
   get streak() { return this.pl.streak; }
   get bestStreak() { return this.pl.bestStreak; }
+  overweight() { return !this.isEgg() && this.weight > RULES.energy.overweight; }
   lowestStat() { return Math.min(this.fullness, this.joy, this.energy, this.hygiene); }
   mood() {
     if (this.sleeping) return MOOD_SLEEPING;
