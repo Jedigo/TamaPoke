@@ -6,7 +6,7 @@
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
 import {
   millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
-  MOOD_SLEEPING, MOOD_EATING, MOOD_SAD,
+  MOOD_SLEEPING, MOOD_EATING, MOOD_SAD, EAT_ANIM_MS,
 } from './pet.js';
 import { Game } from './game.js';
 import { STATS } from './growth.js';
@@ -250,7 +250,10 @@ function stepActor(p, a, m, now) {
   if (p.isEgg() || !m) return PMD_IDLE;
   const mood = p.mood();
   if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
-  if (mood === MOOD_EATING && m.has(PMD_EAT)) { a.t0 = 0; return PMD_EAT; }
+  if (mood === MOOD_EATING) {  // stands still; without an eating sprite, drawEater makes it munch
+    a.t0 = 0; a.mode = 0; a.until = now + 600;
+    return m.has(PMD_EAT) ? PMD_EAT : PMD_IDLE;
+  }
   if (mood === MOOD_SAD && a.scene !== PASTURE && !a.pose && !(a.mode === 2 && now < a.until) && m.has(PMD_HURT)) return PMD_HURT;
   if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn by playPose
   if (held(p)) {
@@ -320,6 +323,36 @@ function drawSplash(a, t, now) {  // at the pond: bubbles to wash, a few drops t
   }
 }
 
+// Eating must be visible for every species, and most have no eating sprite: those bob down
+// to the food. For all of them the food lies in front of the pet and disappears in bites.
+const MUNCH_MS = 420;
+function drawEater(p, a, m, act, now, s) {
+  const k = act === PMD_EAT ? 0 : Math.abs(Math.sin((now * Math.PI) / MUNCH_MS));
+  g.save();
+  g.translate(a.x, a.y); g.scale(1 + 0.06 * k, 1 - 0.13 * k); g.translate(-a.x, -a.y);
+  drawPmd(g, m, act, a.x, a.y, now, true, false, s);
+  g.restore();
+}
+const BITES = [[12, 4], [4, 5], [12, 11]];  // on the 16x16 food icon
+function drawSnack(p, a, now, far) {
+  const k = 4.6 * (1 - timeLeft(p.eatUntil) / EAT_ANIM_MS), bites = Math.floor(k);  // the 4th one finishes it
+  const s = far ? 2 : 3, x = a.x - 8 * s, y = a.y - 5 * s;
+  if (bites < 4) {
+    g.save();
+    for (const [bx, by] of BITES.slice(0, bites)) {
+      g.beginPath(); g.rect(x, y, 16 * s, 16 * s); g.arc(x + bx * s, y + by * s, 4.5 * s, 0, Math.PI * 2); g.clip('evenodd');
+    }
+    drawMap(a.snack || 'ICON_FOOD', x, y, s);
+    g.restore();
+  }
+  const t = k % 1;  // crumbs fly after each bite
+  if (bites < 1 || t > 0.7) return;
+  for (let i = 0; i < 6; i++) {
+    const dir = i - 2.5, cx = a.x + dir * (3 + t * 13) * (s / 2), cy = a.y + 2 - (Math.sin((t / 0.7) * Math.PI) * (12 + (i % 3) * 7) - t * 10) * (s / 2);
+    fillRect(cx - 2, cy - 2, 4, 4, i % 2 ? '#fff3c4' : SNACK_COL[a.snack] || PAL.r);
+  }
+}
+
 function renderPlace(now) {  // the habitat or the pasture
   const far = ui.home === 'pasture', sc = far ? PASTURE : currentScene();
   g.drawImage(sceneCanvas(sc), 0, 0);
@@ -342,8 +375,11 @@ function renderPlace(now) {  // the habitat or the pasture
     if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); continue; }
     const toy = playground.toys.get(p.uid);
     if (toy && toy.ball.y < a.y) drawToyOnGround(toy.ball);
-    if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, worldScale(m, far)); }
+    const eats = p.eating() && !p.sleeping;
+    if (eats) drawEater(p, a, m, act, now, worldScale(m, far));
+    else if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, worldScale(m, far)); }
     else drawPmd(g, m, act, a.x, a.y, now - a.t0, a.mode !== 2 || act === PMD_IDLE, false, worldScale(m, far));
+    if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
@@ -465,6 +501,7 @@ const CARE = [
   { icon: 'ICON_LIGHT', need: 'energy' }, { icon: 'ICON_CLEAN', need: 'hygiene' },
 ];
 const FOODS = ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'];
+const SNACK_COL = { ICON_FOOD: PAL.r, ICON_BERRY_B: PAL.b, ICON_BERRY_G: PAL.g, ICON_CANDY: PAL.p };
 const CARE_MS = 10000;  // they close by themselves
 const DECIDE = { x: CX - 128, y: 372, w: 256, h: 48 };  // evolve / goodbye, at the bottom of the screen
 const TO_PASTURE = { x: CX - 78, y: 388, w: 156, h: 32 };
@@ -534,6 +571,7 @@ function drawCare(p, now) {
 function careTap(p, i) {
   if (ui.feeding) {
     if (i === 3) p.feedCandy(); else p.feedBerry(i);
+    actorOf(p).snack = FOODS[i];
     sfx('eat'); return;  // stays open: one tap, one snack
   }
   if (p.sleeping && i !== 2) { toast('It is sleeping'); sfx('deny'); return; }

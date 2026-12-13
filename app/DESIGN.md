@@ -58,6 +58,11 @@ rest live together with almost no work. Replaces the old habitat of 3 + frozen r
   the companion. Exception: the starter egg of a new game, and the egg given when no pet is left
   at all, are in the habitat.
 
+### Eating must be visible (user request 2026-12-13)
+123 of the 151 species have no eating sprite. So for everyone, in the habitat and at the feeder,
+the chosen food lies in front of the pet and disappears in four bites with crumbs; pets without
+the sprite also bob down to it. 2.5 s; another snack starts it again.
+
 ### Shared care (first playtest values in `RULES.pasture`; code `js/pasture.js`)
 - Hunger, hygiene and joy drop 1 every 6 minutes. Energy, sleep and age as everywhere.
 - Feeder: 72 meals, about 2 days for six. They eat at 40 hunger; a meal gives 40. One tap on it

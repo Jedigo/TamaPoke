@@ -98,6 +98,20 @@ test('reset: the old game is not written back while the page reloads', opt, asyn
   await open();  // and it stays that way
   assert.deepEqual(await ev(`[__tp.game.ownedCount(),localStorage.getItem('tp.world')]`), [1, null]);
 });
+test('eating shows for a species without an eating sprite: the food is there, gets smaller and is gone', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const {game,actors}=__tp,p=game.companion,a=actors.get(p.uid);p.speciesId=8;p.sleeping=false;p.fullness=40;a.mode=0;a.until=Date.now()+60000;a.x=250;a.y=290})()`);
+  await sleep(700);
+  // how many pixels of the spot in front of its feet differ from the same spot without food
+  const grab = `(()=>{const c=document.getElementById('screen'),k=c.width/466;return c.getContext('2d').getImageData(236*k|0,290*k|0,28*k|0,18*k|0).data})()`;
+  const eatAt = async (ms) => {
+    await ev(`(()=>{const p=__tp.game.companion;p.eatUntil=Date.now()+2500-${ms}})()`);
+    return ev(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=${grab};let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>190&&d[i+1]<110&&d[i+2]<100)n++;r(n)})))`);
+  };
+  const none = await eatAt(9000);  // the ground itself (flowers)
+  const full = await eatAt(100) - none, half = await eatAt(1750) - none, gone = await eatAt(2400) - none;
+  assert.ok(full > 40 && half < full * 0.8 && gone < half * 0.5, `${full} ${half} ${gone}`);
+});
 test('care buttons: they open around a pet, work and go away', opt, async () => {
   await seed(v3()); await open(); await okNews();
   // the companion, awake in the middle of the habitat
