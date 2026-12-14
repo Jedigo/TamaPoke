@@ -268,6 +268,11 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   await tap(200, 181); assert.deepEqual(await st(), ['explore', 'world', null, false], 'an area that was not found can not be chosen');
   await tap(233, 119); assert.deepEqual(await st(), ['trip', 'trip', 'entrance', true]);
   assert.equal(await ev('__tp.game.world.trip.hp===__tp.game.companion.stat("hp")'), true);
+  // this walk-through is about the ground, the bushes and the pathway: nobody else around, and
+  // the minutes do nothing by themselves (the wild Pokemon have their own tests)
+  const calm = () => ev(`(()=>{const G=__tp.game,far=Date.now()/1000+9e5;Object.assign(__tp.RULES.explore.auto,{gather:0,path:0,rustle:0,social:0});
+    for(const a of ['entrance','trail','deep'])Object.assign(G.world.nodes[a]??={bushes:{}},{wild:[],finds:[],next:far});__tp.trek.mobs.clear();__tp.trek.rustles=[];__tp.trek.seen=0;if(G.world.trip)G.world.trip.away=null})()`);
+  await calm();
   // the ground is not a control: only things can be pointed at
   await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
   for (const [x, y] of [[180, 262], [250, 180], [300, 150]]) await tap(x, y);
@@ -295,7 +300,7 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   await tap(233, 56); assert.equal((await st())[0], 'explore', 'the name of the area opens the map');
   await tap(233, 119); assert.deepEqual([(await st())[0], await ev('__tp.game.world.trip.area')], ['trip', 'trail'], 'the map starts nothing during an expedition');
   // a reload keeps the expedition going
-  await ev('__tp.game.flush()'); await open(); assert.deepEqual((await st()).slice(2), ['trail', true]); await ev(`__tp.goTo('trip')`);
+  await ev('__tp.game.flush()'); await open(); assert.deepEqual((await st()).slice(2), ['trail', true]); await calm(); await ev(`__tp.goTo('trip')`);
   // home
   await tap(311, 394); assert.equal(await ev('__tp.ui.tripAsk'), 'leave'); await tap(300, 274); assert.deepEqual([await ev('__tp.ui.tripAsk'), (await st())[2]], ['', 'trail']);
   await tap(311, 394); await tap(166, 274);
@@ -383,6 +388,37 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(164, 311); assert.deepEqual(await ev('[__tp.game.pets.map((p)=>p.uid),__tp.ui.enc.view,__tp.game.world.nodes.entrance.wild[0].friend]'), [uids, 'join', 3]);
   await ev('__tp.game.flush()'); await open();
   assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.pets.filter((p)=>p.speciesId===10||p.speciesId===13).map((p)=>p.lv).sort()]'), [6, [2, 3]]);
+});
+
+test('explore: the app was closed: one summary on the expedition; a wild friend that came home may join', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=100;p.sleeping=false;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');
+    Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:[{id:'w1',dex:16,lv:4,type:'flying',behavior:'friendly',hidden:false,spot:0,until:Date.now()/1000+9e5,friend:3,socialAt:0,fed:0}],finds:[],next:Date.now()/1000+60,seq:1});G.flush()})()`);
+  // the app is closed for `min` minutes: every time in the save moves back
+  const closedFor = async (min, change = '') => {
+    await ev(`(()=>{${change};__tp.game.flush()})()`);
+    const o = JSON.parse(await ev(`localStorage.getItem('tp.save6')`)), sec = min * 60;
+    o.yard.seen -= sec; for (const p of o.pets) p.lastSeenEpoch -= sec; if (o.explore.trip) o.explore.trip.since -= sec;
+    for (const n of Object.values(o.explore.nodes)) { for (const k of Object.keys(n.bushes)) n.bushes[k] -= sec; if (n.next) n.next -= sec; for (const x of n.wild || []) { x.socialAt -= sec; } for (const f of n.finds || []) f.until -= sec; }
+    await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300);
+    await ev(`localStorage.setItem('tp.save6',${JSON.stringify(JSON.stringify(o))})`); await open();
+  };
+  await closedFor(90);
+  const a = await ev('__tp.game.world.trip.away'), bag = await ev('__tp.game.bag');
+  assert.ok(a && Object.keys(a.items).length > 0, 'it found berries meanwhile'); assert.deepEqual(a.items, bag);
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.world.trip.area,__tp.game.world.trip.fights,__tp.game.pets.length,__tp.game.companion.energy]'), ['world', 'entrance', 0, 3, 70]);
+  // the habitat hints at it; the list is on the expedition screen, once
+  await tap(233, 234); assert.equal(await ev('__tp.ui.screen'), 'trip'); await sleep(300);
+  await tap(233, 300); assert.equal(await ev('__tp.game.world.trip.away'), null, 'seen');
+  await ev('__tp.game.flush()'); await open(); assert.equal(await ev('__tp.game.world.trip.away'), null, 'not told twice'); assert.deepEqual(await ev('__tp.game.bag'), bag);
+  // later it gets tired while nobody looks: home, with the friend that wanted to join
+  await closedFor(40, '__tp.game.companion.energy=18');
+  assert.deepEqual(await ev('[__tp.game.world.trip,__tp.game.world.report.reason,__tp.game.world.report.guest,__tp.game.companion.away,__tp.ui.screen]'), [null, 'tired', { id: 'w1', dex: 16, lv: 4 }, false, 'world']);
+  await tap(233, 200); assert.ok(await ev('!!__tp.game.world.report.guest'), 'it waits for a yes or a no');
+  await tap(164, 311); assert.deepEqual(await ev('(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,G.world.report.guest,G.world.report.joined]})()'), [4, 16, 4, null, [16]]);
+  await until(`__tp.ui.screen==='type'`, 5000); await tap(233, 415);  // Pidgey has two types: later
+  await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
+  await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.world.report,__tp.game.world.trip]'), [4, null, null]);
 });
 
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {

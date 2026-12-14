@@ -798,3 +798,67 @@ test('friendship, an open offer and who joined survive a reload', () => {
   const g = withWild({ friend: 2, fed: 1, socialAt: 77 }); g.world.trip.joined = [16]; g.world.trip.offer = { id: 'k', dex: 13, lv: 2 }; g.flush();
   const h = reopen(); assert.deepEqual(h.world.trip, g.world.trip); assert.deepEqual(Wd.wildById(h.world, 'w1'), wildNow(g));
 });
+
+// ================================================================ slice 6: nobody watching
+test('app closed for an afternoon: berries, a pathway, sightings, a friend; all of it a short list', () => {
+  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); const pets = g.pets.length, lv = [g.companion.lv, g.companion.xp];
+  g = away(g, 250);
+  const t = g.world.trip, a = t.away;
+  assert.ok(t, 'still out'); assert.equal(t.area, 'entrance');
+  assert.ok(total(a.items) >= 3 && total(a.items) <= 3 * X.bush.amount[1] * 4 + 8, `berries: ${total(a.items)}`);
+  assert.deepEqual(a.paths, ['trail']); assert.ok(a.seen.length <= 4 && a.friends.length <= 4);
+  assert.deepEqual(a.items, g.bag); assert.deepEqual(t.found, g.bag);
+  assert.deepEqual([g.pets.length, t.fights, t.joined, t.offer, t.hp, g.companion.lv, g.companion.xp], [pets, 0, [], null, g.companion.stat('hp'), ...lv]);
+  assert.ok(Wd.wildOf(g.world, 'entrance').length <= WC.max);
+  assert.ok(E.awayCount(a) >= 2);
+  E.clearAway(g.world); assert.equal(g.world.trip.away, null); assert.equal(E.awayCount(g.world.trip.away), 0);
+});
+test('opening the app again and again adds nothing: the same world every time', () => {
+  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 120); g.flush();
+  const was = localStorage.getItem('tp.save6'), strip = (s) => { const o = JSON.parse(s); delete o.savedAt; for (const p of o.pets) { delete p.lastSeenEpoch; } delete o.yard.seen; return o; };
+  for (let i = 0; i < 5; i++) { const h = reopen(); h.flush(); assert.deepEqual(strip(localStorage.getItem('tp.save6')).explore, strip(was).explore, `time ${i + 1}`); assert.deepEqual(h.bag, g.bag); }
+});
+test('the same minutes with the app open on another screen: it explores, never fights, never travels', () => {
+  const g = fresh(), p = g.companion; p.energy = 100; g.startTrip('entrance'); g.tripVisible = false;
+  for (let i = 0; i < 200; i++) p.tick();
+  assert.ok(total(g.bag) >= 3); assert.ok(g.world.paths.includes('entrance~trail'));
+  assert.deepEqual([g.world.trip.area, g.world.trip.fights, g.pets.length], ['entrance', 0, 3]);
+  assert.ok(g.world.trip.away && E.awayCount(g.world.trip.away) > 0, 'and it is listed for when the player looks again');
+});
+test('days away, from every area: home when tired, a bounded haul, nobody lost, nothing fought', () => {
+  for (const area of A.AREA_IDS) {
+    let g = fresh(); g.world.areas = [...A.AREA_IDS]; g.world.paths = ['entrance~trail', 'deep~trail']; g.companion.energy = 100; g.bag = { oran: 1, pecha: 1, sitrus: 1 };
+    assert.equal(g.startTrip(area), ''); g = away(g, 3 * 24 * 60);
+    const r = g.world.report, p = g.companion, mins = (100 - X.homeAt) * RULES.energy.drainEveryMin;
+    assert.deepEqual([g.world.trip, r.reason, r.area, r.mins, p.away], [null, 'tired', area, mins, false], area);
+    const got = total(g.bag) - 3, most = 3 * X.bush.amount[1] * (1 + Math.ceil(mins / X.bush.regrowMin[0])) + Math.ceil(mins / WC.everyMin[0]);
+    assert.ok(got >= 3 && got <= most, `${area}: ${got} berries (at most ${most})`);
+    assert.ok(g.bag.oran >= 1 && g.bag.pecha >= 1 && g.bag.sitrus >= 1, 'nothing was used');
+    assert.deepEqual([g.pets.length, r.wins, r.joined], [3, 0, []]); assert.ok(p.energy >= 15 && p.fullness >= 30);
+    assert.ok(Wd.wildOf(g.world, area).length <= WC.max);
+    const again = away(g, 24 * 60); assert.deepEqual(again.bag, g.bag); assert.deepEqual(again.world.report, r, 'a day later nothing was added');
+  }
+});
+test('it went home tired while a wild friend wanted to join: the friend comes along and waits for the answer', () => {
+  let g = withWild({ dex: 16, lv: 4, type: 'flying', behavior: 'friendly', friend: 3 }); g.companion.energy = 40;
+  g = away(g, 600);
+  const r = g.world.report; assert.deepEqual([g.world.trip, r.reason, r.guest], [null, 'tired', { id: 'w1', dex: 16, lv: 4 }]);
+  assert.ok(!Wd.wildOf(g.world, 'entrance').some((x) => x.id === 'w1')); assert.equal(g.pets.length, 3, 'not joined without a yes');
+  g = reopen(); assert.deepEqual(g.world.report.guest, { id: 'w1', dex: 16, lv: 4 }, 'still there after a reload');
+  const p = g.recruitGuest().pet; assert.deepEqual([p.speciesId, p.lv, g.pets.length, g.world.report.guest, g.world.report.joined], [16, 4, 4, null, [16]]);
+  assert.equal(g.recruitGuest().error, 'It is gone'); assert.equal(reopen().pets.length, 4);
+  // "no", and the other ways home
+  let h = withWild({ friend: 3 }); h.companion.energy = 40; h = away(h, 600); h.dropGuest(); assert.equal(h.world.report.guest, null); assert.equal(h.recruitGuest().error, 'It is gone'); assert.equal(h.pets.length, 3);
+  const called = withWild({ friend: 3 }); called.endTrip('home'); assert.equal(called.world.report.guest, null, 'the player called it home: the choice was theirs');
+  const terr = withWild({ friend: 3, behavior: 'territorial' }); terr.endTrip('tired'); assert.equal(terr.world.report.guest, null);
+  const full = withWild({ friend: 3 }); while (full.pets.length < 6) { const e = full.newPet(); e.newEgg(full.ownedSpecies(e)); full.pets.push(e); }
+  full.endTrip('tired'); assert.equal(full.recruitGuest().error, 'No room: you have 6 Pokemon'); assert.ok(full.world.report.guest, 'it waits until the report is closed');
+  full.dismissReport(); assert.equal(full.world.report, null);
+});
+test('what happened is told once: the list is cleared when seen, the report when closed', () => {
+  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 90);
+  const n = E.awayCount(g.world.trip.away); assert.ok(n > 0); E.clearAway(g.world); g.flush();
+  g = reopen(); assert.equal(g.world.trip.away, null, 'no time passed: nothing new to tell');
+  g = away(g, 600); assert.equal(g.world.trip, null); const r = g.world.report; assert.ok(r && r.mins > 0);
+  g.dismissReport(); g.flush(); g = away(g, 60); assert.equal(g.world.report, null);
+});

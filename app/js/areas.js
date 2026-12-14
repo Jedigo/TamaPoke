@@ -25,10 +25,10 @@ export const AREAS = {
     grass: [[168, 196], [304, 236], [352, 214], [226, 312], [270, 146]],
     paths: [{ to: 'trail', x: 344, y: 124 }],
     wild: [
-      { dex: 10, min: 1, max: 4, weight: 34, behavior: 'curious', visible: true, hidden: true },     // Caterpie
-      { dex: 13, min: 1, max: 4, weight: 28, behavior: 'territorial', visible: true, hidden: true }, // Weedle
+      { dex: 10, min: 1, max: 3, weight: 34, behavior: 'curious', visible: true, hidden: true },     // Caterpie
+      { dex: 13, min: 1, max: 3, weight: 28, behavior: 'territorial', visible: true, hidden: true }, // Weedle
       { dex: 16, min: 2, max: 5, weight: 26, behavior: 'friendly', visible: true, hidden: false },   // Pidgey
-      { dex: 19, min: 2, max: 5, weight: 12, behavior: 'curious', visible: true, hidden: true },     // Rattata
+      { dex: 19, min: 2, max: 4, weight: 12, behavior: 'curious', visible: true, hidden: true },     // Rattata
     ],
     finds: [{ item: 'oran', weight: 70 }, { item: 'pecha', weight: 30 }],
   },

@@ -294,6 +294,20 @@ export class Game {
     return { pet: p };
   }
   declineOffer() { declineOffer(this.world); this.save(); }
+  // the wild friend that came home with a tired companion (explore.js endTrip): yes or no
+  recruitGuest() {
+    const r = this.world.report, x = r && r.guest;
+    if (!x) return { error: 'It is gone' };
+    if (this.roomLeft() < 1) return { error: `No room: you have ${RULES.maxOwned} Pokemon` };
+    this.updatePasture();
+    const p = this.newPet();
+    p.joinWild(x.dex, x.lv);
+    this.pets.push(p);
+    r.guest = null; r.joined = [...r.joined, x.dex];
+    this.flush();
+    return { pet: p };
+  }
+  dropGuest() { if (this.world.report) this.world.report.guest = null; this.save(); }
   // a berry for a wild Pokemon: only when the player said so
   feedWild(id, item) {
     const r = feed(this.world, this.bag, id, item);

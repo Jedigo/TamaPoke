@@ -421,7 +421,7 @@ Code: `js/areas.js` (data), `js/explore.js` (rules), `js/trek.js` (the companion
 
 | Area | Wild levels | Inhabitants (weights in `areas.js`) | Bushes |
 |---|---|---|---|
-| Forest Entrance | 1-5 | Caterpie, Weedle, Pidgey, Rattata | 2 Oran, 1 Pecha |
+| Forest Entrance | 1-5 | Caterpie 1-3, Weedle 1-3, Pidgey 2-5, Rattata 2-4 | 2 Oran, 1 Pecha |
 | Woodland Trail | 5-10 | Oddish, Paras, Metapod, Kakuna, Bellsprout, Pikachu (rare) | 1 Oran, 2 Pecha |
 | Deep Woods | 10-15 | Butterfree, Beedrill, Pidgeotto, Venonat, Scyther (rare) | 1 Sitrus, 2 Oran |
 
@@ -544,6 +544,33 @@ Two ways for a wild Pokemon to join, with the same result. No balls, no chances,
 - Nobody watching: friendship may grow by play (6% a minute with one that is around), listed as
   "It played with a wild ...". Nobody joins, no berry is given, no fight.
 
+### 7i. Nobody watching: the app closed, or another screen (slice 6, built 2026-12-14)
+The expedition goes on by the clock: the same per-minute rules run live (app open on another
+screen) and as a catch-up when the app is opened again. No timers or animations are needed.
+
+| By itself (chance per minute) | Never by itself |
+|---|---|
+| picks a bush that is ready (20%) | fights |
+| notices an unfound pathway of its area (5%) | goes to another area |
+| looks into rustling grass: a berry, or a Pokemon comes out (8%) | takes a Pokemon along |
+| plays with a friendly or curious wild Pokemon (6%) | uses or gives anything from the bag |
+| goes home at 15 energy, then sleeps as always | chooses a type |
+
+- **Bounded by the world, not by a counter:** bushes regrow in 90-150 minutes, an area holds
+  3 wild Pokemon and 1 berry in the grass, friendship stops at 3 hearts, energy ends the trip
+  (from 100: 255 minutes). Days away give the haul of those hours and no more.
+- **Told once:** opening the expedition again shows "WHILE YOU WERE AWAY" with the berries, a
+  pathway found, wild Pokemon seen, who it played with and "One of them wants to join you!".
+  One tap closes it. Opening the app again adds nothing.
+- **What waits:** the things themselves are still in the area (the signpost, the Pokemon that
+  came out of the grass, the one with the heart marker). In the habitat the "is exploring"
+  panel shows one hint line, e.g. "A wild PIDGEY wants to join you!".
+- **Home by itself:** the habitat shows "PIKACHU IS HOME" with the reason, minutes out, fights
+  won, who joined, pathways found and berries brought.
+- **A wild friend at 3 hearts when it went home tired comes along:** "PIKACHU came home with a
+  friend!" with YES, JOIN US / NOT NOW, so that chance is not lost. Called home by the player
+  or fainted, it is not kept.
+
 ## 8. Roadmap (PROVISIONAL)
 
 1. Living habitat: ✅ existing
@@ -552,7 +579,7 @@ Two ways for a wild Pokemon to join, with the same result. No balls, no chances,
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration

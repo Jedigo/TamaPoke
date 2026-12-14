@@ -37,7 +37,7 @@ import { AREAS, DESTINATIONS } from './areas.js';
 import { whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
 import { Trek } from './trek.js';
 import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
-import { wildById, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
+import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 
@@ -504,6 +504,16 @@ function drawAway(now) {
   fillRound(b.x - k, b.y - k, b.w + 2 * k, b.h + 2 * k, 18, '#3f8a5a');
   strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 15, 'rgba(255,255,255,0.6)');
   ctext('GO TO THE EXPEDITION', b.y + 12, 1.7, '#fff'); ctext(AREAS[t.area].name, b.y + 33, 1.25, 'rgba(255,255,255,0.85)');
+  const note = tripNote(t);
+  if (note) { const nw = textW(note, 1.25) + 22; fillRound(CX - nw / 2, b.y + b.h + 8, nw, 22, 11, 'rgba(226,85,122,0.92)'); ctext(note, b.y + b.h + 14, 1.25, '#fff'); }
+}
+// one line about what waits on the expedition, for the habitat: never more than a hint
+function tripNote(t) {
+  const pal = wildOf(game.world, t.area).find((x) => !x.hidden && wantsToJoin(x));
+  if (t.offer) return `The wild ${DEX[t.offer.dex].name} waits for your answer`;
+  if (pal) return `A wild ${DEX[pal.dex].name} wants to join you!`;
+  if (awayCount(t.away)) return 'It has something to show you';
+  return '';
 }
 // a pasture pet was tapped: its name, and what can be done
 const VISIT = { stats: { x: CX - 138, y: 374, w: 92, h: 44 }, choose: { x: CX - 38, y: 374, w: 176, h: 44 } };
@@ -1457,6 +1467,7 @@ const pathLines = (away) => (away ? away.paths.map((id) => `It found a path to t
 const seenLines = (away) => [
   ...(away && away.seen.length ? [`It saw a wild ${away.seen.slice(0, 3).map((d) => title(DEX[d].name)).join(', ')}.`] : []),
   ...(away && away.friends.length ? [`It played with a wild ${away.friends.slice(0, 3).map((d) => title(DEX[d].name)).join(', ')}.`] : []),
+  ...(game.world.trip && wildOf(game.world, game.world.trip.area).some((x) => !x.hidden && wantsToJoin(x)) ? ['One of them wants to join you!'] : []),
 ];
 
 // ---- meeting a wild Pokemon: who it is, how it behaves, what can be done. Nothing happens
@@ -1583,8 +1594,13 @@ function foundCard(head, lines, items) {
 function drawReport() {
   const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
   const why = { tired: 'It got tired and came home to rest.', fainted: 'It fainted, but it is fine again.', home: 'You called it home.' }[r.reason] || '';
-  const n = Object.values(r.found).reduce((x, v) => x + v, 0);
-  foundCard(`${name} IS HOME`, [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`, ...pathLines(r.away), n ? 'It brought:' : 'It found no berries this time.'], r.found);
+  if (r.guest) return drawJoin(r.guest, `${name} came home with a friend!`, `A wild ${title(DEX[r.guest.dex].name)} wants to join.`);
+  const n = Object.values(r.found).reduce((x, v) => x + v, 0), names = (list) => list.slice(0, 3).map((d) => title(DEX[d].name)).join(', ');
+  const lines = [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`];
+  if (r.wins) lines.push(`Fights won: ${r.wins}`);
+  if (r.joined.length) lines.push(`Joined you: ${names(r.joined)}`);
+  lines.push(...pathLines(r.away), ...seenLines(r.away).slice(0, Math.max(0, 5 - lines.length)));
+  foundCard(`${name} IS HOME`, [...lines.slice(0, 5), n ? 'It brought:' : 'It found no berries this time.'], r.found);
 }
 function tripTap(x, y) {
   const t = game.world.trip, p = game.tripPet(), now = millis();
@@ -2218,7 +2234,13 @@ function onTap(x, y) {
   }
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
-  if (game.world.report && ui.screen === ui.home) { game.dismissReport(); sfx('tap'); return; }
+  if (game.world.report && ui.screen === ui.home) {
+    if (game.world.report.guest) {  // the friend it brought along: yes or no, then the report
+      if (inBox(JOIN_YES, x, y)) { const r = game.recruitGuest(); if (r.error) { toast(r.error); sfx('deny'); } else { sfx('medal'); toast(`${DEX[r.pet.speciesId].name} joined! It is in the pasture.`); } } else if (inBox(JOIN_NO, x, y)) { game.dropGuest(); sfx('tap'); }
+      return;
+    }
+    game.dismissReport(); sfx('tap'); return;
+  }
   switch (ui.screen) {
     case 'explore': return exploreTap(x, y);
     case 'trip': return tripTap(x, y);

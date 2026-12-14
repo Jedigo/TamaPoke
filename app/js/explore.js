@@ -14,7 +14,8 @@
 //            away: null | {since, items: {item: n}, paths: [area], seen: [dex], friends: [dex]} }
 //          `away` collects what happened while nobody watched, for the summary
 //   report what the last trip brought, until the player has seen it:
-//          { uid, reason: 'home' | 'tired' | 'fainted', area, mins, found, wins, joined, away }
+//          { uid, reason: 'home' | 'tired' | 'fainted', area, mins, found, wins, joined, away,
+//            guest: null | {id, dex, lv}   a wild friend that came home with it and may join }
 import { RULES } from './rules.js';
 import { AREAS, START_AREA, pathId } from './areas.js';
 import { addItem, ITEMS } from './items.js';
@@ -56,7 +57,7 @@ export function cleanWorld(o) {
     w.trip = { uid: t.uid, area: t.area, since: Number.isFinite(t.since) ? t.since : 0, hp: Number.isFinite(t.hp) ? Math.max(0, t.hp) : 0, found: counts(t.found), fights: Math.max(0, Math.floor(t.fights) || 0), wins: Math.max(0, Math.floor(t.wins) || 0), joined: dexes(t.joined), offer: t.offer && typeof t.offer.id === 'string' && DEX[t.offer.dex] && t.offer.dex > 0 && t.offer.lv >= 1 ? { id: t.offer.id, dex: t.offer.dex, lv: Math.floor(t.offer.lv) } : null, away: cleanAway(t.away) };
   }
   const r = o.report;
-  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), wins: Math.max(0, Math.floor(r.wins) || 0), joined: dexes(r.joined), away: cleanAway(r.away) };
+  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), wins: Math.max(0, Math.floor(r.wins) || 0), joined: dexes(r.joined), guest: r.guest && DEX[r.guest.dex] && r.guest.dex > 0 && r.guest.lv >= 1 ? { id: String(r.guest.id), dex: r.guest.dex, lv: Math.floor(r.guest.lv) } : null, away: cleanAway(r.away) };
   return w;
 }
 const dexes = (v) => (Array.isArray(v) ? v : []).filter((d) => d > 0 && DEX[d]);
@@ -90,7 +91,12 @@ export function endTrip(w, reason, now) {
   const t = w.trip;
   if (!t) return null;
   w.trip = null;
-  w.report = { uid: t.uid, reason, area: t.area, mins: Math.max(0, Math.round((now - t.since) / MIN)), found: t.found, wins: t.wins || 0, joined: t.joined || [], away: t.away };
+  // It went home by itself while a wild Pokemon wanted to join: that one comes along, so
+  // the player still gets to answer. Called home or fainted, the chance is gone.
+  const n = w.nodes[t.area], max = RULES.explore.friend.max;
+  const pal = reason === 'tired' && n && Array.isArray(n.wild) ? n.wild.find((x) => !x.hidden && x.behavior !== 'territorial' && x.friend >= max) : null;
+  if (pal) n.wild = n.wild.filter((x) => x !== pal);
+  w.report = { uid: t.uid, reason, area: t.area, mins: Math.max(0, Math.round((now - t.since) / MIN)), found: t.found, wins: t.wins || 0, joined: t.joined || [], guest: pal ? { id: pal.id, dex: pal.dex, lv: pal.lv } : null, away: t.away };
   return w.report;
 }
 export const maxHp = (p) => p.stat('hp');
