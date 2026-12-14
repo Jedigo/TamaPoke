@@ -34,9 +34,9 @@ import {
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
-import { whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds } from './explore.js';
+import { whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
 import { Trek } from './trek.js';
-import { areaCanvas, areaAnim, drawBush } from './areaart.js';
+import { areaCanvas, areaAnim, drawBush, drawPath } from './areaart.js';
 import { audio, sfx } from './audio.js';
 
 window.addEventListener('resize', resize);
@@ -56,7 +56,8 @@ const ui = {
   selT0: 0,
   screen: 'world',        // world (the habitat) | pasture | trip | apps | scenes | nest | gallery | card | settings...
   home: 'world',          // the place to go back to from the other screens: world | pasture | trip (the expedition)
-  tripAsk: '',            // a question on the expedition screen: 'leave'
+  tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
+  tripFade: 0,            // coming into another area: fades in from here
   tripSay: '', tripSayUntil: 0, gain: null,
   cardUid: 0,             // whose stat card is open
   type: null,             // the type chooser: {uid, pick, sure, back}
@@ -1171,16 +1172,24 @@ function renderExplore() {
   const dest = DESTINATIONS.forest, p = game.companion, found = game.world.areas;
   ctext('EXPLORE', 30, 2.4, UI.UI_INK);
   ctext(dest.name, 62, 1.5, '#3f8a5a');
+  const trip = game.world.trip;
   dest.areas.forEach((id, i) => {
-    const r = areaRow(i), A = AREAS[id], known = found.includes(id);
-    fillRound(r.x, r.y, r.w, r.h, 14, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
+    const r = areaRow(i), A = AREAS[id], known = found.includes(id), next = dest.areas[i + 1];
+    // the way on to the next area, once it was found
+    if (next && pathKnown(game.world, id, next)) { fillRect(CX - 3, r.y + r.h, 6, 8, '#3f8a5a'); }
+    else if (next) for (let k = 0; k < 2; k++) fillRect(CX - 2, r.y + r.h + 1 + k * 4, 4, 2, UI.UI_TRACK);
+    fillRound(r.x, r.y, r.w, r.h, 14, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 14, trip && trip.area === id ? '#3f8a5a' : UI.UI_TRACK);
     if (!known) { text('? ? ?', r.x + 18, r.y + 11, 1.7, GREY); text('not found yet', r.x + 18, r.y + 33, 1.2, GREY); return; }
     text(A.name, r.x + 16, r.y + 10, 1.6, UI.UI_INK);
     text(`Wild Lv.${A.levels[0]}-${A.levels[1]}`, r.x + 16, r.y + 33, 1.25, GREY);
-    fillRound(r.x + r.w - 72, r.y + 10, 60, 34, 12, '#3f8a5a'); ctext('GO', r.y + 20, 1.8, '#fff', r.x + r.w - 42);
+    if (!trip) { fillRound(r.x + r.w - 72, r.y + 10, 60, 34, 12, '#3f8a5a'); ctext('GO', r.y + 20, 1.8, '#fff', r.x + r.w - 42); }
+    else if (trip.area === id) { fillRound(r.x + r.w - 76, r.y + 14, 64, 26, 13, '#3f8a5a'); ctext('HERE', r.y + 21, 1.4, '#fff', r.x + r.w - 44); }
   });
   const b = EXPLORE_WHO;
-  if (!p || p.isEgg()) {
+  if (trip) {  // the map, looked at from the expedition
+    ctext(`${petName(game.tripPet() || p)} is exploring.`, b.y + 6, 1.4, UI.UI_INK);
+    ctext('It walks to another area when you send it', b.y + 34, 1.2, GREY); ctext('to a signpost and say yes.', b.y + 51, 1.2, GREY);
+  } else if (!p || p.isEgg()) {
     fillRound(b.x, b.y, b.w, b.h, 14, UI.UI_BAR_OK); ctext(p ? 'IT HAS TO HATCH FIRST' : 'CHOOSE A COMPANION', b.y + 15, 1.6, '#fff');
   } else {
     const th = thumbs.get(p.speciesId), why = whyCantExplore(p);
@@ -1196,6 +1205,7 @@ function renderExplore() {
 }
 function exploreTap(x, y) {
   const p = game.companion, dest = DESTINATIONS.forest;
+  if (game.world.trip) { sfx('tap'); goTo('trip'); return; }  // only the map: back to the expedition
   if ((!p || p.isEgg()) && inBox(EXPLORE_WHO, x, y)) { sfx('tap'); needCompanion(); return; }
   const i = dest.areas.findIndex((_, k) => inBox(areaRow(k), x, y));
   if (i < 0) { if (y > 404 || y < 80) goHome(); return; }
@@ -1224,7 +1234,7 @@ function updateTrip(now) {
   const p = game.tripPet();
   if (!p) return;
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
-  if (ui.tripAsk || (t.away && Object.keys(t.away.items).length)) { trek.a.pose = null; return; }  // a card is open: everything waits
+  if (ui.tripAsk || awayCount(t.away)) { trek.a.pose = null; return; }  // a card is open: everything waits
   for (const e of trek.update(game.world, game.bag, now, dt, nowEpoch())) {
     if (e.kind === 'found') {
       toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal');
@@ -1234,6 +1244,10 @@ function updateTrip(now) {
     } else if (e.kind === 'empty') {
       ui.tripSay = '...'; ui.tripSayUntil = now + 1500;
       if (e.by === 'player') toast('No berries here yet');
+    } else if (e.kind === 'path') {
+      // found: it is on the map for good. Going through is only ever done when the player says so.
+      if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); ui.tripSay = '!'; ui.tripSayUntil = now + 1500; game.save(); }
+      if (e.by === 'player') ui.tripAsk = `go:${e.to}`;
     } else if (e.kind === 'look') { ui.tripSay = ['?', 'Hm?', '♪', '*sniff*', 'Oh!'][rand(5)]; ui.tripSayUntil = now + 1600; }
   }
 }
@@ -1267,7 +1281,8 @@ function renderTrip(now) {
   g.drawImage(areaCanvas(t.area), 0, 0);
   areaAnim(t.area, g, now);
   // the things of the area and the companion, nearest last
-  const list = A.bushes.map((b) => ({ y: b.y, draw: () => drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.id === b.id && now < trek.mark) }));
+  const list = A.bushes.map((b) => ({ y: b.y, draw: () => drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
+  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), now, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark) });
   list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
   list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
   drawLighting(g, now, sceneHour(), false);
@@ -1301,18 +1316,27 @@ function renderTrip(now) {
   fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)'); fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1'); strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
   for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
   drawPlaceDots();
+  if (now - ui.tripFade < 500) fillRect(0, 0, W, W, `rgba(16,28,22,${1 - (now - ui.tripFade) / 500})`);
 
-  const away = t.away && Object.keys(t.away.items).length ? t.away : null;
-  if (ui.tripAsk === 'leave') {
+  const away = awayCount(t.away) ? t.away : null;
+  if (ui.tripAsk.startsWith('go:')) {
+    const B = AREAS[ui.tripAsk.slice(3)];
+    fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
+    fillRound(84, 150, 298, 166, 18, '#fff'); strokeRound(84, 150, 298, 166, 18, UI.UI_INK);
+    ctext('GO ON TO THE', 164, 1.4, GREY); ctext(`${B.name}?`, 186, 2, UI.UI_INK);
+    ctext(`Wild Pokemon there: Lv.${B.levels[0]}-${B.levels[1]}`, 220, 1.3, GREY);
+    button(ASK_YES, 'GO', '#3f8a5a', 1.7); button(ASK_NO, 'STAY', UI.UI_TRACK, 1.7, UI.UI_INK);
+  } else if (ui.tripAsk === 'leave') {
     fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
     fillRound(84, 150, 298, 166, 18, '#fff'); strokeRound(84, 150, 298, 166, 18, UI.UI_INK);
     ctext('GO HOME?', 168, 2.2, UI.UI_INK);
     ctext('What you found stays in the bag.', 200, 1.3, GREY); ctext('The paths you found stay open.', 218, 1.3, GREY);
     button(ASK_YES, 'GO HOME', '#3f8a5a', 1.7); button(ASK_NO, 'STAY', UI.UI_TRACK, 1.7, UI.UI_INK);
   } else if (away) {
-    foundCard('WHILE YOU WERE AWAY', [`${petName(p)} kept exploring.`], away.items);
+    foundCard('WHILE YOU WERE AWAY', [`${petName(p)} kept exploring.`, ...pathLines(away)], away.items);
   }
 }
+const pathLines = (away) => (away ? away.paths.map((id) => `It found a path to the ${title(AREAS[id].name)}!`) : []);
 // a small card listing things found: on the expedition (what happened meanwhile) and at home
 function foundCard(head, lines, items) {
   const ids = Object.keys(items).filter((id) => ITEMS[id]), h = 122 + lines.length * 20 + (ids.length ? 50 : 0), y = CY - h / 2;
@@ -1329,7 +1353,7 @@ function drawReport() {
   const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
   const why = { tired: 'It got tired and came home to rest.', fainted: 'It fainted, but it is fine now.', home: 'You called it home.' }[r.reason] || '';
   const n = Object.values(r.found).reduce((x, v) => x + v, 0);
-  foundCard(`${name} IS HOME`, [why, `${r.mins} min in the ${title(AREAS[r.area].name)}`, n ? 'It brought:' : 'It found nothing this time.'], r.found);
+  foundCard(`${name} IS HOME`, [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`, ...pathLines(r.away), n ? 'It brought:' : 'It found no berries this time.'], r.found);
 }
 function tripTap(x, y) {
   const t = game.world.trip, p = game.tripPet(), now = millis();
@@ -1338,16 +1362,26 @@ function tripTap(x, y) {
     if (inBox(ASK_YES, x, y)) { ui.tripAsk = ''; game.endTrip('home'); goTo('world'); sfx('play'); } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
     return;
   }
-  if (t.away && Object.keys(t.away.items).length) { clearAway(game.world); game.save(); sfx('tap'); return; }
+  if (ui.tripAsk.startsWith('go:')) {
+    const to = ui.tripAsk.slice(3), from = t.area;
+    if (inBox(ASK_YES, x, y)) {
+      ui.tripAsk = '';
+      if (game.travel(to)) { trek.enter(to, from); ui.tripFade = now; sfx('play'); toast(title(AREAS[to].name)); }
+    } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
+    return;
+  }
+  if (awayCount(t.away)) { clearAway(game.world); game.save(); sfx('tap'); return; }
+  if (y > 40 && y < 72 && Math.abs(x - CX) < 90) { sfx('tap'); ui.screen = 'explore'; return; }  // the area's name: the map
   if (Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); ui.screen = 'apps'; return; }
   if (Math.hypot(x - TRIP_BAG.x, y - TRIP_BAG.y) <= TRIP_BAG.r + 6) { sfx('tap'); ui.screen = 'bag'; return; }
   if (Math.hypot(x - TRIP_HOME.x, y - TRIP_HOME.y) <= TRIP_HOME.r + 6) { sfx('tap'); ui.tripAsk = 'leave'; return; }
-  const a = trek.a, [w, h] = tripSize(p);
-  if (a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too
+  // a tap right on a thing means the thing, also when the companion stands in front of it
+  const a = trek.a, [w, h] = tripSize(p), close = trek.thingAt(x, y, 20);
+  if (!close && a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too
     if (p.caress() || p.showHeart()) sfx('heart');
     return;
   }
-  const thing = trek.thingAt(x, y);
+  const thing = close || trek.thingAt(x, y);
   if (!thing) return;  // the ground: nothing. It finds its own way.
   if (trek.point(thing, now)) { sfx('tap'); ui.tripSay = '!'; ui.tripSayUntil = now + 900; }
 }

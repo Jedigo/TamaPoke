@@ -11,7 +11,7 @@ import { RULES } from './rules.js';
 import { AREAS, standAt, fieldOf } from './areas.js';
 import { walk } from './play.js';
 import { route } from './yardlife.js';
-import { gather, bushesReady } from './explore.js';
+import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
 
 const X = () => RULES.explore;
 
@@ -19,9 +19,10 @@ export class Trek {
   constructor(rand = Math.random) { this.rand = rand; this.area = ''; this.a = null; this.reset(); }
   reset() { this.goal = null; this.spot = null; this.state = 'idle'; this.t = 0; this.nextIdea = 0; this.mark = 0; }
 
-  // (re)place the companion: at the area's entry, or where it comes in from another area
-  enter(area, at = null) {
-    const [x, y] = at || AREAS[area].spawn;
+  // (re)place the companion: at the area's entry, or at the pathway it came through from `from`
+  enter(area, from = '') {
+    const back = AREAS[area].paths.find((p) => p.to === from), s = back && standAt(back);
+    const [x, y] = s ? [s.x, s.y] : AREAS[area].spawn;
     this.area = area; this.field = fieldOf(area);
     this.a = { x, y, way: 'up', pose: null };
     this.reset();
@@ -29,10 +30,10 @@ export class Trek {
   between([lo, hi]) { return lo + this.rand() * (hi - lo); }
 
   // the things of the area the companion can go and look at
-  things() { return AREAS[this.area].bushes.map((b) => ({ kind: 'bush', id: b.id, ...b })); }
+  things() { const A = AREAS[this.area]; return [...A.bushes.map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p }))]; }
   thingAt(x, y, reach = 30) {
     let best = null, d0 = reach;
-    for (const t of this.things()) { const d = Math.hypot(t.x - x, t.y - 8 - y); if (d < d0) { best = t; d0 = d; } }
+    for (const t of this.things()) { const d = Math.hypot(t.x - x, t.y - (t.kind === 'path' ? 14 : 8) - y); if (d < d0) { best = t; d0 = d; } }
     return best;
   }
 
@@ -51,7 +52,8 @@ export class Trek {
     return true;
   }
 
-  // Advance. Returns what happened: [{kind: 'found', item, n} | {kind: 'empty', by} | {kind: 'look'}]
+  // Advance. Returns what happened: [{kind: 'found', item, n} | {kind: 'empty', by} | {kind: 'look'}
+  // | {kind: 'path', to, found, by}]: by 'player' means: ask whether to go through
   update(world, bag, now, dt, nowEpoch) {
     const out = [], a = this.a, c = X();
     if (!a || !world.trip) return out;
@@ -63,6 +65,8 @@ export class Trek {
       if (this.t < c.lookMs) return out;
       const g = this.goal; this.goal = null;
       if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by });
+      // a pathway: found now, or one the player sent it to. Going through is asked, never done here.
+      else if (g.kind === 'path') { const e = discoverPath(world, g.id); if (e) out.push({ ...e, found: true, by: g.by }); else if (g.by === 'player') out.push({ kind: 'path', to: g.id, found: false, by: g.by }); }
       else out.push({ kind: 'look' });
       this.rest(now);
       return out;
@@ -84,7 +88,9 @@ export class Trek {
       this.nextIdea = now + this.between(c.ideaSec) * 1000;
       // a bush with berries, or just a patch of tall grass that looks interesting
       const ready = bushesReady(world, this.area, nowEpoch).map((b) => ({ kind: 'bush', ...b }));
-      const pool = ready.length && this.rand() < c.berryIdea ? ready : AREAS[this.area].grass.map(([x, y], i) => ({ kind: 'sight', id: `g${i}`, x, y: y - 14 }));
+      const hidden = unknownPaths(world, this.area).map((p) => ({ kind: 'path', id: p.to, ...p }));
+      const pool = hidden.length && this.rand() < c.pathIdea ? hidden : ready.length && this.rand() < c.berryIdea ? ready
+        : AREAS[this.area].grass.map(([x, y], i) => ({ kind: 'sight', id: `g${i}`, x, y: y - 14 }));
       if (pool.length && this.go(pool[Math.floor(this.rand() * pool.length)], 'self', now)) return out;
     }
     if (this.rand() < c.wanderChance) {

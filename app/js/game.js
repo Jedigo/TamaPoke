@@ -11,7 +11,7 @@ import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.j
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
 import { cleanBag } from './items.js';
-import { newWorld, cleanWorld, startTrip, endTrip, tripMinute } from './explore.js';
+import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
 import { pastureMinutes } from './pasture.js';
 
 const SAVE_KEY = 'tp.save6';
@@ -251,6 +251,8 @@ export class Game {
     return r;
   }
   dismissReport() { this.world.report = null; this.save(); }
+  // through a pathway that was found: only when the player said yes
+  travel(to) { const e = travel(this.world, to); if (e) this.save(); return e; }
   // called by the trip's pet after each minute of its clock (live: not a catch-up)
   tripMinute(p, epoch, live) {
     if (!this.world.trip || this.world.trip.uid !== p.uid) return;

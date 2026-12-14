@@ -283,10 +283,21 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   for (const id of ['train', 'battle', 'toy']) { await ev(`__tp.ui.screen='apps'`); await tap(...await app(id)); assert.deepEqual(await ev('[__tp.ui.screen,!!__tp.ui.train,!!__tp.ui.bt&&__tp.ui.bt.phase==="fight"]'), ['trip', false, false], id); }
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('explore')); assert.equal((await st())[0], 'trip', 'Explore resumes it');
   await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'world'); await swipe(350, 250, 120, 250); await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'trip', 'the third place');
+  // the pathway: pointed at, it is found and the question comes; "stay" stays, "go" goes
+  await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
+  await tap(344, 108); assert.deepEqual(await ev('[__tp.trek.goal.kind,__tp.trek.goal.id]'), ['path', 'trail']);
+  await until(`__tp.ui.tripAsk==='go:trail'`, 25000);
+  assert.deepEqual(await ev('[__tp.game.world.areas,__tp.game.world.paths,__tp.game.world.trip.area]'), [['entrance', 'trail'], ['entrance~trail'], 'entrance']);
+  await tap(300, 274); assert.deepEqual(await ev('[__tp.ui.tripAsk,__tp.game.world.trip.area]'), ['', 'entrance']);
+  await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
+  await tap(344, 108); await until(`__tp.ui.tripAsk==='go:trail'`, 25000); await tap(166, 274);
+  assert.deepEqual(await ev('[__tp.ui.tripAsk,__tp.game.world.trip.area,__tp.trek.area,Math.round(__tp.trek.a.x),Math.round(__tp.trek.a.y)]'), ['', 'trail', 'trail', 96, 334]);
+  await tap(233, 56); assert.equal((await st())[0], 'explore', 'the name of the area opens the map');
+  await tap(233, 119); assert.deepEqual([(await st())[0], await ev('__tp.game.world.trip.area')], ['trip', 'trail'], 'the map starts nothing during an expedition');
   // a reload keeps the expedition going
-  await ev('__tp.game.flush()'); await open(); assert.deepEqual((await st()).slice(2), ['entrance', true]); await ev(`__tp.goTo('trip')`);
+  await ev('__tp.game.flush()'); await open(); assert.deepEqual((await st()).slice(2), ['trail', true]); await ev(`__tp.goTo('trip')`);
   // home
-  await tap(311, 394); assert.equal(await ev('__tp.ui.tripAsk'), 'leave'); await tap(300, 274); assert.deepEqual([await ev('__tp.ui.tripAsk'), (await st())[2]], ['', 'entrance']);
+  await tap(311, 394); assert.equal(await ev('__tp.ui.tripAsk'), 'leave'); await tap(300, 274); assert.deepEqual([await ev('__tp.ui.tripAsk'), (await st())[2]], ['', 'trail']);
   await tap(311, 394); await tap(166, 274);
   assert.deepEqual(await st(), ['world', 'world', null, false]); assert.deepEqual(await ev('[__tp.game.world.report.reason,__tp.game.world.report.found.pecha]'), ['home', got]);
   await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);

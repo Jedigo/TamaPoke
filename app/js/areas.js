@@ -55,7 +55,7 @@ export const AREAS = {
     obstacles: [[120, 150, 30], [344, 162, 30], [150, 300, 26], [330, 304, 24], [236, 216, 14]],
     bushes: [{ id: 'd1', x: 232, y: 138, item: 'sitrus' }, { id: 'd2', x: 96, y: 232, item: 'oran' }, { id: 'd3', x: 372, y: 240, item: 'oran' }],
     grass: [[196, 170], [280, 250], [202, 290], [296, 196], [170, 232]],
-    paths: [{ to: 'trail', x: 233, y: 372, stand: [233, 348] }],
+    paths: [{ to: 'trail', x: 206, y: 352, stand: [236, 346] }],
     wild: [
       { dex: 12, min: 10, max: 14, weight: 30, behavior: 'friendly', visible: true, hidden: false },     // Butterfree
       { dex: 15, min: 10, max: 14, weight: 28, behavior: 'territorial', visible: true, hidden: false },  // Beedrill

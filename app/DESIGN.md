@@ -404,7 +404,7 @@ Code: `js/items.js` (definitions and pure functions), the BAG app in `js/main.js
 - NOT approved: weight, bag slots, preparing a backpack, currency, shops, crafting, equipment,
   losing items, evolution stones, TMs, type-changing items.
 
-### 7d. The Explore app and the forest (slice 2 built 2026-12-14: Forest Entrance)
+### 7d. The Explore app and the forest (slices 2-3 built 2026-12-14)
 Code: `js/areas.js` (data), `js/explore.js` (rules), `js/trek.js` (the companion on screen),
 `js/areaart.js` (scenery), the EXPLORE app and the expedition screen in `js/main.js`.
 
@@ -425,8 +425,26 @@ Code: `js/areas.js` (data), `js/explore.js` (rules), `js/trek.js` (the companion
 | Woodland Trail | 5-10 | Oddish, Paras, Metapod, Kakuna, Bellsprout, Pikachu (rare) | 1 Oran, 2 Pecha |
 | Deep Woods | 10-15 | Butterfree, Beedrill, Pidgeotto, Venonat, Scyther (rare) | 1 Sitrus, 2 Oran |
 
-Entrance <-> Trail <-> Deep. Only the Entrance is known at first. Trail and Deep, pathways,
-travel and wild Pokemon: NOT BUILT YET (slices 3-5); their data is already there.
+Entrance <-> Trail <-> Deep. Only the Entrance is known at first. All three areas, their
+pathways and travel are built (slice 3, 2026-12-14). Wild Pokemon: NOT BUILT YET (slices 4-5);
+their data is already there.
+
+**Pathways and travel (slice 3, built)**
+- A pathway nobody found yet shows as a glinting "?" at the edge of the area. The companion
+  finds it by looking at it: by itself (30% of its ideas while one is unfound) or when the player
+  points at it. Found, it becomes a signpost.
+- Finding a pathway is permanent and shared by all pets: it is open in both directions, and the
+  area behind it is on the map and can be chosen as a starting point in EXPLORE.
+- **Travel always needs a yes.** Pointing at a signpost sends the companion there; when it
+  arrives the game asks "Go on to the WOODLAND TRAIL? Wild Pokemon there: Lv.5-10" (GO / STAY).
+  The companion never goes through by itself, on screen or while nobody watches.
+- Travel keeps the expedition as it is: HP, what was found, the clock. It costs no energy. The
+  companion arrives at the other end of the pathway.
+- Every area keeps its own bushes and timers; walking back and forth refills nothing.
+- **The map:** tapping the area's name on the expedition screen shows the EXPLORE list with the
+  found areas, the ways between them and where the companion is. It starts nothing.
+- Nobody watching: each minute a 5% chance to notice an unfound pathway of the area it is in
+  (about 20 minutes on average). It is listed in "While you were away".
 
 ### 7e. Exploring (slice 2, built)
 - **By itself:** the companion wanders, pauses, and every 5-12 s has an idea: a bush with berries
@@ -451,8 +469,8 @@ travel and wild Pokemon: NOT BUILT YET (slices 3-5); their data is already there
   at that minute, and the habitat shows what it brought.
 - HP: starts full and is kept with the expedition (nothing changes it until wild fights exist).
 
-### 7f-7h. Connected areas, wild Pokemon, recruiting, discoveries while away
-NOT BUILT YET (slices 3-6).
+### 7f-7h. Wild Pokemon, recruiting, discoveries while away
+NOT BUILT YET (slices 4-6).
 
 ## 8. Roadmap (PROVISIONAL)
 
@@ -462,7 +480,7 @@ NOT BUILT YET (slices 3-6).
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app and the Forest Entrance
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration

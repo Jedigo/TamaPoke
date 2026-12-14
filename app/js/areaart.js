@@ -2,7 +2,7 @@
 // habitat's scenes: a cached 466x466 ground per area, a cheap animated overlay, and the
 // things that change (berry bushes) drawn each frame.
 import { AREAS } from './areas.js';
-import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, path } from './scenes.js';
+import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, path, pond } from './scenes.js';
 
 const W = 466, CX = 233, CY = 233;
 const LEAF = ['#2f7a40', '#3f9450', '#5fb468'];
@@ -69,6 +69,62 @@ const ART = {
       }
     },
   },
+  // deeper in: a pond with a brook, older trees, the trail from the entrance on to the deep woods
+  trail: {
+    draw(g, r) {
+      g.fillStyle = '#6fb562'; g.fillRect(0, 0, W, W);
+      speckle(g, r, 900, ['#67ac5b', '#7bc06c', '#62a556'], 4);
+      for (const [x, y, rx, ry] of [[200, 200, 100, 60], [130, 300, 70, 40]]) ellipse(g, x, y, rx, ry, 'rgba(255,250,190,0.10)');
+      path(g, [[-30, 400], [70, 330], [150, 290], [250, 235], [330, 215], [400, 186], [500, 150]], 28, '#cdb684', '#b59d68');
+      path(g, [[330, 320], [380, 360], [420, 420], [440, 500]], 16, '#5aa6d6', '#b9d98a');  // the brook leaves the pond
+      pond(g, 312, 300, 40, r);
+      ellipse(g, 300, 290, 8, 6, '#4f9a5a'); ellipse(g, 328, 312, 6, 5, '#4f9a5a'); flower(g, 300, 288, '#ff8fb0');
+      for (let i = 0; i < 80; i++) tuft(g, Math.round(40 + r() * 390), Math.round(90 + r() * 310), '#559a4b');
+      const pet = ['#fff', '#b48cff', '#ffd45e'];
+      for (let i = 0; i < 12; i++) { const cx = 60 + r() * 340, cy = 110 + r() * 270; for (let k = 0; k < 3; k++) flower(g, Math.round(cx + r() * 16), Math.round(cy + r() * 12), pet[i % 3]); }
+      for (const [x, y] of AREAS.trail.grass) tallGrass(g, r, x, y, '#458f47', '#5ba656');
+      g.save(); g.beginPath(); g.rect(0, 0, W, W); g.arc(CX, CY, 204, 0, Math.PI * 2, true); g.fillStyle = '#417f4b'; g.fill(); g.restore();
+      const OLD = ['#2a6c3a', '#38854a', '#52a25e'];
+      rim(g, r, [[151, 13], [-16, 13]], (x, y, s) => tree(g, x, y, s, ...OLD));
+      tree(g, 156, 156, 28, ...OLD); tree(g, 262, 124, 24, ...OLD); tree(g, 372, 132, 24, ...OLD);
+      rock(g, 214, 250, 13, '#8f979e'); rock(g, 228, 258, 7, '#a2a9b0');
+      mushroom(g, 180, 172); mushroom(g, 282, 142, '#f2c14e'); mushroom(g, 120, 262, '#b48cff');
+      bush(g, 60, 220, 14, '#377f43', '#4c9a52'); bush(g, 250, 372, 14, '#377f43', '#4c9a52');
+    },
+    anim(g, t) {  // light on the water, a dragonfly
+      for (let i = 0; i < 4; i++) {
+        const a = t / 1500 + i * 1.6;
+        g.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t / 220 + i)})`; g.fillRect(312 + Math.cos(a) * 20, 300 + Math.sin(a * 1.3) * 14, 4, 2);
+      }
+      const x = 300 + Math.sin(t / 900) * 60, y = 270 + Math.cos(t / 700) * 34, f = Math.sin(t / 60) > 0 ? 5 : 3;
+      g.fillStyle = '#9fe8ff'; g.fillRect(x - f, y, f, 2); g.fillRect(x + 1, y, f, 2); g.fillStyle = '#2a6c8a'; g.fillRect(x - 1, y - 1, 2, 5);
+    },
+  },
+  // the heart of the forest: dark, tall pines, moss, a little light falling in
+  deep: {
+    draw(g, r) {
+      g.fillStyle = '#4f9159'; g.fillRect(0, 0, W, W);
+      speckle(g, r, 1000, ['#498952', '#57995f', '#44814d'], 4);
+      speckle(g, r, 160, ['#6b5a3c', '#7a6845'], 3);
+      path(g, [[233, 500], [233, 400], [226, 330], [236, 280]], 26, '#8a7a55', '#74653f');
+      for (const [x, y, rx, ry] of [[236, 250, 70, 46], [200, 170, 40, 24], [292, 226, 36, 22]]) ellipse(g, x, y, rx, ry, 'rgba(255,246,170,0.16)');
+      for (let i = 0; i < 70; i++) tuft(g, Math.round(40 + r() * 390), Math.round(90 + r() * 310), '#3d7a47');
+      for (let i = 0; i < 8; i++) { const cx = 70 + r() * 320, cy = 120 + r() * 250; for (let k = 0; k < 2; k++) flower(g, Math.round(cx + r() * 14), Math.round(cy + r() * 10), '#cdb4ff'); }
+      for (const [x, y] of AREAS.deep.grass) tallGrass(g, r, x, y, '#35723f', '#478a4c');
+      g.save(); g.beginPath(); g.rect(0, 0, W, W); g.arc(CX, CY, 204, 0, Math.PI * 2, true); g.fillStyle = '#2c5c40'; g.fill(); g.restore();
+      rim(g, r, [[90, 12]], (x, y, s) => pine(g, x, y, s + 2));
+      pine(g, 120, 150, 32); pine(g, 344, 162, 32); pine(g, 150, 300, 28); pine(g, 330, 304, 26);
+      rock(g, 236, 216, 13, '#7f8a80'); ellipse(g, 233, 210, 9, 4, '#5e9c5a');
+      for (const [x, y, c] of [[186, 322, '#e8503a'], [300, 330, '#f2c14e'], [176, 190, '#b48cff'], [312, 200, '#e8503a'], [250, 150, '#f2c14e']]) mushroom(g, x, y, c);
+    },
+    anim(g, t) {  // dust in the light, a pair of eyes now and then
+      for (let i = 0; i < 6; i++) {
+        const k = ((t / 7000 + i * 0.17) % 1), x = 190 + i * 18 + Math.sin(t / 900 + i) * 8, y = 200 + k * 90;
+        g.fillStyle = `rgba(255,246,190,${0.6 * Math.sin(k * Math.PI)})`; g.fillRect(x, y, 2, 2);
+      }
+      if (Math.floor(t / 2600) % 4 === 0 && (t % 2600) < 1500) { g.fillStyle = '#fff6a8'; g.fillRect(64, 196, 3, 2); g.fillRect(71, 196, 3, 2); }
+    },
+  },
 };
 
 const cache = new Map();
@@ -97,4 +153,23 @@ export function drawBush(g, x, y, item, ready, now, pointed = false) {
     circle(g, x + dx + sway, y + dy, 4.6, '#1b1b25'); circle(g, x + dx + sway, y + dy, 3.6, col);
     g.fillStyle = light; g.fillRect(x + dx + sway - 2, y + dy - 2, 2, 2);
   }
+}
+
+// a pathway. Not found yet: something glints between the trees. Found: a signpost.
+export function drawPath(g, x, y, known, now, pointed = false) {
+  if (!known) {
+    const k = 0.5 + 0.5 * Math.sin(now / 260), bob = 3 * Math.sin(now / 420);
+    circle(g, x, y - 22 + bob, 13 + k * 2, `rgba(255,255,255,${0.18 + 0.14 * k})`);
+    circle(g, x, y - 22 + bob, 10, 'rgba(42,42,54,0.72)');
+    g.fillStyle = '#ffe58a'; g.font = 'bold 15px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'top'; g.fillText('?', x - 4.5, y - 30 + bob);
+    for (let i = 0; i < 3; i++) { const a = now / 500 + i * 2.1; g.fillStyle = `rgba(255,240,170,${0.5 + 0.5 * Math.sin(now / 150 + i)})`; g.fillRect(x + Math.cos(a) * 19 - 1, y - 22 + bob + Math.sin(a) * 15 - 1, 3, 3); }
+    return;
+  }
+  const sway = pointed ? Math.sin(now / 70) * 1.2 : 0;
+  ellipse(g, x + 2, y + 1, 11, 4, 'rgba(0,0,0,0.22)');
+  g.fillStyle = '#6b4a2a'; g.fillRect(x - 2, y - 26, 4, 27);
+  g.fillStyle = '#1b1b25'; g.fillRect(x - 14 + sway, y - 30, 28, 14);
+  g.fillStyle = '#c9a26b'; g.fillRect(x - 13 + sway, y - 29, 26, 12); g.fillStyle = '#e0bd88'; g.fillRect(x - 13 + sway, y - 29, 26, 3);
+  g.fillStyle = '#6b4a2a'; g.fillRect(x - 8 + sway, y - 24, 12, 3);
+  g.beginPath(); g.moveTo(x + 4 + sway, y - 28); g.lineTo(x + 10 + sway, y - 22.5); g.lineTo(x + 4 + sway, y - 17); g.closePath(); g.fill();
 }

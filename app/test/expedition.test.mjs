@@ -362,3 +362,88 @@ test('the world survives a reload exactly, trip included', () => {
   const g = fresh(); g.startTrip('entrance'); E.gather(g.world, g.bag, 'e2', NOW()); g.world.trip.hp = 17; g.flush();
   const h = reopen(); assert.deepEqual(h.world, g.world); assert.equal(h.tripPet().uid, g.companion.uid);
 });
+
+// ================================================================ slice 3: connected areas
+// sends the on-screen companion to a thing and waits for what comes of it
+function sendTo(trek, g, kind, id, t0 = 5e6) {
+  const thing = trek.things().find((t) => t.kind === kind && t.id === id);
+  assert.ok(trek.point(thing, t0), `it sets out for ${kind} ${id}`);
+  return watch(trek, g, 25, t0).filter((e) => e.kind === kind || (kind === 'bush' && (e.kind === 'found' || e.kind === 'empty')));
+}
+test('a pathway is found by looking at it; the area behind it is then on the map for good', () => {
+  const g = fresh(); g.startTrip('entrance');
+  assert.deepEqual([g.world.areas, g.world.paths, E.pathKnown(g.world, 'entrance', 'trail')], [['entrance'], [], false]);
+  const trek = new Trek(B.rng(4)); trek.enter('entrance');
+  const ev = sendTo(trek, g, 'path', 'trail');
+  assert.deepEqual(ev, [{ kind: 'path', to: 'trail', found: true, by: 'player' }]);
+  assert.deepEqual([g.world.areas, g.world.paths, g.world.trip.area], [['entrance', 'trail'], ['entrance~trail'], 'entrance'], 'found, but nobody went anywhere');
+  assert.ok(E.pathKnown(g.world, 'trail', 'entrance'), 'it is open from the other side too');
+  assert.deepEqual(sendTo(trek, g, 'path', 'trail', 6e6), [{ kind: 'path', to: 'trail', found: false, by: 'player' }], 'looking again finds nothing new, it only asks');
+  assert.equal(E.discoverPath(g.world, 'trail'), null); assert.equal(E.discoverPath(g.world, 'deep'), null, 'no pathway to there from here');
+  assert.deepEqual(g.world.paths, ['entrance~trail']);
+});
+test('by itself the companion finds the pathway sooner or later, and never goes through', () => {
+  const g = fresh(); g.startTrip('entrance');
+  const trek = new Trek(B.rng(11)); trek.enter('entrance');
+  const ev = watch(trek, g, 600).filter((e) => e.kind === 'path');
+  assert.deepEqual(ev, [{ kind: 'path', to: 'trail', found: true, by: 'self' }], 'found once, and not asked about (by self)');
+  assert.equal(g.world.trip.area, 'entrance'); assert.equal(trek.area, 'entrance');
+});
+test('travel: only through a pathway that was found, only between neighbours; the trip stays one trip', () => {
+  const g = fresh(), p = g.companion; g.startTrip('entrance'); E.gather(g.world, g.bag, 'e1', NOW());
+  assert.equal(g.travel('trail'), null, 'not found yet'); assert.equal(g.world.trip.area, 'entrance');
+  E.discoverPath(g.world, 'trail'); g.world.trip.hp = 21; const before = JSON.stringify({ ...g.world.trip, area: 0 }), energy = p.energy;
+  assert.equal(g.travel('deep'), null, 'not a neighbour'); assert.equal(g.travel('moon'), null);
+  assert.deepEqual(g.travel('trail'), { kind: 'travel', from: 'entrance', to: 'trail' });
+  assert.equal(JSON.stringify({ ...g.world.trip, area: 0 }), before, 'HP, finds and the clock are untouched'); assert.equal(p.energy, energy, 'walking over costs nothing');
+  assert.equal(g.travel('deep'), null, 'the next pathway has to be found too');
+  E.discoverPath(g.world, 'deep'); assert.ok(g.travel('deep')); assert.deepEqual(g.world.areas, ['entrance', 'trail', 'deep']);
+  assert.ok(g.travel('trail')); assert.ok(g.travel('entrance')); assert.equal(g.world.trip.area, 'entrance');
+  g.endTrip('home'); assert.equal(g.travel('trail'), null, 'no trip, no travel');
+});
+test('coming through a pathway the companion stands at its other end', () => {
+  const trek = new Trek(B.rng(2));
+  for (const [to, from] of [['trail', 'entrance'], ['entrance', 'trail'], ['deep', 'trail'], ['trail', 'deep']]) {
+    trek.enter(to, from); const s = A.standAt(A.AREAS[to].paths.find((w) => w.to === from));
+    assert.deepEqual([trek.a.x, trek.a.y], [s.x, s.y], `${from} -> ${to}`); assert.ok(A.fieldOf(to).walkable(trek.a.x, trek.a.y));
+  }
+  trek.enter('trail'); assert.deepEqual([trek.a.x, trek.a.y], A.AREAS.trail.spawn, 'starting there: the usual spot');
+});
+test('found areas are starting points for every pet, across reloads; unfound ones are not', () => {
+  let g = fresh(); g.startTrip('entrance'); E.discoverPath(g.world, 'trail'); g.endTrip('home'); g.dismissReport(); g.flush();
+  g = reopen(); assert.deepEqual([g.world.areas, g.world.paths], [['entrance', 'trail'], ['entrance~trail']]);
+  assert.equal(g.setCompanion(g.pets[1]), ''); Object.assign(g.companion, { energy: 90, sleeping: false });
+  assert.equal(g.startTrip('deep'), 'Not found yet');
+  assert.equal(g.startTrip('trail'), ''); assert.equal(g.world.trip.area, 'trail');
+  assert.ok(E.pathKnown(g.world, 'trail', 'entrance'), 'the way back is known'); assert.ok(g.travel('entrance'));
+  // each area keeps its own bushes: travelling doesn't refill anything
+  const at = NOW(); for (const b of A.AREAS.entrance.bushes) E.gather(g.world, g.bag, b.id, at);
+  const had = JSON.stringify(g.bag);
+  for (let i = 0; i < 6; i++) { g.travel(i % 2 ? 'entrance' : 'trail'); if (g.world.trip.area === 'entrance') for (const b of A.AREAS.entrance.bushes) assert.equal(E.gather(g.world, g.bag, b.id, at + i), null); }
+  assert.equal(JSON.stringify(g.bag), had);
+  assert.equal(E.gather(g.world, g.bag, 'e1', at), null); g.travel('trail'); assert.equal(E.gather(g.world, g.bag, 'e1', at), null, 'out of reach from the trail');
+  assert.ok(E.gather(g.world, g.bag, 't1', at), 'the trail has its own');
+});
+test('app closed: it may notice a pathway, but it stays in the area it was left in', () => {
+  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 180);
+  assert.equal(g.world.trip.area, 'entrance', 'three hours alone: still at the entrance');
+  assert.deepEqual([g.world.paths, g.world.areas, g.world.trip.away.paths], [['entrance~trail'], ['entrance', 'trail'], ['trail']], 'it noticed the pathway');
+  assert.equal(reopen().world.trip.away.paths.length, 1, 'listed once');
+  // left on the trail, it finds the way on but never walks it
+  g.travel('trail'); g.companion.energy = 100; g = away(g, 600);
+  assert.deepEqual([g.world.trip, g.world.report.area, g.world.areas], [null, 'trail', ['entrance', 'trail', 'deep']]);
+  assert.ok(g.world.report.away.paths.includes('deep'));
+});
+test('a pathway is noticed at about the configured rate while nobody watches', () => {
+  let found = 0, mins = 0;
+  for (let i = 0; i < 300; i++) {
+    const g = fresh(), r = B.rng(i + 1); g.startTrip('entrance'); g.world.nodes.entrance = { bushes: { e1: 9e12, e2: 9e12, e3: 9e12 } };
+    for (let m = 1; m <= 200; m++) { const e = E.tripMinute(g.world, { uid: g.companion.uid, energy: 90, sleeping: false }, g.bag, NOW() + m * 60, false, r); if (e && e.kind === 'path') { found++; mins += m; break; } }
+  }
+  assert.equal(found, 300); assert.ok(Math.abs(mins / 300 - 1 / X.auto.path) < 4, `${(mins / 300).toFixed(1)} minutes on average (expected ${1 / X.auto.path})`);
+});
+test('a saved world with nonsense in it is cleaned: unknown areas and half-known paths go', () => {
+  const w = E.cleanWorld({ areas: ['trail'], paths: ['entrance~trail', 'deep~moon', 'entrance~deep', 5, 'deep~trail', 'deep~trail'], trip: { uid: 1, area: 'trail', since: 5, hp: 9, found: { oran: 2, x: -1 }, away: { since: 1, items: { oran: 1 }, paths: ['deep', 'moon'] } } });
+  assert.deepEqual(w.areas, ['entrance', 'trail', 'deep'], 'an area with a known pathway to it is on the map');
+  assert.deepEqual(w.paths, ['entrance~trail', 'deep~trail']); assert.deepEqual(w.trip.away.paths, ['deep']);
+});

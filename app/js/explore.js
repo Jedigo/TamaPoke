@@ -8,12 +8,12 @@
 //   nodes  what varies in each area, with its own times, so leaving and coming back never
 //          makes anything new: { [area]: { bushes: { [bushId]: epoch when it has berries again } } }
 //   trip   the expedition in progress, or null:
-//          { uid, area, since, hp, found: {item: n}, away: null | {since, items: {item: n}} }
+//          { uid, area, since, hp, found: {item: n}, away: null | {since, items: {item: n}, paths: [area]} }
 //          `away` collects what happened while nobody watched, for the summary
 //   report what the last trip brought, until the player has seen it:
 //          { uid, reason: 'home' | 'tired' | 'fainted', area, mins, found, away }
 import { RULES } from './rules.js';
-import { AREAS, START_AREA } from './areas.js';
+import { AREAS, START_AREA, pathId } from './areas.js';
 import { addItem } from './items.js';
 
 const X = () => RULES.explore;
@@ -29,7 +29,10 @@ export function cleanWorld(o) {
   if (!o || typeof o !== 'object') return w;
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   w.areas = [...new Set([START_AREA, ...list(o.areas).filter((id) => AREAS[id])])];
-  w.paths = [...new Set(list(o.paths))];
+  // only pathways that exist; both ends of a known one are on the map
+  const real = new Set(Object.keys(AREAS).flatMap((id) => AREAS[id].paths.map((q) => pathId(id, q.to))));
+  w.paths = [...new Set(list(o.paths))].filter((id) => real.has(id));
+  for (const id of Object.keys(AREAS)) if (!w.areas.includes(id) && AREAS[id].paths.some((q) => w.paths.includes(pathId(id, q.to)))) w.areas.push(id);
   for (const [id, n] of Object.entries(o.nodes && typeof o.nodes === 'object' ? o.nodes : {})) {
     if (!AREAS[id] || !n || typeof n !== 'object') continue;
     const bushes = {};
@@ -38,12 +41,13 @@ export function cleanWorld(o) {
   }
   const t = o.trip;
   if (t && typeof t === 'object' && AREAS[t.area] && t.uid > 0) {
-    w.trip = { uid: t.uid, area: t.area, since: Number.isFinite(t.since) ? t.since : 0, hp: Number.isFinite(t.hp) ? Math.max(0, t.hp) : 0, found: counts(t.found), away: t.away && typeof t.away === 'object' ? { since: t.away.since || 0, items: counts(t.away.items) } : null };
+    w.trip = { uid: t.uid, area: t.area, since: Number.isFinite(t.since) ? t.since : 0, hp: Number.isFinite(t.hp) ? Math.max(0, t.hp) : 0, found: counts(t.found), away: cleanAway(t.away) };
   }
   const r = o.report;
-  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), away: r.away ? { since: r.away.since || 0, items: counts(r.away.items) } : null };
+  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), away: cleanAway(r.away) };
   return w;
 }
+const cleanAway = (a) => (a && typeof a === 'object' ? { since: a.since || 0, items: counts(a.items), paths: (Array.isArray(a.paths) ? a.paths : []).filter((id) => AREAS[id]) } : null);
 function counts(o) {
   const out = {};
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) if (Number.isFinite(v) && v > 0) out[k] = Math.floor(v);
@@ -93,9 +97,35 @@ export function gather(w, bag, bushId, now, rand = Math.random) {
   return { kind: 'found', item: b.item, n, bush: bushId };
 }
 
+// ---- pathways: found by looking at them, then open for good, in both directions and for
+// every pet. Finding one also puts the area behind it on the map, as a place to start from.
+export const pathKnown = (w, a, b) => w.paths.includes(pathId(a, b));
+export const unknownPaths = (w, area) => AREAS[area].paths.filter((p) => !pathKnown(w, area, p.to));
+// The companion looked at a pathway of the trip's area. Null if there is none or it was known.
+export function discoverPath(w, to) {
+  const t = w.trip;
+  if (!t || !AREAS[t.area].paths.some((p) => p.to === to) || pathKnown(w, t.area, to)) return null;
+  w.paths.push(pathId(t.area, to));
+  if (!w.areas.includes(to)) w.areas.push(to);
+  return { kind: 'path', to };
+}
+// Moves the expedition through a pathway that was found. Only ever called when the player
+// said yes. HP, what was found and everything else of the trip stay as they are.
+export function travel(w, to) {
+  const t = w.trip;
+  if (!t || !AREAS[t.area].paths.some((p) => p.to === to) || !pathKnown(w, t.area, to)) return null;
+  const from = t.area;
+  t.area = to;
+  return { kind: 'travel', from, to };
+}
+// what happened while nobody watched, for the summary
+const awayLog = (t, now) => (t.away ??= { since: now, items: {}, paths: [] });
+export const awayCount = (a) => (a ? Object.keys(a.items).length + a.paths.length : 0);
+
 // ---- one minute of an expedition, the same rule with the app open or closed. `watched`:
 // the expedition is on screen, where the companion walks to things itself (trek.js), so
-// nothing is done for it here. Returns what happened: null, {kind: 'home', ...} or a find.
+// nothing is done for it here. Returns what happened: null, {kind: 'home', ...}, a find or
+// a pathway it noticed.
 export function tripMinute(w, p, bag, now, watched = false, rand = Math.random) {
   const t = w.trip;
   if (!t || t.uid !== p.uid) return null;
@@ -104,8 +134,15 @@ export function tripMinute(w, p, bag, now, watched = false, rand = Math.random) 
   const ready = bushesReady(w, t.area, now);
   if (ready.length && rand() < X().auto.gather) {
     const got = gather(w, bag, ready[Math.floor(rand() * ready.length)].id, now, rand);
-    if (got) { const a = (t.away ??= { since: now, items: {} }); a.items[got.item] = (a.items[got.item] || 0) + got.n; }
+    if (got) { const a = awayLog(t, now); a.items[got.item] = (a.items[got.item] || 0) + got.n; }
     return got;
+  }
+  // it may notice a pathway. It never goes through one by itself.
+  const hidden = unknownPaths(w, t.area);
+  if (hidden.length && rand() < X().auto.path) {
+    const e = discoverPath(w, hidden[Math.floor(rand() * hidden.length)].to);
+    if (e) awayLog(t, now).paths.push(e.to);
+    return e;
   }
   return null;
 }
