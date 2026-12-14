@@ -520,6 +520,20 @@ export class Pet {
     this.save();
   }
 
+  // A wild Pokemon that joined on an expedition (DESIGN.md §7h): its species and level, the
+  // attacks of that level, nothing trained, well looked after. For a fresh pet (Game.newPet).
+  joinWild(dex, lv) {
+    this.speciesId = dex; this.prevSpeciesId = -1; this.shiny = false;
+    this.resetGrowth();
+    this.lv = lv; this.act.from = lv;
+    this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
+    this.ctype = ''; this.askType = this.settleType();
+    this.lastSeenEpoch = nowEpoch();
+    this.registerSpecies(dex);
+    this.checkMedals();
+    this.save();
+  }
+
   // Level is the only condition (approved). Stone and trade evolutions use
   // placeholder levels for now: RULES.evolution.
   canEvolveNow() {

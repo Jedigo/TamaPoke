@@ -177,7 +177,7 @@ const E = await import('../js/explore.js');
 const { Trek } = await import('../js/trek.js');
 const X = RULES.explore;
 // a game with a rested companion (Charmeleon Lv.30) and two others in the pasture
-const fresh = () => { const g = start(v5()); g.dismissNews(); const p = g.companion; Object.assign(p, { energy: 90, fullness: 80, joy: 80, hygiene: 90, sleeping: false, ctype: 'fire' }); return g; };
+const fresh = () => { localStorage.clear(); const g = start(v5()); g.dismissNews(); const p = g.companion; Object.assign(p, { energy: 90, fullness: 80, joy: 80, hygiene: 90, sleeping: false, ctype: 'fire' }); return g; };
 // lets the on-screen companion live for a while; returns everything that happened
 function watch(trek, g, sec, t0 = 1e6, at = NOW(), each = () => {}) {
   const out = [];
@@ -275,6 +275,7 @@ test('pointing: the companion walks to the tapped bush and picks it; the ground 
 });
 test('pointing again and again never makes more: one picking per bush until it regrows', () => {
   const g = fresh(); g.startTrip('entrance');
+  Object.assign(E.node(g.world, 'entrance'), { wild: [], finds: [], next: NOW() + 1e6 });  // nobody and nothing else around
   const trek = new Trek(B.rng(5)), b = A.AREAS.entrance.bushes[0], at = NOW(); trek.enter('entrance');
   trek.point({ kind: 'bush', ...b }, 1e6); for (let i = 0; i < 50; i++) trek.point({ kind: 'bush', ...b }, 1e6 + i);
   let t = 1e6; const all = [];
@@ -646,8 +647,9 @@ test('on screen: rustling grass is looked into, and a wild Pokemon that leaves i
   const [gx, gy] = A.AREAS.entrance.grass[3], m = trek.mobs.get('w1'); assert.ok(Math.hypot(m.home.x - gx, m.home.y - gy) < 12, 'it comes out where it hid');
   assert.ok(ev.length >= 0);
   // it leaves while the companion is on its way
-  trek.point(trek.things().find((q) => q.kind === 'wild'), 9.1e6); E.node(g.world, 'entrance').wild = []; trek.seen = 0;
-  watch(trek, g, 2, 9.1e6); assert.deepEqual([trek.goal, trek.mobs.size], [null, 0]);
+  let t = 9.1e6; while (!trek.point(trek.things().find((q) => q.kind === 'wild'), t)) { watch(trek, g, 0.5, t); t += 500; }
+  assert.equal(trek.goal.kind, 'wild'); E.node(g.world, 'entrance').wild = []; trek.seen = 0;
+  watch(trek, g, 0.2, t); assert.deepEqual([trek.goal, trek.mobs.size, trek.state], [null, 0, 'idle']);
 });
 test('a level gained out there is kept; evolving waits until it is home', () => {
   const g = withWild({ dex: 10, lv: 5, type: 'bug' }), p = g.companion;
@@ -660,4 +662,139 @@ test('a saved area with nonsense in it is cleaned', () => {
   const w = E.cleanWorld({ nodes: { entrance: { bushes: {}, next: 5, seq: 3, wild: [{ id: 'a', dex: 10, lv: 2, type: 'bug', behavior: 'curious', hidden: true, spot: 1, until: 9 }, { id: 'b', dex: 999, lv: 2, type: 'bug', spot: 1, until: 9 }, { id: 'c', dex: 10, lv: 2, type: 'fire', spot: 1, until: 9 }, { id: 'd', dex: 10, lv: 2, type: 'bug', spot: 77, until: 9 }, null], finds: [{ id: 'f', item: 'oran', spot: 0, until: 4 }, { id: 'g', item: 'gold', spot: 0, until: 4 }] } } });
   assert.deepEqual(w.nodes.entrance.wild.map((x) => x.id), ['a']); assert.deepEqual(w.nodes.entrance.finds.map((f) => f.id), ['f']);
   assert.deepEqual(w.nodes.entrance.wild[0], { id: 'a', dex: 10, lv: 2, type: 'bug', behavior: 'curious', hidden: true, spot: 1, until: 9, friend: 0, socialAt: 0, fed: 0 });
+});
+
+// ================================================================ slice 5: joining
+const F = X.friend;
+const wildNow = (g, id = 'w1') => Wd.wildById(g.world, id);
+
+test('friendship grows by playing, one step at a time, with a pause in between', () => {
+  const g = withWild(), at = NOW();
+  assert.equal(Wd.whyCantSocial(g.world, 'w1', at), '');
+  assert.deepEqual(Wd.social(g.world, 'w1', at), { kind: 'social', id: 'w1', dex: 10, friend: 1, ready: false });
+  for (let i = 0; i < 100; i++) assert.equal(Wd.social(g.world, 'w1', at + i), null, 'tapping fast fills nothing');
+  assert.equal(Wd.whyCantSocial(g.world, 'w1', at + F.socialMin * 60 - 1), 'Give it a moment'); assert.equal(wildNow(g).friend, 1);
+  assert.equal(Wd.social(g.world, 'w1', at + F.socialMin * 60).friend, 2);
+  assert.deepEqual(Wd.social(g.world, 'w1', at + 2 * F.socialMin * 60), { kind: 'social', id: 'w1', dex: 10, friend: 3, ready: true });
+  assert.equal(Wd.whyCantSocial(g.world, 'w1', at + 9999), 'It already wants to join'); assert.equal(wildNow(g).friend, F.max);
+  assert.equal(F.max, 3);
+});
+test('a territorial one keeps its distance: no playing, no berries, no invitation', () => {
+  const g = withWild({ behavior: 'territorial', friend: 0 }); g.bag = { pecha: 3 };
+  assert.equal(Wd.whyCantSocial(g.world, 'w1', NOW()), 'It keeps its distance'); assert.equal(Wd.social(g.world, 'w1', NOW()), null);
+  assert.equal(g.feedWild('w1', 'pecha').error, 'It keeps its distance'); assert.deepEqual(g.bag, { pecha: 3 });
+  wildNow(g).friend = 3; assert.equal(Wd.wantsToJoin(wildNow(g)), false); assert.equal(g.recruit('w1').error, 'It is gone'); assert.equal(g.pets.length, 3);
+  const h = withWild({ hidden: true }); assert.equal(Wd.whyCantSocial(h.world, 'w1', NOW()), 'It is gone');
+});
+test('a Pecha Berry is one step of friendship: one berry, with a yes, two at most per Pokemon', () => {
+  const g = withWild(); g.bag = { pecha: 3, oran: 2 };
+  assert.equal(g.feedWild('w1', 'oran').error, "It doesn't want that"); assert.equal(g.feedWild('w1', 'gold').error, "It doesn't want that");
+  assert.deepEqual(g.feedWild('w1', 'pecha'), { kind: 'fed', id: 'w1', dex: 10, friend: 1, ready: false }); assert.equal(g.bag.pecha, 2);
+  assert.equal(g.feedWild('w1', 'pecha').friend, 2); assert.equal(g.bag.pecha, 1);
+  assert.equal(g.feedWild('w1', 'pecha').error, 'It has had enough berries'); assert.deepEqual(g.bag, { pecha: 1, oran: 2 }, 'the third is not taken');
+  assert.equal(F.feedMax, 2, 'so it always takes at least one play');
+  assert.equal(Wd.social(g.world, 'w1', NOW()).ready, true); assert.equal(g.feedWild('w1', 'pecha').error, 'It already wants to join');
+  const none = withWild(); assert.equal(none.feedWild('w1', 'pecha').error, 'None left'); assert.equal(wildNow(none).friend, 0);
+  assert.equal(reopen().bag.pecha, undefined);
+});
+test('one that wants to join waits for the answer as long as the expedition is there', () => {
+  const g = withWild({ friend: 3, until: NOW() + 60 }); E.node(g.world, 'entrance').wild.push({ ...wildNow(g), id: 'w2', friend: 2 });
+  Wd.refreshWild(g.world, 'entrance', NOW() + 7200);
+  assert.ok(wildNow(g), 'two hours later it is still there'); assert.equal(wildNow(g, 'w2'), null, 'the other one left when its time was up');
+  g.endTrip('home'); Wd.refreshWild(g.world, 'entrance', NOW() + 7300);
+  assert.ok(!Wd.wildOf(g.world, 'entrance').some((x) => x.id === 'w1'), 'the expedition is over: it goes its way');
+});
+test('joining through friendship: with a yes it is certain; the Pokemon arrives as it was met', () => {
+  const g = withWild({ dex: 16, lv: 4, type: 'flying', friend: 3 }), comp = g.companion, reg = g.player.registeredCount();
+  assert.equal(g.roomLeft(), 3);
+  const r = g.recruit('w1'), p = r.pet;
+  assert.ok(p && !r.error); assert.deepEqual([g.pets.length, g.companion, wildNow(g)], [4, comp, null]);
+  assert.deepEqual([p.speciesId, p.lv, p.xp, p.train, p.isEgg(), p.shiny, p.nick], [16, 4, 0, G.noTraining(), false, false, '']);
+  assert.deepEqual([p.fullness, p.joy, p.energy, p.hygiene, p.careMistakes, p.poops, p.sleeping], [80, 80, 80, 100, 0, 0, false]);
+  assert.deepEqual(B.fighterFromPet(p).moves, M.movesAt(16, 4), 'the attacks of its level');
+  assert.ok(g.pasture.includes(p) && p.uid > 3 && !p.away); assert.equal(g.player.registeredCount(), reg + 1, 'in the Pokedex');
+  assert.deepEqual([p.stages, p.battleWins, p.act.from, p.bond], [[], 0, 4, 0]);
+  assert.deepEqual(g.world.trip.joined, [16]); assert.equal(g.recruit('w1').error, 'It is gone', 'once');
+  const h = reopen(), q = h.pets.find((x) => x.uid === p.uid);
+  assert.deepEqual([q.speciesId, q.lv, q.ctype, h.pets.length, h.companionUid], [16, 4, p.ctype, 4, comp.uid]);
+  h.updatePasture(); for (let i = 0; i < 30; i++) h.companion.tick(); assert.equal(h.setCompanion(q), 'On an expedition: come home first');
+  h.endTrip('home'); assert.equal(h.setCompanion(q), ''); assert.equal(h.companion, q);
+});
+test('type: one-type species just have it; two-type species ask the player, whatever the wild one fought as', () => {
+  const one = withWild({ dex: 10, lv: 3, type: 'bug', friend: 3 }), a = one.recruit('w1').pet;
+  assert.deepEqual([a.ctype, a.askType, a.needsType()], ['bug', false, false]);
+  const two = withWild({ dex: 16, lv: 4, type: 'flying', friend: 3 }), b = two.recruit('w1').pet;
+  assert.deepEqual(b.typeChoices(), ['normal', 'flying']); assert.deepEqual([b.ctype, b.askType, b.needsType()], ['', true, true]);
+  assert.equal(b.chooseType('normal'), true); assert.equal(b.ctype, 'normal', 'not bound to what it was in the wild');
+});
+test('six is full: it says so, takes nobody, releases nobody, and the offer stays', () => {
+  const g = withWild({ friend: 3 }), eggs = () => { while (g.pets.length < RULES.maxOwned) { const e = g.newPet(); e.newEgg(g.ownedSpecies(e)); g.pets.push(e); } };
+  eggs(); const uids = g.pets.map((p) => p.uid);
+  assert.equal(g.roomLeft(), 0); assert.equal(g.recruit('w1').error, 'No room: you have 6 Pokemon');
+  assert.deepEqual(g.pets.map((p) => p.uid), uids); assert.ok(Wd.wantsToJoin(wildNow(g)), 'it still wants to');
+  // after a fight too
+  E.node(g.world, 'entrance').wild.push({ ...wildNow(g), id: 'w2', friend: 0 }); const r = g.fightWild('w2');
+  assert.equal(r.won, true); assert.deepEqual(g.world.trip.offer, { id: 'w2', dex: 10, lv: 3 });
+  assert.equal(g.recruit('w2').error, 'No room: you have 6 Pokemon'); assert.ok(g.world.trip.offer); assert.equal(g.pets.length, 6);
+});
+test('beaten in a fight: it may be taken along, certainly, once; "continue" lets it go', () => {
+  const g = withWild({ dex: 13, lv: 4, type: 'bug', behavior: 'territorial' });
+  const r = g.fightWild('w1'); assert.equal(r.won, true);
+  assert.deepEqual(g.world.trip.offer, { id: 'w1', dex: 13, lv: 4 }); assert.equal(wildNow(g), null);
+  for (let i = 0; i < 20; i++) { const c = withWild({ dex: 13, lv: 4, type: 'bug' }); c.fightWild('w1'); assert.ok(c.recruit('w1').pet, 'no chance involved'); }
+  const p = g.recruit('w1').pet;
+  assert.deepEqual([p.speciesId, p.lv, p.train, g.world.trip.offer, g.pets.length], [13, 4, G.noTraining(), null, 4]);
+  assert.equal(g.recruit('w1').error, 'It is gone'); assert.equal(g.pets.length, 4);
+  const d = withWild(); d.fightWild('w1'); d.declineOffer(); assert.equal(d.world.trip.offer, null); assert.equal(d.recruit('w1').error, 'It is gone'); assert.equal(d.pets.length, 3);
+});
+test('closing the app before answering: the beaten one is still offered, and joins only once', () => {
+  let g = withWild(); g.fightWild('w1');
+  g = reopen(); assert.deepEqual(g.world.trip.offer, { id: 'w1', dex: 10, lv: 3 }); assert.equal(g.pets.length, 3);
+  assert.ok(g.recruit('w1').pet); g = reopen(); assert.deepEqual([g.world.trip.offer, g.pets.length], [null, 4]);
+  assert.equal(g.recruit('w1').error, 'It is gone');
+  // going home lets it go
+  let h = withWild(); h.fightWild('w1'); h.endTrip('home'); assert.equal(h.recruit('w1').error, 'It is gone'); assert.equal(h.pets.length, 3);
+});
+test('no offer after a lost fight, and none after fainting', () => {
+  const g = withWild({ dex: 123, lv: 15, type: 'bug' }), p = g.companion; Object.assign(p, { lv: 3, train: G.noTraining() }); g.world.trip.hp = p.stat('hp');
+  const r = g.fightWild('w1'); assert.equal(r.won, false); assert.equal(g.world.trip, null); assert.equal(g.recruit('w1').error, 'It is gone');
+});
+test('a second one of a family may be taken along on purpose; eggs still avoid every family owned', () => {
+  const g = withWild({ dex: 4, lv: 5, type: 'fire', friend: 3 });  // the companion is a Charmeleon
+  assert.equal(G.familyOf(4), G.familyOf(g.companion.speciesId)); assert.ok(g.recruit('w1').pet, 'the player chose it');
+  const h = withWild({ dex: 16, lv: 4, type: 'flying', friend: 3 }); h.recruit('w1');
+  const fams = new Set(h.ownedSpecies().map((d) => G.familyOf(d))); assert.ok(fams.has(G.familyOf(16)));
+  for (let i = 0; i < 300; i++) { const e = h.newPet(); e.newEgg(h.ownedSpecies(e)); assert.ok(!fams.has(G.familyOf(e.eggTarget)), `egg ${DEX[e.eggTarget].name}`); }
+});
+test('app closed: friendship may grow by itself, but nobody joins and no berry is given', () => {
+  let g = withWild({ behavior: 'friendly', until: NOW() + 9e5 }); g.bag = { pecha: 4 }; g.companion.energy = 100;
+  g = away(g, 200);
+  const x = Wd.wildOf(g.world, 'entrance').find((q) => q.id === 'w1');
+  assert.ok(x && x.friend >= 1 && x.friend <= F.max, `friendship ${x && x.friend}`); assert.equal(x.fed, 0);
+  assert.deepEqual([g.pets.length, g.world.trip.joined, g.world.trip.offer, g.world.trip.fights], [3, [], null, 0]); assert.ok(g.bag.pecha >= 4);
+  assert.ok(g.world.trip.away.friends.includes(10)); assert.ok(g.world.trip.away.friends.length <= 3);
+  if (Wd.wantsToJoin(x)) { g = away(g, 120); assert.ok(Wd.wildOf(g.world, 'entrance').some((q) => q.id === 'w1') || !g.world.trip, 'it waits for the answer'); }
+});
+test('on screen: the companion plays with friendly ones by itself, until one wants to join; nobody joins by itself', () => {
+  const g = withWild({ behavior: 'friendly' }), trek = new Trek(B.rng(4)); trek.enter('entrance');
+  let at = NOW(), ev = [];
+  for (let s = 0; s < 900 && !Wd.wantsToJoin(wildNow(g)); s += 10) { ev.push(...watch(trek, g, 10, 1e6 + s * 1000, at + s)); }
+  const soc = ev.filter((e) => e.kind === 'social');
+  assert.deepEqual(soc.map((e) => [e.friend, e.by, e.ready]), [[1, 'self', false], [2, 'self', false], [3, 'self', true]]);
+  assert.deepEqual([g.pets.length, g.world.trip.fights, wildNow(g).fed], [3, 0, 0]);
+  const more = watch(trek, g, 200, 3e6, at + 2000).filter((e) => e.kind === 'social'); assert.deepEqual(more, [], 'full is full');
+});
+test('on screen: PLAY takes a moment, counts once, and a pause follows', () => {
+  const g = withWild(), trek = new Trek(B.rng(1)); trek.enter('entrance'); watch(trek, g, 1.2);
+  assert.equal(trek.play('nobody', 2e6), false);
+  assert.equal(trek.play('w1', 2e6), true); assert.equal(trek.play('w1', 2e6 + 10), false, 'already playing');
+  assert.equal(trek.point(trek.things()[0], 2e6 + 20), false, 'it is busy');
+  assert.deepEqual(watch(trek, g, F.socialMs / 1000 - 0.2, 2e6).filter((e) => e.kind === 'social'), [], 'not before it is over');
+  assert.deepEqual(watch(trek, g, 1, 2e6 + F.socialMs - 200).filter((e) => e.kind === 'social'), [{ kind: 'social', id: 'w1', dex: 10, friend: 1, ready: false, by: 'player' }]);
+  assert.equal(trek.play('w1', 3e6), true); assert.deepEqual(watch(trek, g, 4, 3e6).filter((e) => e.kind === 'social'), [], 'too soon: nothing');
+  assert.equal(wildNow(g).friend, 1);
+});
+test('friendship, an open offer and who joined survive a reload', () => {
+  const g = withWild({ friend: 2, fed: 1, socialAt: 77 }); g.world.trip.joined = [16]; g.world.trip.offer = { id: 'k', dex: 13, lv: 2 }; g.flush();
+  const h = reopen(); assert.deepEqual(h.world.trip, g.world.trip); assert.deepEqual(Wd.wildById(h.world, 'w1'), wildNow(g));
 });

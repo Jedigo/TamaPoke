@@ -14,7 +14,7 @@ import { RULES } from './rules.js';
 import { DEX } from './data.js';
 import { AREAS } from './areas.js';
 import { SPECIES_TYPES } from './types.js';
-import { ITEMS, canUse, takeItem, addItem } from './items.js';
+import { ITEMS, canUse, takeItem, addItem, count } from './items.js';
 import { makeFighter, fighterFromPet, simulate, whyCantFight } from './battle.js';
 import { wildXp } from './growth.js';
 import { learnedBetween } from './moves.js';
@@ -136,10 +136,11 @@ export function fightWild(w, p, id, rand = Math.random) {
   p.joy = c100(p.joy + r.joy);
   p.bond = c100(p.bond + r.bond);
   t.fights = (t.fights || 0) + 1;
-  if (won) {  // it is beaten: gone from the area
+  if (won) {  // it is beaten: gone from the area, and the player may take it along (see offer)
     t.wins = (t.wins || 0) + 1;
     const n = node(w, t.area);
     n.wild = n.wild.filter((y) => y !== x);
+    t.offer = { id: x.id, dex: x.dex, lv: x.lv };
   }
   const from = p.lv, xp = p.gainXp(wildXp(from, x.lv, won));
   return {
@@ -167,8 +168,71 @@ export function useItem(w, p, bag, id) {
   return { healed: t.hp - before, hp: t.hp };
 }
 
-// ---- a minute nobody watched: it may look into rustling grass. It never fights, never
-// uses anything from the bag, never goes anywhere.
+// ---- friendship (DESIGN.md §7h): of one wild Pokemon, for as long as it is around. Playing
+// takes a while and then needs a pause, so tapping fast fills nothing; a berry is the
+// player's to give. A territorial one can only be won over in a fight.
+export const canBefriend = (x) => x.behavior !== 'territorial';
+export const wantsToJoin = (x) => canBefriend(x) && x.friend >= X().friend.max;
+const around = (w, id) => { const x = wildById(w, id); return x && !x.hidden ? x : null; };
+export function whyCantSocial(w, id, now) {
+  const x = around(w, id);
+  if (!x) return 'It is gone';
+  if (!canBefriend(x)) return 'It keeps its distance';
+  if (wantsToJoin(x)) return 'It already wants to join';
+  if (now < x.socialAt + X().friend.socialMin * minuteSeconds()) return 'Give it a moment';
+  return '';
+}
+// The two played together. Returns null or {kind: 'social', id, dex, friend, ready}.
+export function social(w, id, now) {
+  if (whyCantSocial(w, id, now)) return null;
+  const x = around(w, id);
+  x.friend++; x.socialAt = now;
+  return { kind: 'social', id, dex: x.dex, friend: x.friend, ready: wantsToJoin(x) };
+}
+export function whyCantFeed(w, bag, id, item) {
+  const x = around(w, id);
+  if (!x) return 'It is gone';
+  if (!canBefriend(x)) return 'It keeps its distance';
+  if (!canUse(item, 'encounter') || !ITEMS[item].effect.friendship) return "It doesn't want that";
+  if (wantsToJoin(x)) return 'It already wants to join';
+  if (x.fed >= X().friend.feedMax) return 'It has had enough berries';
+  if (count(bag, item) < 1) return 'None left';
+  return '';
+}
+// Only ever called when the player said so: one berry from the bag, one step of friendship.
+export function feed(w, bag, id, item) {
+  const error = whyCantFeed(w, bag, id, item);
+  if (error) return { error };
+  if (!takeItem(bag, item, 1)) return { error: 'None left' };
+  const x = around(w, id);
+  x.friend = Math.min(X().friend.max, x.friend + ITEMS[item].effect.friendship); x.fed++;
+  return { kind: 'fed', id, dex: x.dex, friend: x.friend, ready: wantsToJoin(x) };
+}
+
+// ---- joining (DESIGN.md §7h). Two ways, the same result: one beaten in a fight (the
+// trip's `offer`, until the player has decided) or one whose friendship is full. Always the
+// player's yes, always certain if there is room. Returns {dex, lv} and takes it out of the
+// area, or null: the Game makes the pet.
+export const joinable = (w, id) => {
+  const t = w.trip;
+  if (!t) return null;
+  if (t.offer && t.offer.id === id) return t.offer;
+  const x = around(w, id);
+  return x && wantsToJoin(x) ? x : null;
+};
+export function takeAlong(w, id) {
+  const t = w.trip, x = joinable(w, id);
+  if (!x) return null;
+  if (t.offer && t.offer.id === id) t.offer = null;
+  else { const n = node(w, t.area); n.wild = n.wild.filter((y) => y.id !== id); }
+  t.joined = [...(t.joined || []), x.dex];
+  return { dex: x.dex, lv: x.lv };
+}
+// "Continue" after a fight: it runs off for good
+export function declineOffer(w) { if (w.trip) w.trip.offer = null; }
+
+// ---- a minute nobody watched: it may look into rustling grass or make friends. It never
+// fights, never uses anything from the bag, never takes anybody along, never goes anywhere.
 export function wildMinute(w, p, bag, now, rand = Math.random) {
   const t = w.trip;
   if (!t || t.uid !== p.uid) return null;
@@ -179,6 +243,12 @@ export function wildMinute(w, p, bag, now, rand = Math.random) {
     const a = awayLog(t, now);
     if (e.kind === 'found') a.items[e.item] = (a.items[e.item] || 0) + e.n;
     else if (!a.seen.includes(e.dex)) a.seen.push(e.dex);
+    return e;
+  }
+  const pals = wildOf(w, t.area).filter((x) => !whyCantSocial(w, x.id, now));
+  if (pals.length && rand() < c.social) {
+    const e = social(w, pick(pals, rand).id, now), a = awayLog(t, now);
+    if (!a.friends.includes(e.dex)) a.friends.push(e.dex);
     return e;
   }
   return null;

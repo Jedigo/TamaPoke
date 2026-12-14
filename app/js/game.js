@@ -12,7 +12,7 @@ import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
 import { cleanBag } from './items.js';
 import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
-import { refreshWild, wildMinute, fightWild, useItem } from './wild.js';
+import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
 
 const SAVE_KEY = 'tp.save6';
@@ -277,6 +277,27 @@ export class Game {
     if (r.error) return r;
     if (r.fainted) this.endTrip('fainted');
     this.flush();
+    return r;
+  }
+  // A wild Pokemon joins: one beaten in a fight, or one that became a friend (wild.js). Only
+  // when the player said yes; certain if there is room. It goes to the pasture at its level
+  // and the companion stays the companion. Nobody is ever released to make room.
+  roomLeft() { return RULES.maxOwned - this.ownedCount(); }
+  recruit(id) {
+    if (!joinable(this.world, id)) return { error: 'It is gone' };
+    if (this.roomLeft() < 1) return { error: `No room: you have ${RULES.maxOwned} Pokemon` };
+    this.updatePasture();  // the pasture's clock is up to date before anybody joins
+    const x = takeAlong(this.world, id), p = this.newPet();
+    p.joinWild(x.dex, x.lv);
+    this.pets.push(p);
+    this.flush();
+    return { pet: p };
+  }
+  declineOffer() { declineOffer(this.world); this.save(); }
+  // a berry for a wild Pokemon: only when the player said so
+  feedWild(id, item) {
+    const r = feed(this.world, this.bag, id, item);
+    if (!r.error) this.flush();
     return r;
   }
   // a berry from the bag for the companion out there: only when the player said so

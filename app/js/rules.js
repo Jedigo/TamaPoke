@@ -174,8 +174,9 @@ export const RULES = {
     bush: { amount: [1, 2], regrowMin: [90, 150] },
     // what the companion does by itself in a minute nobody watches (app closed, or another
     // screen): the chance that it picks a bush that is ready. One thing per minute at most.
-    // nobody watching, chance per minute: pick a ready bush, notice a pathway, look into rustling grass
-    auto: { gather: 0.2, path: 0.05, rustle: 0.08 },
+    // nobody watching, chance per minute: pick a ready bush, notice a pathway, look into rustling
+    // grass, make friends with a wild Pokemon that is around
+    auto: { gather: 0.2, path: 0.05, rustle: 0.08, social: 0.06 },
     wild: {
       max: 3,              // wild Pokemon in an area at a time (seen and hidden together)
       everyMin: [6, 14],   // one arrives this often (real minutes), if there is room
@@ -187,7 +188,13 @@ export const RULES = {
       meetHoldMin: 5,      // one the player is looking at stays at least this long
       speed: 22, rustleIdea: 0.5, wildIdea: 0.35, greetGapSec: 60,  // on screen: how it and the companion behave
     },
-    friend: { max: 3 },
+    friend: {
+      max: 3,              // at this much friendship a wild Pokemon wants to join
+      socialMin: 2,        // real minutes before the same one plays again
+      socialMs: 2600,      // how long playing together takes on screen
+      feedMax: 2,          // berries one wild Pokemon accepts: so it takes at least one play
+      joy: 3,              // the companion enjoys it too
+    },
     // on screen: it wanders, pauses, and now and then goes to look at something by itself
     walkSpeed: 36, ideaSec: [5, 12], pauseSec: [1.2, 4], lookMs: 1300, wanderChance: 0.6,
     berryIdea: 0.7,      // an idea is a bush with berries this often, else just a look around

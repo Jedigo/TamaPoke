@@ -6,12 +6,13 @@
 //   node app/tools/balance.mjs pace      battles/sessions/time to reach milestones
 //   node app/tools/balance.mjs combat    fight length, charged attacks, matchups
 //   node app/tools/balance.mjs ladder    win chance per stage for typical pets
+//   node app/tools/balance.mjs explore   expeditions: wild Pokemon by the clock, fights on one HP bar
 import { DEX } from '../js/data.js';
 import { RULES } from '../js/rules.js';
 import { SPECIES_TYPES } from '../js/types.js';
 import { MOVES } from '../js/moves.js';
 import { makeFighter, simulate, effectMult, stageInfo, wildFighter, stageLevel, rng } from '../js/battle.js';
-import { addXp, battleXp, trainingXp, wildXp, baseStat, trainingMult, noTraining } from '../js/growth.js';
+import { addXp, battleXp, trainingXp, wildXp, xpToNext, baseStat, trainingMult, noTraining } from '../js/growth.js';
 
 const rand = rng(20261212), TOP = RULES.growth.maxLevel;
 const T = (hp, atk, def, spe) => ({ hp, atk, def, spe });
@@ -136,6 +137,44 @@ function combat() {
   const each = finals.map((d) => [d, rate([d])]).sort((x, y) => parseInt(x[1]) - parseInt(y[1]));
   console.log('weakest', each.slice(0, 6).map((e) => `#${e[0]}${e[1]}`).join(' '), ' strongest', each.slice(-6).map((e) => `#${e[0]}${e[1]}`).join(' '));
 }
+// ---- expeditions: what an area offers by the clock, and how far a companion gets on its HP
+async function explore() {
+  const { AREAS, AREA_IDS } = await import('../js/areas.js');
+  const { newWorld } = await import('../js/explore.js');
+  const { refreshWild, wildOf, findsOf } = await import('../js/wild.js');
+  const X = RULES.explore, HOURS = 400;
+  console.log(`An area by the clock (${HOURS} hours each):`);
+  for (const area of AREA_IDS) {
+    const w = newWorld(), ids = new Set(), by = {}; let hidden = 0, things = 0, there = 0;
+    for (let m = 0; m <= HOURS * 60; m++) {
+      refreshWild(w, area, 1e9 + m * 60, rand); there += wildOf(w, area).length;
+      for (const x of wildOf(w, area)) if (!ids.has(x.id)) { ids.add(x.id); by[x.dex] = (by[x.dex] || 0) + 1; hidden += x.hidden; }
+      for (const f of findsOf(w, area)) if (!ids.has(f.id)) { ids.add(f.id); things++; }
+    }
+    const n = ids.size - things;
+    console.log(`  ${AREAS[area].name.padEnd(16)} ${(n / HOURS).toFixed(1)} wild Pokemon an hour (${pct(hidden / n).trim()} hidden), ${(there / (HOURS * 60)).toFixed(1)} around at a time, ${(things / HOURS).toFixed(1)} berries in the grass an hour`);
+    console.log(`  ${''.padEnd(16)} ${AREAS[area].wild.map((e) => `${DEX[e.dex].name} ${pct((by[e.dex] || 0) / n).trim()}`).join(', ')}`);
+  }
+  const bush = (X.bush.amount[0] + X.bush.amount[1]) / 2, regrow = (X.bush.regrowMin[0] + X.bush.regrowMin[1]) / 2;
+  console.log(`Berries: a first visit finds ${3 * bush} on the bushes; staying, ${(3 * bush * 60 / regrow).toFixed(1)} an hour regrow.`);
+  console.log(`Energy: from 100 it comes home after ${(100 - X.homeAt) * RULES.energy.drainEveryMin} minutes without fights; each fight costs ${RULES.battle.cost.energy}.`);
+  console.log(`Friendship by itself (app closed): about ${(X.friend.max / X.auto.social).toFixed(0)} minutes to ${X.friend.max} hearts with one that stays around; with PLAY: ${(X.friend.max - 1) * X.friend.socialMin} minutes, or one play and ${X.friend.feedMax} Pecha Berries.`);
+  console.log('Fights in a row on one HP bar (no berries), an untrained and a half-trained companion at the area\'s lowest, middle and highest wild level:');
+  const starters = DEX.map((_, d) => d).filter((d) => d && DEX[d].rarity === 1), half = RULES.training.totalCap / 8;
+  for (const area of AREA_IDS) {
+    const A = AREAS[area], [lo, hi] = A.levels, sum = A.wild.reduce((k, e) => k + e.weight, 0), cells = [];
+    const foe = () => { let r = rand() * sum; const e = A.wild.find((q) => (r -= q.weight) < 0) || A.wild[0]; return makeFighter(e.dex, e.min + Math.floor(rand() * (e.max - e.min + 1)), noTraining(), { type: pick(SPECIES_TYPES[e.dex]) }); };
+    for (const lv of [lo, Math.round((lo + hi) / 2), hi]) for (const t of [0, half]) {
+      let wins = 0, xp = 0; const N = 400;
+      for (let i = 0; i < N; i++) {
+        const me = any(pick(starters), lv, T(t, t, t, t)); let hp = me.maxHp;
+        for (let k = 0; k < 6 && hp > 0; k++) { const f = foe(), sim = simulate({ ...me, hp }, f, rand); hp = sim.events.length ? sim.events[sim.events.length - 1].hp[0] : hp; if (sim.winner === 0) { wins++; xp += wildXp(lv, f.level, true); } else break; }
+      }
+      cells.push(`Lv${lv}${t ? '+' : ' '} ${(wins / N).toFixed(1)} wins, ${Math.round(xp / N)} XP (${pct(xp / N / xpToNext(lv)).trim()} of a level)`);
+    }
+    console.log(`  ${A.name.padEnd(16)} ${cells.join(' | ')}`);
+  }
+}
 const MOVES_OF = (d) => makeFighter(d, 10).moves[2].cat;
-const run = { combat, scaling, speed, matrix, pace, ladder }[process.argv[2]];
-if (run) run(); else if (process.argv[1] && process.argv[1].endsWith('balance.mjs')) console.log('usage: balance.mjs combat|scaling|speed|matrix|pace|ladder');
+const run = { combat, scaling, speed, matrix, pace, ladder, explore }[process.argv[2]];
+if (run) run(); else if (process.argv[1] && process.argv[1].endsWith('balance.mjs')) console.log('usage: balance.mjs combat|scaling|speed|matrix|pace|ladder|explore');

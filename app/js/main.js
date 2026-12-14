@@ -37,7 +37,8 @@ import { AREAS, DESTINATIONS } from './areas.js';
 import { whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
 import { Trek } from './trek.js';
 import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
-import { wildById, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf } from './wild.js';
+import { wildById, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
+import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 
 window.addEventListener('resize', resize);
@@ -59,7 +60,7 @@ const ui = {
   home: 'world',          // the place to go back to from the other screens: world | pasture | trip (the expedition)
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
   tripFade: 0,            // coming into another area: fades in from here
-  enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' }
+  enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
   tripSay: '', tripSayUntil: 0, gain: null,
   cardUid: 0,             // whose stat card is open
@@ -1040,14 +1041,27 @@ function renderWildResult() {
   strokeRound(73, 112, 320, 212, 18, UI.UI_INK);
   ctext(bt.won ? 'YOU WIN!' : bt.fainted ? 'FAINTED' : 'LOST...', 126, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
   const foe = `${bt.foe.name} Lv.${bt.foe.level}`;
-  ctext(bt.won ? `The wild ${foe} ran off` : bt.fainted ? `${name} is carried home. Nothing is lost.` : `The wild ${foe} held its ground`, 170, 1.35, UI.UI_INK);
+  ctext(bt.won ? (wildOffer(bt) ? `The wild ${foe} is beaten` : `Wild ${foe}`) : bt.fainted ? `${name} is carried home. Nothing is lost.` : `The wild ${foe} held its ground`, 170, 1.35, UI.UI_INK);
   const lines = [xpLine(r, p), `HP ${bt.hp}/${bt.maxHp}   Energy -${RULES.battle.cost.energy}`, `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`];
   if (r.learned.length) lines.splice(1, 0, `New attack: ${r.learned.join(', ')}`);
   if (p && p.wantEvolveButton()) lines.push('It can evolve when it is home!');
   const step = lines.length > 3 ? 20 : 24;
+  const offer = wildOffer(bt);
+  if (offer) {  // beaten: it may come along. No chance involved, only room.
+    const room = game.roomLeft(), max = RULES.maxOwned;
+    lines.length = Math.min(lines.length, 3);
+    lines.forEach((l, i) => ctext(l, 192 + i * 19, i ? 1.3 : 1.6, !i && r.gained ? UI.UI_BAR_OK : UI.UI_INK));
+    ctext(room > 0 ? `Take it along? You have ${max - room} of ${max} Pokemon` : `No room for it: you have ${max} of ${max} Pokemon`, 252, 1.2, room > 0 ? GREY : UI.UI_BAR_BAD);
+    if (room > 0) button(WIN_TAKE, 'CAPTURE', '#3f8a5a', 1.6); else button(WIN_TAKE, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
+    button(WIN_GO, 'CONTINUE', UI.UI_TRACK, 1.5, UI.UI_INK);
+    return;
+  }
   lines.forEach((l, i) => ctext(l, 198 + i * step, i ? 1.4 : 1.7, !i && r.gained ? UI.UI_BAR_OK : /attack|evolve/.test(l) ? '#7a5cf0' : /^HP/.test(l) && bt.hp / bt.maxHp <= 0.25 ? UI.UI_BAR_BAD : UI.UI_INK));
   ctext('tap to continue', 300, 1.3, UI.UI_TRACK);
 }
+const WIN_TAKE = { x: 89, y: 270, w: 146, h: 44 }, WIN_GO = { x: 243, y: 270, w: 134, h: 44 };
+// the beaten wild Pokemon of this fight, while the player hasn't decided about it
+const wildOffer = (bt) => { const t = game.world.trip; return bt.won && t && t.offer && t.offer.id === bt.wildId ? t.offer : null; };
 
 // Before the fight: both sides, how every attack works on the other, energy. The numbers
 // come from the functions the fight itself uses (battle.js matchup).
@@ -1207,6 +1221,10 @@ function battleTap(x, y) {
     return;
   }
   if (bt.wild && bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // back to the area, or home if it fainted
+    const offer = wildOffer(bt);
+    if (offer) {  // CAPTURE or CONTINUE: one of the two has to be tapped
+      if (inBox(WIN_TAKE, x, y)) { if (!takeIn(offer.id)) return; } else if (inBox(WIN_GO, x, y)) { game.declineOffer(); sfx('tap'); } else return;
+    }
     ui.bt = null;
     if (game.world.trip) ui.screen = 'trip'; else goTo('world');
     return;
@@ -1292,7 +1310,7 @@ function updateTrip(now) {
   const p = game.tripPet();
   if (!p) return;
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
-  if (ui.tripAsk || ui.enc || awayCount(t.away)) { trek.a.pose = null; return; }  // a card is open: everything waits
+  if (ui.tripAsk || ui.enc || t.offer || awayCount(t.away)) { trek.a.pose = null; return; }  // a card is open: everything waits
   for (const e of trek.update(game.world, game.bag, now, dt, nowEpoch())) {
     if (e.kind === 'found') {
       toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal');
@@ -1312,6 +1330,11 @@ function updateTrip(now) {
       if (e.by === 'player') openMeet(e.id);
     } else if (e.kind === 'meet') openMeet(e.id);
     else if (e.kind === 'greet') { ui.tripSay = '♪'; ui.tripSayUntil = now + 2200; ui.greet = { id: e.id, until: now + 2200 }; }
+    else if (e.kind === 'social') {  // they played: one step closer
+      p.addJoy(RULES.explore.friend.joy); sfx('heart'); ui.greet = { id: e.id, until: now + 1800 }; game.save();
+      if (e.ready) toast(`The wild ${DEX[e.dex].name} wants to join you!`);
+      if (e.by === 'player') openMeet(e.id);
+    }
     else if (e.kind === 'look') { ui.tripSay = ['?', 'Hm?', '♪', '*sniff*', 'Oh!'][rand(5)]; ui.tripSayUntil = now + 1600; }
   }
 }
@@ -1345,7 +1368,12 @@ function drawMob(mb, now) {
   mb.top = top;
   // a territorial one warns when the companion comes close; it never starts anything
   if (mb.behavior === 'territorial' && near < 85) { const b = 2 * Math.sin(now / 120); fillCircle(mb.x, top - 8 + b, 9, '#d9483b'); fillRect(mb.x - 1.5, top - 14 + b, 3, 7, '#fff'); fillRect(mb.x - 1.5, top - 5 + b, 3, 3, '#fff'); }
-  if (ui.greet && ui.greet.id === mb.id && now < ui.greet.until) drawMap('HEART', mb.x - 6, top - 16 - ((2200 - (ui.greet.until - now)) / 2200) * 14, 1);
+  const wd = wildById(game.world, mb.id), playing = trek.state === 'social' && trek.pal.id === mb.id;
+  if ((ui.greet && ui.greet.id === mb.id && now < ui.greet.until) || playing) drawMap('HEART', mb.x - 6 + 3 * Math.sin(now / 150), top - 14 - ((now % 900) / 900) * 12, 1);
+  else if (wd && wantsToJoin(wd)) {  // it would like to come along: a heart that stays
+    const b = 2.5 * Math.sin(now / 200);
+    fillCircle(mb.x, top - 9 + b, 10, 'rgba(255,255,255,0.92)'); strokeCircle(mb.x, top - 9 + b, 10, '#e2557a', 1.5); drawMap('HEART', mb.x - 6, top - 15 + b, 1);
+  }
 }
 function roundButton(b, icon, col = 'rgba(242,239,225,0.94)') {
   fillCircle(b.x, b.y + 2, b.r, 'rgba(0,0,0,0.25)'); fillCircle(b.x, b.y, b.r, col); strokeCircle(b.x, b.y, b.r, UI.UI_INK, 1.5);
@@ -1406,7 +1434,8 @@ function renderTrip(now) {
   if (now - ui.tripFade < 500) fillRect(0, 0, W, W, `rgba(16,28,22,${1 - (now - ui.tripFade) / 500})`);
 
   const away = awayCount(t.away) ? t.away : null;
-  if (ui.enc) drawMeet(now);
+  if (t.offer) drawJoin(t.offer, `You beat a wild ${DEX[t.offer.dex].name}.`, 'Take it along?');
+  else if (ui.enc) drawMeet(now);
   else if (ui.tripAsk.startsWith('go:')) {
     const B = AREAS[ui.tripAsk.slice(3)];
     fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
@@ -1425,21 +1454,27 @@ function renderTrip(now) {
   }
 }
 const pathLines = (away) => (away ? away.paths.map((id) => `It found a path to the ${title(AREAS[id].name)}!`) : []);
-const seenLines = (away) => (away && away.seen.length ? [`It saw a wild ${away.seen.slice(0, 3).map((d) => title(DEX[d].name)).join(', ')}.`] : []);
+const seenLines = (away) => [
+  ...(away && away.seen.length ? [`It saw a wild ${away.seen.slice(0, 3).map((d) => title(DEX[d].name)).join(', ')}.`] : []),
+  ...(away && away.friends.length ? [`It played with a wild ${away.friends.slice(0, 3).map((d) => title(DEX[d].name)).join(', ')}.`] : []),
+];
 
 // ---- meeting a wild Pokemon: who it is, how it behaves, what can be done. Nothing happens
 // without a tap here; leaving costs nothing.
-const MEET = { x: 73, y: 150, w: 320, h: 176 }, MEET_A = { x: 89, y: 270, w: 140, h: 44 }, MEET_B = { x: 237, y: 270, w: 140, h: 44 };
+const MEET = { x: 73, y: 126, w: 320, h: 226 }, MEET_A = { x: 89, y: 296, w: 140, h: 44 }, MEET_B = { x: 237, y: 296, w: 140, h: 44 };
+const MEET_C = { x: 89, y: 246, w: 140, h: 44 }, MEET_D = { x: 237, y: 246, w: 140, h: 44 }, MEET_WIDE = { x: 89, y: 246, w: 288, h: 44 };
+const JOIN = { x: 73, y: 132, w: 320, h: 214 }, JOIN_YES = { x: 89, y: 288, w: 150, h: 46 }, JOIN_NO = { x: 247, y: 288, w: 130, h: 46 };
 const MOOD = {
   friendly: { label: 'FRIENDLY', col: '#3f8a5a', say: 'It seems happy to see you.' },
   curious: { label: 'CURIOUS', col: '#4a7fc0', say: 'It watches you with interest.' },
-  territorial: { label: 'TERRITORIAL', col: '#c9632e', say: 'It guards its patch. It will not attack.' },
+  territorial: { label: 'TERRITORIAL', col: '#c9632e', say: 'It guards its patch. Only a fight wins it over.' },
 };
 function drawMeet(now) {
   const x = wildById(game.world, ui.enc.id), p = game.tripPet();
   if (!x || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') return drawWildVs(x, p);
-  const b = MEET, mood = MOOD[x.behavior] || MOOD.curious, th = thumbs.get(x.dex);
+  if (ui.enc.view === 'join') return drawJoin(x, `${DEX[x.dex].name} wants to join you!`, 'It would live in the pasture.');
+  const b = MEET, mood = MOOD[x.behavior] || MOOD.curious, th = thumbs.get(x.dex), F = RULES.explore.friend;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
   fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
   if (th) drawThumb(th, b.x + 12, b.y + 12, 2, false, 72);
@@ -1447,8 +1482,41 @@ function drawMeet(now) {
   text(`Lv.${x.lv}`, b.x + 104, b.y + 40, 1.5, GREY);
   typeChip(x.type, b.x + 160, b.y + 37, 84, 19);
   fillRound(b.x + 104, b.y + 64, textW(mood.label, 1.2) + 18, 19, 9, mood.col); text(mood.label, b.x + 113, b.y + 69, 1.2, '#fff');
-  ctext(mood.say, b.y + 96, 1.25, GREY);
+  if (canBefriend(x)) {  // friendship: of this one, while it is around
+    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; drawMap('HEART', b.x + 226 + i * 22, b.y + 62, 1.5); }
+    g.globalAlpha = 1;
+  }
+  const ready = wantsToJoin(x), at = nowEpoch();
+  ctext(ready ? 'It wants to join you!' : mood.say, b.y + 96, 1.25, ready ? '#e2557a' : GREY);
+  if (ready) button(MEET_WIDE, 'INVITE IT TO JOIN', '#e2557a', 1.7);
+  else if (canBefriend(x)) {
+    const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
+    button(MEET_C, wait ? 'IN A MOMENT' : 'PLAY', wait ? UI.UI_TRACK : '#3f8a5a', wait ? 1.3 : 1.8, wait ? GREY : '#fff');
+    button(MEET_D, '', noFeed ? UI.UI_TRACK : '#d9689a', 1.4);
+    drawIcon(ITEMS.pecha.icon, MEET_D.x + 10, MEET_D.y + 9, 2);
+    text(noFeed && n ? 'ENOUGH' : `GIVE  x${n}`, MEET_D.x + 42, MEET_D.y + 15, 1.4, noFeed ? GREY : '#fff');
+  }
   button(MEET_A, 'BATTLE', UI.UI_BAR_BAD, 1.7); button(MEET_B, 'LEAVE IT', UI.UI_TRACK, 1.6, UI.UI_INK);
+}
+// "take it along?": after a fight it lost, or when it became a friend. Certain with a yes,
+// if there is room; never without one.
+function drawJoin(x, head, sub) {
+  const b = JOIN, th = thumbs.get(x.dex), room = game.roomLeft(), max = RULES.maxOwned;
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
+  fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
+  if (th) drawThumb(th, CX - 36, b.y + 6, 2, false, 72);
+  ctext(head, b.y + 82, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
+  ctext(`Lv.${x.lv}   ${sub}`, b.y + 104, 1.2, GREY);
+  ctext(room > 0 ? `You have ${max - room} of ${max} Pokemon` : `No room: you have ${max} of ${max} Pokemon`, b.y + 126, 1.35, room > 0 ? UI.UI_INK : UI.UI_BAR_BAD);
+  if (room > 0) button(JOIN_YES, 'YES, JOIN US', '#3f8a5a', 1.5); else button(JOIN_YES, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
+  button(JOIN_NO, 'NOT NOW', UI.UI_TRACK, 1.5, UI.UI_INK);
+}
+// YES on a join card: the Pokemon is in the pasture
+function takeIn(id) {
+  const r = game.recruit(id);
+  if (r.error) { toast(r.error); sfx('deny'); return false; }
+  sfx('medal'); toast(`${DEX[r.pet.speciesId].name} joined! It is in the pasture.`);
+  return true;
 }
 // the matchup before a wild fight: the same preview as on the ladder, plus the HP it has left
 function drawWildVs(x, p) {
@@ -1473,7 +1541,21 @@ function meetTap(x, y) {
     startWildFight(wd.id);
     return;
   }
-  if (inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); } else if (inBox(MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); }
+  if (ui.enc.view === 'join') {
+    if (inBox(JOIN_YES, x, y)) { if (takeIn(wd.id)) ui.enc = null; } else if (inBox(JOIN_NO, x, y)) { ui.enc.view = 'card'; sfx('tap'); }
+    return;
+  }
+  if (inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
+  if (inBox(MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); return; }
+  if (wantsToJoin(wd)) { if (inBox(MEET_WIDE, x, y)) { ui.enc.view = 'join'; sfx('tap'); } return; }
+  if (!canBefriend(wd)) return;
+  if (inBox(MEET_C, x, y)) {  // they play: it takes a moment, then the card is back
+    const why = whyCantSocial(game.world, wd.id, nowEpoch());
+    if (why) { toast(why); sfx('deny'); } else if (trek.play(wd.id, millis())) { ui.enc = null; sfx('play'); }
+  } else if (inBox(MEET_D, x, y)) {  // a Pecha Berry from the bag: this tap is the yes
+    const r = game.feedWild(wd.id, 'pecha');
+    if (r.error) { toast(r.error); sfx('deny'); } else { sfx('heart'); toast(r.ready ? `The wild ${DEX[r.dex].name} wants to join you!` : 'It loved the berry!'); }
+  }
 }
 // FIGHT! was tapped: resolved and applied now (wild.js), then played back like a ladder fight
 function startWildFight(id) {
@@ -1481,7 +1563,7 @@ function startWildFight(id) {
   if (r.error) { toast(r.error); sfx('deny'); return; }
   const starts = []; let total = 0;
   for (const e of r.sim.events) { starts.push(total); total += TIMING[MOVES[e.move].kind].end; }
-  ui.bt = { phase: 'fight', wild: true, area, uid: p.uid, me: r.me, foe: r.foe, sim: r.sim, starts, total, won: r.won, reward: r.reward, fainted: r.fainted, hp: r.hp, maxHp: r.maxHp, t0: millis(), clock: 0, last: millis(), fast: false };
+  ui.bt = { phase: 'fight', wild: true, wildId: id, area, uid: p.uid, me: r.me, foe: r.foe, sim: r.sim, starts, total, won: r.won, reward: r.reward, fainted: r.fainted, hp: r.hp, maxHp: r.maxHp, t0: millis(), clock: 0, last: millis(), fast: false };
   ui.enc = null; ui.screen = 'battle';
   getMon(r.foe.dex, false, 'b'); getMon(p.speciesId, p.shiny, 'b');
   sfx('tap');
@@ -1509,6 +1591,10 @@ function tripTap(x, y) {
   if (!t || !p) return;
   if (ui.tripAsk === 'leave') {
     if (inBox(ASK_YES, x, y)) { ui.tripAsk = ''; game.endTrip('home'); goTo('world'); sfx('play'); } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
+    return;
+  }
+  if (t.offer) {  // a beaten one the player hasn't decided about yet
+    if (inBox(JOIN_YES, x, y)) takeIn(t.offer.id); else if (inBox(JOIN_NO, x, y)) { game.declineOffer(); sfx('tap'); }
     return;
   }
   if (ui.enc) return meetTap(x, y);

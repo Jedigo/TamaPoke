@@ -486,8 +486,7 @@ Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild 
   toward the companion; a territorial one keeps to its patch and shows a red "!" when the
   companion is close. It never starts anything.
 - **The companion by itself** looks into rustling grass and walks up to friendly and curious
-  ones to say hello (a heart; nothing else yet). It keeps away from territorial ones and
-  never fights.
+  ones to play (§7h). It keeps away from territorial ones and never fights.
 - **Meeting.** Tapping a wild Pokemon sends the companion over; then a card shows species,
   level, type and behaviour with BATTLE and LEAVE IT. Leaving costs nothing and the Pokemon
   stays around (at least 5 more minutes once looked at).
@@ -499,7 +498,7 @@ Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild 
   closing the app in the middle changes and repeats nothing. Costs 15 energy and 10 food,
   win +10 joy +3 bond, loss -5 joy +1 bond (the ladder's numbers). XP by the wild one's level
   (§5b). The ladder, its stages, records and effort log are not touched.
-- A beaten wild Pokemon is gone (capture: slice 5). One that won stays.
+- A beaten wild Pokemon may be taken along (§7h), else it is gone. One that won stays.
 - **No XP farm:** XP is at most a ladder fight's against that level, drops for wild Pokemon
   more than 5 levels below the companion, every fight costs 15 energy, and an area only
   brings 4-5 wild Pokemon an hour.
@@ -518,8 +517,32 @@ Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild 
 - Nobody watching: no fights, nothing used from the bag. It may look into rustling grass (8% a
   minute): a berry goes into the bag, a Pokemon that came out is listed as "It saw a wild ...".
 
-### 7h. Recruiting, friendship, the full "while you were away"
-NOT BUILT YET (slices 5-6).
+### 7h. Joining: capture and friendship (slice 5, built 2026-12-14)
+Two ways for a wild Pokemon to join, with the same result. No balls, no chances, no minigame.
+
+- **After a won fight** the result card says "The wild RATTATA Lv.2 is beaten", shows XP, HP
+  left and "You have 4 of 6 Pokemon", with CAPTURE and CONTINUE. One of the two has to be
+  tapped. CAPTURE always works if there is room. If the app closes first, the question comes
+  back on the expedition screen; going home lets it go.
+- **Friendship** (friendly and curious ones; territorial ones only through a fight): each wild
+  Pokemon has 0-3 hearts for as long as it is around.
+  - Playing together: +1. It takes 2.6 s on screen and the same Pokemon plays again only
+    after 2 minutes. The companion does it by itself when it walks up to one; PLAY on the
+    meeting card does the same.
+  - A Pecha Berry (GIVE on the card; the tap is the yes): +1, one berry from the bag, at most
+    2 per Pokemon, so at least one play is always needed.
+  - At 3 hearts it wants to join: a heart marker over it, and it stays while the expedition
+    is in its area. The card then offers INVITE IT TO JOIN -> "YES, JOIN US" / "NOT NOW".
+- **What joins:** the species and level that were met, no training, the attacks of that level,
+  needs at 80/80/80/100, in the pasture. The companion stays the companion. It is entered in
+  the Pokedex. A one-type species has its type; a two-type species asks the player (the usual
+  chooser, "later" allowed), whatever type it fought with as a wild Pokemon.
+- **Room:** 6 owned as before, eggs included. Full: "No room: you have 6 of 6 Pokemon". Nobody
+  is released and nothing else stores Pokemon.
+- **Families (PROPOSED default, to be play-tested):** a wild Pokemon may be taken along even if
+  its family is already owned. Eggs keep avoiding every family owned, captured ones included.
+- Nobody watching: friendship may grow by play (6% a minute with one that is around), listed as
+  "It played with a wild ...". Nobody joins, no berry is given, no fight.
 
 ## 8. Roadmap (PROVISIONAL)
 
@@ -529,7 +552,7 @@ NOT BUILT YET (slices 5-6).
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
@@ -545,3 +568,5 @@ The earlier economy-first plan is superseded.
 5. Pets above level 50 (§7a): set them to 50 and keep the old level on record, or leave them?
 6. Dragonair at level 45 (§5b Evolution), the XP curve for top level 50 and the pace targets.
 7. Needs during an expedition (§7e): gentle rules also with the app open, or feeding out there?
+8. Taking along a second Pokemon of a family already owned (§7h): allowed for now.
+9. Friendship numbers (§7h): 3 hearts, 2 minutes between plays, 2 berries at most per Pokemon.

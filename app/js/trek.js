@@ -14,7 +14,7 @@ import { AREAS, standAt, fieldOf } from './areas.js';
 import { walk } from './play.js';
 import { route } from './yardlife.js';
 import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
-import { refreshWild, wildOf, rustlesOf, lookInGrass } from './wild.js';
+import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
 
 const X = () => RULES.explore;
 const UP = { bush: 8, path: 14, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
@@ -59,7 +59,7 @@ export class Trek {
   point(thing, now) {
     if (!thing || !this.a) return false;
     if (this.goal && this.goal.kind === thing.kind && this.goal.id === thing.id) { this.goal.by = 'player'; return true; }
-    if (this.state === 'look') return false;  // let it finish what it is looking at
+    if (this.state === 'look' || this.state === 'social') return false;  // let it finish what it is doing
     return this.go(thing, 'player', now);
   }
   go(thing, by, now) {
@@ -70,6 +70,17 @@ export class Trek {
     const m = thing.kind === 'wild' && this.mobs.get(thing.id);
     if (m) { m.hold = now + 30000; m.state = 'idle'; }  // it waits for the companion
     this.spot = null; this.state = 'walk'; this.mark = by === 'player' ? now + 900 : 0;
+    return true;
+  }
+
+  // The two play together for a moment (wild.js social): by itself when it walked up to a
+  // friendly one, or because the player said PLAY on the meeting card.
+  play(id, now, by = 'player') {
+    const m = this.mobs.get(id), c = X().friend;
+    if (!m || !this.a || this.state === 'social') return false;
+    this.drop(); this.spot = null;
+    this.state = 'social'; this.t = 0; this.pal = { id, by };
+    m.hold = now + c.socialMs + 500; m.hop = now + c.socialMs; m.state = 'idle'; m.greeted = now;
     return true;
   }
 
@@ -116,7 +127,8 @@ export class Trek {
 
   // Advance. Returns what happened: [{kind: 'found', item, n} | {kind: 'empty', by} | {kind: 'look'}
   // | {kind: 'path', to, found, by} | {kind: 'reveal', id, dex, by} | {kind: 'meet', id} | {kind: 'greet', id}
-  // | {kind: 'save'}]. by 'player' on a path or a wild Pokemon means: ask the player what to do.
+  // | {kind: 'social', id, dex, friend, ready, by} | {kind: 'save'}]. by 'player' on a path or a wild Pokemon
+  // means: ask the player what to do.
   update(world, bag, now, dt, nowEpoch) {
     const out = [], a = this.a, c = X();
     if (!a || !world.trip) return out;
@@ -126,6 +138,15 @@ export class Trek {
     a.pose = null;
     // what it was going to is gone (a wild Pokemon left): never mind
     if (this.goal && ((this.goal.kind === 'wild' && !this.mobs.has(this.goal.id)) || (this.goal.kind === 'rustle' && !this.rustles.some((r) => r.id === this.goal.id)))) { this.drop(); this.rest(now); return out; }
+    if (this.state === 'social') {
+      this.t += dt;
+      a.pose = { act: 'hop', t: this.t % 650 };
+      if (this.mobs.has(this.pal.id) && this.t < c.friend.socialMs) return out;
+      const e = social(world, this.pal.id, nowEpoch);
+      if (e) out.push({ ...e, by: this.pal.by });
+      this.rest(now);
+      return out;
+    }
     if (this.state === 'look') {
       this.t += dt;
       a.pose = { act: 'hop', t: this.t % 650 };
@@ -141,7 +162,9 @@ export class Trek {
         out.push(e ? { ...e, by: g.by } : { kind: 'look' });
       } else if (m) {  // a wild Pokemon: sent by the player, the player decides what happens; by itself it just says hello
         m.hold = now + 2500; m.greeted = now;
-        if (g.by === 'player') out.push({ kind: 'meet', id: g.id }); else { m.hop = now + 2500; out.push({ kind: 'greet', id: g.id }); }
+        if (g.by === 'player') out.push({ kind: 'meet', id: g.id });
+        else if (!whyCantSocial(world, g.id, nowEpoch)) { this.play(g.id, now, 'self'); return out; }  // they play
+        else { m.hop = now + 2500; out.push({ kind: 'greet', id: g.id }); }
       } else out.push({ kind: 'look' });
       this.rest(now);
       return out;
