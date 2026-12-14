@@ -3,7 +3,7 @@
 // lists obstacle circles [x, y, r] that pets won't walk through.
 const W = 466, CX = 233, CY = 233;
 
-function rng(seed) {  // mulberry32: deterministic decoration per scene
+export function rng(seed) {  // mulberry32: deterministic decoration per scene
   return () => {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -17,9 +17,9 @@ const rgba = (hex, a) => {
 };
 
 // ---- shape helpers (top-down) ----
-function circle(g, x, y, r, c) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
-function ellipse(g, x, y, rx, ry, c) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
-function speckle(g, r, n, colors, size = 3, area = null) {
+export function circle(g, x, y, r, c) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+export function ellipse(g, x, y, rx, ry, c) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+export function speckle(g, r, n, colors, size = 3, area = null) {
   for (let i = 0; i < n; i++) {
     const x = r() * W, y = r() * W;
     if (area && !area(x, y)) continue;
@@ -27,44 +27,44 @@ function speckle(g, r, n, colors, size = 3, area = null) {
     g.fillRect(Math.round(x), Math.round(y), size, size);
   }
 }
-function tuft(g, x, y, c) {  // little grass tuft
+export function tuft(g, x, y, c) {  // little grass tuft
   g.fillStyle = c;
   g.fillRect(x, y, 2, 5); g.fillRect(x - 3, y + 1, 2, 4); g.fillRect(x + 3, y + 1, 2, 4);
 }
-function flower(g, x, y, petal) {
+export function flower(g, x, y, petal) {
   g.fillStyle = petal;
   g.fillRect(x - 2, y, 2, 2); g.fillRect(x + 2, y, 2, 2); g.fillRect(x, y - 2, 2, 2); g.fillRect(x, y + 2, 2, 2);
   g.fillStyle = '#ffe58a'; g.fillRect(x, y, 2, 2);
 }
-function tree(g, x, y, r, dark, mid, light) {  // round canopy seen from above
+export function tree(g, x, y, r, dark, mid, light) {  // round canopy seen from above
   ellipse(g, x + r * 0.25, y + r * 0.35, r * 1.05, r * 0.95, 'rgba(0,0,0,0.22)');
   circle(g, x, y, r, dark);
   circle(g, x - r * 0.12, y - r * 0.12, r * 0.78, mid);
   circle(g, x - r * 0.3, y - r * 0.32, r * 0.38, light);
 }
-function bush(g, x, y, r, dark, mid) {
+export function bush(g, x, y, r, dark, mid) {
   ellipse(g, x + 2, y + 4, r * 1.1, r * 0.8, 'rgba(0,0,0,0.18)');
   circle(g, x - r * 0.4, y, r * 0.7, dark); circle(g, x + r * 0.4, y, r * 0.7, dark); circle(g, x, y - r * 0.3, r * 0.75, mid);
 }
-function rock(g, x, y, r, c = '#9aa0a8') {
+export function rock(g, x, y, r, c = '#9aa0a8') {
   ellipse(g, x + 2, y + 3, r, r * 0.7, 'rgba(0,0,0,0.2)');
   ellipse(g, x, y, r, r * 0.75, c);
   ellipse(g, x - r * 0.25, y - r * 0.2, r * 0.45, r * 0.3, 'rgba(255,255,255,0.35)');
 }
-function blob(g, x, y, r, c, rr, lumps = 7) {  // organic shape from overlapping circles
+export function blob(g, x, y, r, c, rr, lumps = 7) {  // organic shape from overlapping circles
   circle(g, x, y, r, c);
   for (let i = 0; i < lumps; i++) {
     const a = (i / lumps) * Math.PI * 2 + rr() * 0.5, d = r * (0.45 + rr() * 0.35);
     circle(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, r * (0.45 + rr() * 0.25), c);
   }
 }
-function pond(g, x, y, r, rr, water = '#5aa6d6', deep = '#3f86bd', shore = '#b9d98a') {
+export function pond(g, x, y, r, rr, water = '#5aa6d6', deep = '#3f86bd', shore = '#b9d98a') {
   const s1 = rr(), s2 = rr();
   let k = rng(Math.floor(s1 * 1e9)); blob(g, x, y, r + 7, shore, k);
   k = rng(Math.floor(s1 * 1e9)); blob(g, x, y, r, water, k);
   k = rng(Math.floor(s2 * 1e9)); blob(g, x + 3, y + 3, r * 0.55, deep, k, 5);
 }
-function pine(g, x, y, r) {  // conifer from above: layered stars
+export function pine(g, x, y, r) {  // conifer from above: layered stars
   ellipse(g, x + r * 0.3, y + r * 0.35, r, r * 0.9, 'rgba(0,0,0,0.25)');
   const layer = (rad, c, rot) => {
     g.beginPath();
@@ -93,7 +93,7 @@ function cactus(g, x, y, r) {
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke(); }
   circle(g, x - r * 0.3, y - r * 0.3, r * 0.25, '#ff8fb0');
 }
-function path(g, pts, w, c, edge) {
+export function path(g, pts, w, c, edge) {
   const stroke = (lw, col) => {
     g.beginPath(); g.moveTo(...pts[0]);
     for (let i = 1; i < pts.length - 1; i++) {

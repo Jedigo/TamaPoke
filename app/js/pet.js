@@ -122,6 +122,8 @@ export class Pet {
     this.tiredMin = 0;       // quiet minutes spent tired, so far
     this.waited = 0;         // pasture: minutes wanting the feeder or the pond
     this.engaged = false;    // set by the UI: training, fighting, playing... no dozing off
+    this.away = false;       // set by the Game: it is on an expedition, not in the habitat
+    this.onMinute = null;    // set by the Game: (pet, epoch, live) after each minute of its own clock
   }
 
   // level and XP, training points (see growth.js), ladder stages this pet has beaten,
@@ -179,6 +181,34 @@ export class Pet {
     if (++this.tiredMin >= c.tiredMin) { this.sleeping = true; this.tiredMin = 0; }
   }
 
+  // One minute by the gentle rules: needs stop at RULES.needs.offlineFloor, no mess, no
+  // slip-ups. Every minute the app was closed, and every minute of an expedition, with the
+  // app open too (DESIGN.md §7e). True if the pet was awake.
+  quietMinute() {
+    const E = RULES.energy, F = RULES.needs.offlineFloor;
+    this.ageMinutes++;
+    if (this.isEgg()) {
+      if (this.ageMinutes >= 3) this.hatch();
+      return false;
+    }
+    if (this.sleeping) {
+      this.energy = clamp100(this.energy + E.sleepPerMin);
+      if (this.ageMinutes % 2 === 0) {
+        this.fullness = dropTo(this.fullness, 1, F.fullness);
+        this.joy = dropTo(this.joy, 1, F.joy);
+      }
+      if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+      this.autoSleep();
+      return false;
+    }
+    this.fullness = dropTo(this.fullness, RULES.needs.hungerPerMin, F.fullness);
+    if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
+    this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+    this.joy = dropTo(this.joy, 1, F.joy);
+    this.autoSleep();
+    return true;
+  }
+
   // offline progression: time passed but with mercy - needs stop at RULES.needs.offlineFloor,
   // no slip-ups or runaways while away (Pet::syncClock)
   syncClock(epoch) {
@@ -188,31 +218,11 @@ export class Pet {
     let mins = Math.floor((epoch - seen) / 60);
     if (mins < 2 || this.ceremony !== CER_NONE || this.starterPick) { this.save(); return; }
     if (mins > 14 * 24 * 60) mins = 14 * 24 * 60;
-    const E = RULES.energy, F = RULES.needs.offlineFloor;
     let awake = 0;
     this.engaged = false;
     for (let i = 0; i < mins; i++) {
-      this.ageMinutes++;
-      if (this.isEgg()) {
-        if (this.ageMinutes >= 3) this.hatch();
-        continue;
-      }
-      if (this.sleeping) {
-        this.energy = clamp100(this.energy + E.sleepPerMin);
-        if (this.ageMinutes % 2 === 0) {
-          this.fullness = dropTo(this.fullness, 1, F.fullness);
-          this.joy = dropTo(this.joy, 1, F.joy);
-        }
-        if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
-        this.autoSleep();
-        continue;
-      }
-      awake++;
-      this.fullness = dropTo(this.fullness, RULES.needs.hungerPerMin, F.fullness);
-      if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
-      this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
-      this.joy = dropTo(this.joy, 1, F.joy);
-      this.autoSleep();
+      if (this.quietMinute()) awake++;
+      if (this.onMinute) this.onMinute(this, seen + (i + 1) * 60, false);
     }
     this.poops = Math.max(this.poops, Math.min(3, this.poops + Math.floor(awake / 240)));
     console.log(`offline: ${mins} min applied (lv.${this.level()})`);
@@ -240,6 +250,14 @@ export class Pet {
     if (this.ceremony !== CER_NONE) return;
     if (this.starterPick) return;
     this.lastSeenEpoch = nowEpoch();
+    if (this.away && !this.isEgg()) {  // out exploring: the gentle rules, and the trip's own minute
+      this.quietMinute();
+      if (this.weight > 0 && this.ageMinutes % 3 === 0) this.weight--;
+      this.checkMedals();
+      if (this.onMinute) this.onMinute(this, this.lastSeenEpoch, true);
+      this.save();
+      return;
+    }
     this.ageMinutes++;
     if (this.isEgg()) {
       if (this.ageMinutes >= 3) this.hatch();

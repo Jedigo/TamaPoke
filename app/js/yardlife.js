@@ -10,7 +10,7 @@ import { hungry, dirty, eatMeal, wash } from './pasture.js';
 const EAT_MS = 2500, WASH_MS = 3200, DRINK_MS = 2600;
 
 // straight there, or around things through one spot on the way
-function route(a, [x, y], field) {
+export function route(a, [x, y], field) {
   const free = field.wayIsFree || (() => true);  // around the others too, if there is a way
   if (field.clearPath(a.x, a.y, x, y) && free(a, x, y)) return [{ x, y }];
   let best = null, len = Infinity;

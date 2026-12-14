@@ -404,8 +404,55 @@ Code: `js/items.js` (definitions and pure functions), the BAG app in `js/main.js
 - NOT approved: weight, bag slots, preparing a backpack, currency, shops, crafting, equipment,
   losing items, evolution stones, TMs, type-changing items.
 
-### 7d-7h. Explore app, the forest, encounters, recruiting, exploring while away
-NOT BUILT YET (slices 2-6).
+### 7d. The Explore app and the forest (slice 2 built 2026-12-14: Forest Entrance)
+Code: `js/areas.js` (data), `js/explore.js` (rules), `js/trek.js` (the companion on screen),
+`js/areaart.js` (scenery), the EXPLORE app and the expedition screen in `js/main.js`.
+
+- EXPLORE lists the areas of the destination: found ones with their wild levels and GO, the
+  others as "? ? ?". Any found area is a starting point. With an expedition under way, EXPLORE
+  goes straight back to it. No level is required to enter an area.
+- Only the companion goes. Until it is home the habitat is empty (with a button to the
+  expedition), it can't be swapped, released, trained, sent up the ladder or given the toy, and
+  evolving waits. The others live on in the pasture.
+- The expedition is a third place next to habitat and pasture (swipe, three dots). Its screen is
+  the area itself: area name, HP and energy bars on top; bag, Apps and HOME (with a question) below.
+- An area is data: name, wild levels, obstacles, berry bushes, tall grass, pathways, who lives
+  there, what hidden finds hold. Scenery is drawn in code like the habitat's scenes.
+
+| Area | Wild levels | Inhabitants (weights in `areas.js`) | Bushes |
+|---|---|---|---|
+| Forest Entrance | 1-5 | Caterpie, Weedle, Pidgey, Rattata | 2 Oran, 1 Pecha |
+| Woodland Trail | 5-10 | Oddish, Paras, Metapod, Kakuna, Bellsprout, Pikachu (rare) | 1 Oran, 2 Pecha |
+| Deep Woods | 10-15 | Butterfree, Beedrill, Pidgeotto, Venonat, Scyther (rare) | 1 Sitrus, 2 Oran |
+
+Entrance <-> Trail <-> Deep. Only the Entrance is known at first. Trail and Deep, pathways,
+travel and wild Pokemon: NOT BUILT YET (slices 3-5); their data is already there.
+
+### 7e. Exploring (slice 2, built)
+- **By itself:** the companion wanders, pauses, and every 5-12 s has an idea: a bush with berries
+  (70%) or a patch of tall grass to look at. It walks there, looks, and picks what is there.
+- **Pointing:** tapping a thing sends the companion there next. Tapping the ground does nothing:
+  there is no way to steer it. Tapping the companion pets it, as at home.
+- **Pointing never makes anything:** what a thing holds is decided by `explore.js` alone. A bush
+  gives 1-2 berries, then has none for 90-150 minutes by the clock, whoever is or isn't there.
+  Going home and back, another companion, reloading or tapping again changes nothing.
+- Found items go straight into the bag, with a message ("PIKACHU found an Oran Berry!") and +2 joy.
+- **Endurance:** no timer, no stamina. Energy drains as at home (1 per 3 minutes awake);
+  exploring, looking, picking and going home cost nothing. From 25 the energy bar warns; at 15
+  (where it would doze off) the companion goes home by itself and then sleeps as always. It needs
+  25 energy to set out. HOME ends an expedition at any time.
+- **Needs out there (TEMPORARY DECISION, to be confirmed):** hunger, joy and hygiene follow the
+  gentle "app closed" rules for the whole expedition, also with the app open: they stop at 30, 35
+  and 45, there is no mess and no care mistake. Reason: the companion can't be fed or washed out
+  there, so the normal open-app rules would punish exploring.
+- **Nobody watching** (app closed, or another screen): the same minutes run from the clock. Each
+  minute the companion has a 20% chance to pick a bush that is ready; nothing else yet. What it
+  did is listed once when the expedition is opened again. If it got tired meanwhile it went home
+  at that minute, and the habitat shows what it brought.
+- HP: starts full and is kept with the expedition (nothing changes it until wild fights exist).
+
+### 7f-7h. Connected areas, wild Pokemon, recruiting, discoveries while away
+NOT BUILT YET (slices 3-6).
 
 ## 8. Roadmap (PROVISIONAL)
 
@@ -415,7 +462,7 @@ NOT BUILT YET (slices 2-6).
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app and the Forest Entrance
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
@@ -430,3 +477,4 @@ The earlier economy-first plan is superseded.
 4. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
 5. Pets above level 50 (§7a): set them to 50 and keep the old level on record, or leave them?
 6. Dragonair at level 45 (§5b Evolution), the XP curve for top level 50 and the pace targets.
+7. Needs during an expedition (§7e): gentle rules also with the app open, or feeding out there?

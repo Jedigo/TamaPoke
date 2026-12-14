@@ -251,7 +251,7 @@ test('a new choice of types opens by itself after evolving, once', opt, async ()
 });
 test('the bag: every app tile is on the round screen, the bag lists what is in it and keeps it over a reload', opt, async () => {
   await seed(v3()); await open(); await okNews();
-  const tiles = await ev(`['pasture','bag','gallery','nest','train','battle','card','toy','scenes','settings'].map((id)=>__tp.appSpot(id))`);
+  const tiles = await ev(`['pasture','explore','bag','gallery','nest','train','battle','card','toy','scenes','settings'].map((id)=>__tp.appSpot(id))`);
   for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('bag')); assert.equal(await ev('__tp.ui.screen'), 'bag');
   await tap(233, 424); assert.equal(await ev('__tp.ui.screen'), 'world');
@@ -259,6 +259,39 @@ test('the bag: every app tile is on the round screen, the bag lists what is in i
   await ev(`__tp.ui.screen='bag'`); await sleep(300);
   await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
   assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save6')).v`), 6);
+});
+test('explore: setting out, pointing at a bush, the empty habitat, and coming home', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const p=__tp.game.companion;p.energy=90;p.sleeping=false})()`);
+  const uid = await ev('__tp.game.companionUid'), st = () => ev(`[__tp.ui.screen,__tp.ui.home,__tp.game.world.trip&&__tp.game.world.trip.area,__tp.game.companion.away]`);
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('explore')); assert.equal((await st())[0], 'explore');
+  await tap(200, 181); assert.deepEqual(await st(), ['explore', 'world', null, false], 'an area that was not found can not be chosen');
+  await tap(233, 119); assert.deepEqual(await st(), ['trip', 'trip', 'entrance', true]);
+  assert.equal(await ev('__tp.game.world.trip.hp===__tp.game.companion.stat("hp")'), true);
+  // the ground is not a control: only things can be pointed at
+  await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
+  for (const [x, y] of [[180, 262], [250, 180], [300, 150]]) await tap(x, y);
+  assert.deepEqual(await ev('[__tp.trek.goal,__tp.trek.state]'), [null, 'idle']);
+  await tap(204, 132); assert.deepEqual(await ev('[__tp.trek.goal.id,__tp.trek.goal.by,__tp.trek.state]'), ['e3', 'player', 'walk']);
+  await until('__tp.game.bag.pecha>0', 20000);
+  const got = await ev('__tp.game.bag.pecha'); await tap(204, 132); await sleep(1200); await tap(204, 132);
+  await until(`__tp.trek.goal===null`, 20000); assert.equal(await ev('__tp.game.bag.pecha'), got, 'pointing again gives nothing more');
+  // meanwhile the habitat is empty, and training waits until it is home
+  await ev(`__tp.goTo('world')`); await sleep(200); assert.equal(await ev('__tp.actors.has(' + uid + ')&&__tp.ui.sel'), 0);
+  await tap(233, 300); assert.equal(await ev('__tp.ui.sel'), 0, 'nobody to tap');
+  await tap(233, 234); assert.equal((await st())[0], 'trip', 'GO TO THE EXPEDITION');
+  for (const id of ['train', 'battle', 'toy']) { await ev(`__tp.ui.screen='apps'`); await tap(...await app(id)); assert.deepEqual(await ev('[__tp.ui.screen,!!__tp.ui.train,!!__tp.ui.bt&&__tp.ui.bt.phase==="fight"]'), ['trip', false, false], id); }
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('explore')); assert.equal((await st())[0], 'trip', 'Explore resumes it');
+  await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'world'); await swipe(350, 250, 120, 250); await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'trip', 'the third place');
+  // a reload keeps the expedition going
+  await ev('__tp.game.flush()'); await open(); assert.deepEqual((await st()).slice(2), ['entrance', true]); await ev(`__tp.goTo('trip')`);
+  // home
+  await tap(311, 394); assert.equal(await ev('__tp.ui.tripAsk'), 'leave'); await tap(300, 274); assert.deepEqual([await ev('__tp.ui.tripAsk'), (await st())[2]], ['', 'entrance']);
+  await tap(311, 394); await tap(166, 274);
+  assert.deepEqual(await st(), ['world', 'world', null, false]); assert.deepEqual(await ev('[__tp.game.world.report.reason,__tp.game.world.report.found.pecha]'), ['home', got]);
+  await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
+  await sleep(300); assert.equal(await ev('__tp.actors.has(' + uid + ')'), true, 'it is back in the habitat');
+  await ev('__tp.game.flush()'); await open(); assert.equal(await ev('__tp.game.bag.pecha'), got);
 });
 
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {

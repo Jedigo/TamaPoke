@@ -163,6 +163,22 @@ export const RULES = {
     // up to `gap` levels below the pet, then (wild + gap) / pet level, never under minShare.
     // So a strong pet can't level up on the first forest's weakest inhabitants.
     wildXp: { gap: 5, minShare: 0.25 },
+    // endurance: no timer and no stamina of its own. The companion's energy drains as at home
+    // (energy.drainEveryMin); at homeAt it goes home by itself: the level where it would doze off.
+    startEnergy: 25,     // too tired to set out below this
+    homeAt: 15,          // = sleep.sleepAt
+    lowEnergy: 25,       // the energy bar warns from here
+    // berry bushes: what one picking gives, and how long until it has berries again. The time
+    // runs by the clock whether anybody is there or not, so leaving and coming back, reloading
+    // or tapping again never makes more.
+    bush: { amount: [1, 2], regrowMin: [90, 150] },
+    // what the companion does by itself in a minute nobody watches (app closed, or another
+    // screen): the chance that it picks a bush that is ready. One thing per minute at most.
+    auto: { gather: 0.2 },
+    // on screen: it wanders, pauses, and now and then goes to look at something by itself
+    walkSpeed: 36, ideaSec: [5, 12], pauseSec: [1.2, 4], lookMs: 1300, wanderChance: 0.6,
+    berryIdea: 0.7,      // an idea is a bush with berries this often, else just a look around
+    findJoy: 2,          // a find cheers it up a little; bushes regrow slowly, so it can't be farmed
   },
 
   // ---- save upgrade v3 -> v4 (APPROVED 2026-12-12)

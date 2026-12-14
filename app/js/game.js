@@ -11,6 +11,7 @@ import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.j
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
 import { cleanBag } from './items.js';
+import { newWorld, cleanWorld, startTrip, endTrip, tripMinute } from './explore.js';
 import { pastureMinutes } from './pasture.js';
 
 const SAVE_KEY = 'tp.save6';
@@ -38,6 +39,9 @@ export class Game {
     this.companionUid = 0;  // who lives in the habitat (0 = nobody)
     this.yard = { food: RULES.pasture.meals, seen: 0 };  // feeder, and the pasture's clock (epoch s)
     this.bag = {};       // the shared bag: {itemId: quantity} (items.js)
+    this.world = newWorld();  // what has been explored, and the expedition in progress (explore.js)
+    this.tripVisible = false;  // set by the UI: the expedition is on screen
+    this.tripNews = [];  // what the expedition's own minutes did, for the UI to announce
     this.yardVisible = false;  // set by the UI: the pasture is on screen
     this.hatched = [];   // pets that hatched in the pasture, for the UI to announce
     this.dirty = false;
@@ -47,8 +51,13 @@ export class Game {
   }
 
   newPet() {
-    const p = new Pet(this.player, () => this.save());
+    const p = this.blankPet();
     p.uid = this.player.nextUid++;
+    return p;
+  }
+  blankPet() {
+    const p = new Pet(this.player, () => this.save());
+    p.onMinute = (pet, epoch, live) => this.tripMinute(pet, epoch, live);
     return p;
   }
 
@@ -79,7 +88,7 @@ export class Game {
     if (o) {
       this.player.load(o.player || {});
       this.pets = (o.pets || []).map((po) => {
-        const p = new Pet(this.player, () => this.save());
+        const p = this.blankPet();
         p.load(po);
         if (!p.uid) p.uid = this.player.nextUid++;
         return p;
@@ -88,10 +97,12 @@ export class Game {
       const y = o.yard || {};
       this.yard = { food: Number.isFinite(y.food) ? Math.max(0, Math.min(RULES.pasture.meals, y.food)) : RULES.pasture.meals, seen: y.seen || nowEpoch() };
       this.bag = cleanBag(o.bag);
+      this.world = cleanWorld(o.explore);
     }
     this.explainCombat();
     this.normalize();
     if (!this.pets.length) this.firstEgg();
+    this.restoreTrip();
     if (this.companion) this.companion.begin();
     this.updatePasture();
     this.flush();
@@ -157,7 +168,7 @@ export class Game {
     if (this.wiped) return;  // reset: the page saves once more while it reloads
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
-      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag,
+      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
     }));
     this.dirty = false;
     this.lastWrite = millis();
@@ -211,14 +222,54 @@ export class Game {
     return added;
   }
 
+  // ---- expeditions: only the companion goes, and it stays the companion until it is home
+  tripPet() { return this.world.trip ? this.pets.find((p) => p.uid === this.world.trip.uid) || null : null; }
+  // After loading: an expedition that can't go on (its pet is gone, or isn't the companion)
+  // simply ends at home. The bag and everything found stay.
+  restoreTrip() {
+    const t = this.world.trip;
+    if (!t) return;
+    const p = this.tripPet();
+    if (!p || p.uid !== this.companionUid || p.isEgg()) { this.world.trip = null; return; }
+    p.away = true;
+  }
+  // Returns an error text, or '' when the companion has set out.
+  startTrip(area) {
+    const p = this.companion;
+    if (!p) return 'Choose a companion first';
+    const err = startTrip(this.world, p, area, nowEpoch());
+    if (err) return err;
+    p.away = true; p.waited = 0;
+    this.save();
+    return '';
+  }
+  // reason: 'home' (the player called it), 'tired', 'fainted'. Returns the report.
+  endTrip(reason = 'home', at = nowEpoch()) {
+    const p = this.tripPet(), r = endTrip(this.world, reason, at);
+    if (p) { p.away = false; p.tiredMin = 0; }
+    this.save();
+    return r;
+  }
+  dismissReport() { this.world.report = null; this.save(); }
+  // called by the trip's pet after each minute of its clock (live: not a catch-up)
+  tripMinute(p, epoch, live) {
+    if (!this.world.trip || this.world.trip.uid !== p.uid) return;
+    const e = tripMinute(this.world, p, this.bag, epoch, live && this.tripVisible);
+    if (!e) return;
+    if (e.kind === 'home') { p.away = false; p.tiredMin = 0; }
+    this.tripNews.push(e);
+    this.save();
+  }
+
   // ---- habitat <-> pasture
-  canMove(p) { return !!p && !p.awaitingStarter() && p.ceremony === CER_NONE && !p.evolving(); }
+  canMove(p) { return !!p && !p.away && !p.awaitingStarter() && p.ceremony === CER_NONE && !p.evolving(); }
 
   // Make `p` the companion (null = leave the habitat empty); the previous one goes to the
   // pasture. Nothing about the pets changes. Returns an error string, or '' on success.
   setCompanion(p) {
     const old = this.companion;
     if (p === old) return '';
+    if (this.world.trip) return 'On an expedition: come home first';
     if (p && (p.isEgg() || !this.pets.includes(p))) return 'Wait until it hatches';
     if ((p && !this.canMove(p)) || (old && !this.canMove(old))) return 'Busy right now';
     this.updatePasture();  // the pasture's clock is up to date before anybody joins or leaves

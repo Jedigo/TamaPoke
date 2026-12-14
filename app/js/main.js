@@ -5,7 +5,7 @@
 // hold the selected companion 3 s = release (or the button on any pet's stat card).
 import { DEX, UI, PAL, STR, MEDALS, R_RARO, R_LEGENDARIO } from './data.js';
 import {
-  millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT,
+  millis, timeLeft, CER_NONE, CER_FAREWELL, CER_RUNAWAY, MED_COUNT, PET_TICK_MS,
   MOOD_SLEEPING, MOOD_EATING, MOOD_SAD, EAT_ANIM_MS,
 } from './pet.js';
 import { Game } from './game.js';
@@ -32,7 +32,11 @@ import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
   fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, bubble,
 } from './gfx.js';
-import { contents } from './items.js';
+import { contents, ITEMS } from './items.js';
+import { AREAS, DESTINATIONS } from './areas.js';
+import { whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds } from './explore.js';
+import { Trek } from './trek.js';
+import { areaCanvas, areaAnim, drawBush } from './areaart.js';
 import { audio, sfx } from './audio.js';
 
 window.addEventListener('resize', resize);
@@ -50,8 +54,10 @@ const ui = {
   sel: 0,                 // uid of the pet that was tapped (0 = none: the dock shows)
   feeding: false,         // the care buttons show the foods
   selT0: 0,
-  screen: 'world',        // world (the habitat) | pasture | apps | scenes | nest | gallery | card | settings...
-  home: 'world',          // the place to go back to from the other screens: world | pasture
+  screen: 'world',        // world (the habitat) | pasture | trip | apps | scenes | nest | gallery | card | settings...
+  home: 'world',          // the place to go back to from the other screens: world | pasture | trip (the expedition)
+  tripAsk: '',            // a question on the expedition screen: 'leave'
+  tripSay: '', tripSayUntil: 0, gain: null,
   cardUid: 0,             // whose stat card is open
   type: null,             // the type chooser: {uid, pick, sure, back}
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
@@ -64,14 +70,18 @@ const ui = {
 };
 const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
 const selected = () => petByUid(ui.sel);
-const here = () => (ui.home === 'pasture' ? game.pasture : game.companion ? [game.companion] : []);  // pets on screen
+const here = () => (ui.home === 'pasture' ? game.pasture : game.companion && !game.companion.away ? [game.companion] : []);  // pets on screen
 const inPasture = (p) => p.uid !== game.companionUid;
-function goTo(place) { ui.home = ui.screen = place; closeCare(); }
+function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; closeCare(); }
+// the places one can swipe between: the expedition is the third while there is one
+const places = () => (game.world.trip ? ['world', 'pasture', 'trip'] : ['world', 'pasture']);
 const goHome = () => { ui.screen = ui.home; };
 // Stats, Train, Battle and Toy are about the companion. Without one: off to the pasture to
 // choose (a hint there says how). Returns null then.
-function needCompanion() {
+function needCompanion(awayToo = false) {
   const p = game.companion;
+  // out exploring: it can't train, fight on the ladder or play at home until it is back
+  if (p && p.away && !awayToo) { goTo('trip'); toast(`${petName(p)} is exploring`); return null; }
   if (p && !p.isEgg()) return p;
   if (p) { goTo('world'); toast('It has to hatch first'); return null; }
   goTo('pasture');
@@ -91,7 +101,7 @@ function closeCare() { ui.sel = 0; ui.feeding = false; }
 // a pet stands still while its buttons are open and while it's in the bath
 const held = (p) => ui.sel === p.uid || (!!ui.bath && ui.bath.uid === p.uid);
 // busy with the player or with a friend: it won't doze off in the middle of that
-const isEngaged = (p) => held(p) || playground.busy(p.uid) || meadow.busy(p.uid) || yardLife.busy(p.uid) || (!!ui.train && ui.train.uid === p.uid) ||
+const isEngaged = (p) => p.away || held(p) || playground.busy(p.uid) || meadow.busy(p.uid) || yardLife.busy(p.uid) || (!!ui.train && ui.train.uid === p.uid) ||
   (ui.screen === 'battle' && !!ui.bt && ui.bt.uid === p.uid);
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
@@ -168,7 +178,7 @@ function updatePlay(now) {
   const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
   // places that aren't on screen are paused
-  if (watching('world') && game.companion) {
+  if (watching('world') && game.companion && !game.companion.away) {
     const p = game.companion, a = actorOf(p);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
@@ -430,6 +440,7 @@ function renderPlace(now) {  // the habitat or the pasture
   if (p && p.evolving()) { drawEvolveFX(p, now); return; }
   if (!p) drawDock(now); else if (far) drawVisit(p); else drawCare(p, now);
   if (!p && !game.companion) drawChoose(now);
+  else if (!p && !far && game.companion.away) drawAway(now);
   drawPlaceDots();
   drawCelebration();
   drawOverlays(p);
@@ -453,9 +464,10 @@ function drawDock(now) {
   fillCircle(DOCK_GO.x, DOCK_GO.y, DOCK_GO.r, 'rgba(242,239,225,0.92)');
   emoji(ui.home === 'pasture' ? '🏠' : '🌳', DOCK_GO.x, DOCK_GO.y + 1, 22);
 }
-function drawPlaceDots() {  // which of the two places this is
-  for (const [i, place] of ['world', 'pasture'].entries()) {
-    const x = CX - 8 + i * 16;
+function drawPlaceDots() {  // which of the places this is
+  const all = places();
+  for (const [i, place] of all.entries()) {
+    const x = CX - (all.length - 1) * 8 + i * 16;
     if (ui.home === place) fillCircle(x, 453, 4, '#fff'); else strokeCircle(x, 453, 3.5, 'rgba(255,255,255,0.8)', 1.5);
   }
 }
@@ -474,6 +486,19 @@ function drawChoose(now) {
   ctext('CHOOSE A COMPANION', b.y + 20, 1.9, '#fff');
   const s = 'Everyone is in the pasture', w = textW(s, 1.4) + 24;
   fillRound(CX - w / 2, b.y - 34, w, 24, 12, 'rgba(42,42,54,0.85)'); ctext(s, b.y - 28, 1.4, '#fff');
+}
+// the companion is out exploring: say so, and offer the way there
+function drawAway(now) {
+  const p = game.companion, t = game.world.trip, b = CHOOSE, k = 2 * Math.sin(now / 300);
+  if (!t) return;
+  const th = thumbs.get(p.speciesId);
+  fillCircle(CX, b.y - 86, 36, 'rgba(255,255,255,0.88)'); strokeCircle(CX, b.y - 86, 36, 'rgba(42,42,54,0.7)', 2);
+  if (th) drawThumb(th, CX - 40, b.y - 126, 1.6, false);
+  const s = `${petName(p)} is exploring`, w = textW(s, 1.5) + 24;
+  fillRound(CX - w / 2, b.y - 38, w, 26, 13, 'rgba(42,42,54,0.85)'); ctext(s, b.y - 31, 1.5, '#fff');
+  fillRound(b.x - k, b.y - k, b.w + 2 * k, b.h + 2 * k, 18, '#3f8a5a');
+  strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 15, 'rgba(255,255,255,0.6)');
+  ctext('GO TO THE EXPEDITION', b.y + 12, 1.7, '#fff'); ctext(AREAS[t.area].name, b.y + 33, 1.25, 'rgba(255,255,255,0.85)');
 }
 // a pasture pet was tapped: its name, and what can be done
 const VISIT = { stats: { x: CX - 138, y: 374, w: 92, h: 44 }, choose: { x: CX - 38, y: 374, w: 176, h: 44 } };
@@ -736,6 +761,7 @@ function renderStarterSelect() {
 // ---------------------------------------------------------------- apps grid
 const APPS = [
   { id: 'pasture', label: 'PASTURE', icon: '🌳', col: '#3fa58e' },
+  { id: 'explore', label: 'EXPLORE', icon: '🧭', col: '#3f8a5a' },
   { id: 'bag', label: 'BAG', icon: '🎒', col: '#b0783f' },
   { id: 'gallery', label: 'POKEDEX', icon: '📖', col: '#e8503a' },
   { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
@@ -773,13 +799,14 @@ function appsTap(x, y) {
   if (id === 'pasture') goTo('pasture');
   else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
   else if (id === 'battle' || id === 'card' || id === 'toy' || id === 'train') {
-    const p = needCompanion();
+    const p = needCompanion(id === 'card');
     if (!p) return;
     if (id === 'battle') openBattle();
     else if (id === 'card') openCard(p);
     else if (id === 'toy') { goTo('world'); giveToy(p); }
     else openTraining(p);
-  } else ui.screen = id;
+  } else if (id === 'explore' && game.world.trip) goTo('trip');  // one is going on: back to it
+  else ui.screen = id;
 }
 
 // ---------------------------------------------------------------- bag (the shared inventory)
@@ -1133,6 +1160,198 @@ function battleTap(x, y) {
   bt.fast = !bt.fast;
 }
 
+// ---------------------------------------------------------------- explore: choose where to go
+// The areas found so far, with the level of the wild Pokemon there, and the companion who
+// will go. Any area that was found is a place to start from.
+const areaRow = (i) => ({ x: 83, y: 92 + i * 62, w: 300, h: 54 });
+const EXPLORE_WHO = { x: 113, y: 290, w: 240, h: 44 };
+const title = (s) => s.toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());
+function renderExplore() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  const dest = DESTINATIONS.forest, p = game.companion, found = game.world.areas;
+  ctext('EXPLORE', 30, 2.4, UI.UI_INK);
+  ctext(dest.name, 62, 1.5, '#3f8a5a');
+  dest.areas.forEach((id, i) => {
+    const r = areaRow(i), A = AREAS[id], known = found.includes(id);
+    fillRound(r.x, r.y, r.w, r.h, 14, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
+    if (!known) { text('? ? ?', r.x + 18, r.y + 11, 1.7, GREY); text('not found yet', r.x + 18, r.y + 33, 1.2, GREY); return; }
+    text(A.name, r.x + 16, r.y + 10, 1.6, UI.UI_INK);
+    text(`Wild Lv.${A.levels[0]}-${A.levels[1]}`, r.x + 16, r.y + 33, 1.25, GREY);
+    fillRound(r.x + r.w - 72, r.y + 10, 60, 34, 12, '#3f8a5a'); ctext('GO', r.y + 20, 1.8, '#fff', r.x + r.w - 42);
+  });
+  const b = EXPLORE_WHO;
+  if (!p || p.isEgg()) {
+    fillRound(b.x, b.y, b.w, b.h, 14, UI.UI_BAR_OK); ctext(p ? 'IT HAS TO HATCH FIRST' : 'CHOOSE A COMPANION', b.y + 15, 1.6, '#fff');
+  } else {
+    const th = thumbs.get(p.speciesId), why = whyCantExplore(p);
+    if (th) drawThumb(th, b.x - 16, b.y - 6, 1.2, false, 50);
+    text(`${petName(p).slice(0, 11)} Lv.${p.level()}`, b.x + 44, b.y + 3, 1.5, UI.UI_INK);
+    text('ENERGY', b.x + 44, b.y + 25, 1.15, GREY);
+    fillRound(b.x + 100, b.y + 25, 100, 10, 4, UI.UI_TRACK);
+    if (p.energy > 1) fillRound(b.x + 100, b.y + 25, p.energy, 10, 4, p.energy < RULES.explore.startEnergy ? UI.UI_BAR_BAD : UI.UI_BAR_WARN);
+    ctext(why || 'It explores by itself. Tap things to point them out.', 350, 1.2, why ? UI.UI_BAR_BAD : GREY);
+    if (!why) ctext('It comes home when it gets tired.', 367, 1.2, GREY);
+  }
+  ctext('back', 424, 1.5, GREY);
+}
+function exploreTap(x, y) {
+  const p = game.companion, dest = DESTINATIONS.forest;
+  if ((!p || p.isEgg()) && inBox(EXPLORE_WHO, x, y)) { sfx('tap'); needCompanion(); return; }
+  const i = dest.areas.findIndex((_, k) => inBox(areaRow(k), x, y));
+  if (i < 0) { if (y > 404 || y < 80) goHome(); return; }
+  const id = dest.areas[i];
+  if (!game.world.areas.includes(id)) { toast('Find the way there first'); sfx('deny'); return; }
+  if (!needCompanion()) return;
+  const err = game.startTrip(id);
+  if (err) { toast(err); sfx('deny'); return; }
+  trek.enter(id); goTo('trip'); sfx('play');
+  toast(`${petName(p)} sets out!`);
+}
+
+// ---------------------------------------------------------------- the expedition
+// The area is the screen. The companion explores by itself (trek.js); tapping a thing
+// points it out. Nothing here moves the companion over the ground directly.
+const trek = new Trek();
+const TRIP_BAG = { x: CX - 78, y: 394, r: 23 }, TRIP_HOME = { x: CX + 78, y: 394, r: 23 };
+const ASK_YES = { x: 104, y: 250, w: 124, h: 48 }, ASK_NO = { x: 238, y: 250, w: 124, h: 48 };
+const nowEpoch = () => Math.floor(Date.now() / 1000);
+const itemPhrase = (id, n) => { const nm = title(ITEMS[id].name); return n > 1 ? `${n} ${nm.replace(/y$/, 'ies')}` : `${/^[AEIOU]/.test(nm) ? 'an' : 'a'} ${nm}`; };
+let trekLast = 0;
+function updateTrip(now) {
+  const t = game.world.trip, dt = now - trekLast;
+  trekLast = now;
+  if (!t || !watching('trip')) return;
+  const p = game.tripPet();
+  if (!p) return;
+  if (trek.area !== t.area || !trek.a) trek.enter(t.area);
+  if (ui.tripAsk || (t.away && Object.keys(t.away.items).length)) { trek.a.pose = null; return; }  // a card is open: everything waits
+  for (const e of trek.update(game.world, game.bag, now, dt, nowEpoch())) {
+    if (e.kind === 'found') {
+      toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal');
+      ui.gain = { item: e.item, n: e.n, x: trek.a.x, y: trek.a.y, until: now + 1400 };
+      p.addJoy(RULES.explore.findJoy);
+      game.save();
+    } else if (e.kind === 'empty') {
+      ui.tripSay = '...'; ui.tripSayUntil = now + 1500;
+      if (e.by === 'player') toast('No berries here yet');
+    } else if (e.kind === 'look') { ui.tripSay = ['?', 'Hm?', '♪', '*sniff*', 'Oh!'][rand(5)]; ui.tripSayUntil = now + 1600; }
+  }
+}
+function tripSize(p) {  // the box of the companion's sprite out there: [width, height, scale]
+  const m = monOf(p), s = m ? worldScale(m, true) : 2, idle = m && m.acts[PMD_IDLE];
+  return idle ? [idle.w * s, (idle.base || idle.h) * s, s] : [44, 48, s];
+}
+function drawExplorer(p, a, now) {
+  const m = monOf(p);
+  fillEllipse(a.x, a.y, 16, 5, 'rgba(0,0,0,0.22)');
+  if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); return; }
+  const s = worldScale(m, true);
+  if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, s); }
+  else drawPmd(g, m, PMD_IDLE, a.x, a.y, now, true, false, s);
+  if (p.showHeart()) drawHearts(p, a, now);
+}
+function roundButton(b, icon, col = 'rgba(242,239,225,0.94)') {
+  fillCircle(b.x, b.y + 2, b.r, 'rgba(0,0,0,0.25)'); fillCircle(b.x, b.y, b.r, col); strokeCircle(b.x, b.y, b.r, UI.UI_INK, 1.5);
+  emoji(icon, b.x, b.y + 1, 22);
+}
+function tripBar(x, y, w, share, col, label) {
+  text(label, x, y + 1, 1.05, '#fff');
+  fillRound(x + 20, y, w, 9, 4, 'rgba(255,255,255,0.28)');
+  if (share > 0.02) fillRound(x + 20, y, Math.max(5, w * Math.min(1, share)), 9, 4, col);
+}
+function renderTrip(now) {
+  const t = game.world.trip, p = game.tripPet();
+  if (!t || !p) { ui.home = ui.screen = 'world'; renderPlace(now); return; }
+  if (trek.area !== t.area || !trek.a) trek.enter(t.area);
+  const A = AREAS[t.area], a = trek.a, at = nowEpoch();
+  g.drawImage(areaCanvas(t.area), 0, 0);
+  areaAnim(t.area, g, now);
+  // the things of the area and the companion, nearest last
+  const list = A.bushes.map((b) => ({ y: b.y, draw: () => drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.id === b.id && now < trek.mark) }));
+  list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
+  list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
+  drawLighting(g, now, sceneHour(), false);
+
+  // over the lighting: what the player pointed at, what it says, what it found
+  const [, tall] = tripSize(p), top = a.y - tall - 4;
+  if (trek.goal && trek.goal.by === 'player') {
+    const gx = trek.goal.x, gy = trek.goal.y - 44 + 3 * Math.sin(now / 160);
+    fillTri(gx - 8, gy, gx + 8, gy, gx, gy + 11, '#fff'); fillTri(gx - 5, gy + 1.5, gx + 5, gy + 1.5, gx, gy + 8, UI.UI_BAR_WARN);
+  }
+  if (timeLeft(ui.tripSayUntil)) bubble(ui.tripSay, a.x, top);
+  if (ui.gain && now < ui.gain.until) {
+    const k = 1 - (ui.gain.until - now) / 1400, gx = ui.gain.x, gy = ui.gain.y - tall - 20 - k * 26;
+    fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); drawIcon(ITEMS[ui.gain.item].icon, gx - 12, gy, 2);
+    if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 6, 1.4, '#fff');
+  }
+
+  // top: clock, where this is, HP and energy
+  const clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  ctext(clock, 24, 2.4, 'rgba(0,0,0,0.35)', CX + 1.5); ctext(clock, 22, 2.4, '#fff');
+  const nw = textW(A.name, 1.45) + 22;
+  fillRound(CX - nw / 2, 47, nw, 21, 10, 'rgba(30,50,40,0.6)'); ctext(A.name, 52, 1.45, '#fff');
+  const hpMax = maxHp(p), hp = Math.min(t.hp, hpMax) / hpMax, low = p.energy <= RULES.explore.lowEnergy;
+  fillRound(CX - 104, 72, 208, 17, 8, 'rgba(30,50,40,0.6)');
+  tripBar(CX - 96, 76, 70, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD, 'HP');
+  tripBar(CX + 6, 76, 70, p.energy / 100, low ? (Math.floor(now / 350) % 2 ? UI.UI_BAR_BAD : '#ffb0a0') : UI.UI_BAR_WARN, 'EN');
+  if (low) { const s = 'Getting tired: it will head home soon'; const w = textW(s, 1.2) + 20; fillRound(CX - w / 2, 93, w, 18, 9, 'rgba(160,50,40,0.8)'); ctext(s, 97, 1.2, '#fff'); }
+
+  // bottom: the bag, Apps, going home
+  roundButton(TRIP_BAG, '🎒'); roundButton(TRIP_HOME, '🏠');
+  fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)'); fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1'); strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
+  for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
+  drawPlaceDots();
+
+  const away = t.away && Object.keys(t.away.items).length ? t.away : null;
+  if (ui.tripAsk === 'leave') {
+    fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
+    fillRound(84, 150, 298, 166, 18, '#fff'); strokeRound(84, 150, 298, 166, 18, UI.UI_INK);
+    ctext('GO HOME?', 168, 2.2, UI.UI_INK);
+    ctext('What you found stays in the bag.', 200, 1.3, GREY); ctext('The paths you found stay open.', 218, 1.3, GREY);
+    button(ASK_YES, 'GO HOME', '#3f8a5a', 1.7); button(ASK_NO, 'STAY', UI.UI_TRACK, 1.7, UI.UI_INK);
+  } else if (away) {
+    foundCard('WHILE YOU WERE AWAY', [`${petName(p)} kept exploring.`], away.items);
+  }
+}
+// a small card listing things found: on the expedition (what happened meanwhile) and at home
+function foundCard(head, lines, items) {
+  const ids = Object.keys(items).filter((id) => ITEMS[id]), h = 122 + lines.length * 20 + (ids.length ? 50 : 0), y = CY - h / 2;
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
+  fillRound(78, y, 310, h, 18, 'rgba(255,255,255,0.97)'); strokeRound(78, y, 310, h, 18, UI.UI_INK);
+  ctext(head, y + 18, 1.8, UI.UI_INK);
+  lines.forEach((l, i) => ctext(l, y + 50 + i * 20, 1.35, i ? GREY : UI.UI_INK));
+  const iy = y + 58 + lines.length * 20, step = 78, x0 = CX - ((ids.length - 1) * step) / 2;
+  ids.forEach((id, i) => { drawIcon(ITEMS[id].icon, x0 + i * step - 30, iy, 3); text(`x${items[id]}`, x0 + i * step + 10, iy + 10, 1.7, UI.UI_INK); });
+  ctext('tap to continue', y + h - 26, 1.3, UI.UI_TRACK);
+}
+// the companion is home again: why, how long it was out, what it brought
+function drawReport() {
+  const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
+  const why = { tired: 'It got tired and came home to rest.', fainted: 'It fainted, but it is fine now.', home: 'You called it home.' }[r.reason] || '';
+  const n = Object.values(r.found).reduce((x, v) => x + v, 0);
+  foundCard(`${name} IS HOME`, [why, `${r.mins} min in the ${title(AREAS[r.area].name)}`, n ? 'It brought:' : 'It found nothing this time.'], r.found);
+}
+function tripTap(x, y) {
+  const t = game.world.trip, p = game.tripPet(), now = millis();
+  if (!t || !p) return;
+  if (ui.tripAsk === 'leave') {
+    if (inBox(ASK_YES, x, y)) { ui.tripAsk = ''; game.endTrip('home'); goTo('world'); sfx('play'); } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
+    return;
+  }
+  if (t.away && Object.keys(t.away.items).length) { clearAway(game.world); game.save(); sfx('tap'); return; }
+  if (Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); ui.screen = 'apps'; return; }
+  if (Math.hypot(x - TRIP_BAG.x, y - TRIP_BAG.y) <= TRIP_BAG.r + 6) { sfx('tap'); ui.screen = 'bag'; return; }
+  if (Math.hypot(x - TRIP_HOME.x, y - TRIP_HOME.y) <= TRIP_HOME.r + 6) { sfx('tap'); ui.tripAsk = 'leave'; return; }
+  const a = trek.a, [w, h] = tripSize(p);
+  if (a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too
+    if (p.caress() || p.showHeart()) sfx('heart');
+    return;
+  }
+  const thing = trek.thingAt(x, y);
+  if (!thing) return;  // the ground: nothing. It finds its own way.
+  if (trek.point(thing, now)) { sfx('tap'); ui.tripSay = '!'; ui.tripSayUntil = now + 900; }
+}
+
 // ---------------------------------------------------------------- scenes picker
 const sceneRect = (i) => ({ x: 63 + (i % 3) * 116, y: 92 + Math.floor(i / 3) * 112, s: 96 });
 function renderScenes() {
@@ -1468,8 +1687,9 @@ function cardTap(x, y) {
   if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
   if (ui.cardPage === 3 && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
   goHome();
-  if (ui.cardPage === 2 && inBox(TRAIN_BTN, x, y)) { if (inPasture(p)) makeCompanion(p); else openTraining(p); }
+  if (ui.cardPage === 2 && inBox(TRAIN_BTN, x, y)) { if (p.away) toast('It trains when it is home'); else if (inPasture(p)) makeCompanion(p); else openTraining(p); }
   else if (ui.cardPage === 4 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+    if (p.away) { toast('It can evolve when it is home'); return; }
     if (inPasture(p)) { toast('Make it your companion first'); return; }
     goTo('world');
     openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
@@ -1512,8 +1732,8 @@ function renderCapNews() {
     ctext(`Above Lv.${top}: nothing was taken away.`, 226, 1.35, UI.UI_BAR_BAD);
     above.slice(0, 3).forEach((e, i) => ctext(`${e.name || DEX[e.dex].name} stays Lv.${e.lv}`, 246 + i * 18, 1.35, UI.UI_INK));
   } else ['Dragonair now evolves at Lv.45.', 'Your records and unlocks are the same.'].forEach((l, i) => ctext(l, 232 + i * 20, 1.4, GREY));
-  ctext('There is a BAG in Apps now, for the', 304, 1.3, GREY);
-  ctext('berries found on expeditions (soon).', 322, 1.3, GREY);
+  ctext('New in Apps: EXPLORE, to go on an', 304, 1.3, GREY);
+  ctext('expedition, and the BAG for what you find.', 322, 1.3, GREY);
   fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
   ctext('OK', 378, 2.2, '#fff');
 }
@@ -1615,6 +1835,8 @@ function render(now) {
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'bag') renderBag();
+  else if (ui.screen === 'explore') renderExplore();
+  else if (ui.screen === 'trip') renderTrip(now);
   else if (ui.screen === 'train') renderTrainMenu();
   else if (ui.screen === 'battle') renderBattle(now);
   else if (ui.screen === 'type' && ui.type) renderType();
@@ -1624,6 +1846,7 @@ function render(now) {
   else if (ui.screen === 'card') renderCard(now);
   else if (ui.screen === 'settings') renderSettings();
   else renderPlace(now);
+  if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   if (timeLeft(ui.toastUntil)) {
     const w = textW(ui.toast, 1.7) + 28;
     fillRound(CX - w / 2, 54, w, 32, 16, 'rgba(42,42,54,0.9)');
@@ -1702,6 +1925,7 @@ function worldTap(x, y) {
   }
   if (!p && dockTap(x, y)) return;
   if (!p && !game.companion) { if (inBox(CHOOSE, x, y)) { sfx('tap'); goTo('pasture'); } return; }
+  if (!p && game.companion.away) { if (inBox(CHOOSE, x, y)) { sfx('tap'); goTo('trip'); } return; }
   const hit = petAt(x, y);
   if (hit) {
     if (hit.isEgg()) { hit.eggTap(); sfx('tap'); openCare(hit); return; }
@@ -1724,7 +1948,10 @@ function onTap(x, y) {
   }
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
+  if (game.world.report && ui.screen === ui.home) { game.dismissReport(); sfx('tap'); return; }
   switch (ui.screen) {
+    case 'explore': return exploreTap(x, y);
+    case 'trip': return tripTap(x, y);
     case 'apps': return appsTap(x, y);
     case 'bag': return bagTap(x, y);
     case 'train': return trainMenuTap(x, y);
@@ -1756,7 +1983,8 @@ function onSwipe(dir) {  // dir +1 = right
   if (game.starterPet() || game.player.news || ui.train) return;
   if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
   if (ui.screen === ui.home) {
-    if (!game.activeCeremony()) goTo(ui.home === 'world' ? 'pasture' : 'world');
+    const all = places(), i = Math.max(0, all.indexOf(ui.home));
+    if (!game.activeCeremony() && !ui.tripAsk) goTo(all[(i + (dir > 0 ? -1 : 1) + all.length) % all.length]);
     return;
   }
   if (ui.screen !== 'gallery') { goHome(); return; }
@@ -1818,7 +2046,8 @@ const holdingRelease = () => !!touch && !touch.held && !ui.confirmUntil && onRel
 function checkHold(now) {  // 3 s = release dialog
   if (ui.screen === 'card' && ui.cardPage === 0 && RULES.allowRelease && holdingRelease()) {
     const p = cardPet();
-    if (now - touch.t0 > HOLD_MS && p && !p.isEgg() && !p.ceremony && !p.evolving()) { ui.confirmUntil = now + 10000; touch.held = true; }
+    if (now - touch.t0 > HOLD_MS && p && p.away) { toast('It is on an expedition'); touch.held = true; }
+    else if (now - touch.t0 > HOLD_MS && p && !p.isEgg() && !p.ceremony && !p.evolving()) { ui.confirmUntil = now + 10000; touch.held = true; }
     return;
   }
   if (!touch || touch.held || touch.stroked || ui.screen !== 'world' || ui.train) return;
@@ -1856,7 +2085,10 @@ function frame() {
   const now = millis();
   for (const p of game.pets) p.engaged = isEngaged(p);
   game.yardVisible = watching('pasture') && !document.hidden;
+  game.tripVisible = watching('trip') && !document.hidden;
   game.update(now);
+  for (const e of game.tripNews.splice(0)) if (e.kind === 'home') { sfx('play'); if (ui.home === 'trip') goTo('world'); }
+  if (ui.home === 'trip' && !game.world.trip) goTo('world');
   if (ui.sel && !petByUid(ui.sel)) ui.sel = 0;
   for (const uid of actors.keys()) if (!petByUid(uid)) actors.delete(uid);
   if (touch) ui.lastTouch = now;
@@ -1865,6 +2097,7 @@ function frame() {
   for (const p of game.hatched.splice(0)) toast(`${petName(p)} hatched in the pasture!`);
   offerType();
   updatePlay(now);
+  updateTrip(now);
   render(now);
   requestAnimationFrame(frame);
 }
@@ -1879,7 +2112,8 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 game.load();
-window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot };
+setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
+window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);
