@@ -12,6 +12,7 @@ This project is not affiliated with or endorsed by any of those companies.
 | Resource | Source | Use in the project |
 |---|---|---|
 | **All sprites** (idle, walk, sleep, eat, hurt, attack…) | [PMD Sprite Collaboration (PMDCollab/SpriteCollab)](https://github.com/PMDCollab/SpriteCollab) | Mystery-Dungeon-style animated sprites used everywhere: main screen, stat card, minigame, and the Pokédex grid + detail view |
+| **Emotion portraits** (40×40, up to 16 emotions per species, normal and shiny) | [PMD Sprite Collaboration (PMDCollab/SpriteCollab)](https://github.com/PMDCollab/SpriteCollab), `portrait/` | Web app: what a Pokémon feels, shown in a small bubble and on the cards of wild Pokémon. Unchanged pixel art, repacked by `tools/pack_portraits.py` |
 | **Gen 1 base stats** | [PokéAPI](https://pokeapi.co) | Real ATK/DEF/SPD/HP for each species |
 
 The **SpriteCollab** sprites are the work of its community of artists under their
@@ -19,6 +20,12 @@ own terms (Creative Commons Attribution-NonCommercial 4.0). Per-species/per-auth
 credit is in the original repository's
 [tracker.json](https://github.com/PMDCollab/SpriteCollab/blob/master/tracker.json).
 Huge thanks to that whole community for an enormous amount of work.
+
+The **emotion portraits** come from the same collection under the same licence
+(CC BY-NC 4.0). Their authors, per Pokédex number, are listed in
+[`app/portrait-credits.txt`](app/portrait-credits.txt), which is generated from the
+upstream credits files and is published together with the web app. No portrait was
+edited, recoloured or generated: a species without a given emotion simply doesn't show it.
 
 > **Important if you reuse this repo:** the packaged sprite files
 > (`tools/sdcard/mons/*.bin`) are derived from the sources above. Don't

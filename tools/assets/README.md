@@ -12,6 +12,7 @@ Dos formatos conviven en la microSD (`/mons/`), ambos derivados de PMD SpriteCol
 | Formato | Script | Fuente | Qué es |
 |---|---|---|---|
 | **TPK2** `pNNN.bin` / `psNNN.bin` | `pack_pmd.py` | [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) (CC BY-NC) | Animaciones multi-acción (idle, walk, sleep, eat, hurt, attack, gestos) — usadas en **todo**: pantalla principal y **Pokédex / galería** |
+| **TPF1** `fNNN.bin` / `fsNNN.bin` | `pack_portraits.py` | [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) `portrait/` (CC BY-NC) | Retratos de emociones 40×40 (hasta 16 por especie), colores originales RGB888; de momento solo los usa la web app |
 | **TPTH** `thumbs.bin` | `make_thumbs.py` | (deriva de los TPK2) | Miniaturas 40×40 de la galería |
 
 ```bash

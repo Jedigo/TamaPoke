@@ -1,0 +1,158 @@
+Emotion portraits: PMD Sprite Collaboration (PMDCollab/SpriteCollab)
+https://github.com/PMDCollab/SpriteCollab  -  https://sprites.pmdcollab.org
+Licence: Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0)
+Unchanged pixel art, repacked for this app. Authors per Pokedex number, as listed
+in the upstream credits files (CHUNSOFT = the original Mystery Dungeon games;
+a number is the Discord id of an author who gave no name).
+
+001: CHUNSOFT, ShyStarryRain
+002: CHUNSOFT, Emmuffin, Moo
+003: CHUNSOFT, 276175146304405514, G〜, Moo, Emboarger
+004: CHUNSOFT, Emboarger, baronessfaron, Moo, Morei
+005: CHUNSOFT, 0palite, ShyStarryRain
+006: CHUNSOFT, 0palite, Adrian, SuperFabbioGuy, Morei
+007: CHUNSOFT, Moo, Morei, ShyStarryRain
+008: CHUNSOFT, Emmuffin
+009: CHUNSOFT, Emmuffin, Top_Kec
+010: CHUNSOFT, Frostdrop1, baronessfaron, Some_Shinx
+011: CHUNSOFT, Emboarger, baronessfaron, Blanky, Tacocoa, Morei, Magu
+012: CHUNSOFT, Emmuffin, Anonymous
+013: CHUNSOFT, Novie, ShyStarryRain
+014: CHUNSOFT, Caitemis, Tacocoa, bwappi
+015: CHUNSOFT, Fable, Tacocoa, 299261889169588246
+016: CHUNSOFT, JFain, Tacocoa, Noo
+017: CHUNSOFT, Tainted#3886, Moo, bwappi
+018: CHUNSOFT, FalafelPorpoise, Tacocoa, bwappi
+019: CHUNSOFT, Frostdrop1, ShyStarryRain
+020: CHUNSOFT, G〜, baronessfaron, Tacocoa
+021: CHUNSOFT, Blanky, Cloudy, Anonymous, JustAGunk
+022: CHUNSOFT, Caitemis, Anonymous
+023: CHUNSOFT, drawsstuff, Fearless-Quit, TawnySoup, Morei, G〜, baronessfaron
+024: CHUNSOFT, drawsstuff, Noo, Emmuffin, Moo
+025: CHUNSOFT, Moo, Morei, Emmuffin
+026: CHUNSOFT, C_Pariah, 3Monika4, G〜
+027: CHUNSOFT, Vex, ShyStarryRain, Tacocoa
+028: CHUNSOFT, XModxGodX, Okami, Tacocoa, Morei
+029: CHUNSOFT, JFain, Fearless-Quit, Anonymous
+030: CHUNSOFT, TawnySoup, Tacocoa, Morei
+031: CHUNSOFT, Emboarger, TawnySoup, Emmuffin
+032: CHUNSOFT, JFain, Tacocoa
+033: CHUNSOFT, JustAGunk, Anonymous
+034: CHUNSOFT, JFain, Emboarger, Lovi, Noo
+035: CHUNSOFT, estelstarlight, Tacocoa, Emboarger, 3Monika4, bwappi
+036: CHUNSOFT, jackolanternjackalope, Estelarists, Tacocoa, Morei, ShyStarryRain
+037: CHUNSOFT, Lovi, baronessfaron
+038: CHUNSOFT, baronessfaron, Lovi, Meganai, Emboarger
+039: CHUNSOFT, Mojo, Emboarger, Lovi
+040: CHUNSOFT, gromchurch, Emboarger, Estelarists, Gayschlatt
+041: CHUNSOFT, fledermaus, Tacocoa
+042: CHUNSOFT, JFain, Tacocoa, Morei
+043: CHUNSOFT, Felis-Licht, ShyStarryRain, Anonymous, Emboarger
+044: CHUNSOFT, chikorene, Emmuffin
+045: CHUNSOFT, Tacocoa
+046: CHUNSOFT, jackolanternjackalope, G〜, bwappi, Moo, Morei
+047: CHUNSOFT, ShyStarryRain
+048: CHUNSOFT, Blanky, Tacocoa
+049: CHUNSOFT, skygummi, Mooncaller, Anonymous
+050: CHUNSOFT, Estelarists, FlowerSnek, Morei, Tacocoa, JustAGunk
+051: CHUNSOFT, Estelarists, Tacocoa
+052: CHUNSOFT, PhillipsYoung, RaoKurai, 299261889169588246, Morei
+053: CHUNSOFT, baronessfaron, Emmuffin, RaoKurai, Morei
+054: CHUNSOFT, Felis-Licht, Morei, silverfox88
+055: CHUNSOFT, JFain, Caitemis, Anonymous
+056: CHUNSOFT, baronessfaron, Moo, Morei
+057: CHUNSOFT, Moo
+058: CHUNSOFT, Deltex12, LT, Tacocoa, Waffluffe, Emmuffin
+059: CHUNSOFT, baronessfaron, Tacocoa
+060: CHUNSOFT, Axcel, Anonymous
+061: CHUNSOFT, JFain, Magu
+062: CHUNSOFT, Magu, JustAGunk, Prismatic
+063: CHUNSOFT, JFain, cosmosully, Tacocoa, Noo
+064: CHUNSOFT, 0palite, baronessfaron, Tacocoa, Morei, Emmuffin
+065: CHUNSOFT, Estelarists, Audino, Morei
+066: CHUNSOFT, Felis-Licht, Morei, Emmuffin
+067: CHUNSOFT, JFain, Moo
+068: CHUNSOFT, Prismatic
+069: CHUNSOFT, 436940337865293834, baronessfaron, Tacocoa, Morei
+070: CHUNSOFT, G〜
+071: CHUNSOFT, Caitemis
+072: CHUNSOFT, Caitemis, brookriver, Tacocoa, Morei, G〜
+073: CHUNSOFT, Tacocoa
+074: CHUNSOFT, JustAGunk, Moo, Emmuffin
+075: CHUNSOFT, Tainted#3886, Moo
+076: CHUNSOFT, baronessfaron, Tacocoa
+077: CHUNSOFT, deltaflare, baronessfaron, Anonymous
+078: CHUNSOFT, deltaflare, baronessfaron, Tacocoa, G〜
+079: CHUNSOFT, 136619914512433152, Morei, Tacocoa, ShyStarryRain
+080: CHUNSOFT, Caitemis, Tacocoa, Morei, JustAGunk
+081: CHUNSOFT, Fearless-Quit, Emboarger, RaoKurai
+082: CHUNSOFT, SirViolet, Tacocoa, Morei
+083: CHUNSOFT, Noo, Lovi
+084: CHUNSOFT, Ray2064, Anonymous
+085: CHUNSOFT, Top_Kec, Anonymous
+086: CHUNSOFT, baronessfaron, Tacocoa, Morei, Emmuffin
+087: CHUNSOFT, Blanca, Tacocoa, Morei, bwappi
+088: CHUNSOFT, Caitemis
+089: CHUNSOFT, Tacocoa, G〜
+090: CHUNSOFT, Emmuffin
+091: CHUNSOFT, Tacocoa, Emmuffin
+092: CHUNSOFT, JFain, Prismatic, El_Pangoro_Parse
+093: CHUNSOFT, PhillipsYoung, Moo, Morei
+094: CHUNSOFT, Some_Shinx, PhillipsYoung, baronessfaron
+095: CHUNSOFT, baronessfaron, radpeepo, Moo
+096: CHUNSOFT, Caitemis, drawsstuff, G〜, Moo, JustAGunk
+097: CHUNSOFT, Caitemis, Lovi, Morei
+098: CHUNSOFT, 967585139485999154, G〜
+099: CHUNSOFT, baronessfaron
+100: CHUNSOFT, JFain, Tacocoa, Noo
+101: CHUNSOFT, PhillipsYoung, G〜, Tacocoa
+102: CHUNSOFT, Tacocoa
+103: CHUNSOFT, bwappi, Tacocoa
+104: CHUNSOFT, Felis-Licht, Morei, Emmuffin, Noo
+105: CHUNSOFT, JFain, Emmuffin, Moo
+106: CHUNSOFT, Tainted#3886, G〜, Tacocoa, Morei
+107: CHUNSOFT, Tacocoa
+108: CHUNSOFT, Shitpost_Sunkern, Anonymous
+109: CHUNSOFT, Caitemis, Tacocoa
+110: CHUNSOFT, Prismatic
+111: CHUNSOFT, chikorene
+112: CHUNSOFT, JFain, PhillipsYoung, Tacocoa, Emboarger
+113: CHUNSOFT, Mojo, Tacocoa, Morei
+114: CHUNSOFT, JFain, Morei, Anonymous
+115: CHUNSOFT, Top_Kec, Lovi
+116: CHUNSOFT, frostibirb, Blanky, Emmuffin, Magu
+117: CHUNSOFT, Tacocoa
+118: CHUNSOFT, baronessfaron, Tacocoa, Emmuffin
+119: CHUNSOFT, Tacocoa, Emmuffin
+120: CHUNSOFT, JustAGunk, Anonymous
+121: CHUNSOFT, Anonymous
+122: CHUNSOFT, Lovi
+123: CHUNSOFT, Noo, G〜
+124: CHUNSOFT, Tacocoa, ShyStarryRain
+125: CHUNSOFT, Coksi, Prismatic
+126: CHUNSOFT, Caitemis, Tacocoa
+127: CHUNSOFT, Tacocoa
+128: CHUNSOFT, Emmuffin, Tacocoa
+129: CHUNSOFT, JemDragons, Tacocoa
+130: CHUNSOFT, G〜, baronessfaron, Magu
+131: CHUNSOFT, C_Pariah, silverfox88, RaoKurai, Morei, Deeshura
+132: CHUNSOFT, 787048769883602956, ShyStarryRain
+133: CHUNSOFT, Lovi, Morei
+134: CHUNSOFT, baronessfaron, Tacocoa, Emboarger, Morei
+135: CHUNSOFT, "motherhenna(Helen)", Morei, Vynnyal, baronessfaron, ShyStarryRain, Tacocoa
+136: CHUNSOFT, LegendaryPhoenix, baronessfaron, Vynnyal, ShyStarryRain, Tacocoa
+137: CHUNSOFT, Mojo, Emmuffin, Tacocoa, Morei
+138: CHUNSOFT, Frostdrop1, Lovi, Morei
+139: CHUNSOFT, Tacocoa
+140: CHUNSOFT, Frostdrop1, G〜, Tacocoa, Morei, silverfox88
+141: CHUNSOFT, G〜
+142: CHUNSOFT, Caitemis, Tacocoa
+143: CHUNSOFT, NOLASMOR, Emboarger, El_Pangoro_Parse
+144: CHUNSOFT, Lovi
+145: CHUNSOFT, Tacocoa
+146: CHUNSOFT, Tacocoa
+147: CHUNSOFT, frostibirb, Estelarists, Lovi, Emmuffin, ShyStarryRain
+148: CHUNSOFT, Emmuffin, Lovi
+149: CHUNSOFT, "motherhenna(Helen)", Emboarger, AlexGroeger, Prismatic
+150: CHUNSOFT, baronessfaron, Anonymous, Noo, Cloudy
+151: CHUNSOFT, Mojo, G〜, baronessfaron, Anonymous, 299261889169588246

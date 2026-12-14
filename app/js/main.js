@@ -30,7 +30,7 @@ import {
 } from './scenes.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
-  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, bubble,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, bubble, drawPixels,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
@@ -40,6 +40,7 @@ import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
 import { audio, sfx } from './audio.js';
+import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
 
 window.addEventListener('resize', resize);
 
@@ -66,6 +67,7 @@ const ui = {
   cardUid: 0,             // whose stat card is open
   type: null,             // the type chooser: {uid, pick, sure, back}
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
+  faces: { dex: 25, shiny: false, pick: 0 },  // the portrait preview (Settings)
   cardPage: 0, resetArmedUntil: 0,
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
@@ -126,11 +128,30 @@ function getMon(dex, shiny, prefix = 'p') {  // prefix 'b' = right-facing battle
   if (m === undefined) {
     monCache.set(key, 'loading');
     PmdMon.fetch(dex, shiny, prefix).then((mm) => monCache.set(key, mm));
+    getFace(dex, shiny);  // its portraits come along, so they are cached for offline use like the sprites
     return null;
   }
   return m === 'loading' ? null : m;
 }
 const monOf = (p) => (p.isEgg() ? null : getMon(p.speciesId, p.shiny));
+// emotion portraits (faces.js): one small file per species, fetched once. A failed fetch
+// (offline, never seen) is tried again later; until then callers show the symbol alone.
+const faceCache = new Map();  // "25" / "25s" -> FaceSet (or null while loading)
+function getFace(dex, shiny) {
+  const key = `${dex}${usesShinyFaces(dex, shiny) ? 's' : ''}`, f = faceCache.get(key);
+  if (f === undefined || (f && f.failed && millis() - f.at > 30000)) {
+    faceCache.set(key, null);
+    FaceSet.fetch(dex, shiny).then((fs) => { fs.at = millis(); faceCache.set(key, fs); });
+    return null;
+  }
+  return f && f.loaded ? f : null;
+}
+// one portrait, s screen px per pixel, on whole device pixels so it stays crisp
+function drawFace(dex, shiny, name, x, y, s = 1) {
+  const fs = getFace(dex, shiny), c = fs && fs.canvas(name);
+  if (c) drawPixels(c, x, y, c.width * s, c.height * s);
+  return !!c;
+}
 const evoFrom = new Map();  // uid -> previous form's PmdMon during the evolution flicker
 
 // ---------------------------------------------------------------- actors (pets in the world)
@@ -2090,16 +2111,20 @@ function renderSettings() {
   ctext(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 110, 5, UI.UI_INK);
   fillRound(113, 200, 240, 52, 12, audio.enabled ? UI.UI_BAR_OK : UI.UI_TRACK);
   ctext(audio.enabled ? STR.SND_ON : STR.SND_OFF, 216, 2, audio.enabled ? '#fff' : UI.UI_INK);
+  fillRound(133, 160, 200, 32, 12, '#fff'); strokeRound(133, 160, 200, 32, 12, UI.UI_TRACK);
+  ctext('PORTRAITS', 170, 1.5, UI.UI_INK);
   const armed = timeLeft(ui.resetArmedUntil) > 0;
   fillRound(113, 268, 240, 52, 12, armed ? UI.UI_BAR_BAD : UI.UI_TRACK);
   ctext(armed ? 'TAP AGAIN TO WIPE' : 'RESET GAME', 284, 2, armed ? '#fff' : UI.UI_INK);
   fillRound(113, 336, 240, 40, 12, '#fff');
   strokeRound(113, 336, 240, 40, 12, UI.UI_TRACK);
   ctext('CHECK FOR UPDATE', 349, 1.6, UI.UI_INK);
-  ctext(`version ${BUILD}`, 388, 1.5, '#6c6a72');
-  ctext('tap outside: back', 410, 1.3, '#6c6a72');
+  ctext(`version ${BUILD}`, 386, 1.4, '#6c6a72');
+  ctext('Sprites and portraits: PMD SpriteCollab,', 404, 1.05, '#6c6a72'); ctext('CC BY-NC 4.0 (portrait-credits.txt)', 416, 1.05, '#6c6a72');
+  ctext('tap outside: back', 432, 1.15, '#6c6a72');
 }
 function settingsTap(x, y) {
+  if (x >= 133 && x <= 333 && y >= 156 && y <= 194) { sfx('tap'); ui.screen = 'faces'; return; }
   if (x >= 113 && x <= 353 && y >= 200 && y <= 252) { audio.setEnabled(!audio.enabled); sfx('tap'); return; }
   if (x >= 113 && x <= 353 && y >= 268 && y <= 320) {
     if (timeLeft(ui.resetArmedUntil)) { game.reset(); location.reload(); return; }
@@ -2108,6 +2133,44 @@ function settingsTap(x, y) {
   }
   if (x >= 113 && x <= 353 && y >= 336 && y <= 376) { sfx('tap'); checkUpdate(true); return; }
   goHome();
+}
+
+// ---------------------------------------------------------------- portrait preview (from Settings)
+// For looking at the portraits as they are: every emotion of a species at its real size,
+// the chosen one enlarged, and what is shown when a species doesn't have it.
+const FV = { grid: { x: 57, y: 236, pitch: 44 }, step: [{ x: 84, d: -10, s: '<<' }, { x: 140, d: -1, s: '<' }, { x: 326, d: 1, s: '>' }, { x: 382, d: 10, s: '>>' }], stepY: 348, shiny: { x: 158, y: 384, w: 150, h: 32 } };
+function renderFaces() {
+  const v = ui.faces, d = DEX[v.dex], want = FACES[v.pick], r = resolveFace(v.dex, v.shiny, want);
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('PORTRAITS', 30, 1.6, GREY);
+  ctext(`N.${String(v.dex).padStart(3, '0')} ${d.name}${v.shiny ? ' *' : ''}`, 50, 2, UI.UI_INK);
+  // the chosen emotion, as this species shows it
+  const bx = CX - 60, by = 80;
+  fillRound(bx - 5, by - 5, 130, 130, 10, '#fff'); strokeRound(bx - 5, by - 5, 130, 130, 10, UI.UI_INK, 2);
+  if (!r.face || !drawFace(v.dex, v.shiny, r.face, bx, by, 3)) ctext(getFace(v.dex, v.shiny) || !faceCache.get(`${v.dex}${v.shiny ? 's' : ''}`) ? '...' : 'not loaded', by + 52, 1.4, GREY);
+  ctext(want.toUpperCase(), 212, 1.5, UI.UI_INK);
+  // all sixteen at their real size; the ones it lacks are empty
+  for (let i = 0; i < FACES.length; i++) {
+    const x = FV.grid.x + (i % 8) * FV.grid.pitch, y = FV.grid.y + Math.floor(i / 8) * FV.grid.pitch, has = hasFace(v.dex, v.shiny, FACES[i]);
+    if (i === v.pick) fillRound(x - 3, y - 3, 46, 46, 6, UI.UI_BAR_WARN);
+    if (!has || !drawFace(v.dex, v.shiny, FACES[i], x, y, 1)) { fillRect(x, y, 40, 40, '#dcd8c8'); if (!has) line(x + 8, y + 32, x + 32, y + 8, '#b9b4a2', 2); }
+  }
+  const n = FACES.filter((f) => hasFace(v.dex, v.shiny, f)).length;
+  ctext(r.how === 'exact' ? `${n} of 16 emotions` : r.how === 'alt' ? `no ${want}: shows ${r.face}` : `no ${want}: Normal + symbol`, 328, 1.25, r.how === 'exact' ? GREY : UI.UI_BAR_BAD);
+  for (const b of FV.step) { fillCircle(b.x, FV.stepY + 12, 19, UI.UI_TRACK); ctext(b.s, FV.stepY + 4, 1.7, UI.UI_INK, b.x); }
+  ctext(`${v.dex} / 151`, FV.stepY + 5, 1.6, UI.UI_INK);
+  const sb = FV.shiny;
+  fillRound(sb.x, sb.y, sb.w, sb.h, 12, v.shiny ? UI.UI_BAR_WARN : '#fff'); strokeRound(sb.x, sb.y, sb.w, sb.h, 12, UI.UI_TRACK);
+  ctext(v.shiny ? 'SHINY' : 'NORMAL', sb.y + 10, 1.5, UI.UI_INK);
+  ctext('tap the top: back', 426, 1.15, GREY);
+}
+function facesTap(x, y) {
+  const v = ui.faces;
+  if (y < 72) { ui.screen = 'settings'; return; }
+  const gx = Math.floor((x - FV.grid.x + 2) / FV.grid.pitch), gy = Math.floor((y - FV.grid.y + 2) / FV.grid.pitch);
+  if (gx >= 0 && gx < 8 && gy >= 0 && gy < 2) { v.pick = gy * 8 + gx; sfx('tap'); return; }
+  for (const b of FV.step) if (Math.hypot(x - b.x, y - FV.stepY - 12) <= 24) { v.dex = ((v.dex - 1 + b.d + 151 * 2) % 151) + 1; sfx('tap'); return; }
+  if (inBox(FV.shiny, x, y)) { v.shiny = !v.shiny; sfx('tap'); }
 }
 
 // ---------------------------------------------------------------- render dispatch
@@ -2132,6 +2195,7 @@ function render(now) {
   else if (ui.screen === 'gallery') renderGallery(now);
   else if (ui.screen === 'card') renderCard(now);
   else if (ui.screen === 'settings') renderSettings();
+  else if (ui.screen === 'faces') renderFaces();
   else renderPlace(now);
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   if (timeLeft(ui.toastUntil)) {
@@ -2254,6 +2318,7 @@ function onTap(x, y) {
     case 'nest': return nestTap(x, y);
     case 'gallery': return galleryTap(x, y);
     case 'settings': return settingsTap(x, y);
+    case 'faces': return facesTap(x, y);
     case 'card': return cardTap(x, y);
     case 'pasture': return pastureTap(x, y);
     default: return worldTap(x, y);

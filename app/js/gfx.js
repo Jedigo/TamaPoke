@@ -79,6 +79,13 @@ export function drawThumb(t, x, y, s, sil, cell = 80) {
   g.drawImage(sil ? t.sil : t.normal, x + (cell - t.w * s) / 2, y + (cell - t.h * s) / 2, t.w * s, t.h * s);
 }
 
+// pixel art at a size that isn't a whole number of device pixels per pixel: at least it
+// starts and ends on whole device pixels (no half-blended edge rows)
+export function drawPixels(c, x, y, w, h) {
+  const k = canvas.width / W || 1;
+  g.drawImage(c, Math.round(x * k) / k, Math.round(y * k) / k, Math.round(w * k) / k, Math.round(h * k) / k);
+}
+
 // speech bubble with a tail pointing down at (x, y)
 export function bubble(s, x, y, n = 1.6) {
   const w = textW(s, n) + 14, h = 8.5 * n + 10;
