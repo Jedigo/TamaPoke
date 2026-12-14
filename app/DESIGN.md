@@ -35,7 +35,7 @@ It should support quick check-ins through the day as well as longer play session
 ## 2. Current implementation (preserved)
 
 Installable PWA, offline play, saves on the device, automatic updates. A top-down
-living habitat with autonomous movement and chatter, care buttons around the tapped pet, need
+living habitat with autonomous movement and emotion bubbles (§8), care buttons around the tapped pet, need
 alerts, 8 scenes, day/night lighting, the Pokédex, training,
 stat cards, evolution and the nest. The game rules come from the TamaPoke firmware
 (`pet.cpp`) unless changed below.
@@ -356,7 +356,8 @@ decorations, independent play and training.
 Principle: autonomous behavior should reflect real needs, personality or environment
 rather than pure randomness.
 
-Today, chatter lines are chosen from the pet's needs, and movement is random wandering.
+Today: what a Pokemon shows comes from its needs (§8), how it moves from its species (§9),
+and where it wanders is random.
 
 ## 7. Expeditions V1 (APPROVED 2026-12-14; numbers, names and tables are first playtest values)
 
@@ -600,7 +601,122 @@ Measured (400 simulated hours per area, real rules):
   a pathway, now and then rustling grass. With all three areas found: three times that.
 - Pace to level 50 (§5b) is unchanged by this: it already counted 2 / 4 / 10 wild fights a day.
 
-## 8. Roadmap (PROVISIONAL)
+## 8. Expressions: portraits instead of words (APPROVED 2026-12-14; slices 1-2 built)
+
+**Pokemon express themselves. The game provides factual information.**
+Pokemon no longer speak in sentences. What they feel is shown with an emotion portrait in a
+small bubble, a symbol, or both. Everything the player needs to know stays as text: item
+names, discoveries, areas and pathways, names and levels, HP and XP, battle results,
+confirmations, recruitment options, capacity, summaries, notices and refusals.
+
+### 8a. Portraits (`tools/pack_portraits.py`, `js/faces.js`, `js/facedata.js`)
+
+- Source: PMD SpriteCollab, the same project as the sprites. 16 standard emotions, normal and
+  shiny, dex 1-151: 3,712 portraits of 40x40. Packed without any change: the packed files were
+  compared pixel by pixel with the originals (0 different). Authors: `portrait-credits.txt`
+  (shown from Settings), `CREDITS.md`.
+- Files: `mons/fNNN.bin` (normal) and `mons/fsNNN.bin` (shiny), format TPF1: a directory of
+  emotions, then per portrait its own palette and 4-bit pixels (8-bit for the 57 portraits
+  with more than 16 colours). 3.2 MB in all. Each portrait can be read alone, by seeking: the
+  same files are meant to work on the ESP32 later (no firmware change in this milestone).
+- Drawn only at whole multiples of 40 px, nearest neighbour, on whole device pixels.
+- Loaded with the sprites of a Pokemon and cached by the service worker with them, so they
+  work offline once that Pokemon has been seen online.
+- Coverage is uneven: 110 species have all 16 emotions, 22 only Normal, 19 something in
+  between (shiny: 108 / 26 / 17). Nothing is generated to fill the gaps.
+- Fallback, in this order: 1 the emotion asked for; 2 an alternative with the same meaning
+  (table `FACE_ALT`; never one of the opposite feeling); 3 Normal with a symbol that says it;
+  4 the symbol alone if the file can't be loaded. Never another species. A shiny Pokemon only
+  ever uses its shiny portraits.
+- Settings > PORTRAITS: every portrait of every species, to look at.
+
+### 8b. Bubbles (`js/express.js`, drawing in `js/main.js`)
+
+- Portrait bubble about 48 px with a 40 px portrait; symbol-only bubble about 28 px
+  (PROVISIONAL sizes). Thought bubble = a need, pointed bubble = a reaction.
+- Placed above the Pokemon; beside it near the screen edge or the interface; never over the
+  Pokemon itself; moved again if Pokemon walk into each other's bubbles.
+- One portrait at a time, two when two Pokemon do something together. A need or a
+  spontaneous feeling waits its turn; a reaction that can't wait is shown as a small symbol;
+  a more important one (rank) replaces a lesser one.
+- Quick pop in (150 ms), short fade out (280 ms).
+
+Situation -> emotion + symbol, time shown (`EXPR`; PROVISIONAL):
+
+| Situation | Emotion | Symbol | Shown |
+|---|---|---|---|
+| Hungry / dirty | Worried | food / bath | 3.6 s, thought |
+| Tired | Sigh | Zz | 3.6 s, thought |
+| Bored | Sad | toy | 3.6 s, thought |
+| Evolution available | Inspired | ! | 3.6 s, thought |
+| Petted (first / again) | Joyous / Happy | heart | 2 s |
+| Enjoyed playing | Joyous | heart | 2.2 s |
+| Discovered something | Surprised | ! | 2 s |
+| Investigating | Normal | ? | 1.8 s |
+| Found nothing | Sigh | (dots if no Sigh portrait) | 1.8 s |
+| Friendly wild / greeting | Happy | heart / note | 2.4 s |
+| Curious wild | Normal | ? | 2.4 s |
+| Territorial wild | Angry | warning | 2.2 s |
+| Playing together, was fed | Joyous | heart | 2.4-2.6 s |
+| Wants to join / joined | Joyous | heart | 3 s |
+| Hurt / fainted | Pain / Dizzy | | 2-2.4 s |
+| Content | Happy | (note) | 2.2 s |
+
+- Frequency: a need is shown at most once a minute, any two bubbles a Pokemon starts by
+  itself are 25 s apart, a content Pokemon shows it every 50-110 s. Far less often than the
+  old text lines.
+- Companion: portraits. Wild Pokemon: portraits when greeting, playing together, being fed,
+  warning (once per 45 s, then a small badge) and wanting to join; small symbols otherwise.
+- Meeting cards: the wild Pokemon's portrait instead of a mood sentence; the FRIENDLY /
+  CURIOUS / TERRITORIAL label and the line that says what can be done stay.
+- Sounds: three soft ones (pleased, curious, let down), only for an answer to the player or
+  a discovery, never for idle feelings; they follow the sound setting.
+- NOT BUILT YET: the pasture still uses the old text lines (slice 7); "hurt" and "joined"
+  are defined but nothing shows them yet (capture and recruitment scenes, slices 4-5).
+
+## 9. Movement by species (APPROVED 2026-12-14; slice 3 built for 27 species)
+
+Cosmetic only. Nothing here changes combat, stats, energy, encounters, finds, care,
+friendship or what happens while nobody watches. No personality: every Pokemon of a species
+moves the same way. Code: `js/motion.js`.
+
+- **Profiles**: a few presets (steady, lively, heavy, lazy, floaty, serpent) and per species
+  a preset plus its own overrides. Properties: speed (strolling), stride (how fast the walk
+  frames play), pause, roam, gesture (how often it shows one), move (walk / hover / fly /
+  slither / crawl / burrow), hop (0 never, 1 to celebrate, 2 also when excited or idle),
+  lift (how much of the jump's height is shown; 0 = feet on the ground), idleHop.
+- **Set so far (27)**: Bulbasaur, Charmander, Charizard, Squirtle, Blastoise, Caterpie,
+  Metapod, Butterfree, Weedle, Pidgey, Pidgeotto, Rattata, Ekans, Pikachu, Diglett,
+  Arcanine, Machamp, Geodude, Slowpoke, Magnemite, Gastly, Haunter, Onix, Gyarados, Lapras,
+  Eevee, Snorlax. Every other species: "steady", which never jumps. The rest of the 151 are
+  set only after the owner has looked at these (slice 6).
+- **Meanings, not animations**: the game says what an action means (investigate, greet,
+  happy, celebrate, refuse, disappointed, tired, socialize, eat, rest, discover, wash); the
+  species' profile picks what is shown: 1 a native animation that fits, 2 another of the
+  species' own, 3 a very small movement (a 3 px lean, a 1 px dip), 4 standing with a
+  portrait. Standing still is a fine reaction.
+- **Hop**: no longer the answer to everything. Played once, to its end, with a pause after
+  it; never looped. Grounded species use its frames with their feet on the ground (Charizard
+  spreads its wings, Snorlax stretches, Ekans raises its head) or not at all (Blastoise only
+  to celebrate, Onix never).
+- **One size**: a Pokemon is drawn at the scale of its idle sprite whatever it does (it used
+  to shrink while hopping or attacking if those frames were tall).
+- **Facing**: it keeps looking the way it walked, and turns to the thing or Pokemon it deals
+  with. Standing sideways or away = the first frame of that walk animation (species that
+  hover keep that animation running in place); toward the camera = the idle animation.
+- **Needs**: the hurt animation is only for damage. A low Pokemon sits or sighs, strolls
+  less and pauses longer. Eating without an eating sprite: the idle animation, no squash.
+- **Speed and the schedule**: the speed property changes strolling in the habitat and
+  pasture, where walking decides nothing. On an expedition every species walks at the same
+  speed, because there the walking IS the schedule (when things are found and met); only
+  stride, gestures and facing differ. Tests run the same expedition with three species and
+  compare every event and its time.
+- Ten watched minutes in the Forest Entrance, nobody tapping, 20 runs
+  (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
+  in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing
+  spreads rising 5 px; Pikachu 6 jumps, 3.7 s. Walking 45% and standing 55% as before.
+
+## 10. Roadmap (PROVISIONAL)
 
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
@@ -609,13 +725,14 @@ Measured (400 simulated hours per area, real rules):
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
+6b. Expression and Animation V1: **slices 1-3 built 2026-12-14 (playtest checkpoint)**: portraits, bubbles in the habitat and on expeditions, movement for 27 species. Waiting for approval: capture scene, peaceful recruitment scene, the remaining species, the pasture and the other screens, polish
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
 
 The earlier economy-first plan is superseded.
 
-## 9. Open questions
+## 11. Open questions
 
 1. Release: keep, hide, or replace with retirement?
 2. Retirement eligibility, confirmation flow and rewards.
@@ -628,3 +745,7 @@ The earlier economy-first plan is superseded.
 9. Friendship numbers (§7h): 3 hearts, 2 minutes between plays, 2 berries at most per Pokemon.
 10. How lively an area should be (§7j): 3.9 wild Pokemon an hour, 2 around at a time.
 11. A wild friend that comes home with a tired companion (§7i): keep, or drop the chance?
+12. Bubble sizes, times and how often feelings are shown (§8b): first values.
+13. Speed on expeditions (§9): the same for every species, to keep the schedule. Or let slow
+    species walk slower and stand shorter, so the events still come at the same times?
+14. Extra upstream animations and 8-direction walking (research 2026-12-14): import any?
