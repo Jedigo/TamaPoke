@@ -40,7 +40,7 @@ node app/tools/balance.mjs          # balance simulations (scaling, speed, matri
 | `js/sprites.js` | `sdmon.cpp`: reads the TPK2 / TPTH sprite files directly |
 | `js/audio.js` | `audio.cpp`: same square-wave notes |
 | `js/data.js` | **generated**: `node app/tools/gen_data.mjs` (from `dex.h`, `species.h`, `i18n.*`) |
-| `mons/` | symlink to `tools/sdcard/mons` (the sprite set: `pNNN.bin` habitat sprites from `tools/pack_pmd.py`, `bNNN.bin` right-facing battle sprites from `tools/pack_battle.py`) |
+| `mons/` | symlink to `tools/sdcard/mons` (the sprite set: `pNNN.bin` habitat sprites from `tools/pack_pmd.py`, `bNNN.bin` right-facing battle sprites from `tools/pack_battle.py`, `wNNN.bin` walking toward and away from the camera from `tools/pack_walk.py`) |
 
 ## Differences from the firmware
 

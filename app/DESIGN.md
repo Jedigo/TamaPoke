@@ -248,6 +248,15 @@ Code: `js/play.js`. Numbers: `RULES.joy`.
 - FUTURE (not built): social play while the player is away, as part of the autonomous
   behavior system.
 
+## 5d-2. Walking directions (APPROVED 2026-12-13, implemented)
+
+Pets roam in all directions, so they walk with 4 sprites: left, right, toward the camera and
+away from it (the firmware only moves left and right). On near-diagonals a pet keeps the way
+it already faced. Without the extra file a species uses the side sprites.
+Code: `heading` in `js/play.js`. Sprites: `tools/pack_walk.py`.
+
+- UNDECIDED: the 4 diagonals; decided after playtesting these.
+
 ## 5f. Care buttons (APPROVED 2026-12-12, implemented)
 
 They replace the old care panel, which covered the bottom third of the habitat.

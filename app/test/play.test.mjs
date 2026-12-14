@@ -1,9 +1,10 @@
 import './env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 const { RULES } = await import('../js/rules.js');
 const { Pet, Player } = await import('../js/pet.js');
-const { Playground } = await import('../js/play.js');
+const { Playground, heading, walk } = await import('../js/play.js');
 const { rng } = await import('../js/battle.js');
 
 const pl = new Player();
@@ -67,4 +68,21 @@ test('two hours together: social play is occasional and gives back less than hal
   const share = joy / 3 / 120;
   assert.ok(share > 0.1 && share < 0.5, `share ${share}`); assert.ok(busy / n < 0.25, `busy ${busy / n}`);
   process.stdout.write(`# social: ${(share * 100).toFixed(0)}% of joy lost, playing ${(100 * busy / n).toFixed(0)}% of the time\n`);
+});
+
+test('walking: the sprite follows the direction, steady on diagonals', () => {
+  assert.deepEqual([[9, 1], [-9, 1], [1, 9], [1, -9]].map(([x, y]) => heading(x, y)), ['right', 'left', 'down', 'up']);
+  assert.equal(heading(10, 10, 'right'), 'right');
+  assert.equal(heading(10, 10, 'down'), 'down');
+  const a = { x: 100, y: 300 }, ways = new Set();
+  while (!walk(a, { x: 110, y: 100 }, 45, 33)) ways.add(a.pose.act);
+  assert.deepEqual([...ways], ['up']);
+});
+test('every species and shiny has the walk toward and away from the camera', () => {
+  for (let d = 1; d <= 151; d++) for (const s of ['w', 'ws']) {
+    const b = readFileSync(new URL(`../mons/${s}${String(d).padStart(3, '0')}.bin`, import.meta.url));
+    let p = 7 + b.readUInt16LE(5) * 2; const ids = [];
+    for (let i = 0; i < b[4]; i++) { const [id, w, h, n] = b.subarray(p, p + 4); ids.push(id); p += 4 + n * 2 + w * h * n; }
+    assert.deepEqual([ids, p], [[12, 13], b.length], `${s}${d}`);
+  }
 });

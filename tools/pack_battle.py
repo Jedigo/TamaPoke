@@ -20,10 +20,10 @@ from pack_pmd import BASE, CACHE, OUT, SLOW, MIN_MS, ALPHA_T, fetch, load_animda
 from PIL import Image  # noqa: E402
 
 RIGHT = 2
-ACTIONS = [(0, 'Idle'), (5, 'Hurt'), (6, 'Attack'), (7, 'Pose'), (8, 'Hop')]
+ACTIONS = [(i, n, RIGHT) for i, n in ((0, 'Idle'), (5, 'Hurt'), (6, 'Attack'), (7, 'Pose'), (8, 'Hop'))]  # id, sheet, row
 
 
-def pack(dexnum, shiny=False):
+def pack(dexnum, shiny=False, actions=ACTIONS, prefix='b'):  # also used by pack_walk.py
     sub = '/0000/0001' if shiny else ''
     folder = os.path.join(CACHE, f'{dexnum:04d}{"s" if shiny else ""}')
     base = f'{BASE}/{dexnum:04d}{sub}'
@@ -31,7 +31,7 @@ def pack(dexnum, shiny=False):
         raise RuntimeError('no AnimData.xml')
     anims = load_animdata(folder)
     colmap, pal, packed = {}, [], []
-    for aid, name in ACTIONS:
+    for aid, name, row in actions:
         if name not in anims or anims[name] is None:
             continue
         fw, fh, durs, srcname = anims[name]
@@ -39,10 +39,10 @@ def pack(dexnum, shiny=False):
         if not fetch(f'{base}/{srcname}-Anim.png', png):
             continue
         im = Image.open(png).convert('RGBA')
-        if im.size[1] // fh <= RIGHT:
+        if im.size[1] // fh <= row:
             continue  # single-direction sheet
         nf = min(len(durs), im.size[0] // fw, 24)
-        frames = [im.crop((i * fw, RIGHT * fh, (i + 1) * fw, (RIGHT + 1) * fh)) for i in range(nf)]
+        frames = [im.crop((i * fw, row * fh, (i + 1) * fw, (row + 1) * fh)) for i in range(nf)]
         # crop the empty margins shared by all frames: top/bottom freely (the game
         # anchors by the feet), left/right symmetrically (it centers horizontally)
         boxes = [f.getchannel('A').point(lambda a: 255 if a >= ALPHA_T else 0).getbbox() for f in frames]
@@ -70,9 +70,9 @@ def pack(dexnum, shiny=False):
                 data.append(colmap[k])
         ms = [max(MIN_MS, round(d * 1000 / 60 * SLOW)) for d in durs[:nf]]
         packed.append((aid, fw, fh, nf, ms, bytes(data)))
-    if not any(p[0] == 0 for p in packed):
-        raise RuntimeError('no right-facing Idle')
-    path = os.path.join(OUT, f'b{"s" if shiny else ""}{dexnum:03d}.bin')
+    if not any(p[0] == actions[0][0] for p in packed):
+        raise RuntimeError(f'no {actions[0][1]} facing that way')
+    path = os.path.join(OUT, f'{prefix}{"s" if shiny else ""}{dexnum:03d}.bin')
     with open(path, 'wb') as f:
         f.write(b'TPK2')
         f.write(struct.pack('<BH', len(packed), len(pal)))
@@ -82,17 +82,21 @@ def pack(dexnum, shiny=False):
             f.write(struct.pack('<4B', aid, fw, fh, nf))
             f.write(struct.pack(f'<{nf}H', *ms))
             f.write(data)
-    print(f'  b{"s" if shiny else ""}{dexnum:03d}.bin: {[p[0] for p in packed]} {os.path.getsize(path) // 1024} KB')
+    print(f'  {prefix}{"s" if shiny else ""}{dexnum:03d}.bin: {[p[0] for p in packed]} {os.path.getsize(path) // 1024} KB')
 
 
-if __name__ == '__main__':
+def main(**kw):
     nums = [int(a) for a in sys.argv[1:] if a.isdigit()] or list(range(1, 152))
     failed = []
     for n in nums:
         for sh in (False, True):
             try:
-                pack(n, sh)
+                pack(n, sh, **kw)
             except Exception as e:
                 print(f'#{n:03d}{" shiny" if sh else ""} FAILED: {e}')
                 failed.append((n, sh))
     print(f'FAILED: {failed}' if failed else 'ALL PACKED')
+
+
+if __name__ == '__main__':
+    main()

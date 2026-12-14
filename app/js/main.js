@@ -13,7 +13,7 @@ import { ATTRS, TRAINED_BY } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
-import { Playground, canPlay } from './play.js';
+import { Playground, canPlay, heading } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
 import { MINIGAMES } from './minigames.js';
 import { DRAW, GUARD_AT } from './trainui.js';
@@ -21,7 +21,7 @@ import { RULES } from './rules.js';
 import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS, matchup } from './battle.js';
 import {
-  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
+  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
   PMD_NOD, PMD_BREATH,
 } from './sprites.js';
 import { YardLife } from './yardlife.js';
@@ -209,12 +209,19 @@ function petPet(p) {  // stroke or tap
   sfx('heart');
 }
 // what the actor shows while playing: [action, time, extra height]
+// the walking sprite for a heading; without up/down sprites, the side ones
+function walkAct(m, way, dx = 0) {
+  const act = way === 'up' ? PMD_WALKU : way === 'down' ? PMD_WALKD : way === 'left' ? PMD_WALKL : PMD_WALKR;
+  if (m.has(act)) return act;
+  const side = way === 'left' || dx < 0 ? PMD_WALKL : PMD_WALKR;
+  return m.has(side) ? side : PMD_IDLE;
+}
 function playPose(a, m, now) {
   const { act, t = 0 } = a.pose;
   const has = (id, d = PMD_IDLE) => (m.has(id) ? id : d);
   if (act === 'hop') return [has(PMD_HOP), t, m.has(PMD_HOP) ? 0 : 22 * Math.sin(Math.min(1, t / 600) * Math.PI)];
   if (act === 'pose') return [has(PMD_POSE), t, 0];
-  return [act === 'right' ? has(PMD_WALKR) : act === 'left' ? has(PMD_WALKL) : PMD_IDLE, now, 0];
+  return [act === 'idle' ? PMD_IDLE : walkAct(m, act), now, 0];
 }
 
 function behNext(p, a, m, now) {
@@ -271,8 +278,8 @@ function stepActor(p, a, m, now) {
     a.walkLast = now;
     const step = Math.min((32 * dt) / 1000, d);
     a.x += (dx / d) * step; a.y += (dy / d) * step;
-    const act = dx >= 0 ? PMD_WALKR : PMD_WALKL;
-    return m.has(act) ? act : PMD_IDLE;
+    a.way = heading(dx, dy, a.way);
+    return walkAct(m, a.way, dx);
   }
   return a.mode === 2 && m.has(a.act) ? a.act : PMD_IDLE;
 }

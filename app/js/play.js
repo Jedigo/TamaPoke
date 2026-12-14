@@ -19,11 +19,18 @@ function spotFrom(a, field, min, max) {
   }
   return null;
 }
+// which of the 4 ways a pet faces while moving by (dx, dy). It keeps its last way on
+// near-diagonals, so it doesn't flicker between two when the path wiggles.
+export function heading(dx, dy, last) {
+  const v = Math.abs(dy) * (last === 'up' || last === 'down' ? 1.25 : 0.8) > Math.abs(dx);
+  return v ? (dy < 0 ? 'up' : 'down') : dx < 0 ? 'left' : 'right';
+}
 // walk straight to t; true when there
 export function walk(a, t, speed, dt) {
   const d = dist(a, t), step = (speed * dt) / 1000;
   if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; return true; }
-  a.pose = { act: t.x >= a.x ? 'right' : 'left' };
+  a.way = heading(t.x - a.x, t.y - a.y, a.way);
+  a.pose = { act: a.way };
   a.x += ((t.x - a.x) / d) * step; a.y += ((t.y - a.y) / d) * step;
   return false;
 }

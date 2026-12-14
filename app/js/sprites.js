@@ -2,7 +2,8 @@
 //  TPK2 pNNN.bin / psNNN.bin: multi-action PMD sprites (see tools/pack_pmd.py)
 //  TPTH thumbs.bin: 40x40-ish Pokedex thumbnails (see tools/make_thumbs.py)
 export const PMD_IDLE = 0, PMD_WALKL = 1, PMD_WALKR = 2, PMD_SLEEP = 3, PMD_EAT = 4, PMD_HURT = 5,
-  PMD_ATTACK = 6, PMD_POSE = 7, PMD_HOP = 8, PMD_NOD = 9, PMD_BREATH = 10, PMD_SIT = 11, PMD_NACTS = 12;
+  PMD_ATTACK = 6, PMD_POSE = 7, PMD_HOP = 8, PMD_NOD = 9, PMD_BREATH = 10, PMD_SIT = 11,
+  PMD_WALKD = 12, PMD_WALKU = 13, PMD_NACTS = 14;  // toward the camera / away (wNNN.bin)
 
 export const MONS_URL = 'mons/';
 const INK_K = [0x1b, 0x1b, 0x25];
@@ -38,12 +39,15 @@ export class PmdMon {
   static async fetch(dex, shiny, prefix = 'p') {
     const m = new PmdMon();
     const file = (sh) => `${prefix}${sh ? 's' : ''}${String(dex).padStart(3, '0')}.bin`;
-    let res = await fetch(MONS_URL + file(shiny));
-    if (!res.ok && shiny) res = await fetch(MONS_URL + file(false));
+    let name = file(shiny), res = await fetch(MONS_URL + name);
+    if (!res.ok && shiny) res = await fetch(MONS_URL + (name = file(false)));
     if (!res.ok) return prefix === 'p' ? m : PmdMon.fetch(dex, shiny, 'p');
     m.parse(new Uint8Array(await res.arrayBuffer()));
     m.key = `${prefix}${dex}${shiny ? 's' : ''}`;
     m.facing = prefix === 'b' ? 'right' : 'front';
+    // walking up and down comes in its own file (tools/pack_walk.py) and may arrive
+    // later or not at all: until then the pet walks with the side sprites
+    if (prefix === 'p') fetch(MONS_URL + name.replace('p', 'w')).then(async (r) => { if (r.ok) m.parse(new Uint8Array(await r.arrayBuffer())); }).catch(() => {});
     return m;
   }
 
