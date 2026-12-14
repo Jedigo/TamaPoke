@@ -11,9 +11,9 @@ import { RULES } from '../js/rules.js';
 import { SPECIES_TYPES } from '../js/types.js';
 import { MOVES } from '../js/moves.js';
 import { makeFighter, simulate, effectMult, stageInfo, wildFighter, stageLevel, rng } from '../js/battle.js';
-import { addXp, battleXp, trainingXp, baseStat, trainingMult, noTraining } from '../js/growth.js';
+import { addXp, battleXp, trainingXp, wildXp, baseStat, trainingMult, noTraining } from '../js/growth.js';
 
-const rand = rng(20261212);
+const rand = rng(20261212), TOP = RULES.growth.maxLevel;
 const T = (hp, atk, def, spe) => ({ hp, atk, def, spe });
 export const BUILDS = {
   even: T(25, 25, 25, 25), 'atk+spe': T(0, 50, 0, 50), 'atk+def': T(0, 50, 50, 0), 'atk+hp': T(50, 50, 0, 0),
@@ -42,21 +42,21 @@ function scaling() {
     ['linear 1/100', { scaling: 'linear', perPoint: 1 / 100 }]]) {
     Object.assign(t, o);
     console.log(`\n== ${label}: 25 pts x${trainingMult(25).toFixed(2)}, 50 pts x${trainingMult(50).toFixed(2)}`);
-    for (const lv of [16, 36, 100]) console.log(`  Lv${String(lv).padEnd(4)}`, table(lv, 6).map((r, i) => `${names[i]} ${pct(avg(r, i)).trim()}`).join('  '));
+    for (const lv of [16, 36, TOP]) console.log(`  Lv${String(lv).padEnd(4)}`, table(lv, 6).map((r, i) => `${names[i]} ${pct(avg(r, i)).trim()}`).join('  '));
     // species identity: how often does training overturn the natural order?
     let flips = 0, pairs = 0, over = 0;
     for (const a of finals) for (const b of finals) for (const k of ['atk', 'def', 'spe', 'hp']) {
-      const x = baseStat(a, k, 100), y = baseStat(b, k, 100);
+      const x = baseStat(a, k, TOP), y = baseStat(b, k, TOP);
       if (x <= y) continue;
       pairs++;
       if (y * trainingMult(50) > x) flips++;
       if (y * trainingMult(50) > x * trainingMult(25)) over++;
     }
     console.log(`  a lower stat with 50 pts beats a higher untrained one in ${pct(flips / pairs).trim()} of species pairs, one with 25 pts in ${pct(over / pairs).trim()}`);
-    const even = finals.map((d) => [d, finals.filter((e) => e !== d).reduce((n, e) => n + duel(makeFighter(d, 100, BUILDS.even), makeFighter(e, 100, BUILDS.even), 3), 0) / (finals.length - 1)]).sort((p, q) => p[1] - q[1]);
+    const even = finals.map((d) => [d, finals.filter((e) => e !== d).reduce((n, e) => n + duel(makeFighter(d, TOP, BUILDS.even), makeFighter(e, TOP, BUILDS.even), 3), 0) / (finals.length - 1)]).sort((p, q) => p[1] - q[1]);
     const weak = even.slice(0, 15).map((e) => e[0]), strong = even.slice(-15).map((e) => e[0]);
     let best = 0, bestB = '';
-    for (const b of names) { let s = 0; for (let i = 0; i < 1500; i++) s += duel(makeFighter(pick(weak), 100, BUILDS[b]), makeFighter(pick(strong), 100, BUILDS.even), 1); if (s / 1500 > best) { best = s / 1500; bestB = b; } }
+    for (const b of names) { let s = 0; for (let i = 0; i < 1500; i++) s += duel(makeFighter(pick(weak), TOP, BUILDS[b]), makeFighter(pick(strong), TOP, BUILDS.even), 1); if (s / 1500 > best) { best = s / 1500; bestB = b; } }
     console.log(`  15 weakest species, best build (${bestB}) vs 15 strongest (even): ${pct(best).trim()}`);
   }
   Object.assign(t, keep);
@@ -70,40 +70,49 @@ function speed() {
   [b.extraTurns, b.dodge.bySpeed] = keep;
 }
 function matrix() {
-  for (const lv of [16, 100]) {
+  for (const lv of [16, TOP]) {
     console.log(`\nLv${lv}: row build's win rate vs column build (same species)`);
     console.log(' '.repeat(9) + names.map((n) => n.slice(0, 7).padStart(8)).join('') + '     avg  worst');
     table(lv, 25).forEach((r, i) => console.log(names[i].padEnd(9) + r.map((v, j) => (i === j ? '-' : pct(v).trim()).padStart(8)).join('') + `   ${pct(avg(r, i))}  ${pct(Math.min(...r.filter((_, j) => j !== i)))}`));
   }
 }
+// How long the way to the top level takes for three kinds of player. A day is so many ladder
+// fights (an opponent of the pet's level, 70% won), training sessions and wild fights on an
+// expedition (the forest area that fits the pet best, 80% won; see RULES.explore.wildXp).
+export const PATTERNS = { 'casual check-ins': [1, 1, 2], 'regular play': [2, 3, 4], 'very active': [5, 7, 10] };
+const FOREST = [[1, 5], [5, 10], [10, 15]];  // wild levels of the three areas (areas.js)
+export function paceOf([B, S, Wd], rnd = rand) {
+  const t = RULES.training, top = RULES.growth.maxLevel, hit = {};
+  let s = { level: 1, xp: 0 }, day = 0, acts = 0, pts = 0;
+  const add = (xp) => { const was = s.level; s = addXp(s.level, s.xp, xp); acts++; for (const m of RULES.growth.milestones) if (was < m && s.level >= m) hit[m] = { day: day + 1, acts }; };
+  for (; s.level < top && day < 1000; day++) {
+    for (let i = 0; i < B; i++) add(battleXp(s.level, rnd() < 0.7));
+    for (let i = 0; i < S; i++) { add(trainingXp(s.level)); pts += t.points.good; if (pts >= t.totalCap && !hit.full) hit.full = { day: day + 1, acts }; }
+    for (let i = 0; i < Wd; i++) { const [lo, hi] = FOREST[s.level < 5 ? 0 : s.level < 10 ? 1 : 2]; add(wildXp(s.level, lo + Math.floor(rnd() * (hi - lo + 1)), rnd() < 0.8)); }
+  }
+  return hit;
+}
 function pace() {
-  const t = RULES.training, SEC = { battle: 25, train: 20 };  // rough seconds each, including menus
-  for (const [label, B, S] of [['light', 5, 8], ['middle', 8, 12], ['active', 14, 16]]) {
-    let s = { level: 1, xp: 0 }, b = 0, n = 0, pts = 0; const hit = {};
-    for (let i = 0; s.level < RULES.growth.maxLevel && i < 5000; i++) {
-      const day = ((i + 1) / (B + S)).toFixed(1), isB = ((i % (B + S)) * B) % (B + S) < B, was = s.level;
-      if (isB) { b++; s = addXp(s.level, s.xp, battleXp(s.level, b % 10 < 7)); } else { n++; s = addXp(s.level, s.xp, trainingXp(s.level)); pts += t.points.good; }
-      const note = `day ${day}, ${b}b+${n}t, ~${Math.round((b * SEC.battle + n * SEC.train) / 60)} min`;
-      if (pts >= t.totalCap && !hit.full) hit.full = note;
-      for (const m of RULES.growth.milestones) if (was < m && s.level >= m) hit[`Lv${m}`] = note;
-    }
-    console.log(`${label} (${B} battles + ${S} sessions/day, 70% wins):`); for (const k in hit) console.log(`   ${k.padEnd(6)} ${hit[k]}`);
+  for (const [label, p] of Object.entries(PATTERNS)) {
+    const hit = paceOf(p);
+    console.log(`${label} (${p[0]} ladder fights + ${p[1]} sessions + ${p[2]} wild fights a day):`);
+    for (const k of ['full', ...RULES.growth.milestones]) if (hit[k]) console.log(`   ${(k === 'full' ? 'training full' : `Lv${k}`).padEnd(14)} day ${String(hit[k].day).padStart(3)} (${(hit[k].day / 7).toFixed(1)} weeks), ${hit[k].acts} activities`);
   }
 }
 function ladder() {
   const s = RULES.training.totalCap / 4;
   console.log('stage  wild                 even-level pet, same training | pet 3 levels above | untrained at same level');
   for (let n = 1; n <= RULES.battle.stages; n++) {
-    const i = stageInfo(n), foe = wildFighter(n), t = Math.round(s * Math.min(1, i.level / 36)), lv = i.level;
+    const i = stageInfo(n), foe = wildFighter(n), t = Math.round(s * Math.min(1, i.level / (0.36 * RULES.growth.maxLevel))), lv = i.level;
     const pool = lv < 16 ? DEX.map((_, d) => d).filter((d) => d && DEX[d].rarity === 1) : finals;
-    const win = (l, tr) => { let w = 0; for (let k = 0; k < 600; k++) w += duel(any(pick(pool), Math.min(100, l), tr), foe, 1); return pct(w / 600); };
+    const win = (l, tr) => { let w = 0; for (let k = 0; k < 600; k++) w += duel(any(pick(pool), Math.min(RULES.growth.maxLevel, l), tr), foe, 1); return pct(w / 600); };
     console.log(`${String(n).padStart(3)}${i.boss ? '*' : ' '}  #${String(i.dex).padStart(3)} Lv${String(lv).padEnd(4)}        ${win(lv, T(t, t, t, t))}   |   ${win(lv + 3, T(t, t, t, t))}   |   ${win(lv, noTraining())}`);
   }
 }
 // fight length, how often charged attacks happen, and what types and categories are worth
 function combat() {
   const even = T(15, 15, 15, 15);
-  for (const lv of [3, 7, 10, 15, 30, 50, 75, 100]) {
+  for (const lv of [3, 7, 10, 15, 30, TOP]) {
     let ev = 0, ch = 0, some = 0, dmg = 0, cd = 0; const N = 4000;
     for (let i = 0; i < N; i++) {
       const s = simulate(any(pick(finals), lv, even), any(pick(finals), lv, even), rand), c = s.events.filter((e) => MOVES[e.move].kind === 'charged');
@@ -129,4 +138,4 @@ function combat() {
 }
 const MOVES_OF = (d) => makeFighter(d, 10).moves[2].cat;
 const run = { combat, scaling, speed, matrix, pace, ladder }[process.argv[2]];
-if (run) run(); else console.log('usage: balance.mjs combat|scaling|speed|matrix|pace|ladder');
+if (run) run(); else if (process.argv[1] && process.argv[1].endsWith('balance.mjs')) console.log('usage: balance.mjs combat|scaling|speed|matrix|pace|ladder');

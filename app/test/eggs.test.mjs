@@ -53,8 +53,8 @@ test('existing duplicates stay, and evolving into an owned species is allowed', 
 test('ladder: a hatchling can start, and difficulty has no walls or gaps', () => {
   const r = battle.rng(11), base = DEX.map((d, i) => i).filter((i) => i && DEX[i].rarity === 1), top = DEX.map((d, i) => i).filter((i) => i && !DEX[i].evolvesTo && DEX[i].rarity !== 3);
   const win = (n, extra = 0) => {
-    const foe = battle.wildFighter(n), lv = foe.level, t = Math.round(25 * Math.min(1, lv / 36)), pool = lv < 16 ? base : top; let w = 0;
-    for (let i = 0; i < 900; i++) w += battle.simulate(battle.makeFighter(pool[i % pool.length], Math.min(100, lv + extra), { hp: t, atk: t, def: t, spe: t }), foe, r).winner === 0;
+    const foe = battle.wildFighter(n), lv = foe.level, t = Math.round(25 * Math.min(1, lv / (0.36 * RULES.growth.maxLevel))), pool = lv < 16 ? base : top; let w = 0;
+    for (let i = 0; i < 900; i++) w += battle.simulate(battle.makeFighter(pool[i % pool.length], Math.min(RULES.growth.maxLevel, lv + extra), { hp: t, atk: t, def: t, spe: t }), foe, r).winner === 0;
     return w / 900;
   };
   const same = Array.from({ length: RULES.battle.stages }, (_x, i) => win(i + 1));

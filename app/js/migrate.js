@@ -57,3 +57,15 @@ export function migrateV4(o, now) {
     yard: { food: RULES.pasture.meals, seen: now },
   };
 }
+
+// Save upgrade v5 -> v6 (DESIGN.md §7, Expeditions V1, approved 2026-12-14): the shared bag
+// and the explored world are new. Every pet is copied exactly as it is: level, XP, training,
+// records. The top level came down from 100 to 50, but nobody's level is changed here; a
+// pet above 50 keeps what it has (growth.js addXp) until the player approves otherwise.
+// Running it on its own result changes nothing.
+export function migrateV5(o) {
+  return { ...o, v: 6, pets: (o.pets || []).map((p) => ({ ...p })), bag: { ...(o.bag || {}) }, explore: o.explore || null };
+}
+// who is above the top level, for the one-time message: [{dex, name, lv}]
+export const aboveCap = (pets) => (pets || []).filter((p) => p.speciesId >= 1 && p.lv > RULES.growth.maxLevel)
+  .map((p) => ({ dex: p.speciesId, name: p.nick || '', lv: p.lv }));

@@ -42,7 +42,8 @@ async function tap(x, y) {
   const p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
 }
-const okNews = async () => { for (let i = 0; i < 3; i++) await tap(233, 386); };  // growth, pasture, types and attacks
+const okNews = async () => { for (let i = 0; i < 4; i++) await tap(233, 386); };  // growth, pasture, top level 50, types and attacks
+const app = (id) => ev(`__tp.appSpot('${id}')`);  // where an app's tile is
 async function swipe(x0, y0, x1, y1) {
   const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466;
   const at = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -163,17 +164,17 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   await tap(233, 440); assert.equal((await at())[0], 'pasture');
   // make it the companion
   await ev(still); await tap(230, 315); await tap(290, 396); assert.deepEqual(await at(), ['world', second, 0]);
-  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save5'));return [o.companion,o.pets.length,!!localStorage.getItem('tp.world')]})()`), [second, 6, true]);
+  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save6'));return [o.companion,o.pets.length,!!localStorage.getItem('tp.world')]})()`), [second, 6, true]);
   // send it back: all six together, nobody in the habitat
   await sleep(200); await ev(`(()=>{const a=__tp.actors.get(${second});a.x=233;a.y=260;a.mode=0;a.until=Date.now()+6e5})()`);
   await tap(233, 245); await tap(233, 404); await sleep(300);
   assert.deepEqual(await at(), ['pasture', 0, 0]); assert.equal(await ev('__tp.game.pasture.length'), 6);
   await swipe(...L); assert.equal((await at())[0], 'world'); await tap(233, 234); assert.equal((await at())[0], 'pasture', 'CHOOSE A COMPANION');
-  for (const [x, y] of [[141, 332], [233, 332], [325, 332]]) {  // Train, Stats and Battle lead to choosing one
-    await ev(`__tp.goTo('world');__tp.ui.screen='apps'`); await tap(x, y); assert.equal((await at())[0], 'pasture');
+  for (const id of ['train', 'card', 'battle']) {  // Train, Stats and Battle lead to choosing one
+    await ev(`__tp.goTo('world');__tp.ui.screen='apps'`); await tap(...await app(id)); assert.equal((await at())[0], 'pasture');
   }
   await ev(`__tp.goTo('world')`); await swipe(350, 380, 350, 230); assert.equal((await at())[0], 'pasture', 'swiping up for stats too');
-  await ev(`__tp.ui.screen='apps'`); await tap(233, 132); assert.equal((await at())[0], 'gallery');
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('gallery')); assert.equal((await at())[0], 'gallery');
   await tap(233, 440); await swipe(90, 60, 400, 60); assert.equal((await at())[0], 'pasture');
   assert.equal(await ev('__tp.ui.screen=__tp.ui.home'), 'pasture');
 });
@@ -247,6 +248,17 @@ test('a new choice of types opens by itself after evolving, once', opt, async ()
   await ev(`(()=>{const p=__tp.game.companion;p.speciesId=5;p.lv=40;p.evolve();p.evolveUntil=Date.now()+300})()`);
   await until(`__tp.ui.screen==='type'`); assert.deepEqual(await ev('[__tp.game.companion.speciesId,__tp.game.companion.ctype]'), [6, '']);
   await tap(233, 414); await sleep(400); assert.equal(await ev('__tp.ui.screen'), 'world');
+});
+test('the bag: every app tile is on the round screen, the bag lists what is in it and keeps it over a reload', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const tiles = await ev(`['pasture','bag','gallery','nest','train','battle','card','toy','scenes','settings'].map((id)=>__tp.appSpot(id))`);
+  for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('bag')); assert.equal(await ev('__tp.ui.screen'), 'bag');
+  await tap(233, 424); assert.equal(await ev('__tp.ui.screen'), 'world');
+  await ev(`import('./js/items.js').then((m)=>{m.addItem(__tp.game.bag,'oran',3);m.addItem(__tp.game.bag,'pecha',1);__tp.game.save()})`);
+  await ev(`__tp.ui.screen='bag'`); await sleep(300);
+  await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
+  assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save6')).v`), 6);
 });
 
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {

@@ -4,21 +4,32 @@
 //
 // Save versions: 1 = 'tp.pet' single pet (first web port), 2 = up to 4 pets all
 // in the habitat, 3 = habitat + reserve, 4 = XP levels and training points, 5 = companion
-// + pasture (migrate.js). Older saves are upgraded on load and nothing is deleted: v4 and
-// v5 have their own keys, so the save each came from stays in storage as a backup.
+// + pasture, 6 = the bag and the explored world, top level 50 (migrate.js). Older saves are
+// upgraded on load and nothing is deleted: v4, v5 and v6 have their own keys, so the save
+// each came from stays in storage as a backup.
 import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
-import { migrateV3, migrateV4 } from './migrate.js';
+import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
+import { cleanBag } from './items.js';
 import { pastureMinutes } from './pasture.js';
 
-const SAVE_KEY = 'tp.save5';
-const V4_SAVE_KEY = 'tp.save4';  // read once, never written again
+const SAVE_KEY = 'tp.save6';
+const V5_SAVE_KEY = 'tp.save5';  // read once, never written again
+const V4_SAVE_KEY = 'tp.save4';  // the same
 const V3_SAVE_KEY = 'tp.world';  // v2/v3 save: the same
 const OLD_SAVE_KEY = 'tp.pet';  // single-pet save from the first web port
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
 const MAX_AWAY_MIN = 14 * 24 * 60;
 const NEST_COOLDOWN_S = 12 * 3600;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
+// one-time messages wait in a line: `news` goes behind whatever is still waiting
+function chain(waiting, news) {
+  if (!waiting) return news;
+  const copy = JSON.parse(JSON.stringify(waiting));
+  let last = copy; while (last.next) last = last.next;
+  last.next = news;
+  return copy;
+}
 
 export class Game {
   constructor() {
@@ -26,6 +37,7 @@ export class Game {
     this.pets = [];      // every owned pet, eggs included
     this.companionUid = 0;  // who lives in the habitat (0 = nobody)
     this.yard = { food: RULES.pasture.meals, seen: 0 };  // feeder, and the pasture's clock (epoch s)
+    this.bag = {};       // the shared bag: {itemId: quantity} (items.js)
     this.yardVisible = false;  // set by the UI: the pasture is on screen
     this.hatched = [];   // pets that hatched in the pasture, for the UI to announce
     this.dirty = false;
@@ -52,13 +64,17 @@ export class Game {
     const read = (k) => JSON.parse(localStorage.getItem(k) || 'null');
     let o = read(SAVE_KEY);
     if (!o) {
-      o = read(V4_SAVE_KEY);
+      o = read(V5_SAVE_KEY);
       if (!o) {
-        const old = read(V3_SAVE_KEY), first = old ? null : read(OLD_SAVE_KEY);
-        o = old || (first && this.migrateV1(first));
-        if (o) o = this.upgradeToV4(o);
+        o = read(V4_SAVE_KEY);
+        if (!o) {
+          const old = read(V3_SAVE_KEY), first = old ? null : read(OLD_SAVE_KEY);
+          o = old || (first && this.migrateV1(first));
+          if (o) o = this.upgradeToV4(o);
+        }
+        if (o) o = this.upgradeToV5(o);
       }
-      if (o) o = this.upgradeToV5(o);
+      if (o) o = this.upgradeToV6(o);
     }
     if (o) {
       this.player.load(o.player || {});
@@ -71,6 +87,7 @@ export class Game {
       this.companionUid = this.pets.some((p) => p.uid === o.companion) ? o.companion : 0;
       const y = o.yard || {};
       this.yard = { food: Number.isFinite(y.food) ? Math.max(0, Math.min(RULES.pasture.meals, y.food)) : RULES.pasture.meals, seen: y.seen || nowEpoch() };
+      this.bag = cleanBag(o.bag);
     }
     this.explainCombat();
     this.normalize();
@@ -118,17 +135,19 @@ export class Game {
     o.player = { ...o.player, news: before ? { ...before, next: news } : news };
     return o;
   }
+  // v5 -> v6, plus the one-time message, after any that are still waiting
+  upgradeToV6(old) {
+    const o = migrateV5(old);
+    o.player = { ...o.player, news: chain((old.player || {}).news, { kind: 'cap', above: aboveCap(o.pets) }) };
+    return o;
+  }
   // Types and attacks came without a new save version: every pet only gained `ctype`, which
   // Pet.load fills in (or leaves open for the player). Here: the one-time message, last in line.
   explainCombat() {
     if (this.player.combat) return;
     this.player.combat = 1;
     if (!this.pets.some((p) => !p.isEgg())) return;
-    const news = { kind: 'combat' };
-    if (!this.player.news) { this.player.news = news; return; }
-    const copy = JSON.parse(JSON.stringify(this.player.news));
-    let last = copy; while (last.next) last = last.next;
-    last.next = news; this.player.news = copy;
+    this.player.news = chain(this.player.news, { kind: 'combat' });
   }
   dismissNews() { this.player.news = (this.player.news && this.player.news.next) || null; this.save(); }
 
@@ -138,7 +157,7 @@ export class Game {
     if (this.wiped) return;  // reset: the page saves once more while it reloads
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
-      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard,
+      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag,
     }));
     this.dirty = false;
     this.lastWrite = millis();
@@ -234,6 +253,7 @@ export class Game {
   reset() {
     this.wiped = true;
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(V5_SAVE_KEY);
     localStorage.removeItem(V4_SAVE_KEY);
     localStorage.removeItem(V3_SAVE_KEY);  // or the old save would be upgraded again
     localStorage.removeItem(OLD_SAVE_KEY);

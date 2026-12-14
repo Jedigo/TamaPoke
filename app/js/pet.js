@@ -10,7 +10,7 @@ import { sfx } from './audio.js';
 import { RULES } from './rules.js';
 import { SPECIES_TYPES } from './types.js';
 import { learnedBetween } from './moves.js';
-import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining, familyOf } from './growth.js';
+import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining, familyOf, evolveLevel } from './growth.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
@@ -507,7 +507,7 @@ export class Pet {
   canEvolveNow() {
     if (this.isEgg() || this.ceremony !== CER_NONE || this.evolving()) return false;
     const d = DEX[this.speciesId];
-    return d.evolvesTo !== 0 && this.lv >= d.evolveLevel;
+    return d.evolvesTo !== 0 && this.lv >= evolveLevel(this.speciesId);
   }
 
   evolve() {

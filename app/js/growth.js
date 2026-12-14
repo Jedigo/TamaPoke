@@ -23,14 +23,23 @@ export function xpToNext(L) {
 // Adds XP and resolves every level gained. Returns the new {level, xp, gained}.
 export function addXp(level, xp, amount) {
   const start = level, max = RULES.growth.maxLevel;
+  // at the top, or above it since the top level came down: nothing changes, nothing is lost
+  if (level >= max) return { level, xp, gained: 0 };
   xp += Math.max(0, Math.floor(amount));
   while (level < max && xp >= xpToNext(level)) { xp -= xpToNext(level); level++; }
-  if (level >= max) { level = max; xp = 0; }
+  if (level >= max) xp = 0;
   return { level, xp, gained: level - start };
 }
 export function battleXp(foeLevel, won) {
   const b = RULES.growth.battleXp, win = b.base + b.perFoeLevel * foeLevel;
   return Math.round(won ? win : win * b.lossShare);
+}
+// A wild Pokemon met on an expedition: its level is set by the area, not by the pet, so
+// one far below the pet is worth only a share (RULES.explore.wildXp).
+export function wildXp(petLevel, wildLevel, won) {
+  const c = RULES.explore.wildXp;
+  const share = petLevel <= wildLevel + c.gap ? 1 : Math.max(c.minShare, (wildLevel + c.gap) / petLevel);
+  return Math.max(1, Math.round(battleXp(wildLevel, won) * share));
 }
 export function trainingXp(level) {
   const t = RULES.growth.trainingXp;
@@ -72,6 +81,12 @@ export function trainingFull(training, stat) {
 }
 
 // ---- evolution lines
+// The level a species evolves at (0 = it doesn't): canonical, unless that is out of reach now.
+export function evolveLevel(dex) {
+  const d = DEX[dex];
+  if (!d || !d.evolvesTo) return 0;
+  return Math.min(RULES.growth.maxLevel, RULES.evolution.levelOverrides[dex] || d.evolveLevel);
+}
 // The level a form needed to exist: the highest requirement on the way to it.
 const PREV = {};
 DEX.forEach((d, i) => { if (d.evolvesTo) PREV[d.evolvesTo] = i; });
@@ -83,6 +98,6 @@ export function familyOf(dex) {
 }
 export function formLevel(dex) {
   let lv = 1;
-  for (let i = PREV[dex], guard = 0; i && guard < 4; i = PREV[i], guard++) lv = Math.max(lv, DEX[i].evolveLevel);
+  for (let i = PREV[dex], guard = 0; i && guard < 4; i = PREV[i], guard++) lv = Math.max(lv, evolveLevel(i));
   return lv;
 }

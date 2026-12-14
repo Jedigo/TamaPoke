@@ -11,16 +11,17 @@ const { rng } = B;
 const pet = (o = {}) => { const p = new Pet(new Player()); Object.assign(p, { speciesId: 4, ctype: 'fire', ageMinutes: 500, lastSeenEpoch: Math.floor(Date.now() / 1000) }, o); return p; };
 
 test('the XP curve always increases and stops at the top level', () => {
-  for (let l = 2; l < 100; l++) assert.ok(G.xpToNext(l) > G.xpToNext(l - 1));
-  assert.equal(G.xpToNext(100), 0);
+  for (let l = 2; l < 50; l++) assert.ok(G.xpToNext(l) > G.xpToNext(l - 1));
+  assert.equal(G.xpToNext(50), 0); assert.equal(RULES.growth.maxLevel, 50);
 });
 test('one big XP gain resolves several levels and keeps the remainder', () => {
   const r = G.addXp(1, 0, G.xpToNext(1) + G.xpToNext(2) + 7);
   assert.deepEqual(r, { level: 3, xp: 7, gained: 2 });
 });
-test('level never passes 100', () => {
-  assert.deepEqual(G.addXp(98, 0, 1e9), { level: 100, xp: 0, gained: 2 });
-  assert.deepEqual(G.addXp(100, 0, 500), { level: 100, xp: 0, gained: 0 });
+test('level never passes 50', () => {
+  assert.deepEqual(G.addXp(48, 0, 1e9), { level: 50, xp: 0, gained: 2 });
+  assert.deepEqual(G.addXp(50, 0, 500), { level: 50, xp: 0, gained: 0 });
+  const p = pet({ lv: 49, xp: 0 }); p.gainXp(1e9); assert.deepEqual([p.lv, p.xp, p.xpNeeded()], [50, 0, 0]);
 });
 test('wins pay more than losses, and losses still pay', () => {
   for (const l of [1, 20, 100]) { assert.ok(G.battleXp(l, true) > G.battleXp(l, false)); assert.ok(G.battleXp(l, false) > 0); }

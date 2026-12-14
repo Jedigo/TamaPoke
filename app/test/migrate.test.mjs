@@ -13,7 +13,7 @@ test('v3: levels, training and everything else', () => {
   const old = v3(), g = start('tp.world', old), all = g.pets;
   assert.deepEqual(all.map((p) => p.uid), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual([g.companion.uid, g.pasture.length], [1, 5]);
-  assert.deepEqual(all.map((p) => p.lv), [16, 36, 47, 1, 3, 1]);
+  assert.deepEqual(all.map((p) => p.lv), [16, 36, 39, 1, 3, 1]);  // the third: what 80 fights and its training earn with the XP curve of top level 50
   assert.deepEqual(all.slice(0, 3).map((p) => p.train), [{ hp: 0, atk: 15, def: 1, spe: 8 }, { hp: 0, atk: 0, def: 1, spe: 0 }, { hp: 0, atk: 25, def: 25, spe: 25 }]);
   const before = [...old.pets, ...old.reserve];
   all.forEach((p, i) => { for (const k of ['speciesId', 'nick', 'shiny', 'bond', 'medals', 'battleWins', 'battleLosses', 'ageMinutes', 'careMistakes', 'eggTarget', 'berryKnown', 'energy']) assert.deepEqual(p[k], before[i][k], k); });

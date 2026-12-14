@@ -63,6 +63,18 @@ export function drawMap(name, x, y, s, sil = false) {
   const c = mapCanvas(name, sil);
   g.drawImage(c, Math.round(x), Math.round(y), c.width * s, c.height * s);
 }
+// a small pixel icon given as rows of palette letters (items.js), s screen px per pixel
+const iconCache = new Map();
+export function drawIcon(rows, x, y, s) {
+  let c = iconCache.get(rows);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
+    const cg = c.getContext('2d');
+    rows.forEach((row, r) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { cg.fillStyle = PAL[row[i]] || INK_K; cg.fillRect(i, r, 1, 1); } });
+    iconCache.set(rows, c);
+  }
+  g.drawImage(c, Math.round(x), Math.round(y), c.width * s, c.height * s);
+}
 export function drawThumb(t, x, y, s, sil, cell = 80) {
   g.drawImage(sil ? t.sil : t.normal, x + (cell - t.w * s) / 2, y + (cell - t.h * s) / 2, t.w * s, t.h * s);
 }

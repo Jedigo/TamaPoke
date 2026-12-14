@@ -144,23 +144,33 @@ expedition unlocks, commemorative decorations, a legacy journal.
 - 30 stages, a boss every 5th, a legendary last. Unlocks are shared by all pets and stay
   when a pet leaves. Beaten stages can be replayed.
 - Each pet records the stages it has beaten itself (from save v4 on).
-- Wild level = `1 + 99 x ((stage-1)/29)^1.6`, so early steps are small. Wilds start at 80%
-  strength (full from stage 8) and get even training after stage 8, up to 20 points per stat.
+- Wild level = `1 + 49 x ((stage-1)/29)^1.6` (top level 50 since 2026-12-14; it was `1 + 99 x ...`),
+  so early steps are small. Same 30 opponents, shared unlocks and records. A stage is met after the
+  same share of the way to the top as before. Wilds start at 80% strength (full from stage 8) and
+  get even training after stage 8, up to 20 points per stat.
 - Simulated win rate at equal level and training (Combat V1): 83% on stage 1, 62% on 3, 57% and
   50% on 6 and 7, about 70-99% in the middle, 53% on 25, 45-54% on the last four. Care is not
   included. Provisional until playtested.
 - `stageTune` eases single stages that were far harder than their neighbors: 3, 6, 7, 17, 20,
-  25, 27, 28, 30. Species, levels and order of the opponents are unchanged.
+  25, 27, 28, 30, and since the top level is 50 also 10 and 14 (evolved opponents at levels 9 and 15,
+  before the player's pet can evolve: 39% and 37% without it, 64% and 67% with it). Species and
+  order of the opponents are unchanged. Stages 16-30 simulate within 7 points of what they were.
 
 ## 5b. Growth and training (APPROVED 2026-12-12; numbers are first playtest values)
 
 Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
 
-- Level and age are independent. Pets start at level 1, the maximum is 100, levels are never lost.
+- Level and age are independent. Pets start at level 1, the maximum is 50 (APPROVED 2026-12-14; it
+  was 100), levels are never lost.
 - XP comes only from battles and finished training sessions. Care, feeding, petting and
   play give none. No daily caps or cooldowns.
-- XP to the next level: `20 + 5L + 0.03L^2`. Win: `20 + 3 x wild level`. Loss: 40% of a win.
+- XP to the next level: `20 + 5L + 0.12L^2` (PROVISIONAL; `0.03L^2` before the top level came down:
+  the first ten levels cost the same within 8 XP, level 49 costs 553 instead of 337; 11,956 XP in
+  all, a third of the old 1-100 total). Win: `20 + 3 x wild level`. Loss: 40% of a win.
   Training: `12 + 2 x level`, for any rating.
+- A wild Pokemon on an expedition gives what a ladder opponent of its level gives, in full up to
+  5 levels below the pet, then `(wild level + 5) / pet level` of it, never under a quarter
+  (`RULES.explore.wildXp`): no levelling up on the forest's weakest inhabitants.
 - Attributes: HP, Attack, Defense, Special Attack, Special Defense, Speed, from the canonical base
   stats. Four trainings: Attack training also raises Special Attack, Defense training also Special
   Defense, with the same percentage. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
@@ -183,9 +193,20 @@ Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
 Balance is equal, and linear keeps species differences better. `scaling` switches between them.
 
 ### Pace
-Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36, 50
-and 100 (`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
-Concern to watch: about 20 activities per day may be repetitive.
+Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36 and 50
+(`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
+
+Simulated way to level 50 (PROVISIONAL targets: 6-8 weeks, 3-4 weeks, 1-2 weeks):
+
+| Player | A day | Lv.16 | Lv.36 | Lv.50 |
+|---|---|---|---|---|
+| casual check-ins | 1 ladder fight, 1 session, 2 wild fights | day 7 | day 28 | day 53 (7.6 weeks) |
+| regular play | 2 ladder fights, 3 sessions, 4 wild fights | day 4 | day 13 | day 24 (3.4 weeks) |
+| very active | 5 ladder fights, 7 sessions, 10 wild fights | day 2 | day 6 | day 10 (1.4 weeks) |
+
+About 210 activities in every case. Ladder fights are against an opponent of the pet's level, 70%
+won; wild fights are in the forest area that fits best, 80% won. With only the forest (wild levels
+1-15) expeditions add little XP after about level 25: later destinations will carry higher levels.
 
 ### Training activities (`js/minigames.js` rules, `js/trainui.js` drawing)
 - **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
@@ -204,6 +225,8 @@ Concern to watch: about 20 activities per day may be repetitive.
 ### Evolution (APPROVED)
 - Level is the only condition. Always optional and started by the player; after "Keep form"
   it stays available on the stat card's progress page.
+- Canonical levels, except where one is above the top level: Dragonair evolves at 45 instead of 55
+  (`RULES.evolution.levelOverrides`; PROVISIONAL). It is the only one; `evolveLevel()` in `js/growth.js`.
 - Keeps level, XP, training, records and identity.
 - **PLACEHOLDERS:** these evolve by stone or trade in the traditional games and use a stand-in level
   until those systems exist (`RULES.evolution`, national numbers):
@@ -335,11 +358,54 @@ rather than pure randomness.
 
 Today, chatter lines are chosen from the pet's needs, and movement is random wandering.
 
-## 7. Expeditions (FUTURE, needs design)
+## 7. Expeditions V1 (APPROVED 2026-12-14; numbers, names and tables are first playtest values)
 
-PROPOSED: sending a pet or small group away on timed trips, an event journal, item
-and resource finds, wild encounters, battles, souvenirs and collection entries,
-unlockable destinations.
+The player accompanies the companion on an adventure: it explores by itself, the player may point
+things out by tapping them. No movement controls, no manual combat, no timers.
+
+Approved: semi-autonomous exploration of connected handcrafted areas; tapping objects as optional
+guidance; permanent geographical discoveries shared by all pets; discovered areas as starting
+points; fixed wild level ranges per area; visible and hidden encounters; wild fights only with the
+player's approval, fully automatic; HP that lasts for the whole expedition; a guaranteed capture
+after a won fight; peaceful recruiting by socializing and gifts; a shared permanent bag; exploring
+while the app is closed, without fights; top level 50.
+
+Built in seven slices; each section says what exists.
+
+### 7a. Top level 50 (slice 1, built 2026-12-14)
+See §5b (curve, pace), §5 (ladder) and Evolution. Nothing about an existing pet is changed.
+
+**Pets above level 50: WAITING FOR A DECISION.** Until then a pet that was already above 50 keeps
+its level, its XP and its stats, and gains no more XP (`addXp` in `js/growth.js`). The one-time
+message names them. Proposed (not done): set them to level 50 and keep the old level and XP in the
+pet's `legacy`, so it can be undone.
+
+### 7b. Save v6 (slice 1, built)
+- New key `tp.save6`. The v5 save (`tp.save5`) is never written again and stays as a backup; only
+  Reset erases it. `migrateV5` in `js/migrate.js` copies every pet as it is and adds the bag and
+  the explored world. Running it again, or on its own result, changes nothing.
+- One-time message: top level 50, what stayed, the bag.
+
+### 7c. The bag (slice 1, built)
+Code: `js/items.js` (definitions and pure functions), the BAG app in `js/main.js`.
+
+- One bag for the player, `{item: quantity}` in the save. It stays through changing companions,
+  travelling, going home, fainting, closing and updating the app.
+- An item has an id, a name, an icon, a description, a category, the contexts it can be used in
+  and its effect. Quantities are whole and never negative; taking is all or nothing.
+
+| Item | Category | Used | Effect |
+|---|---|---|---|
+| Oran Berry | healing | during an expedition, outside a fight | restores 20% of max HP |
+| Sitrus Berry | healing | during an expedition, outside a fight | restores 40% of max HP |
+| Pecha Berry | friendship | offered to a friendly or curious wild Pokemon | +1 friendship |
+
+- The habitat's food buttons and the pasture feeder are unchanged and never use the bag.
+- NOT approved: weight, bag slots, preparing a backpack, currency, shops, crafting, equipment,
+  losing items, evolution stones, TMs, type-changing items.
+
+### 7d-7h. Explore app, the forest, encounters, recruiting, exploring while away
+NOT BUILT YET (slices 2-6).
 
 ## 8. Roadmap (PROVISIONAL)
 
@@ -349,7 +415,7 @@ unlockable destinations.
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
@@ -362,3 +428,5 @@ The earlier economy-first plan is superseded.
 2. Retirement eligibility, confirmation flow and rewards.
 3. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
 4. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
+5. Pets above level 50 (§7a): set them to 50 and keep the old level on record, or leave them?
+6. Dragonair at level 45 (§5b Evolution), the XP curve for top level 50 and the pace targets.

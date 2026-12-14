@@ -9,7 +9,7 @@ import {
   MOOD_SLEEPING, MOOD_EATING, MOOD_SAD, EAT_ANIM_MS,
 } from './pet.js';
 import { Game } from './game.js';
-import { ATTRS, TRAINED_BY } from './growth.js';
+import { ATTRS, TRAINED_BY, evolveLevel } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
@@ -30,8 +30,9 @@ import {
 } from './scenes.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
-  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, bubble,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, bubble,
 } from './gfx.js';
+import { contents } from './items.js';
 import { audio, sfx } from './audio.js';
 
 window.addEventListener('resize', resize);
@@ -735,16 +736,23 @@ function renderStarterSelect() {
 // ---------------------------------------------------------------- apps grid
 const APPS = [
   { id: 'pasture', label: 'PASTURE', icon: '🌳', col: '#3fa58e' },
+  { id: 'bag', label: 'BAG', icon: '🎒', col: '#b0783f' },
   { id: 'gallery', label: 'POKEDEX', icon: '📖', col: '#e8503a' },
-  { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
   { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
-  { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
-  { id: 'toy', label: 'TOY', icon: '', col: '#58b868' },
   { id: 'train', label: 'TRAIN', icon: '🥊', col: '#c75f80' },
-  { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
   { id: 'battle', label: 'BATTLE', icon: '⚔️', col: '#d9534f' },
+  { id: 'card', label: 'STATS', icon: '📊', col: '#6f7cb8' },
+  { id: 'toy', label: 'TOY', icon: '', col: '#58b868' },
+  { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
+  { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
 ];
-const appRect = (i) => ({ x: 105 + (i % 3) * 92, y: 96 + Math.floor(i / 3) * 100, w: 72, h: 72 });
+// rows of four; a shorter last row is centered
+const APP_COLS = 4, APP_W = 72, APP_PITCH = 88;
+function appRect(i) {
+  const row = Math.floor(i / APP_COLS), inRow = Math.min(APP_COLS, APPS.length - row * APP_COLS);
+  return { x: CX - (inRow * APP_PITCH - (APP_PITCH - APP_W)) / 2 + (i % APP_COLS) * APP_PITCH, y: 96 + row * 100, w: APP_W, h: APP_W };
+}
+const appSpot = (id) => { const r = appRect(APPS.findIndex((a) => a.id === id)); return [r.x + r.w / 2, r.y + r.h / 2]; };
 function renderApps() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext('APPS', 50, 2.6, UI.UI_INK);
@@ -773,6 +781,32 @@ function appsTap(x, y) {
     else openTraining(p);
   } else ui.screen = id;
 }
+
+// ---------------------------------------------------------------- bag (the shared inventory)
+// What the player owns, with how many and what each is for. Things are used where they
+// apply: healing during an expedition, gifts from the encounter screen.
+const bagRow = (i) => ({ x: 73, y: 92 + i * 78, w: 320, h: 70 });
+function renderBag() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('BAG', 40, 2.6, UI.UI_INK);
+  const list = contents(game.bag);
+  if (!list.length) {
+    emoji('🎒', CX, 190, 44);
+    ctext('Your bag is empty', 232, 1.8, UI.UI_INK);
+    ctext('Berries are found on expeditions.', 262, 1.4, GREY);
+    ctext('They belong to you, not to one Pokemon.', 282, 1.4, GREY);
+  }
+  list.slice(0, 4).forEach((it, i) => {
+    const r = bagRow(i);
+    fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
+    drawIcon(it.icon, r.x + 12, r.y + 11, 4);
+    text(it.name, r.x + 72, r.y + 9, 1.7, UI.UI_INK);
+    const q = `x${it.n}`; text(q, r.x + r.w - 14 - textW(q, 1.9), r.y + 8, 1.9, UI.UI_INK);
+    it.desc.forEach((l, k) => text(l, r.x + 72, r.y + 32 + k * 16, 1.25, GREY));
+  });
+  ctext('back', 424, 1.5, GREY);
+}
+function bagTap() { goHome(); }
 
 // ---------------------------------------------------------------- battle (automatic 1v1)
 // Pick a stage; the companion fights. The fight is resolved up front (battle.js) and
@@ -1388,7 +1422,7 @@ function renderCard(now) {
       fillRound(CARD_EVO.x, CARD_EVO.y, CARD_EVO.w, CARD_EVO.h, 12, UI.UI_BAR_OK);
       ctext('READY: EVOLVE?', CARD_EVO.y + 14, 2, '#fff');
     } else {
-      ctext(`Possible at Lv.${d.evolveLevel}`, 264, 2, UI.UI_INK);
+      ctext(`Possible at Lv.${evolveLevel(p.speciesId)}`, 264, 2, UI.UI_INK);
       ctext('always your choice', 290, 1.3, GREY);
     }
     ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
@@ -1468,7 +1502,23 @@ function renderCombatNews() {
   fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
   ctext('OK', 378, 2.2, '#fff');
 }
+function renderCapNews() {
+  const above = game.player.news.above || [], top = RULES.growth.maxLevel;
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext(`NEW: TOP LEVEL ${top}`, 48, 2.3, UI.UI_INK);
+  emoji('🎒', CX, 104, 36);
+  ['Every level and all XP are kept.', 'Later levels need a bit more XP.', 'The ladder has the same 30 opponents,', `with levels up to ${top}.`].forEach((l, i) => ctext(l, 136 + i * 20, 1.4, UI.UI_INK));
+  if (above.length) {
+    ctext(`Above Lv.${top}: nothing was taken away.`, 226, 1.35, UI.UI_BAR_BAD);
+    above.slice(0, 3).forEach((e, i) => ctext(`${e.name || DEX[e.dex].name} stays Lv.${e.lv}`, 246 + i * 18, 1.35, UI.UI_INK));
+  } else ['Dragonair now evolves at Lv.45.', 'Your records and unlocks are the same.'].forEach((l, i) => ctext(l, 232 + i * 20, 1.4, GREY));
+  ctext('There is a BAG in Apps now, for the', 304, 1.3, GREY);
+  ctext('berries found on expeditions (soon).', 322, 1.3, GREY);
+  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
+  ctext('OK', 378, 2.2, '#fff');
+}
 function renderNews() {
+  if (game.player.news.kind === 'cap') return renderCapNews();
   if (game.player.news.kind === 'combat') return renderCombatNews();
   if (game.player.news.kind === 'pasture') return renderPastureNews();
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
@@ -1564,6 +1614,7 @@ function render(now) {
   else if (ui.train) renderTraining(now);
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
+  else if (ui.screen === 'bag') renderBag();
   else if (ui.screen === 'train') renderTrainMenu();
   else if (ui.screen === 'battle') renderBattle(now);
   else if (ui.screen === 'type' && ui.type) renderType();
@@ -1675,6 +1726,7 @@ function onTap(x, y) {
   if (game.activeCeremony()) return;
   switch (ui.screen) {
     case 'apps': return appsTap(x, y);
+    case 'bag': return bagTap(x, y);
     case 'train': return trainMenuTap(x, y);
     case 'battle': return battleTap(x, y);
     case 'type': return typeTap(x, y);
@@ -1827,7 +1879,7 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 game.load();
-window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo };
+window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

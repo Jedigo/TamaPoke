@@ -58,13 +58,16 @@ export const RULES = {
 
   // ---- growth (APPROVED 2026-12-12; the numbers are first playtest values)
   growth: {
-    maxLevel: 100,
-    // XP from level L to L+1 = base + linear*L + square*L^2. Cheap early levels,
-    // then about 2 activities per level because rewards grow with level too.
-    xpCurve: { base: 20, linear: 5, square: 0.03 },
+    // 50 since Expeditions V1 (was 100). A pet that was already above it keeps its level and
+    // simply stops gaining XP (growth.js addXp) until its migration is approved.
+    maxLevel: 50,
+    // XP from level L to L+1 = base + linear*L + square*L^2. The first ten levels cost what
+    // they always did (the square was 0.03); later ones cost more, so that the top takes about
+    // 7 weeks of check-ins, 3 of regular play, 10 days of very active play (balance.mjs pace).
+    xpCurve: { base: 20, linear: 5, square: 0.12 },
     battleXp: { base: 20, perFoeLevel: 3, lossShare: 0.4 },  // win = base + perFoeLevel * wild level
     trainingXp: { base: 12, perLevel: 2 },                   // same for any rating, even at full capacity
-    milestones: [16, 36, 50, 100],  // levels where the pace so far is recorded (for balancing)
+    milestones: [16, 36, 50],  // levels where the pace so far is recorded (for balancing)
   },
 
   // ---- training (APPROVED 2026-12-12)
@@ -149,6 +152,17 @@ export const RULES = {
     stonePlaceholders: [25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133],
     tradePlaceholders: [64, 67, 75, 93],
     branches: { from: 133, to: [134, 135, 136] },  // which branch is picked is also a placeholder
+    // canonical levels above the top level, moved so the family stays obtainable (species: level).
+    // 148 Dragonair is the only one: 55 in the traditional games.
+    levelOverrides: { 148: 45 },
+  },
+
+  // ---- expeditions (APPROVED 2026-12-14, DESIGN.md §7; every number is a first playtest value)
+  explore: {
+    // XP from a wild Pokemon = what a ladder opponent of its level gives, x its share: full
+    // up to `gap` levels below the pet, then (wild + gap) / pet level, never under minShare.
+    // So a strong pet can't level up on the first forest's weakest inhabitants.
+    wildXp: { gap: 5, minShare: 0.25 },
   },
 
   // ---- save upgrade v3 -> v4 (APPROVED 2026-12-12)
@@ -161,7 +175,7 @@ export const RULES = {
   battle: {
     playSpeed: 0.8,  // how fast a fight is shown (1 = the first version); never changes the result
     stages: 30,               // challenge ladder length
-    // wild level = 1 + 99 * ((stage-1)/(stages-1))^levelCurve: small steps early
+    // wild level = 1 + (top level - 1) * ((stage-1)/(stages-1))^levelCurve: small steps early
     levelCurve: 1.6,
     // wilds have no training up to trainingFrom, then an even build that grows to
     // trainingMax points per stat at the last stage
@@ -181,8 +195,9 @@ export const RULES = {
     charge: { hit: 20, taken: 15, max: 100 },  // per successful attack / per hit received
     // two basic attacks: how often the better one is used, by how much better it should be
     choice: [{ from: 1.3, p: 0.75 }, { from: 1.1, p: 0.6 }, { from: 1, p: 0.5 }],
-    // single stages that were much harder than their neighbors: their strength x this
-    stageTune: { 3: 0.95, 6: 0.75, 7: 0.74, 17: 0.94, 20: 0.96, 25: 0.95, 27: 0.94, 28: 0.98, 30: 0.97 },
+    // single stages that were much harder than their neighbors: their strength x this.
+    // 10 and 14 since the top level is 50: evolved opponents now come before the player's pet evolves
+    stageTune: { 3: 0.95, 6: 0.75, 7: 0.74, 10: 0.9, 14: 0.88, 17: 0.94, 20: 0.96, 25: 0.95, 27: 0.94, 28: 0.98, 30: 0.97 },
     // the type each two-type opponent of the ladder fights with
     stageTypes: {
       5: 'grass', 6: 'ghost', 7: 'poison', 8: 'bug', 10: 'flying', 15: 'grass', 22: 'poison', 24: 'psychic',
