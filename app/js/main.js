@@ -805,7 +805,7 @@ function renderBattle(now) {
   // battle clock: pauses until both sprites are loaded; tap for 3x speed
   const p = petByUid(bt.uid), mMe = p && getMon(p.speciesId, p.shiny, 'b'), mFoe = getMon(bt.foe.dex, false, 'b');
   const dt = now - bt.last; bt.last = now;
-  if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : 1);
+  if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : RULES.battle.playSpeed);
   const evs = bt.sim.events, tFight = bt.clock - INTRO_MS;
   let idx = tFight < 0 ? -1 : tFight >= bt.total ? evs.length : bt.starts.length - 1;
   while (idx > 0 && idx < evs.length && bt.starts[idx] > tFight) idx--;

@@ -159,6 +159,7 @@ export const RULES = {
 
   // ---- battles (automatic 1v1). Formulas in battle.js; numbers are provisional.
   battle: {
+    playSpeed: 0.8,  // how fast a fight is shown (1 = the first version); never changes the result
     stages: 30,               // challenge ladder length
     // wild level = 1 + 99 * ((stage-1)/(stages-1))^levelCurve: small steps early
     levelCurve: 1.6,

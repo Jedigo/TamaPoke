@@ -319,6 +319,8 @@ and movesets), `js/battle.js`, `js/battlefx.js` and `js/typeui.js` (drawing). Nu
 - **Preview before a fight:** both types, every attack's effect both ways (same function as the
   fight), energy, and SWAP, which makes somebody from the pasture the companion. Green is good for
   the player, red is bad.
+- **Speed:** fights are shown at 0.8 of the first version's speed (EXPERIMENT, `playSpeed`); the result
+  doesn't change. A tap still speeds up to 3x.
 - Opponents follow the same rules. Two-type opponents have a fixed type (`stageTypes`).
 - Saves: still v5. Pets gained one field; old pets with two types wait for the player.
 - Checks: `node app/tools/balance.mjs combat | ladder | matrix`.
