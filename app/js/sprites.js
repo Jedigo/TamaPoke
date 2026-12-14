@@ -64,20 +64,19 @@ export class PmdMon {
       const ms = [];
       for (let i = 0; i < nf; i++) ms.push(dv.getUint16(p + i * 2, true) || 100);
       p += nf * 2;
-      // base = 1 + lowest opaque row across all frames (anchor by the feet)
+      // base = 1 + lowest opaque row across all frames (anchor by the feet);
+      // rise[f] = how many pixels frame f's lowest pixel is above that (a hop in the air)
       let base = 0;
-      const frames = [];
+      const frames = [], low = [];
       for (let f = 0; f < nf; f++) {
         const off = p + f * w * h;
-        for (let r = h - 1; r >= base; r--) {
-          let any = false;
-          for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { any = true; break; }
-          if (any) { base = r + 1; break; }
-        }
-        frames.push(makeFrame(b, off, w, h, pal));
+        let bottom = 0;
+        for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }
+        low.push(bottom); base = Math.max(base, bottom);
+        frames.push(typeof document === 'undefined' ? null : makeFrame(b, off, w, h, pal));
       }
       p += w * h * nf;
-      if (id < PMD_NACTS) this.acts[id] = { w, h, frames, ms, base, total: ms.reduce((s, x) => s + x, 0) || 100 };
+      if (id < PMD_NACTS) this.acts[id] = { w, h, frames, ms, base, rise: low.map((v) => (v ? base - v : 0)), total: ms.reduce((s, x) => s + x, 0) || 100 };
     }
     this.loaded = true;
   }
@@ -96,17 +95,25 @@ export function frameAt(act, t, loop) {
   return i;
 }
 
-// drawPmdActM: draws an action anchored by its feet at (cx, groundY)
-export function drawPmd(g, m, actId, cx, groundY, t, loop, sil, maxS) {
-  if (!m || !m.loaded) return;
-  const a = m.acts[actId] || m.acts[PMD_IDLE];
-  if (!a) return;
+// The size a species is drawn at: from its idle sprite alone, so it is the same for every
+// action (a jump or an attack has a bigger frame, but the Pokemon in it is not bigger).
+export function pmdScale(m, maxS) {
   const idle = m.acts[PMD_IDLE];
   let s = idle && idle.h ? Math.floor(170 / idle.h) : 5;
   s = Math.max(2, Math.min(maxS, s));
-  while (s > 2 && a.h * s > 250) s--;
-  const fr = a.frames[frameAt(a, t, loop)];
-  const x0 = cx - (a.w * s) / 2, y0 = groundY - (a.base || a.h) * s;
+  while (s > 2 && idle && idle.h * s > 250) s--;
+  return s;
+}
+// drawPmdActM: draws an action anchored by its feet at (cx, groundY).
+// o: { frame: this frame, held still · lift: 0..1, how much of the action's own height
+// off the ground is shown (1 = as drawn, 0 = its lowest pixel stays on the ground) }
+export function drawPmd(g, m, actId, cx, groundY, t, loop, sil, maxS, o) {
+  if (!m || !m.loaded) return;
+  const a = m.acts[actId] || m.acts[PMD_IDLE];
+  if (!a) return;
+  const s = pmdScale(m, maxS), f = o && o.frame !== undefined ? Math.min(a.frames.length - 1, o.frame) : frameAt(a, t, loop), fr = a.frames[f];
+  const drop = o && o.lift !== undefined ? Math.round(a.rise[f] * (1 - o.lift)) : 0;
+  const x0 = cx - (a.w * s) / 2, y0 = groundY - ((a.base || a.h) - drop) * s;
   g.drawImage(sil ? fr.sil : fr.normal, Math.round(x0), Math.round(y0), a.w * s, a.h * s);
 }
 

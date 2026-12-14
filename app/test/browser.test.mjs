@@ -431,8 +431,10 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   await until(`[...__tp.faceCache.values()].some((f)=>f&&f.loaded&&f.has('Worried'))`);   // its portraits came with its sprites
   // the bubble is on the screen: white pixels above its head that are not there without it
   const white = `(()=>{const c=document.getElementById('screen'),k=c.width/466,d=c.getContext('2d').getImageData(200*k|0,140*k|0,66*k|0,70*k|0).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>245&&d[i+1]>245&&d[i+2]>245)n++;return n})()`;
-  await sleep(300); const withBubble = await ev(white);
-  await ev('__tp.expr.clear()'); await sleep(200); assert.ok(withBubble - await ev(white) > 150, 'a bubble is drawn');
+  await ev(`(()=>{const e=__tp.expr;e.clear();e.cool.clear();e.show(${me},'hungry',Date.now(),{ms:30000})})()`);  // long enough to look at
+  await sleep(400); const withBubble = await ev(white);
+  await ev('__tp.expr.clear()'); await sleep(250); assert.ok(withBubble - await ev(white) > 150, 'a bubble is drawn');
+  await ev(`__tp.expr.show(${me},'hungry',Date.now(),{cool:0})`);  // petting answers at once, also while it shows a need
   assert.equal(await ev(`(()=>{const e=__tp.expr,p=__tp.game.companion;let n=0;for(let t=Date.now();t<Date.now()+50000;t+=500)if(e.feel('p'+p.uid,p,t))n++;return n})()`), 0, 'the same need does not come back within a minute');
   // petting: tap it (its buttons open), tap it again
   await tap(233, 235); await tap(233, 235);
@@ -445,9 +447,8 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   await until('__tp.trek.mobs.size===2');
   assert.equal(await ev(`__tp.trek.play('w1',Date.now())`), true);
   await until(`!!${shown(me)}&&!!${shown(`'ww1'`)}`, 4000);
-  assert.deepEqual(await ev(`[${shown(me)},${shown(`'ww1'`)}]`), [['social', false], ['social', false]]);
-  assert.equal((await ev(`(()=>{const e=__tp.expr.show('ww2','curious',Date.now());return e&&e.small})()`)), true);
-  assert.equal(await ev(`__tp.expr.list.filter((x)=>!x.small&&!x.cut).length`), 2);
+  assert.deepEqual(await ev(`(()=>{const pair=[${shown(me)},${shown(`'ww1'`)}],e=__tp.expr.show('ww2','curious',Date.now());return [...pair,!!e&&e.small,__tp.expr.list.filter((x)=>!x.small&&!x.cut).length]})()`),
+    [['social', false], ['social', false], true, 2]);
   await until(`__tp.trek.state!=='social'`, 8000);
   // the card of a wild Pokemon: its face, no sentence about its mood; feeding shows on the card, with no words
   await ev(`(()=>{__tp.game.bag.pecha=1;__tp.ui.enc={id:'w1',view:'card'}})()`); await sleep(300);

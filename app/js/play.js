@@ -6,6 +6,9 @@
 import { RULES } from './rules.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// after each hit of the ball the pet shows it is pleased: long enough for a whole native
+// animation and a short pause (which animation, if any, depends on the species: motion.js)
+const PLEASED_MS = 850;
 
 // can this pet play right now? Social play also wants it in reasonable shape.
 export const canPlay = (p) => !p.isEgg() && !p.sleeping && !p.ceremony && !p.evolving() && !p.eating();
@@ -63,11 +66,11 @@ export class Playground {
       if (d <= step) { t.ball.x = t.goal.x; t.ball.y = t.goal.y; t.goal = null; }
       else { const k = step / d, dx = t.goal.x - t.ball.x; t.ball.x += dx * k; t.ball.y += (t.goal.y - t.ball.y) * k; t.ball.roll += (Math.sign(dx) || 1) * step / 9; }
     }
-    if (t.wait > 0) { t.wait -= dt; a.pose = { act: t.hop ? 'hop' : 'idle', t: t.hop += dt }; return false; }
+    if (t.wait > 0) { t.wait -= dt; a.pose = t.hop ? { act: 'happy', t: t.hop += dt, n: t.hits - 1, way: 'down' } : { act: 'idle' }; return false; }  // pleased with its hit
     t.hop = 0;
     if (t.hits >= c.hits) return true;
     if (!walk(a, t.ball, c.speed, dt)) return false;
-    t.hits++; t.hop = 1; t.wait = 650;
+    t.hits++; t.hop = 1; t.wait = PLEASED_MS;
     t.goal = spotFrom(t.ball, field, 50, 140);
     p.addJoy(c.joyPerHit);
     return false;
@@ -105,10 +108,12 @@ export class Playground {
     if (s.phase === 'meet') {
       if (walk(A, s.meet, c.walkSpeed, dt)) { s.phase = s.kind; s.time = 0; return { kind: 'met', a, b }; }
       if (s.time > 15000) this.endSocial();
-    } else if (s.phase === 'hop') {  // take turns hopping
-      const beat = Math.floor(s.time / 600), who = beat % 2 ? B : A;
-      who.pose = { act: 'hop', t: s.time % 600 };
-      if (beat >= c.hops) s.phase = 'finish', s.time = 0;
+    } else if (s.phase === 'hop') {  // side by side, taking turns at whatever their kind does when it is pleased
+      const total = c.hops * 600;
+      A.way = B.x < A.x ? 'left' : 'right'; B.way = A.x < B.x ? 'left' : 'right';
+      A.pose = { act: 'socialize', t: s.time, turn: 0, total, toward: Math.sign(B.x - A.x) };
+      B.pose = { act: 'socialize', t: s.time, turn: 1, total, toward: Math.sign(A.x - B.x) };
+      if (s.time >= total) s.phase = 'finish', s.time = 0;
     } else if (s.phase === 'chase') {  // B runs away, A follows the same path
       if (!s.goal) {
         s.goal = s.legs < c.legs ? spotFrom(B, field, 60, 170) : null;
@@ -120,7 +125,7 @@ export class Playground {
       if (s.time > 500 && (s.trail.length || dist(A, B) > c.gap) && walk(A, next, c.runSpeed * 0.95, dt)) s.trail.shift();
       if ((!s.goal && s.legs > c.legs && !s.trail.length && dist(A, B) <= c.gap) || s.time > 20000) { s.phase = 'finish'; s.time = 0; }
     } else {  // both are happy; only now do they get the joy
-      A.pose = { act: 'pose', t: s.time }; B.pose = { act: 'pose', t: s.time };
+      A.pose = { act: 'celebrate', t: s.time, way: 'down' }; B.pose = { act: 'celebrate', t: s.time, way: 'down' };
       if (s.time >= 1200) {
         for (const p of [a, b]) {
           p.addJoy(c.joy, true);

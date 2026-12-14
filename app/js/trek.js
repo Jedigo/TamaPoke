@@ -7,6 +7,10 @@
 // Pointing never makes anything new: what a thing holds, and which wild Pokemon are around,
 // is decided by explore.js and wild.js alone. Here they only get a place on the screen.
 //
+// What an actor shows is named by its meaning (pose.act: a heading while walking, else
+// 'investigate', 'socialize', 'greet', 'gesture', 'stand'); which animation that is for its
+// species is decided when it is drawn (motion.js). Nothing here knows the species: every
+// companion explores on the same schedule.
 // actor a: { x, y, way, pose: {act, t} | null }   goal: { kind, id, x, y, path, by: 'self' | 'player' }
 // mobs (the wild Pokemon one can see): id -> { id, dex, behavior, x, y, way, pose, home, hold, greeted, born }
 import { RULES } from './rules.js';
@@ -80,7 +84,8 @@ export class Trek {
     if (!m || !this.a || this.state === 'social') return false;
     this.drop(); this.spot = null;
     this.state = 'social'; this.t = 0; this.pal = { id, by };
-    m.hold = now + c.socialMs + 500; m.hop = now + c.socialMs; m.state = 'idle'; m.greeted = now;
+    m.hold = now + c.socialMs + 500; m.act = { name: 'socialize', t0: now, until: now + c.socialMs }; m.state = 'idle'; m.greeted = now;
+    this.a.way = m.x < this.a.x ? 'left' : 'right';  // they face each other
     return true;
   }
 
@@ -111,7 +116,12 @@ export class Trek {
   moveMob(m, now, dt) {
     const c = X(), a = this.a;
     m.pose = null;
-    if (now < m.hold) { m.way = Math.abs(a.x - m.x) > Math.abs(a.y - m.y) ? (a.x < m.x ? 'left' : 'right') : a.y < m.y ? 'up' : 'down'; if (m.hop && now < m.hop) m.pose = { act: 'hop', t: (now - m.hop + 2500) % 650 }; return; }
+    if (now < m.hold) {  // it waits for the companion, facing it; what the two do together is named, not animated here
+      m.way = Math.abs(a.x - m.x) > Math.abs(a.y - m.y) ? (a.x < m.x ? 'left' : 'right') : a.y < m.y ? 'up' : 'down';
+      const doing = m.act && now < m.act.until;
+      m.pose = { act: doing ? m.act.name : 'stand', t: doing ? now - m.act.t0 : 0, turn: 1, total: doing ? m.act.until - m.act.t0 : 0, toward: Math.sign(a.x - m.x) };
+      return;
+    }
     if (m.state === 'walk') {
       if (walk(m, m.spot, c.wild.speed, dt)) { m.state = 'idle'; m.until = now + this.between(c.pauseSec) * 1600; }
       return;
@@ -140,8 +150,9 @@ export class Trek {
     if (this.goal && ((this.goal.kind === 'wild' && !this.mobs.has(this.goal.id)) || (this.goal.kind === 'rustle' && !this.rustles.some((r) => r.id === this.goal.id)))) { this.drop(); this.rest(now); return out; }
     if (this.state === 'social') {
       this.t += dt;
-      a.pose = { act: 'hop', t: this.t % 650 };
-      if (this.mobs.has(this.pal.id) && this.t < c.friend.socialMs) return out;
+      const pal = this.mobs.get(this.pal.id);
+      a.pose = { act: 'socialize', t: this.t, turn: 0, total: c.friend.socialMs, toward: pal ? Math.sign(pal.x - a.x) : 0 };
+      if (pal && this.t < c.friend.socialMs) return out;
       const e = social(world, this.pal.id, nowEpoch);
       if (e) out.push({ ...e, by: this.pal.by });
       this.rest(now);
@@ -149,7 +160,7 @@ export class Trek {
     }
     if (this.state === 'look') {
       this.t += dt;
-      a.pose = { act: 'hop', t: this.t % 650 };
+      a.pose = { act: 'investigate', t: this.t };
       if (this.t < c.lookMs) return out;
       const g = this.goal, m = g.kind === 'wild' && this.mobs.get(g.id);
       this.goal = null;
@@ -164,7 +175,7 @@ export class Trek {
         m.hold = now + 2500; m.greeted = now;
         if (g.by === 'player') out.push({ kind: 'meet', id: g.id });
         else if (!whyCantSocial(world, g.id, nowEpoch)) { this.play(g.id, now, 'self'); return out; }  // they play
-        else { m.hop = now + 2500; out.push({ kind: 'greet', id: g.id }); }
+        else { m.act = { name: 'greet', t0: now, until: now + 2500 }; out.push({ kind: 'greet', id: g.id }); }
       } else out.push({ kind: 'look' });
       this.rest(now);
       return out;
@@ -182,7 +193,7 @@ export class Trek {
       return out;
     }
     // idle: a little pause, then an idea, a stroll, or standing around a bit longer
-    if (now < this.until) { if (this.posing) a.pose = { act: 'pose', t: now - this.t0 }; return out; }
+    if (now < this.until) { if (this.posing) a.pose = { act: 'gesture', t: now - this.t0, pick: (this.t0 * 0.61803) % 1 }; return out; }
     this.posing = false;
     if (!this.nextIdea) this.nextIdea = now + this.between(c.ideaSec) * 500;
     if (now >= this.nextIdea) {

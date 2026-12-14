@@ -78,7 +78,7 @@ export class YardLife {
       return;
     }
     t.t += dt;
-    if (t.kind === 'wash') a.pose = { act: 'hop', t: t.t % 800 };
+    if (t.kind === 'wash') a.pose = { act: 'wash', t: t.t };
     if (t.t < (t.kind === 'eat' ? EAT_MS : t.kind === 'wash' ? WASH_MS : DRINK_MS)) return;
     if (t.kind === 'wash') { wash(p); p.save(); }
     this.tasks.delete(p.uid);

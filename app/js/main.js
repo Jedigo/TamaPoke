@@ -21,9 +21,9 @@ import { RULES } from './rules.js';
 import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS, matchup } from './battle.js';
 import {
-  PmdMon, Thumbs, drawPmd, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP,
-  PMD_NOD, PMD_BREATH,
+  PmdMon, Thumbs, drawPmd, pmdScale, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP, PMD_NOD,
 } from './sprites.js';
+import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs } from './motion.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawFeeder, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree,
@@ -306,45 +306,49 @@ function drawToy(x, y, r, roll = 0) {
   g.restore();
   strokeCircle(x, y, r, UI.UI_INK, 1.8);
 }
+// its bubble already answers a stroke: more strokes don't start it again (anything else it showed gives way)
+const beingPetted = (p, now) => { const e = expr.of(pk(p), now); return !!e && (e.kind === 'petted' || e.kind === 'liked'); };
 function petPet(p) {  // stroke or tap
   if (p.sleeping) return;
   const joy = p.caress(), now = millis();
-  if (!inPasture(p) && !expr.of(pk(p), now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
-  const a = actorOf(p), m = monOf(p);
-  if (m && !a.pose && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = millis(); a.until = a.t0 + Math.max(900, m.acts[PMD_POSE].total); }
+  if (!inPasture(p) && !beingPetted(p, now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
+  const a = actorOf(p);
+  // pleased: what that looks like depends on the species (motion.js); most just stand and show it in their face
+  if (!a.pose && !(a.react && now < a.react.until)) a.react = { kind: 'happy', t0: now, until: now + 1100, n: (a.pets = (a.pets || 0) + 1) };
   sfx('heart');
 }
-// what the actor shows while playing: [action, time, extra height]
-// the walking sprite for a heading; without up/down sprites, the side ones
-function walkAct(m, way, dx = 0) {
-  const act = way === 'up' ? PMD_WALKU : way === 'down' ? PMD_WALKD : way === 'left' ? PMD_WALKL : PMD_WALKR;
-  if (m.has(act)) return act;
-  const side = way === 'left' || dx < 0 ? PMD_WALKL : PMD_WALKR;
-  return m.has(side) ? side : PMD_IDLE;
+// ---- what an actor shows (motion.js decides which animation a meaning is for its species)
+// a: { pose: {act, t, ...} | null, way }. Without a pose: `rest` (what it does by itself).
+function presOf(dex, m, a, now, rest) {
+  if (!a.pose) return rest;
+  return present(dex, m, a.pose.act, a.pose.t || 0, { ...a.pose, now, way: a.pose.way || a.way });
 }
-function playPose(a, m, now) {
-  const { act, t = 0 } = a.pose;
-  const has = (id, d = PMD_IDLE) => (m.has(id) ? id : d);
-  if (act === 'hop') return [has(PMD_HOP), t, m.has(PMD_HOP) ? 0 : 22 * Math.sin(Math.min(1, t / 600) * Math.PI)];
-  if (act === 'pose') return [has(PMD_POSE), t, 0];
-  return [act === 'idle' ? PMD_IDLE : walkAct(m, act), now, 0];
+// draws it: the action, a frame held still, a hop shown lower than drawn, a small shift
+function drawPres(m, pr, x, y, s) {
+  drawPmd(g, m, pr.act, x + (pr.dx || 0), y + (pr.dy || 0) * pmdScale(m, s), pr.t || 0, !!pr.loop, false, s, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
+}
+// out on an expedition nothing tells an actor to stand: after walking it keeps looking
+// the way it went for a moment, then turns to the camera
+function restOf(dex, m, a, now) {
+  if (a.pose && isWay(a.pose.act)) a.walked = now;
+  return now - (a.walked || 0) < 2500 ? stand(profileOf(dex), m, a.way, now) : { act: PMD_IDLE, t: now, loop: true };
 }
 
 function behNext(p, a, m, now) {
   a.t0 = now;
+  const G = profileOf(p.speciesId), low = p.mood() === MOOD_SAD;  // a need unmet: it moves about less
   const r = rand(100);
-  if (r < (a.scene === PASTURE ? 30 : 45) && m && (m.has(PMD_WALKL) || m.has(PMD_WALKR))) {
+  if (r < (a.scene === PASTURE ? 30 : 45) * G.roam * (low ? 0.5 : 1) && m && (m.has(PMD_WALKL) || m.has(PMD_WALKR))) {
     const sc = a.scene, others = neighbors(p, sc);
     for (let i = 0; i < 12; i++) {
       const [x, y] = openSpot(sc, others, RULES.pasture.minGap);
       if (Math.hypot(x - a.x, y - a.y) > 40 && clearPath(sc, a.x, a.y, x, y) && (sc !== PASTURE || wayIsFree(a, x, y, others, 48))) { a.mode = 1; a.tx = x; a.ty = y; a.until = now + 15000; return; }
     }
   }
-  if (r < 70 && m) {
-    const pick = [PMD_POSE, PMD_NOD, PMD_BREATH].filter((f) => m.has(f));
-    if (pick.length) { a.mode = 2; a.act = pick[rand(pick.length)]; a.until = now + m.acts[a.act].total; return; }
-  }
-  a.mode = 0; a.until = now + 2000 + rand(4000);
+  // an idle moment: now and then one of its own gestures (a nod, a stretch, sitting down), else it stands
+  const own = m ? gesturesOf(p.speciesId, m, low) : [];
+  if (own.length && Math.random() < G.gesture * (low ? 1.5 : 1)) { a.mode = 2; a.act = own[rand(own.length)]; a.until = now + gestureMs(m, a.act, 2500 + rand(3000)); return; }
+  a.mode = 0; a.until = now + (2000 + rand(4000)) * G.pause * (low ? 1.4 : 1);
 }
 
 function chatter(p) {  // what a pet says on its own (no AI: picked from its state)
@@ -368,22 +372,24 @@ function stepActor(p, a, m, now) {
   if (p.isEgg() || !m) return PMD_IDLE;
   const mood = p.mood();
   if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
-  if (mood === MOOD_EATING) {  // stands still; without an eating sprite, drawEater makes it munch
+  if (mood === MOOD_EATING) {  // stands still and eats (drawn by its "eat" presentation)
     a.t0 = 0; a.mode = 0; a.until = now + 600;
     return m.has(PMD_EAT) ? PMD_EAT : PMD_IDLE;
   }
-  if (mood === MOOD_SAD && a.scene !== PASTURE && !a.pose && !(a.mode === 2 && now < a.until) && m.has(PMD_HURT)) return PMD_HURT;
-  if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn by playPose
+  // (an unmet need is not shown with the hurt animation any more: it shows in its face, in a
+  // thought bubble, and in moving about less. Hurt is for being hit.)
+  if (a.pose) { a.mode = 0; a.until = now + 600; return PMD_IDLE; }  // playing: drawn from its pose
+  if (a.react && now < a.react.until) { a.mode = 0; a.until = Math.max(a.until, now + 400); return PMD_IDLE; }
   if (held(p)) {
     if (a.mode === 1 || now > a.until) { a.mode = 0; a.t0 = now; a.until = now + 600; }
   } else if (now > a.until) behNext(p, a, m, now);
   if (a.mode !== 1) a.walkLast = 0;
   if (a.mode === 1) {
     const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
-    if (d < 3) { behNext(p, a, m, now); return PMD_IDLE; }
+    if (d < 3) { a.faceUntil = now + 1800 + rand(1500); behNext(p, a, m, now); return PMD_IDLE; }  // it keeps looking the way it went
     const dt = Math.min(a.walkLast ? now - a.walkLast : 16, 100);
     a.walkLast = now;
-    const step = Math.min((32 * dt) / 1000, d);
+    const step = Math.min((32 * profileOf(p.speciesId).speed * dt) / 1000, d);  // strolling is only for show: each species at its own pace
     a.x += (dx / d) * step; a.y += (dy / d) * step;
     a.way = heading(dx, dy, a.way);
     return walkAct(m, a.way, dx);
@@ -441,16 +447,9 @@ function drawSplash(a, t, now) {  // at the pond: bubbles to wash, a few drops t
   }
 }
 
-// Eating must be visible for every species, and most have no eating sprite: those bob down
-// to the food. For all of them the food lies in front of the pet and disappears in bites.
-const MUNCH_MS = 420;
-function drawEater(p, a, m, act, now, s) {
-  const k = act === PMD_EAT ? 0 : Math.abs(Math.sin((now * Math.PI) / MUNCH_MS));
-  g.save();
-  g.translate(a.x, a.y); g.scale(1 + 0.06 * k, 1 - 0.13 * k); g.translate(-a.x, -a.y);
-  drawPmd(g, m, act, a.x, a.y, now, true, false, s);
-  g.restore();
-}
+// Eating must be visible for every species, and most have no eating sprite. What shows it
+// is the food: it lies in front of the pet and disappears in bites, with crumbs. The pet
+// itself is not squashed: it plays its eating animation, or dips its head a pixel.
 const BITES = [[12, 4], [4, 5], [12, 11]];  // on the 16x16 food icon
 function drawSnack(p, a, now, far) {
   const k = 4.6 * (1 - timeLeft(p.eatUntil) / EAT_ANIM_MS), bites = Math.floor(k);  // the 4th one finishes it
@@ -494,9 +493,15 @@ function renderPlace(now) {  // the habitat or the pasture
     const toy = playground.toys.get(p.uid);
     if (toy && toy.ball.y < a.y) drawToyOnGround(toy.ball);
     const eats = p.eating() && !p.sleeping;
-    if (eats) drawEater(p, a, m, act, now, worldScale(m, far));
-    else if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, worldScale(m, far)); }
-    else drawPmd(g, m, act, a.x, a.y, now - a.t0, a.mode !== 2 || act === PMD_IDLE, false, worldScale(m, far));
+    const dex = p.speciesId, G = profileOf(dex), walking = act === PMD_WALKL || act === PMD_WALKR || act === PMD_WALKU || act === PMD_WALKD;
+    const pr = eats ? present(dex, m, 'eat', 0, { now })
+      : a.pose ? presOf(dex, m, a, now)
+        : a.react && now < a.react.until && act === PMD_IDLE ? present(dex, m, a.react.kind, now - a.react.t0, { now, way: 'down', n: a.react.n })
+          : walking ? { act, t: (now - a.t0) * G.stride, loop: true }
+            : a.mode === 2 && act !== PMD_IDLE ? { act, t: now - a.t0, loop: false, lift: act === PMD_HOP ? G.lift : undefined }
+              : act === PMD_IDLE && now < (a.faceUntil || 0) ? stand(G, m, a.way, now)
+                : { act, t: now - a.t0, loop: true };
+    drawPres(m, pr, a.x, a.y, worldScale(m, far));
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
@@ -1476,9 +1481,7 @@ function drawExplorer(p, a, now) {
   const m = monOf(p);
   fillEllipse(a.x, a.y, 16, 5, 'rgba(0,0,0,0.22)');
   if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); return; }
-  const s = worldScale(m, true);
-  if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, s); }
-  else drawPmd(g, m, PMD_IDLE, a.x, a.y, now, true, false, s);
+  drawPres(m, presOf(p.speciesId, m, a, now, restOf(p.speciesId, m, a, now)), a.x, a.y, worldScale(m, true));
   if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);
 }
 // a wild Pokemon in the area: the same sprites, a little smaller than the companion's world
@@ -1488,7 +1491,7 @@ function drawMob(mb, now) {
   if (!m) return;
   const s = worldScale(m, true), idle = m.acts[PMD_IDLE], top = mb.y - (idle ? (idle.base || idle.h) * s : 40) - 6;
   g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600);
-  if (mb.pose) { const [pa, pt, up] = playPose(mb, m, now); drawPmd(g, m, pa, mb.x, mb.y - up, pt, true, false, s); } else drawPmd(g, m, PMD_IDLE, mb.x, mb.y, now, true, false, s);
+  drawPres(m, presOf(mb.dex, m, mb, now, restOf(mb.dex, m, mb, now)), mb.x, mb.y, s);
   g.restore();
   mb.top = top; mb.wide = idle ? idle.w * s * 0.7 : 30;
   if (expr.of(wk(mb.id), now)) return;  // its bubble is drawn over the lighting (renderTrip)
@@ -1765,7 +1768,7 @@ function tripTap(x, y) {
   if (!close && a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too
     const joy = p.caress();
     if (joy || p.showHeart()) sfx('heart');
-    if (!p.sleeping && !expr.of(pk(p), now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
+    if (!p.sleeping && !beingPetted(p, now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
     return;
   }
   const thing = close || trek.thingAt(x, y);

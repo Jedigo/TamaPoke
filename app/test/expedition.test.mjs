@@ -245,12 +245,14 @@ test('during an expedition the companion can\'t be swapped, and the others live 
 test('the companion explores by itself: it stays on the ground, pauses, turns, and visits the berries', () => {
   const g = fresh(); g.startTrip('entrance');
   const trek = new Trek(B.rng(3)), f = A.fieldOf('entrance'); trek.enter('entrance');
+  const dice = Math.random; Math.random = B.rng(9);  // ways around things are picked with Math.random: the same every run
   let still = 0, moving = 0, last = { ...trek.a }; const ways = new Set(), seen = [];
   const events = watch(trek, g, 240, 1e6, NOW(), (a) => {
     assert.ok(f.walkable(a.x, a.y), `off the ground at ${a.x},${a.y}`);
     if (a.x === last.x && a.y === last.y) still++; else { moving++; ways.add(a.way); assert.ok(Math.hypot(a.x - last.x, a.y - last.y) < 4, 'no jumps'); }
     last = { x: a.x, y: a.y }; if (moving % 400 === 1) seen.push([Math.round(a.x), Math.round(a.y)]);
   });
+  Math.random = dice;
   assert.ok(still > 800 && moving > 800, `it both walks and pauses: ${moving} / ${still}`);
   assert.ok(ways.size >= 3, `it changes direction: ${[...ways]}`);
   assert.ok(new Set(seen.map(String)).size >= 4, 'it gets around');

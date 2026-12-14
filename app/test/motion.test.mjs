@@ -1,0 +1,192 @@
+// Species-appropriate movement: the cosmetic profiles, what each species shows for what an
+// action means, and that none of it changes what happens in the game or when.
+import './env.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const { PRESETS, MOTION, MEANINGS, profileOf, present, stand, gesturesOf, gestureMs, riseOf, walkAct } = await import('../js/motion.js');
+const S = await import('../js/sprites.js');
+const { PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKU, PMD_WALKD, PMD_HURT, PMD_HOP, PMD_POSE, PMD_NOD, PMD_SIT, PMD_BREATH, PMD_EAT, PMD_ATTACK, PMD_SLEEP } = S;
+const { sprites, watch, measure } = await import('../tools/motion.mjs');
+const { Trek } = await import('../js/trek.js');
+const { Playground } = await import('../js/play.js');
+const { rng } = await import('../js/battle.js');
+
+const mons = new Map(), mon = (dex) => { if (!mons.has(dex)) mons.set(dex, sprites(dex)); return mons.get(dex); };
+const src = (f) => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
+const NAMED = { 25: 'Pikachu', 9: 'Blastoise', 1: 'Bulbasaur', 6: 'Charizard', 143: 'Snorlax', 92: 'Gastly', 17: 'Pidgeotto', 23: 'Ekans' };
+
+test('profiles: presets plus overrides; about twenty species are set, the eight asked for among them; the rest get the calm default', () => {
+  const set = Object.keys(MOTION).map(Number);
+  assert.ok(set.length >= 20 && set.length <= 30, `${set.length} species`);
+  for (const dex of Object.keys(NAMED)) assert.ok(MOTION[dex], `${NAMED[dex]} is not set`);
+  for (const [dex, [preset, own]] of Object.entries(MOTION)) {
+    assert.ok(PRESETS[preset], `#${dex}: ${preset}`);
+    for (const k of Object.keys(own)) assert.ok(k in PRESETS.steady, `#${dex}: unknown property ${k}`);
+  }
+  for (let dex = 1; dex <= 151; dex++) {
+    const G = profileOf(dex);
+    assert.ok(G.speed >= 0.4 && G.speed <= 1.4 && G.stride >= 0.75 && G.stride <= 1.25 && G.pause >= 0.7 && G.pause <= 2.5 && G.gesture >= 0 && G.gesture <= 0.5, `#${dex}`);
+    assert.ok([0, 1, 2].includes(G.hop) && G.lift >= 0 && G.lift <= 1 && ['walk', 'hover', 'fly', 'slither', 'crawl', 'burrow'].includes(G.move), `#${dex}`);
+    if (!MOTION[dex]) assert.deepEqual({ ...G, preset: undefined }, { ...PRESETS.steady, preset: undefined });
+  }
+  assert.equal(PRESETS.steady.hop, 0);  // the default never jumps
+});
+test('species differ: a species is a combination of properties, not one category', () => {
+  const [pika, blast, char, snor, gas, ekans, bulba] = [25, 9, 6, 143, 92, 23, 1].map(profileOf);
+  assert.ok(pika.hop === 2 && pika.lift === 1 && pika.speed > 1 && pika.pause < 1);          // energetic, really jumps
+  assert.ok(blast.hop <= 1 && blast.lift === 0 && blast.speed < 1 && blast.pause > 1);        // grounded, deliberate
+  assert.ok(char.speed < 1 && char.lift > 0 && char.lift < 0.5 && char.idleHop);               // heavy AND winged
+  assert.ok(snor.pause >= 2 && snor.speed <= 0.6 && snor.lift === 0);                           // long pauses, never off the ground
+  assert.ok(gas.move === 'hover' && gas.hop === 2 && gas.lift < 0.5);                           // floats AND playful
+  assert.ok(ekans.move === 'slither' && ekans.lift === 0);
+  assert.ok(bulba.hop === 2 && bulba.lift <= 0.5);                                               // small hops
+  assert.notEqual(pika.preset, blast.preset);
+});
+test('native animations first: each species shows what it has for what the action means', () => {
+  const pika = mon(25), blast = mon(9), onix = mon(95), char = mon(6);
+  assert.equal(present(25, pika, 'celebrate', 100).act, PMD_POSE);
+  assert.equal(present(25, pika, 'tired', 100).act, PMD_SIT);
+  assert.equal(present(25, pika, 'investigate', 100, { way: 'down' }).act, PMD_NOD);
+  assert.equal(present(25, pika, 'disappointed', 100).act, PMD_BREATH);
+  assert.equal(present(25, pika, 'eat', 0, { now: 500 }).act, PMD_EAT);
+  assert.equal(present(25, pika, 'happy', 100, { n: 0 }).act, PMD_HOP); assert.equal(present(25, pika, 'happy', 100, { n: 1 }).act, PMD_POSE);  // not every time
+  // Blastoise has none of those: to celebrate it flexes with its feet on the ground; for the rest it stands
+  const flex = present(9, blast, 'celebrate', 300);
+  assert.equal(flex.act, PMD_HOP); assert.equal(flex.lift, 0); assert.equal(riseOf(blast, flex), 0);
+  for (const k of ['happy', 'investigate', 'discover', 'greet', 'tired', 'disappointed', 'socialize']) assert.notEqual(present(9, blast, k, 300, { way: 'left', n: 0 }).act, PMD_HOP, k);
+  // Charizard spreads its wings and barely leaves the ground; Onix never uses the hop at all
+  const wings = present(6, char, 'celebrate', 350);
+  assert.equal(wings.act, PMD_HOP); assert.ok(riseOf(char, wings) > 0 && riseOf(char, wings) <= 6);
+  for (const k of MEANINGS) for (let t = 0; t < 4000; t += 90) assert.notEqual(present(95, onix, k, t, { way: 'left', n: 0, pick: 0.5, sure: 1 }).act, PMD_HOP);
+  // eating without an eating sprite: the idle animation, moved by one pixel at most; nothing is squashed
+  const eat = [0, 100, 210, 300, 420].map((now) => present(9, blast, 'eat', 0, { now }));
+  assert.ok(eat.every((p) => p.act === PMD_IDLE && (p.dy === 0 || p.dy === 1)) && eat.some((p) => p.dy === 1));
+  assert.ok(!src('main.js').includes('g.scale(1 + 0.06'), 'the eating squash is still in main.js');
+});
+test('every species, every meaning: a sprite it has, never the hurt animation, never invented movement of more than a few pixels', () => {
+  for (let dex = 1; dex <= 151; dex++) {
+    const m = mon(dex);
+    for (const k of MEANINGS) for (const way of ['left', 'up', 'down']) for (let t = 0; t < 3600; t += 170) {
+      const p = present(dex, m, k, t, { way, now: 5000 + t, n: 0, turn: t % 2, total: 2600, pick: (t / 3600), toward: 1 });
+      assert.ok(m.has(p.act), `#${dex} ${k}: action ${p.act}`);
+      assert.ok(p.act !== PMD_HURT && p.act !== PMD_ATTACK && p.act !== PMD_SLEEP, `#${dex} ${k}`);
+      assert.ok(Math.abs(p.dx || 0) <= 3 && Math.abs(p.dy || 0) <= 1, `#${dex} ${k}`);
+      if (p.frame !== undefined) assert.ok([PMD_WALKL, PMD_WALKR, PMD_WALKU, PMD_WALKD].includes(p.act));
+    }
+  }
+});
+test('the default is conservative: a species nobody set never leaves the ground and never plays the hop', () => {
+  for (let dex = 1; dex <= 151; dex++) {
+    if (MOTION[dex]) continue;
+    const m = mon(dex);
+    for (const k of MEANINGS) for (let t = 0; t < 3600; t += 130) {
+      const p = present(dex, m, k, t, { way: 'right', now: t, n: 0, turn: 0, total: 3600, pick: t / 3600, sure: 1 });
+      assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}`);
+      assert.equal(riseOf(m, { ...p, lift: p.lift }) > 0 && p.act === PMD_HOP, false);
+    }
+    assert.ok(!gesturesOf(dex, m).includes(PMD_HOP));
+  }
+});
+test('a hop is played once, to its end, with a pause after it; never looped', () => {
+  const pika = mon(25), len = pika.acts[PMD_HOP].total;
+  // pleased with a toy hit: 850 ms to show it
+  const seen = []; for (let t = 0; t < 850; t += 10) seen.push(present(25, pika, 'happy', t, { n: 0 }));
+  const hops = seen.filter((p) => p.act === PMD_HOP);
+  assert.ok(Math.abs(hops.length * 10 - len) <= 10, 'the whole animation');
+  assert.ok(hops.every((p, i) => !i || p.t > hops[i - 1].t) && !hops[0].loop);
+  assert.ok(seen.length - hops.length >= 9 && seen.slice(hops.length).every((p) => p.act !== PMD_HOP), 'then it stands');
+  // playing together: for the whole time, for both of the pair, every hop finishes and is followed by a pause
+  for (const [dex, total] of [[25, 2600], [25, 3600], [19, 2600], [1, 3600], [92, 2600], [6, 3600]]) for (const turn of [0, 1]) {
+    const m = mon(dex), L = m.acts[PMD_HOP].total; let run = 0, gap = 1e9, plays = 0;
+    for (let t = 0; t <= total; t += 10) {
+      const p = present(dex, m, 'socialize', t, { turn, total, way: 'left', toward: -1 });
+      if (p.act === PMD_HOP) { if (!run) { plays++; assert.ok(gap >= 600, `#${dex}: only ${gap} ms between two hops`); } run += 10; gap = 0; }
+      else { if (run) assert.ok(Math.abs(run - L) <= 10, `#${dex}: a hop was cut after ${run} of ${L} ms`); run = 0; gap += 10; }
+    }
+    assert.equal(run, 0, `#${dex}: still hopping when the play ends`);
+    assert.ok(plays <= 2, `#${dex}: ${plays} hops in ${total} ms`);
+  }
+  // nothing asks for a hop by name any more: the game says what an action means
+  for (const f of ['trek.js', 'play.js', 'yardlife.js']) assert.ok(!/act: 'hop'/.test(src(f)), `${f} still asks for a hop`);
+  assert.ok(!src('main.js').includes('playPose'));
+});
+test('scale: a species is drawn at one size whatever it does', () => {
+  const calls = [], g = { drawImage: (img, x, y, w, h) => calls.push([w, h]) };
+  let fixed = 0;
+  for (let dex = 1; dex <= 151; dex++) {
+    const m = mon(dex);
+    for (const a of m.acts) if (a) a.frames = a.frames.map(() => ({ normal: {}, sil: {} }));
+    for (const maxS of [2, 3, 4]) {
+      const sizes = new Set();
+      for (const act of [PMD_IDLE, PMD_HOP, PMD_ATTACK, PMD_WALKL, PMD_HURT, PMD_SLEEP]) {
+        if (!m.has(act)) continue;
+        calls.length = 0; S.drawPmd(g, m, act, 100, 100, 0, true, false, maxS);
+        sizes.add(calls[0][0] / m.acts[act].w); assert.equal(calls[0][0] / m.acts[act].w, calls[0][1] / m.acts[act].h);
+      }
+      assert.equal(sizes.size, 1, `#${dex} at ${maxS}: ${[...sizes]}`);
+      assert.equal([...sizes][0], S.pmdScale(m, maxS));
+    }
+    if (m.acts[PMD_HOP] && m.acts[PMD_HOP].h * S.pmdScale(m, 3) > 250) fixed++;  // these used to shrink while jumping
+  }
+  assert.ok(fixed >= 15, `${fixed} species`);
+  // a hop shown lower than drawn: the frame is moved down as a whole, by whole pixels
+  const m = mon(9), a = m.acts[PMD_HOP], ys = [];
+  for (const lift of [1, 0]) { calls.length = 0; const gg = { drawImage: (i, x, y) => ys.push(y) }; S.drawPmd(gg, m, PMD_HOP, 100, 300, 300, false, false, 3, { lift }); }
+  const f = S.frameAt(a, 300, false);
+  assert.equal(ys[1] - ys[0], a.rise[f] * S.pmdScale(m, 3)); assert.ok(a.rise[f] > 10);
+});
+test('facing: after walking it keeps looking that way; toward the camera it is the idle animation; floaters keep moving in place', () => {
+  const blast = mon(9), gas = mon(92);
+  assert.deepEqual(stand(profileOf(9), blast, 'left'), { act: PMD_WALKL, frame: 0 });
+  assert.deepEqual(stand(profileOf(9), blast, 'up'), { act: PMD_WALKU, frame: 0 });
+  assert.deepEqual(stand(profileOf(9), blast, 'down', 7), { act: PMD_IDLE, t: 7, loop: true });
+  assert.deepEqual(stand(profileOf(9), blast, undefined, 7), { act: PMD_IDLE, t: 7, loop: true });
+  const hov = stand(profileOf(92), gas, 'right', 1000);
+  assert.equal(hov.act, PMD_WALKR); assert.equal(hov.loop, true); assert.equal(hov.frame, undefined);
+  const noUp = { has: (a) => a === PMD_IDLE || a === PMD_WALKL || a === PMD_WALKR, acts: [] };
+  assert.equal(stand(profileOf(9), noUp, 'up').act, PMD_IDLE); assert.equal(walkAct(noUp, 'up', -1), PMD_WALKL);
+  // looking at a bush it stands below: its back to the camera, not a jump toward it
+  assert.deepEqual({ ...present(9, blast, 'investigate', 400, { way: 'up' }), done: undefined }, { act: PMD_WALKU, frame: 0, done: undefined });
+  // on an expedition the companion turns to a wild Pokemon it plays with, and that one turns to it
+  const src2 = src('trek.js');
+  assert.match(src2, /this\.a\.way = m\.x < this\.a\.x \? 'left' : 'right'/);
+  // in the pasture two that play face each other
+  const pg = new Playground(rng(2)), pet = (uid) => ({ uid, isEgg: () => false, sleeping: false, ceremony: 0, evolving: () => false, eating: () => false, fullness: 90, hygiene: 90, energy: 90, addJoy() {} });
+  const A = { x: 100, y: 200 }, B = { x: 200, y: 200 }, field = { walkable: () => true, clearPath: () => true, randomSpot: () => [150, 150] };
+  assert.ok(pg.startSocial(pet(1), pet(2), A, B, field, 'hop'));
+  for (let t = 0; t < 4000 && pg.social && pg.social.phase !== 'hop'; t += 33) pg.stepSocial([pet(1), pet(2)], new Map([[1, A], [2, B]]), field, t, 33);
+  pg.stepSocial([pet(1), pet(2)], new Map([[1, A], [2, B]]), field, 5000, 33);
+  assert.deepEqual([A.way, B.way, A.pose.act, B.pose.act, A.pose.turn, B.pose.turn], ['right', 'left', 'socialize', 'socialize', 0, 1]);
+});
+test('an unmet need is not shown with the hurt animation; a low Pokemon only sits or sighs', () => {
+  const main = src('main.js');
+  assert.ok(!/MOOD_SAD[^\n]*return PMD_HURT/.test(main));
+  assert.deepEqual(gesturesOf(25, mon(25), true).sort(), [PMD_BREATH, PMD_SIT].sort());
+  assert.deepEqual(gesturesOf(9, mon(9), true), []);
+  assert.ok(gestureMs(mon(25), PMD_SIT) >= 3000 && gestureMs(mon(25), PMD_NOD) === mon(25).acts[PMD_NOD].total);
+});
+test('cosmetic only: the expedition runs on the same schedule whatever the species; motion reads no rules', () => {
+  // the same second and the same dice for each run (detours around things use Math.random)
+  const clock = Date.now, dice = Math.random; Date.now = () => 1.8e12;
+  const run = (dex, seed) => { Math.random = rng(seed + 100); return watch(dex, seed, 6); };
+  for (const seed of [3, 11]) {
+    const a = run(9, seed), b = run(25, seed), c = run(143, seed);
+    assert.ok(a.events.length > 10);
+    assert.deepEqual(b.events, a.events); assert.deepEqual(c.events, a.events);   // same things at the same moments
+    assert.equal(b.walk, a.walk); assert.equal(c.walk, a.walk);                  // and the same walking
+  }
+  Date.now = clock; Math.random = dice;
+  assert.ok(!/from '\.\/(rules|pet|game|battle|explore|wild|growth|items)\.js'/.test(src('motion.js')));
+  assert.ok(!/profileOf\(|from '\.\/motion\.js'/.test(src('trek.js') + src('play.js') + src('yardlife.js') + src('explore.js') + src('wild.js') + src('pet.js') + src('battle.js')), 'game logic must not know how a species moves');
+  assert.ok(!/RULES/.test(src('motion.js')) && !/RULES/.test(src('express.js')));
+});
+test('ten minutes on an expedition: Blastoise never leaves the ground; Pikachu hops now and then (it was about 123 jumps for everybody)', () => {
+  const blast = measure(9, 6), pika = measure(25, 6), snor = measure(143, 6);
+  assert.ok(blast.oldJumps > 100 && blast.oldBouts > 40 && blast.oldAir > 50, `before: ${blast.oldJumps} jumps`);
+  assert.equal(blast.jumps, 0); assert.equal(blast.air, 0); assert.equal(blast.plays, 0);
+  assert.equal(snor.jumps, 0); assert.equal(snor.air, 0);
+  assert.ok(pika.jumps >= 2 && pika.jumps <= 12, `Pikachu: ${pika.jumps} jumps`);
+  assert.ok(pika.air < blast.oldAir / 8);
+  assert.ok(pika.gestures >= 2, 'Pikachu shows its own gestures');
+});
