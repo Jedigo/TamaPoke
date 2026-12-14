@@ -4,8 +4,13 @@
 // RULES.training (rules.js).
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
+import { SPECIAL } from './types.js';
 
-export const STATS = ['hp', 'atk', 'def', 'spe'];
+export const STATS = ['hp', 'atk', 'def', 'spe'];  // what can be trained
+export const ATTRS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];  // what fights use
+// the training behind each attribute: Attack and Defense training cover the special side too
+export const TRAINED_BY = { hp: 'hp', atk: 'atk', spa: 'atk', def: 'def', spd: 'def', spe: 'spe' };
+export const speciesStat = (dex, k) => (k === 'spa' ? SPECIAL[dex][0] : k === 'spd' ? SPECIAL[dex][1] : DEX[dex][k]);
 export const noTraining = () => ({ hp: 0, atk: 0, def: 0, spe: 0 });
 export const trainingTotal = (t) => STATS.reduce((n, k) => n + t[k], 0);
 
@@ -40,14 +45,14 @@ export function trainingMult(points, t = RULES.training) {
 }
 // Species + level only, the traditional formula (no individual values, ever).
 export function baseStat(dex, stat, level) {
-  const grown = Math.floor((2 * DEX[dex][stat] * level) / 100);
+  const grown = Math.floor((2 * speciesStat(dex, stat) * level) / 100);
   return stat === 'hp' ? grown + level + 10 : grown + 5;
 }
 export function combatStat(dex, stat, level, training, t = RULES.training) {
-  return Math.round(baseStat(dex, stat, level) * trainingMult(training[stat], t));
+  return Math.round(baseStat(dex, stat, level) * trainingMult(training[TRAINED_BY[stat]], t));
 }
 export function combatStats(dex, level, training, t = RULES.training) {
-  return Object.fromEntries(STATS.map((k) => [k, combatStat(dex, k, level, training, t)]));
+  return Object.fromEntries(ATTRS.map((k) => [k, combatStat(dex, k, level, training, t)]));
 }
 
 // ---- training points

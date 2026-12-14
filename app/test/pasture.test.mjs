@@ -64,9 +64,9 @@ test('the upgrade is repeat-safe: again from the backup, or on its own result', 
   localStorage.removeItem('tp.save5');  // interrupted before it was written: the backup still works
   assert.equal(open().pets.length, 6);
 });
-test('from v3 straight to v5: both messages, one after the other', () => {
+test('from v3 straight to v5: the messages, one after the other', () => {
   localStorage.setItem('tp.world', JSON.stringify(v3())); const g = open();
-  assert.equal(g.player.news.kind, 'growth'); g.dismissNews(); assert.equal(g.player.news.kind, 'pasture'); g.dismissNews(); assert.equal(g.player.news, null);
+  assert.equal(g.player.news.kind, 'growth'); g.dismissNews(); assert.equal(g.player.news.kind, 'pasture'); g.dismissNews(); assert.equal(g.player.news.kind, 'combat'); g.dismissNews(); assert.equal(g.player.news, null);
 });
 
 // ---- who lives where

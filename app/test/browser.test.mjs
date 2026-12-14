@@ -42,7 +42,7 @@ async function tap(x, y) {
   const p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
 }
-const okNews = async () => { await tap(233, 386); await tap(233, 386); };  // growth, then the pasture
+const okNews = async () => { for (let i = 0; i < 3; i++) await tap(233, 386); };  // growth, pasture, types and attacks
 async function swipe(x0, y0, x1, y1) {
   const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466;
   const at = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -211,6 +211,44 @@ test('sleep: a tired pet is not put to sleep during its training session', opt, 
   await tap(233, 420); await sleep(200);  // left the session
   assert.equal(await ev(ticks), true);
 });
+// ---- battles with types and attacks
+const battle = (stage = 1) => ev(`(()=>{const {ui,game}=__tp;game.player.challengeStage=20;game.companion.energy=100;game.companion.sleeping=false;ui.screen='battle';ui.bt={phase:'pick',stage:${stage}}})()`);
+test('two types: choosing is offered before a fight, asks to confirm and stays after a reload', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const p=__tp.game.companion;p.speciesId=1;p.ctype='';p.settleType()})()`); await battle();
+  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.phase,__tp.game.companion.energy]'), ['type', 'pick', 100], 'no fight and no energy spent');
+  await tap(339, 115); assert.equal(await ev('__tp.ui.type.pick'), 1);
+  await tap(233, 372); assert.equal(await ev('__tp.ui.type.sure'), true);
+  await tap(300, 264); assert.deepEqual(await ev('[__tp.ui.type.sure,__tp.game.companion.ctype]'), [false, '']);  // NO
+  await tap(233, 414); assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companion.ctype]'), ['battle', '']);  // later
+  await tap(290, 387); await tap(339, 115); await tap(233, 372); await tap(166, 264);
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companion.ctype]'), ['battle', 'poison']);
+  await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.companion.ctype,__tp.game.player.news]'), ['poison', null]);
+});
+test('preview: swapping the companion costs nothing, then the fight runs to its end', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await battle(3);
+  const uid = await ev('__tp.game.pasture.filter(p=>!p.isEgg())[0].uid'), e = await ev(`__tp.game.pets.find(p=>p.uid===${uid}).energy`);
+  await tap(150, 387); assert.equal(await ev('__tp.ui.bt.swap'), true);
+  await tap(233, 117); assert.deepEqual(await ev('[__tp.game.companionUid,__tp.ui.bt.swap,__tp.ui.screen,__tp.game.companion.energy,__tp.game.ownedCount()]'), [uid, false, 'battle', e, 6]);
+  await ev(`(()=>{const p=__tp.game.companion;p.energy=100;p.sleeping=false})()`);
+  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.companion.energy]'), ['fight', 85]);
+  await tap(233, 233);  // x3
+  await until(`__tp.ui.bt.phase==='end'&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300`, 25000);
+  const shown = await ev(`(()=>{const b=__tp.ui.bt;return [b.sim.events.length,b.starts.length,b.won,b.sim.winner===0]})()`); assert.equal(shown[0], shown[1]); assert.equal(shown[2], shown[3]);
+  await tap(233, 300); assert.equal(await ev('__tp.ui.bt.phase'), 'pick');
+});
+test('every attack of the library draws without errors', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const n = await ev(`(async()=>{const {MOVES}=await import('./js/moves.js'),{drawMove,TIMING}=await import('./js/battlefx.js');let n=0;for(const m of Object.values(MOVES))for(const miss of [false,true])for(let t=0;t<TIMING[m.kind].end;t+=40){drawMove(m,{x:160,y:310},{x:306,y:170},t,miss);n++}return n})()`);
+  assert.ok(n > 5000);
+});
+test('a new choice of types opens by itself after evolving, once', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const p=__tp.game.companion;p.speciesId=5;p.lv=40;p.evolve();p.evolveUntil=Date.now()+300})()`);
+  await until(`__tp.ui.screen==='type'`); assert.deepEqual(await ev('[__tp.game.companion.speciesId,__tp.game.companion.ctype]'), [6, '']);
+  await tap(233, 414); await sleep(400); assert.equal(await ev('__tp.ui.screen'), 'world');
+});
+
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');
@@ -238,4 +276,5 @@ test('offline: the app starts without a connection and keeps the save', opt, asy
   assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].lv]'), [6, 16]);
   online = true;
 });
+
 test('no script errors in any of it', opt, () => assert.deepEqual(errors, []));

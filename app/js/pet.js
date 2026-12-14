@@ -8,6 +8,8 @@
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
 import { RULES } from './rules.js';
+import { SPECIES_TYPES } from './types.js';
+import { learnedBetween } from './moves.js';
 import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining, familyOf } from './growth.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
@@ -38,7 +40,7 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay', 'combat'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
@@ -51,6 +53,7 @@ export class Player {
     this.news = null;       // one-time message after a save upgrade, until dismissed
     this.lastUid = 0;       // the pet the player tapped last (v4 only: the v5 upgrade made it the companion)
     this.lastBondDay = 0;   // day the once-a-day bond gift was last given
+    this.combat = 1;        // this save knows about types and attacks (0 = explain them once)
     this.milestoneUntil = 0;
   }
   isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
@@ -59,6 +62,7 @@ export class Player {
   toJSON() { const o = {}; for (const k of PLAYER_FIELDS) o[k] = this[k]; return o; }
   load(o) {
     for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k];
+    if (!('combat' in o)) this.combat = 0;
     if (!('lastBondDay' in o)) this.lastBondDay = this.lastCareDay;
   }
   // Any care counts for the daily streak, once per day. Returns the day (0 = no valid clock).
@@ -81,7 +85,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'stages', 'act', 'marks', 'legacy', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
-  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay'];
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype'];
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -105,6 +109,8 @@ export class Pet {
     this.ceremony = CER_NONE;
     this.bond = 0; this.nick = '';
     this.battleWins = 0; this.battleLosses = 0; this.battleReadyAt = 0;
+    this.ctype = '';         // the one type it fights with; '' = egg, or two types and not chosen yet
+    this.askType = false;    // it just got a choice of types: the UI offers it once
     this.medals = 0; this.newMedal = 0;
     // private
     this.lastTick = 0; this.eatUntil = 0; this.heartUntil = 0; this.evolveUntil = 0;
@@ -385,6 +391,24 @@ export class Pet {
 
   rename(name) { this.nick = name.slice(0, 11); this.save(); }
 
+  // ---- combat type: one per pet, out of its species' types
+  typeChoices() { return this.isEgg() ? [] : SPECIES_TYPES[this.speciesId]; }
+  // One possible type is set by itself. Two wait for the player (chooseType); until then
+  // ctype stays empty, whatever happens. True if it is waiting.
+  settleType() {
+    const t = this.typeChoices();
+    if (!t.includes(this.ctype)) this.ctype = t.length === 1 ? t[0] : '';
+    return t.length > 1 && !this.ctype;
+  }
+  needsType() { return !this.isEgg() && !this.ctype; }
+  // force: for a later way of changing it; choosing is for good otherwise
+  chooseType(t, force = false) {
+    if (!this.typeChoices().includes(t) || (this.ctype && !force)) return false;
+    this.ctype = t; this.askType = false;
+    this.save();
+    return true;
+  }
+
   // ---- growth
   level() { return this.lv; }
   xpNeeded() { return xpToNext(this.lv); }
@@ -435,8 +459,8 @@ export class Pet {
     if (rating !== 'poor') this.heartUntil = millis() + HEART_MS;
     this.addBond(2);
     this.registerCare();
-    const xp = this.gainXp(trainingXp(this.lv));
-    return { stat, rating, points, full: this.trainingFull(stat), ...xp };
+    const from = this.lv, xp = this.gainXp(trainingXp(this.lv));
+    return { learned: learnedBetween(this.speciesId, from, this.lv).map((m) => m.name), stat, rating, points, full: this.trainingFull(stat), ...xp };
   }
 
   // the firmware's endings are switched off by RULES (approved: no mandatory endings)
@@ -471,6 +495,7 @@ export class Pet {
     this.medals = 0; this.newMedal = 0;
     this.nick = '';
     this.evoDeclinedLv = 0; this.farDeclinedAge = 0;
+    this.ctype = ''; this.askType = this.settleType();
     this.registerSpecies(this.speciesId);
     this.checkMedals();
     sfx('hatch');
@@ -495,7 +520,11 @@ export class Pet {
       for (let b = 134; b <= 136; b++) if (!this.pl.isRegistered(b)) opts.push(b);
       next = opts.length ? opts[random(opts.length)] : 134 + random(3);
     }
+    const before = this.typeChoices();
     this.speciesId = next;
+    // other types to choose from now: choose again (the same ones: nothing changes)
+    if ([...before].sort().join() !== [...this.typeChoices()].sort().join()) this.ctype = '';
+    if (!this.ctype) this.askType = this.settleType();
     this.registerSpecies(next);
     sfx('evolve');
     this.evolveUntil = millis() + EVOLVE_ANIM_MS;
@@ -618,5 +647,6 @@ export class Pet {
   load(o) {
     for (const k of PET_FIELDS) if (k in o) this[k] = o[k];
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
+    this.settleType();  // saves from before types, and never a type the species doesn't have
   }
 }

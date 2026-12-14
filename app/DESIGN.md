@@ -125,15 +125,16 @@ expedition unlocks, commemorative decorations, a legacy journal.
 ## 5. Battles (APPROVED, implemented)
 
 - Automatic 1v1. The player is the trainer, with no move selection during combat.
-- Outcome = species + level + training + care condition + randomness.
-- Not approved: movesets, type advantages, special abilities, team battles.
+- Outcome = species + level + training + types + attacks + care condition + randomness.
+- Types and automatic attacks: §5i. Not approved: choosing attacks or plans, cheering, status
+  effects, opponent personalities, daily challengers, team battles.
 - Engine: `js/battle.js` (pure logic: the fight is resolved first, then animated).
   Numbers: `RULES.battle`.
 - **Turn order and speed:** the faster side acts first, dodges more and gets a few extra
   turns. Extra turns are APPROVED FOR TESTING (`extraTurns`, 0 = strictly alternating).
-- **Damage:** `(4 + 0.4 x level) x ATK/DEF`, +-20%, 10% chance of a x1.5 critical hit,
+- **Damage:** `(3.4 + 0.34 x level) x attack power x ATK/DEF (or SP.ATK/SP.DEF) x type x same-type bonus`, +-20%, 10% chance of a x1.5 critical hit,
   at most 40% of max HP per hit. Each side also has a good or bad day (+-12%).
-- **Care:** needs and bond move ATK, DEF and SPE by up to +-15%.
+- **Care:** needs and bond move every attribute but HP by up to +-15%.
 - **Energy (unchanged):** a battle costs 15 and needs at least 20. No rest timer.
 - **Rewards:** XP (§5b). Win: bond +3, joy +10. Loss: bond +1, joy -5. Either way food -10.
   Battles no longer give training points: those are limited, so only the player spends them.
@@ -145,8 +146,11 @@ expedition unlocks, commemorative decorations, a legacy journal.
 - Each pet records the stages it has beaten itself (from save v4 on).
 - Wild level = `1 + 99 x ((stage-1)/29)^1.6`, so early steps are small. Wilds start at 80%
   strength (full from stage 8) and get even training after stage 8, up to 20 points per stat.
-- Simulated win rate at equal level and training: about 85% on stage 1, 75-95% in the middle,
-  25-35% on the last four stages. Care condition is not included. Provisional until playtested.
+- Simulated win rate at equal level and training (Combat V1): 83% on stage 1, 62% on 3, 57% and
+  50% on 6 and 7, about 70-99% in the middle, 53% on 25, 45-54% on the last four. Care is not
+  included. Provisional until playtested.
+- `stageTune` eases single stages that were far harder than their neighbors: 3, 6, 7, 17, 20,
+  25, 27, 28, 30. Species, levels and order of the opponents are unchanged.
 
 ## 5b. Growth and training (APPROVED 2026-12-12; numbers are first playtest values)
 
@@ -157,7 +161,9 @@ Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
   play give none. No daily caps or cooldowns.
 - XP to the next level: `20 + 5L + 0.03L^2`. Win: `20 + 3 x wild level`. Loss: 40% of a win.
   Training: `12 + 2 x level`, for any rating.
-- Stats: HP, Attack, Defense, Speed. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
+- Attributes: HP, Attack, Defense, Special Attack, Special Defense, Speed, from the canonical base
+  stats. Four trainings: Attack training also raises Special Attack, Defense training also Special
+  Defense, with the same percentage. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
 - No individual differences: same species, level and training = same stats.
 - Training: 100 points per pet for life, at most 50 per stat. Poor 2, Good 4, Excellent 6
   (doubled 2026-12-13 because sessions felt unrewarding; caps, XP and points already earned are unchanged).
@@ -276,6 +282,37 @@ rule minute by minute with the app open or closed.
   minutes, pets put to bed stay there for at least 20, even if they are already rested.
 - Untouched, that is about 4 hours awake and 13 minutes asleep. The gentle limits for
   needs while the app is closed (§3) don't depend on sleeping.
+
+## 5i. Types and attacks: Combat V1 (APPROVED 2026-12-13; numbers are first playtest values)
+
+Code: `js/types.js` (generated: species types, special stats, type chart), `js/moves.js` (library
+and movesets), `js/battle.js`, `js/battlefx.js` and `js/typeui.js` (drawing). Numbers: `RULES.battle`.
+
+- **One combat type per pet** (`ctype`). Species keep their canonical types (18 types). One type:
+  set by itself. Two: the player chooses once, with weaknesses and resistances shown, and confirms.
+  Offered right after hatching or evolving, or later from Stats > TYPE & ATTACKS and before a
+  fight. Without a choice a pet can't fight; everything else works.
+- Evolution: same possible types = the choice stays; other types = choose again.
+- Choosing is for good. A later rare item may change it (`chooseType(type, true)`), NOT BUILT.
+- **Effectiveness:** canonical chart with x1.25, x1, x0.75, and x0.5 instead of immunity. Attack type
+  against the defender's chosen type. Same-type bonus x1.1, only for the chosen type.
+- **Attacks:** at most three: basic at Lv.1, basic at Lv.5, charged at Lv.10, for all species.
+  A move has a type, physical or special, basic or charged, and an effect; optionally its own
+  power, accuracy, charge need. Which moves a species can use does not depend on the chosen type.
+- Every assignment is checked against the canonical learnsets (`tools/gen_combat.mjs`). Two-type
+  species have at least one attack of each type. Exception: 132 can't learn any and has normal ones.
+- **Choice of basic attack:** random, weighted by expected damage (power, attributes, type, same-type
+  bonus, accuracy; never luck): 50/50, 60/40 from 10% better, 75/25 from 30% better.
+- **Charge:** +20 per basic hit, +15 per hit received, misses nothing, charged attack at 100 on the
+  next turn, then 0 even if it misses. Power 2 against 1. Every fight starts at 0.
+- **Base damage** was lowered by 15% so that charged attacks don't shorten fights. Simulated at Lv.50:
+  9 attacks per fight, 81% of fights have a charged one, 25% of all damage.
+- **Preview before a fight:** both types, every attack's effect both ways (same function as the
+  fight), energy, and SWAP, which makes somebody from the pasture the companion. Green is good for
+  the player, red is bad.
+- Opponents follow the same rules. Two-type opponents have a fixed type (`stageTypes`).
+- Saves: still v5. Pets gained one field; old pets with two types wait for the player.
+- Checks: `node app/tools/balance.mjs combat | ladder | matrix`.
 
 ## 6. Living habitat (FUTURE, needs design)
 

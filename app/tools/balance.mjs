@@ -4,10 +4,13 @@
 //   node app/tools/balance.mjs speed     how strong extra turns should be
 //   node app/tools/balance.mjs matrix    build vs build win rates (current rules)
 //   node app/tools/balance.mjs pace      battles/sessions/time to reach milestones
+//   node app/tools/balance.mjs combat    fight length, charged attacks, matchups
 //   node app/tools/balance.mjs ladder    win chance per stage for typical pets
 import { DEX } from '../js/data.js';
 import { RULES } from '../js/rules.js';
-import { makeFighter, simulate, stageInfo, wildFighter, stageLevel, rng } from '../js/battle.js';
+import { SPECIES_TYPES } from '../js/types.js';
+import { MOVES } from '../js/moves.js';
+import { makeFighter, simulate, effectMult, stageInfo, wildFighter, stageLevel, rng } from '../js/battle.js';
 import { addXp, battleXp, trainingXp, baseStat, trainingMult, noTraining } from '../js/growth.js';
 
 const rand = rng(20261212);
@@ -22,6 +25,8 @@ const finals = DEX.map((_, i) => i).filter((i) => i && !DEX[i].evolvesTo && DEX[
 const pick = (a) => a[Math.floor(rand() * a.length)];
 const pct = (x) => `${Math.round(100 * x)}%`.padStart(5);
 const duel = (a, b, n) => { let w = 0; for (let i = 0; i < n; i++) w += simulate(a, b, rand).winner === 0; return w / n; };
+// a fighter with one of its possible types, at random
+const any = (d, lv, t) => makeFighter(d, lv, t, { type: pick(SPECIES_TYPES[d]) });
 // same species on both sides, averaged over every final species: only the build differs
 function mirror(b1, b2, level, reps = 12) {
   let s = 0;
@@ -91,9 +96,37 @@ function ladder() {
   for (let n = 1; n <= RULES.battle.stages; n++) {
     const i = stageInfo(n), foe = wildFighter(n), t = Math.round(s * Math.min(1, i.level / 36)), lv = i.level;
     const pool = lv < 16 ? DEX.map((_, d) => d).filter((d) => d && DEX[d].rarity === 1) : finals;
-    const win = (l, tr) => { let w = 0; for (let k = 0; k < 600; k++) w += duel(makeFighter(pick(pool), Math.min(100, l), tr), foe, 1); return pct(w / 600); };
+    const win = (l, tr) => { let w = 0; for (let k = 0; k < 600; k++) w += duel(any(pick(pool), Math.min(100, l), tr), foe, 1); return pct(w / 600); };
     console.log(`${String(n).padStart(3)}${i.boss ? '*' : ' '}  #${String(i.dex).padStart(3)} Lv${String(lv).padEnd(4)}        ${win(lv, T(t, t, t, t))}   |   ${win(lv + 3, T(t, t, t, t))}   |   ${win(lv, noTraining())}`);
   }
 }
-const run = { scaling, speed, matrix, pace, ladder }[process.argv[2]];
-if (run) run(); else console.log('usage: balance.mjs scaling|speed|matrix|pace|ladder');
+// fight length, how often charged attacks happen, and what types and categories are worth
+function combat() {
+  const even = T(15, 15, 15, 15);
+  for (const lv of [3, 7, 10, 15, 30, 50, 75, 100]) {
+    let ev = 0, ch = 0, some = 0, dmg = 0, cd = 0; const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const s = simulate(any(pick(finals), lv, even), any(pick(finals), lv, even), rand), c = s.events.filter((e) => MOVES[e.move].kind === 'charged');
+      ev += s.events.length; ch += c.length; some += c.length > 0; for (const e of s.events) dmg += e.dmg; for (const e of c) cd += e.dmg;
+    }
+    console.log(`Lv${String(lv).padEnd(4)} ${(ev / N).toFixed(1)} attacks per fight, ${(ch / N).toFixed(2)} of them charged; ${pct(some / N).trim()} of fights have one; ${pct(cd / dmg).trim()} of the damage`);
+  }
+  // what the matchup is worth: the same two species, only the defender's chosen type differs
+  const bins = {};
+  for (let i = 0; i < 1500; i++) {
+    const a = pick(finals), b = pick(finals), me = any(a, 50, even);
+    for (const type of SPECIES_TYPES[b]) {
+      const foe = makeFighter(b, 50, even, { type }), best = (x, y) => Math.max(...x.moves.map((m) => effectMult(m.type, y.type)));
+      const k = `my best attack x${best(me, foe)}, its best x${best(foe, me)}`, w = duel(me, foe, 20); (bins[k] ??= []).push(w);
+    }
+  }
+  console.log('\nwin rate at Lv50 by matchup'); for (const k of Object.keys(bins).sort()) if (bins[k].length > 25) console.log(`  ${k}: ${pct(bins[k].reduce((n, x) => n + x, 0) / bins[k].length)} (${bins[k].length})`);
+  const rate = (pool) => { let w = 0; for (let i = 0; i < 6000; i++) w += duel(any(pick(pool), 50, even), any(pick(finals), 50, even), 1); return pct(w / 6000); };
+  const phys = finals.filter((d) => MOVES_OF(d) === 'physical'), spec = finals.filter((d) => MOVES_OF(d) === 'special');
+  console.log(`\nwith a physical charged attack (${phys.length} species) ${rate(phys)}, special (${spec.length}) ${rate(spec)}`);
+  const each = finals.map((d) => [d, rate([d])]).sort((x, y) => parseInt(x[1]) - parseInt(y[1]));
+  console.log('weakest', each.slice(0, 6).map((e) => `#${e[0]}${e[1]}`).join(' '), ' strongest', each.slice(-6).map((e) => `#${e[0]}${e[1]}`).join(' '));
+}
+const MOVES_OF = (d) => makeFighter(d, 10).moves[2].cat;
+const run = { combat, scaling, speed, matrix, pace, ladder }[process.argv[2]];
+if (run) run(); else console.log('usage: balance.mjs combat|scaling|speed|matrix|pace|ladder');

@@ -56,3 +56,5 @@ node app/tools/balance.mjs          # balance simulations (scaling, speed, matri
 To install it as an app, a browser needs **HTTPS** (or localhost). Over plain HTTP on your LAN the game runs in the browser but can't be installed or work offline. Host the `app/` folder on any HTTPS static host, then use "Add to Home Screen".
 
 License: CC BY-NC-SA 4.0, like the upstream project. Sprites: PMD SpriteCollab (CC BY-NC). Pokémon © Nintendo/Game Freak. Personal, non-commercial use.
+
+Types, special stats and move data (`js/types.js`) come from [PokeAPI](https://github.com/PokeAPI/pokeapi).

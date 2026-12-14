@@ -170,7 +170,23 @@ export const RULES = {
     lastBonus: 0.97,                // the legendary at the end is strong enough already
     conditionMax: 0.15,       // care/bond can change performance by at most +-15%
     form: 0.12,               // each fight, each side is +-12% (good or bad day)
-    power: { base: 4, perLevel: 0.4 },  // damage = power * ATK/DEF * randomness
+    // damage = power(level) * move power * ATK/DEF (or the special pair) * type * stab * luck
+    power: { base: 3.4, perLevel: 0.34 },  // was 4 + 0.4: charged attacks would shorten fights
+    // ---- types and attacks (DESIGN.md §5i)
+    effect: { super: 1.25, neutral: 1, weak: 0.75, immune: 0.5 },  // "immune": never zero here
+    stab: 1.1,                // the attack has the type chosen for this pet
+    moveLevels: [1, 5, 10],   // first basic, second basic, charged
+    movePower: { basic: 1, charged: 2 },  // a move may set its own (js/moves.js)
+    charge: { hit: 20, taken: 15, max: 100 },  // per successful attack / per hit received
+    // two basic attacks: how often the better one is used, by how much better it should be
+    choice: [{ from: 1.3, p: 0.75 }, { from: 1.1, p: 0.6 }, { from: 1, p: 0.5 }],
+    // single stages that were much harder than their neighbors: their strength x this
+    stageTune: { 3: 0.95, 6: 0.75, 7: 0.74, 17: 0.94, 20: 0.96, 25: 0.95, 27: 0.94, 28: 0.98, 30: 0.97 },
+    // the type each two-type opponent of the ladder fights with
+    stageTypes: {
+      5: 'grass', 6: 'ghost', 7: 'poison', 8: 'bug', 10: 'flying', 15: 'grass', 22: 'poison', 24: 'psychic',
+      25: 'fire', 26: 'ice', 27: 'rock', 29: 'water', 30: 'fire',
+    },
     randomness: 0.2,          // damage +-20%
     critChance: 0.1, critMult: 1.5,
     maxHitShare: 0.4,         // one hit takes at most 40% of max HP

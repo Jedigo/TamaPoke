@@ -8,7 +8,7 @@ const B = await import('../js/battle.js');
 const { Pet, Player } = await import('../js/pet.js');
 const { rng } = B;
 
-const pet = (o = {}) => { const p = new Pet(new Player()); Object.assign(p, { speciesId: 4, ageMinutes: 500, lastSeenEpoch: Math.floor(Date.now() / 1000) }, o); return p; };
+const pet = (o = {}) => { const p = new Pet(new Player()); Object.assign(p, { speciesId: 4, ctype: 'fire', ageMinutes: 500, lastSeenEpoch: Math.floor(Date.now() / 1000) }, o); return p; };
 
 test('the XP curve always increases and stops at the top level', () => {
   for (let l = 2; l < 100; l++) assert.ok(G.xpToNext(l) > G.xpToNext(l - 1));

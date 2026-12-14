@@ -72,6 +72,7 @@ export class Game {
       const y = o.yard || {};
       this.yard = { food: Number.isFinite(y.food) ? Math.max(0, Math.min(RULES.pasture.meals, y.food)) : RULES.pasture.meals, seen: y.seen || nowEpoch() };
     }
+    this.explainCombat();
     this.normalize();
     if (!this.pets.length) this.firstEgg();
     if (this.companion) this.companion.begin();
@@ -116,6 +117,18 @@ export class Game {
     const before = (old.player || {}).news;
     o.player = { ...o.player, news: before ? { ...before, next: news } : news };
     return o;
+  }
+  // Types and attacks came without a new save version: every pet only gained `ctype`, which
+  // Pet.load fills in (or leaves open for the player). Here: the one-time message, last in line.
+  explainCombat() {
+    if (this.player.combat) return;
+    this.player.combat = 1;
+    if (!this.pets.some((p) => !p.isEgg())) return;
+    const news = { kind: 'combat' };
+    if (!this.player.news) { this.player.news = news; return; }
+    const copy = JSON.parse(JSON.stringify(this.player.news));
+    let last = copy; while (last.next) last = last.next;
+    last.next = news; this.player.news = copy;
   }
   dismissNews() { this.player.news = (this.player.news && this.player.news.next) || null; this.save(); }
 
