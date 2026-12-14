@@ -173,3 +173,20 @@ export function drawPath(g, x, y, known, now, pointed = false) {
   g.fillStyle = '#6b4a2a'; g.fillRect(x - 8 + sway, y - 24, 12, 3);
   g.beginPath(); g.moveTo(x + 4 + sway, y - 28); g.lineTo(x + 10 + sway, y - 22.5); g.lineTo(x + 4 + sway, y - 17); g.closePath(); g.fill();
 }
+
+// rustling grass: something is in there. A patch that shakes, leaves flying up now and then.
+export function drawRustle(g, x, y, now, pointed = false) {
+  const k = now / (pointed ? 45 : 85), burst = (now % 1900) / 1900;
+  for (let i = -3; i <= 3; i++) {
+    const sway = Math.sin(k + i * 1.7) * 3.2, h = 15 - Math.abs(i) * 2;
+    g.strokeStyle = i % 2 ? '#3d8a44' : '#63b55d'; g.lineWidth = 3; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x + i * 5, y + 4); g.lineTo(x + i * 5 + sway, y + 4 - h); g.stroke();
+  }
+  if (burst < 0.45) for (let i = 0; i < 3; i++) {
+    const a = burst / 0.45, lx = x + (i - 1) * 11 + Math.sin(a * 5 + i) * 4, ly = y - 12 - a * 20;
+    g.fillStyle = `rgba(150,220,120,${1 - a})`; g.fillRect(lx, ly, 4, 3);
+  }
+  const b = 2 * Math.sin(now / 230);
+  circle(g, x, y - 30 + b, 8, 'rgba(42,42,54,0.72)');
+  g.fillStyle = '#b8f0a0'; g.fillRect(x - 1.5, y - 35 + b, 3, 6); g.fillRect(x - 1.5, y - 27 + b, 3, 3);
+}

@@ -469,8 +469,57 @@ their data is already there.
   at that minute, and the habitat shows what it brought.
 - HP: starts full and is kept with the expedition (nothing changes it until wild fights exist).
 
-### 7f-7h. Wild Pokemon, recruiting, discoveries while away
-NOT BUILT YET (slices 4-6).
+### 7f. Wild Pokemon (slice 4, built 2026-12-14)
+Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild fights in `js/main.js`.
+
+- **Inhabitants, by the clock.** Every area has its own comings and goings whether anybody is
+  there or not: one arrival every 6-14 minutes while there is room (3 wild Pokemon at most),
+  each staying 20-45 minutes. Species by the area's weights, level within the area's range
+  (never scaled to the companion), one of the species' types picked on arrival and kept.
+  Rarity is meeting it at all: e.g. Pikachu is 6 of 100 arrivals on the Trail.
+- **Nothing brings a new one:** not tapping, not leaving and coming back, not another
+  companion, not reloading. The list is in the save and only the clock changes it.
+- **Seen and hidden.** About 40% of those that can hide do: rustling grass with a "!" marker.
+  Looking into it brings the Pokemon out. One arrival in five is a berry lying in the grass
+  instead (1 at a time). From outside the two look the same.
+- **On screen** they stroll about and fade in when they arrive. Friendly and curious ones drift
+  toward the companion; a territorial one keeps to its patch and shows a red "!" when the
+  companion is close. It never starts anything.
+- **The companion by itself** looks into rustling grass and walks up to friendly and curious
+  ones to say hello (a heart; nothing else yet). It keeps away from territorial ones and
+  never fights.
+- **Meeting.** Tapping a wild Pokemon sends the companion over; then a card shows species,
+  level, type and behaviour with BATTLE and LEAVE IT. Leaving costs nothing and the Pokemon
+  stays around (at least 5 more minutes once looked at).
+- **BATTLE** shows the same matchup preview as the ladder, plus the HP the companion has left
+  and "it starts with full HP". FIGHT! starts Combat V1 unchanged: same fighter as on the
+  ladder (attributes, chosen type, attacks, care), wild opponent with attacks by level and no
+  training. Needs what a ladder fight needs: 20 energy, a chosen type.
+- **Result:** applied and saved the moment FIGHT! is tapped, then shown, like ladder fights:
+  closing the app in the middle changes and repeats nothing. Costs 15 energy and 10 food,
+  win +10 joy +3 bond, loss -5 joy +1 bond (the ladder's numbers). XP by the wild one's level
+  (§5b). The ladder, its stages, records and effort log are not touched.
+- A beaten wild Pokemon is gone (capture: slice 5). One that won stays.
+- **No XP farm:** XP is at most a ladder fight's against that level, drops for wild Pokemon
+  more than 5 levels below the companion, every fight costs 15 energy, and an area only
+  brings 4-5 wild Pokemon an hour.
+
+### 7g. HP on an expedition (slice 4, built)
+- The expedition has its own HP (`world.trip.hp`), apart from the attribute. It starts full,
+  each fight starts with what the last one left, travel changes nothing, and the next
+  expedition starts full again. Ladder fights start at full HP as before.
+- The HP bar is on the expedition screen and blinks red at 25% or less.
+- **Berries:** Bag -> USE -> "Give PIKACHU the Oran Berry? HP 9 -> 15 of 32" -> YES. Oran 20%,
+  Sitrus 40% of full HP, never above it; at full HP nothing is used. Never by itself.
+- **Fainting:** the fight is shown to its end, then the companion is home. Report "It fainted,
+  but it is fine again." Bag, finds, paths and all Pokemon stay; energy is not restored.
+- A level gained out there counts at once; evolving is offered at home ("It can evolve when it
+  is home!").
+- Nobody watching: no fights, nothing used from the bag. It may look into rustling grass (8% a
+  minute): a berry goes into the bag, a Pokemon that came out is listed as "It saw a wild ...".
+
+### 7h. Recruiting, friendship, the full "while you were away"
+NOT BUILT YET (slices 5-6).
 
 ## 8. Roadmap (PROVISIONAL)
 
@@ -480,7 +529,7 @@ NOT BUILT YET (slices 4-6).
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel
+6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration

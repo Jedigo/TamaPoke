@@ -305,6 +305,44 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   await ev('__tp.game.flush()'); await open(); assert.equal(await ev('__tp.game.bag.pecha'), got);
 });
 
+test('explore: a wild Pokemon is met, fought and the HP lasts; a berry heals; fainting ends at home', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.bag.oran=2;G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');
+    const n=(G.world.nodes.entrance??={bushes:{}});Object.assign(n,{wild:[{id:'w1',dex:10,lv:2,type:'bug',behavior:'curious',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0}],finds:[],next:Date.now()/1000+3600,seq:1});__tp.trek.seen=0})()`);
+  await until('__tp.trek.mobs.size===1');
+  const st = () => ev(`[__tp.ui.screen,__tp.ui.enc&&__tp.ui.enc.view,__tp.game.world.trip&&Math.round(__tp.game.world.trip.hp),__tp.game.world.trip&&__tp.game.world.trip.fights]`);
+  const full = await ev('__tp.game.companion.stat("hp")'), xp0 = await ev('[__tp.game.companion.lv,__tp.game.companion.xp,__tp.game.player.challengeStage,__tp.game.companion.battleWins]');
+  // tapping it sends the companion over; nothing starts by itself
+  await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
+  const at = await ev('(()=>{const m=__tp.trek.mobs.get("w1");m.until=Date.now()+6e4;m.state="idle";return [m.x,m.y-16]})()');
+  await tap(...at); assert.deepEqual(await ev('[__tp.trek.goal.kind,__tp.trek.goal.by]'), ['wild', 'player']);
+  await until(`!!__tp.ui.enc`, 25000); assert.deepEqual(await st(), ['trip', 'card', full, 0]);
+  await tap(307, 292); assert.equal(await ev('__tp.ui.enc'), null, 'LEAVE IT: nothing happened'); assert.deepEqual((await st()).slice(2), [full, 0]);
+  assert.equal(await ev('__tp.game.companion.energy'), 90, 'leaving costs no energy');
+  // again, and this time the matchup and the fight
+  await ev(`__tp.ui.enc={id:'w1',view:'card'}`); await tap(159, 292); assert.equal((await st())[1], 'vs');
+  await tap(152, 387); assert.equal((await st())[1], 'card', 'BACK from the preview');
+  await tap(159, 292); await tap(289, 387);
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.wild,__tp.ui.bt.won,__tp.game.world.trip.fights,__tp.game.world.nodes.entrance.wild.length]'), ['battle', true, true, 1, 0]);
+  const after = await ev('[Math.round(__tp.game.world.trip.hp),__tp.game.companion.energy,__tp.game.companion.xp]');
+  assert.equal(after[1], 75); assert.ok(after[2] > xp0[1] || (await ev('__tp.game.companion.lv')) > xp0[0]);
+  await ev('__tp.game.flush()'); await open();  // closed in the middle of the fight: it happened once
+  assert.deepEqual(await ev('[Math.round(__tp.game.world.trip.hp),__tp.game.companion.energy,__tp.game.companion.xp,__tp.game.world.trip.fights]'), [...after, 1]);
+  assert.deepEqual(await ev('[__tp.game.player.challengeStage,__tp.game.companion.battleWins]'), xp0.slice(2), 'the ladder is as it was');
+  // a berry from the bag, with a yes
+  await ev(`(()=>{__tp.goTo('trip');__tp.game.world.trip.hp=3;__tp.ui.screen='bag'})()`);
+  await tap(233, 130); assert.equal(await ev('__tp.ui.bagAsk'), 'oran'); await tap(300, 274); assert.deepEqual(await ev('[__tp.ui.bagAsk,__tp.game.bag.oran,__tp.game.world.trip.hp]'), ['', 2, 3], 'NO: nothing used');
+  await tap(233, 130); await tap(166, 274); assert.deepEqual(await ev('[__tp.game.bag.oran,__tp.game.world.trip.hp]'), [1, 3 + Math.round(full * 0.2)]);
+  // a fight it can't win: it faints, the fight is shown to the end, then it is home
+  await ev(`(()=>{const G=__tp.game;G.world.trip.hp=1;G.world.nodes.entrance.wild=[{id:'w2',dex:123,lv:15,type:'bug',behavior:'territorial',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0}];__tp.goTo('trip');__tp.ui.enc={id:'w2',view:'vs'}})()`);
+  await tap(289, 387);
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.fainted,__tp.game.world.trip,__tp.game.world.report.reason,__tp.game.companion.away]'), ['battle', true, null, 'fainted', false]);
+  await sleep(600); assert.equal(await ev('__tp.ui.screen'), 'battle', 'the fight is still shown');
+  await ev('__tp.ui.bt.fast=true'); await until(`__tp.ui.bt.phase==='end'&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300`, 30000);
+  await tap(233, 233); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.home,!!__tp.game.world.report,__tp.game.bag.oran]'), ['world', 'world', true, 1]);
+  await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
+});
+
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');

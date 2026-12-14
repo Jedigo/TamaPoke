@@ -6,19 +6,24 @@
 //   areas  ids of the areas found so far: for good, starting points of later trips
 //   paths  ids of the pathways found so far (areas.js pathId): for good
 //   nodes  what varies in each area, with its own times, so leaving and coming back never
-//          makes anything new: { [area]: { bushes: { [bushId]: epoch when it has berries again } } }
+//          makes anything new: { [area]: { bushes: { [bushId]: epoch when it has berries again },
+//          wild, finds, next, seq } }  (the last four: wild.js)
 //   trip   the expedition in progress, or null:
-//          { uid, area, since, hp, found: {item: n}, away: null | {since, items: {item: n}, paths: [area]} }
+//          { uid, area, since, hp, found: {item: n}, fights, wins,
+//            away: null | {since, items: {item: n}, paths: [area], seen: [dex]} }
 //          `away` collects what happened while nobody watched, for the summary
 //   report what the last trip brought, until the player has seen it:
-//          { uid, reason: 'home' | 'tired' | 'fainted', area, mins, found, away }
+//          { uid, reason: 'home' | 'tired' | 'fainted', area, mins, found, wins, away }
 import { RULES } from './rules.js';
 import { AREAS, START_AREA, pathId } from './areas.js';
-import { addItem } from './items.js';
+import { addItem, ITEMS } from './items.js';
+import { DEX } from './data.js';
+import { SPECIES_TYPES } from './types.js';
 
 const X = () => RULES.explore;
 let MIN = 60;  // seconds in a game minute: 60, less with the ?speed= debug switch
 export const setMinuteSeconds = (s) => { MIN = s; };
+export const minuteSeconds = () => MIN;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
 const pickInt = ([lo, hi], rand) => lo + Math.floor(rand() * (hi - lo + 1));
 
@@ -38,22 +43,28 @@ export function cleanWorld(o) {
     const bushes = {};
     for (const [b, t] of Object.entries(n.bushes && typeof n.bushes === 'object' ? n.bushes : {})) if (Number.isFinite(t)) bushes[b] = t;
     w.nodes[id] = { bushes };
+    const spot = (v) => Number.isInteger(v) && v >= 0 && v < AREAS[id].grass.length, fin = Number.isFinite;
+    if (fin(n.next)) w.nodes[id].next = n.next;
+    if (fin(n.seq)) w.nodes[id].seq = n.seq;
+    if (Array.isArray(n.wild)) w.nodes[id].wild = n.wild.filter((x) => x && typeof x.id === 'string' && DEX[x.dex] && x.dex > 0 && x.lv >= 1 && SPECIES_TYPES[x.dex].includes(x.type) && spot(x.spot) && fin(x.until))
+      .map((x) => ({ id: x.id, dex: x.dex, lv: Math.floor(x.lv), type: x.type, behavior: String(x.behavior), hidden: !!x.hidden, spot: x.spot, until: x.until, friend: Math.max(0, Math.floor(x.friend) || 0), socialAt: fin(x.socialAt) ? x.socialAt : 0, fed: Math.max(0, Math.floor(x.fed) || 0) }));
+    if (Array.isArray(n.finds)) w.nodes[id].finds = n.finds.filter((f) => f && typeof f.id === 'string' && ITEMS[f.item] && spot(f.spot) && fin(f.until)).map((f) => ({ id: f.id, item: f.item, spot: f.spot, until: f.until }));
   }
   const t = o.trip;
   if (t && typeof t === 'object' && AREAS[t.area] && t.uid > 0) {
-    w.trip = { uid: t.uid, area: t.area, since: Number.isFinite(t.since) ? t.since : 0, hp: Number.isFinite(t.hp) ? Math.max(0, t.hp) : 0, found: counts(t.found), away: cleanAway(t.away) };
+    w.trip = { uid: t.uid, area: t.area, since: Number.isFinite(t.since) ? t.since : 0, hp: Number.isFinite(t.hp) ? Math.max(0, t.hp) : 0, found: counts(t.found), fights: Math.max(0, Math.floor(t.fights) || 0), wins: Math.max(0, Math.floor(t.wins) || 0), away: cleanAway(t.away) };
   }
   const r = o.report;
-  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), away: cleanAway(r.away) };
+  if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), wins: Math.max(0, Math.floor(r.wins) || 0), away: cleanAway(r.away) };
   return w;
 }
-const cleanAway = (a) => (a && typeof a === 'object' ? { since: a.since || 0, items: counts(a.items), paths: (Array.isArray(a.paths) ? a.paths : []).filter((id) => AREAS[id]) } : null);
+const cleanAway = (a) => (a && typeof a === 'object' ? { since: a.since || 0, items: counts(a.items), paths: (Array.isArray(a.paths) ? a.paths : []).filter((id) => AREAS[id]), seen: (Array.isArray(a.seen) ? a.seen : []).filter((d) => d > 0 && DEX[d]) } : null);
 function counts(o) {
   const out = {};
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) if (Number.isFinite(v) && v > 0) out[k] = Math.floor(v);
   return out;
 }
-const node = (w, area) => (w.nodes[area] ??= { bushes: {} });
+export const node = (w, area) => (w.nodes[area] ??= { bushes: {} });
 
 // ---- setting out and coming home
 export function whyCantExplore(p) {
@@ -68,7 +79,7 @@ export function startTrip(w, p, area, now) {
   if (!AREAS[area] || !w.areas.includes(area)) return 'Not found yet';
   const why = whyCantExplore(p);
   if (why) return why;
-  w.trip = { uid: p.uid, area, since: now, hp: p.stat('hp'), found: {}, away: null };
+  w.trip = { uid: p.uid, area, since: now, hp: p.stat('hp'), found: {}, fights: 0, wins: 0, away: null };
   w.report = null;
   return '';
 }
@@ -77,7 +88,7 @@ export function endTrip(w, reason, now) {
   const t = w.trip;
   if (!t) return null;
   w.trip = null;
-  w.report = { uid: t.uid, reason, area: t.area, mins: Math.max(0, Math.round((now - t.since) / MIN)), found: t.found, away: t.away };
+  w.report = { uid: t.uid, reason, area: t.area, mins: Math.max(0, Math.round((now - t.since) / MIN)), found: t.found, wins: t.wins || 0, away: t.away };
   return w.report;
 }
 export const maxHp = (p) => p.stat('hp');
@@ -119,8 +130,8 @@ export function travel(w, to) {
   return { kind: 'travel', from, to };
 }
 // what happened while nobody watched, for the summary
-const awayLog = (t, now) => (t.away ??= { since: now, items: {}, paths: [] });
-export const awayCount = (a) => (a ? Object.keys(a.items).length + a.paths.length : 0);
+export const awayLog = (t, now) => (t.away ??= { since: now, items: {}, paths: [], seen: [] });
+export const awayCount = (a) => (a ? Object.keys(a.items).length + a.paths.length + a.seen.length : 0);
 
 // ---- one minute of an expedition, the same rule with the app open or closed. `watched`:
 // the expedition is on screen, where the companion walks to things itself (trek.js), so

@@ -254,10 +254,10 @@ test('the companion explores by itself: it stays on the ground, pauses, turns, a
   assert.ok(still > 800 && moving > 800, `it both walks and pauses: ${moving} / ${still}`);
   assert.ok(ways.size >= 3, `it changes direction: ${[...ways]}`);
   assert.ok(new Set(seen.map(String)).size >= 4, 'it gets around');
-  const found = events.filter((e) => e.kind === 'found');
+  const found = events.filter((e) => e.kind === 'found' && e.bush);
   assert.equal(found.length, 3, 'all three bushes within four minutes, each once');
   assert.ok(events.some((e) => e.kind === 'look'), 'and it looks at things that hold nothing');
-  assert.equal(Object.values(g.bag).reduce((n, v) => n + v, 0), found.reduce((n, e) => n + e.n, 0));
+  assert.equal(Object.values(g.bag).reduce((n, v) => n + v, 0), events.filter((e) => e.kind === 'found').reduce((n, e) => n + e.n, 0));
 });
 test('two companions don\'t walk the same way', () => {
   const run = (seed) => { const g = fresh(); g.startTrip('entrance'); const t = new Trek(B.rng(seed)); t.enter('entrance'); const pts = []; watch(t, g, 60, 1e6, NOW(), (a, ms) => { if (ms % 5000 === 0) pts.push(`${Math.round(a.x)},${Math.round(a.y)}`); }); return pts.join(' '); };
@@ -269,7 +269,7 @@ test('pointing: the companion walks to the tapped bush and picks it; the ground 
   assert.equal(trek.thingAt(233, 300), null, 'open ground is not a thing'); assert.equal(trek.thingAt(b.x + 5, b.y - 10).id, b.id);
   assert.equal(trek.point(null, 1e6), false);
   assert.equal(trek.point(trek.thingAt(b.x, b.y - 8), 1e6), true); assert.deepEqual([trek.goal.id, trek.goal.by, trek.state], [b.id, 'player', 'walk']);
-  const start0 = { ...trek.a }, ev = watch(trek, g, 14);
+  const start0 = { ...trek.a }, ev = watch(trek, g, 14).filter((e) => e.kind !== 'save');
   assert.deepEqual(ev[0], { kind: 'found', item: 'pecha', n: g.bag.pecha, bush: b.id });
   assert.ok(Math.hypot(start0.x - b.x, start0.y - b.y) > 100, 'it really had to walk there');
 });
@@ -326,7 +326,7 @@ test('the app is closed for a while: it picks berries by itself, within what the
   let g = fresh(); g.startTrip('entrance'); g = away(g, 60);
   assert.ok(g.world.trip, 'still out after an hour'); assert.equal(g.companion.energy, 70);
   const n = Object.values(g.bag).reduce((x, v) => x + v, 0);
-  assert.ok(n >= 3 && n <= 3 * X.bush.amount[1], `one picking per bush at most in an hour: ${n}`);
+  assert.ok(n >= 3 && n <= 3 * X.bush.amount[1] + 4, `one picking per bush at most in an hour, and the odd berry from the grass: ${n}`);
   assert.deepEqual(g.world.trip.away.items, g.bag); assert.deepEqual(g.world.trip.found, g.bag);
   const again = reopen(); assert.deepEqual(again.bag, g.bag, 'opening it again adds nothing');
   E.clearAway(again.world); assert.equal(again.world.trip.away, null);
@@ -367,8 +367,9 @@ test('the world survives a reload exactly, trip included', () => {
 // sends the on-screen companion to a thing and waits for what comes of it
 function sendTo(trek, g, kind, id, t0 = 5e6) {
   const thing = trek.things().find((t) => t.kind === kind && t.id === id);
-  assert.ok(trek.point(thing, t0), `it sets out for ${kind} ${id}`);
-  return watch(trek, g, 25, t0).filter((e) => e.kind === kind || (kind === 'bush' && (e.kind === 'found' || e.kind === 'empty')));
+  let t = t0;  // it may be busy looking at something: it goes as soon as it is done
+  while (!trek.point(thing, t)) { watch(trek, g, 0.5, t); t += 500; assert.ok(t < t0 + 30000, `it sets out for ${kind} ${id}`); }
+  return watch(trek, g, 25, t).filter((e) => e.kind === kind || (kind === 'bush' && (e.kind === 'found' || e.kind === 'empty')));
 }
 test('a pathway is found by looking at it; the area behind it is then on the map for good', () => {
   const g = fresh(); g.startTrip('entrance');
@@ -446,4 +447,217 @@ test('a saved world with nonsense in it is cleaned: unknown areas and half-known
   const w = E.cleanWorld({ areas: ['trail'], paths: ['entrance~trail', 'deep~moon', 'entrance~deep', 5, 'deep~trail', 'deep~trail'], trip: { uid: 1, area: 'trail', since: 5, hp: 9, found: { oran: 2, x: -1 }, away: { since: 1, items: { oran: 1 }, paths: ['deep', 'moon'] } } });
   assert.deepEqual(w.areas, ['entrance', 'trail', 'deep'], 'an area with a known pathway to it is on the map');
   assert.deepEqual(w.paths, ['entrance~trail', 'deep~trail']); assert.deepEqual(w.trip.away.paths, ['deep']);
+});
+
+// ================================================================ slice 4: wild Pokemon
+const Wd = await import('../js/wild.js');
+const { SPECIES_TYPES } = await import('../js/types.js');
+const WC = X.wild;
+// an expedition with one known wild Pokemon in the area (and nobody else arriving for now)
+function withWild(o = {}, area = 'entrance') {
+  const g = fresh(); if (area !== 'entrance') { g.world.areas.push(area); }
+  g.startTrip(area);
+  const x = { id: 'w1', dex: 10, lv: 3, type: 'bug', behavior: 'curious', hidden: false, spot: 0, until: NOW() + 3600, friend: 0, socialAt: 0, fed: 0, ...o };
+  Object.assign(E.node(g.world, area), { wild: [x], finds: [], next: NOW() + 3600, seq: 1 });
+  return g;
+}
+const total = (bag) => Object.values(bag).reduce((n, v) => n + v, 0);
+
+test('wild Pokemon arrive by the clock: from the area\'s table, at its levels, never more than fit', () => {
+  for (const area of A.AREA_IDS) {
+    const w = E.newWorld(), r = B.rng(7), T = A.AREAS[area], seen = new Set(), ids = new Set(); let most = 0, arrivals = 0, hidden = 0, finds = 0;
+    for (let m = 0; m <= 48 * 60; m++) {
+      Wd.refreshWild(w, area, 1e9 + m * 60, r);
+      const list = Wd.wildOf(w, area), fl = Wd.findsOf(w, area); most = Math.max(most, list.length);
+      assert.ok(list.length <= WC.max && fl.length <= WC.maxFinds);
+      const spots = [...list.filter((x) => x.hidden), ...fl].map((x) => x.spot); assert.equal(new Set(spots).size, spots.length, 'one thing per patch of grass');
+      for (const x of list) {
+        if (!ids.has(x.id)) { ids.add(x.id); arrivals++; if (x.hidden) hidden++; }
+        const e = T.wild.find((q) => q.dex === x.dex); seen.add(x.dex);
+        assert.ok(e && x.lv >= e.min && x.lv <= e.max && x.lv >= T.levels[0] && x.lv <= T.levels[1], `${area}: ${DEX[x.dex].name} Lv.${x.lv}`);
+        assert.ok(SPECIES_TYPES[x.dex].includes(x.type) && x.behavior === e.behavior && (x.hidden ? e.hidden : e.visible));
+        assert.ok(x.until > 1e9 + m * 60 && x.until <= 1e9 + m * 60 + WC.stayMin[1] * 60 && x.friend === 0);
+      }
+      for (const f of fl) if (!ids.has(f.id)) { ids.add(f.id); finds++; assert.ok(T.finds.some((q) => q.item === f.item)); }
+    }
+    assert.equal(most, WC.max); assert.ok(seen.size >= 3, `${area}: ${seen.size} species in two days`);
+    const perHour = arrivals / 48;
+    assert.ok(perHour > 3 && perHour < 6.5, `${area}: ${perHour.toFixed(1)} wild Pokemon an hour`); assert.ok(hidden > 10 && finds > 10, `${hidden} hidden, ${finds} things`);
+  }
+});
+test('common, uncommon, rare: how often a species shows up follows its weight', () => {
+  const w = E.newWorld(), r = B.rng(3), n = {}; const ids = new Set();
+  for (let m = 0; m <= 60 * 24 * 40; m += 2) { Wd.refreshWild(w, 'trail', 1e9 + m * 60, r); for (const x of Wd.wildOf(w, 'trail')) if (!ids.has(x.id)) { ids.add(x.id); n[x.dex] = (n[x.dex] || 0) + 1; } }
+  const T = A.AREAS.trail.wild, sum = T.reduce((s, e) => s + e.weight, 0), all = ids.size;
+  for (const e of T) assert.ok(Math.abs((n[e.dex] || 0) / all - e.weight / sum) < 0.035, `${DEX[e.dex].name}: ${(n[e.dex] || 0)}/${all}, weight ${e.weight}/${sum}`);
+  assert.ok(n[25] > 0 && n[25] < n[43] / 3, 'Pikachu is rare, Oddish common');
+});
+test('nothing makes a new one appear: looking again, leaving and coming back, another companion, reloading', () => {
+  let g = fresh(); g.startTrip('entrance'); const at = NOW();
+  Wd.refreshWild(g.world, 'entrance', at); const was = structuredClone(g.world.nodes.entrance);
+  for (let i = 0; i < 50; i++) assert.equal(Wd.refreshWild(g.world, 'entrance', at), false);
+  assert.deepEqual(g.world.nodes.entrance, was);
+  for (let i = 0; i < 4; i++) {
+    g.endTrip('home'); g.dismissReport(); if (i === 1) { g.setCompanion(g.pets[1]); Object.assign(g.companion, { energy: 90, sleeping: false }); }
+    g.startTrip('entrance'); g.flush(); g = reopen(); Wd.refreshWild(g.world, 'entrance', at);
+    assert.deepEqual(g.world.nodes.entrance, was, `round ${i}`);
+  }
+  // the trail has its own comings and goings; being there doesn't touch the entrance
+  E.discoverPath(g.world, 'trail'); g.travel('trail'); Wd.refreshWild(g.world, 'trail', at); g.travel('entrance');
+  assert.deepEqual(g.world.nodes.entrance, was);
+});
+test('away for a month: the area is brought up to date at once, and holds no more than usual', () => {
+  const w = E.newWorld(), r = B.rng(5); let calls = 0; const counted = () => { calls++; return r(); };
+  Wd.refreshWild(w, 'deep', 1e9, r); Wd.refreshWild(w, 'deep', 1e9 + 30 * 86400, counted);
+  assert.ok(calls < 150, `${calls} random numbers`); assert.ok(Wd.wildOf(w, 'deep').length <= WC.max);
+  for (const x of Wd.wildOf(w, 'deep')) assert.ok(x.until > 1e9 + 30 * 86400);
+});
+test('rustling grass: a look brings out who hides there, or the berry lying there, once', () => {
+  const g = withWild({ hidden: true, spot: 2 }); E.node(g.world, 'entrance').finds = [{ id: 'f1', item: 'sitrus', spot: 4, until: NOW() + 999 }];
+  assert.deepEqual(Wd.rustlesOf(g.world, 'entrance'), [{ id: 'f1', spot: 4 }, { id: 'w1', spot: 2 }], 'from outside they look the same');
+  assert.deepEqual(Wd.lookInGrass(g.world, g.bag, 'f1'), { kind: 'found', item: 'sitrus', n: 1 }); assert.equal(Wd.lookInGrass(g.world, g.bag, 'f1'), null);
+  assert.deepEqual([g.bag, g.world.trip.found], [{ sitrus: 1 }, { sitrus: 1 }]);
+  assert.deepEqual(Wd.lookInGrass(g.world, g.bag, 'w1'), { kind: 'reveal', id: 'w1', dex: 10 }); assert.equal(Wd.lookInGrass(g.world, g.bag, 'w1'), null);
+  assert.equal(Wd.wildById(g.world, 'w1').hidden, false); assert.deepEqual(Wd.rustlesOf(g.world, 'entrance'), []);
+  assert.equal(Wd.whyCantBattle(withWild({ hidden: true }).world, g.companion, 'w1'), 'It is gone', 'one in the grass can\'t be fought');
+});
+test('a wild fight needs a yes, an expedition, energy and a type; otherwise nothing happens', () => {
+  const g = withWild(), p = g.companion, before = () => JSON.stringify([p.lv, p.xp, p.energy, p.fullness, p.joy, p.bond, g.world.trip, g.world.nodes]);
+  const was = before();
+  assert.equal(g.fightWild('nobody').error, 'It is gone');
+  p.energy = 19; assert.equal(g.fightWild('w1').error, 'Too tired'); p.energy = 90;
+  p.ctype = ''; assert.equal(g.fightWild('w1').error, 'Choose its type'); p.ctype = 'fire';
+  assert.equal(before(), was);
+  const home = fresh(); assert.equal(home.fightWild('w1').error, 'Not on an expedition');
+  // the minutes never fight, watched or not, whatever is around
+  for (let i = 0; i < 300; i++) { g.tripVisible = i % 2 === 0; p.energy = 90; p.tick(); }
+  assert.deepEqual([g.world.trip.fights, g.world.trip.hp, p.lv], [0, p.stat('hp'), 30]);
+});
+test('wild fights: Combat V1 as it is, the wild one at full HP, the companion with what it has left', () => {
+  const g = withWild({ dex: 16, lv: 5, type: 'flying' }), p = g.companion, t = g.world.trip, x = Wd.wildById(g.world, 'w1');
+  const me = Wd.meOf(g.world, p), foe = Wd.foeOf(x), ladder = B.fighterFromPet(p);
+  assert.equal(me.maxHp, p.stat('hp')); assert.equal(me.hp, me.maxHp, 'an expedition starts at full HP');
+  assert.deepEqual({ ...me, hp: 0 }, { ...ladder, hp: 0 }, 'the same fighter as on the ladder: attributes, type, attacks, care');
+  assert.deepEqual([foe.dex, foe.level, foe.type, foe.hp, foe.maxHp], [16, 5, 'flying', foe.maxHp, B.makeFighter(16, 5).maxHp]);
+  assert.deepEqual(foe.moves, M.movesAt(16, 5), 'attacks by level, like everybody');
+  assert.deepEqual(B.matchup(me, foe), B.matchup(ladder, B.makeFighter(16, 5, G.noTraining(), { type: 'flying' })), 'the preview is the ladder\'s');
+  const r = Wd.fightWild(g.world, p, 'w1', B.rng(1));
+  assert.deepEqual(r.sim, B.simulate(me, foe, B.rng(1)), 'and the fight is the ladder\'s fight');
+  assert.equal(r.foe.type, 'flying', 'the type shown is the type fought');
+  assert.equal(r.won, true); assert.equal(t.hp, r.sim.events.at(-1).hp[0]); assert.equal(r.hp, t.hp);
+});
+test('HP lasts: each fight starts with what the last one left, in every area, until home', () => {
+  const g = withWild({ dex: 16, lv: 5, type: 'flying' }), p = g.companion, t = g.world.trip, n = E.node(g.world, 'entrance'), max = p.stat('hp');
+  Object.assign(p, { lv: 6, train: G.noTraining() }); t.hp = p.stat('hp'); const full = p.stat('hp'), seen = [t.hp];
+  for (let i = 0; i < 12 && g.world.trip; i++) {
+    n.wild = [{ id: `k${i}`, dex: 10, lv: 2, type: 'bug', behavior: 'curious', hidden: false, spot: 0, until: NOW() + 999, friend: 0, socialAt: 0, fed: 0 }];
+    p.energy = 90; const before = t.hp, r = g.fightWild(`k${i}`);
+    assert.equal(r.me.hp, before, `fight ${i + 1} starts with ${before}`); assert.equal(r.foe.hp, r.foe.maxHp);
+    assert.ok(r.hp <= before, 'a fight never heals'); seen.push(r.hp);
+    if (i === 2) { E.discoverPath(g.world, 'trail'); g.travel('trail'); assert.equal(t.hp, r.hp, 'travelling does not restore HP'); g.travel('entrance'); }
+  }
+  assert.ok(seen[3] < full, `it wears down: ${seen}`); assert.ok(max > 0);
+  if (g.world.trip) g.endTrip('home'); g.dismissReport(); p.energy = 90; p.sleeping = false;
+  g.startTrip('entrance'); assert.equal(g.world.trip.hp, p.stat('hp'), 'home restores HP for the next expedition');
+  // the ladder still starts every fight at full HP
+  const lad = B.fighterFromPet(p); assert.equal(lad.hp, lad.maxHp);
+});
+test('a wild fight costs and pays like a fight, with XP by the wild one\'s level; the ladder is untouched', () => {
+  const g = withWild({ dex: 10, lv: 3 }), p = g.companion; Object.assign(p, { energy: 80, fullness: 70, joy: 50, bond: 40 });
+  const lad = JSON.stringify([g.player.challengeStage, p.stages, p.battleWins, p.battleLosses, p.battleReadyAt, p.act, p.marks]), xp0 = p.xp, lv0 = p.lv;
+  const r = g.fightWild('w1');
+  assert.equal(r.won, true); assert.deepEqual([p.energy, p.fullness, p.joy, p.bond], [65, 60, 60, 43]);
+  assert.equal(r.reward.amount, G.wildXp(30, 3, true)); assert.equal(G.wildXp(30, 3, true), Math.round(G.battleXp(3, true) * (8 / 30)));
+  assert.equal(p.xp - xp0 + (p.lv - lv0) * 0, r.reward.amount);
+  assert.equal(JSON.stringify([g.player.challengeStage, p.stages, p.battleWins, p.battleLosses, p.battleReadyAt, p.act, p.marks]), lad);
+  assert.deepEqual([g.world.trip.fights, g.world.trip.wins, Wd.wildOf(g.world, 'entrance').length], [1, 1, 0], 'beaten: it is gone');
+  // one its own size pays in full; a loss pays the losing share
+  assert.equal(G.wildXp(5, 5, true), G.battleXp(5, true)); assert.equal(G.wildXp(5, 5, false), G.battleXp(5, false));
+});
+test('a fight can\'t be repeated or undone: not by asking again, not by reloading in the middle', () => {
+  let g = withWild(), p = g.companion; const r = g.fightWild('w1'), after = [p.lv, p.xp, p.energy, g.world.trip.hp];
+  assert.equal(r.won, true); assert.equal(g.fightWild('w1').error, 'It is gone');
+  g = reopen(); p = g.companion;  // the app closed while the fight was still being shown
+  assert.deepEqual([p.lv, p.xp, p.energy, g.world.trip.hp], after); assert.equal(g.fightWild('w1').error, 'It is gone');
+  assert.deepEqual([g.world.trip.fights, g.world.trip.wins], [1, 1]);
+});
+test('losing: the wild one stays; fainting ends the expedition at home with nothing lost', () => {
+  let g = withWild({ dex: 123, lv: 15, type: 'bug', behavior: 'territorial' }), p = g.companion;
+  Object.assign(p, { lv: 3, xp: 0, train: G.noTraining(), energy: 80 }); g.world.trip.hp = p.stat('hp');
+  g.bag.oran = 2; g.world.trip.found = { oran: 2 }; E.discoverPath(g.world, 'trail'); const pets = g.pets.map((q) => q.uid);
+  const r = g.fightWild('w1');
+  assert.deepEqual([r.won, r.fainted, r.hp], [false, true, 0]);
+  assert.deepEqual([g.world.trip, p.away, g.world.report.reason, g.world.report.found], [null, false, 'fainted', { oran: 2 }]);
+  assert.deepEqual([g.bag, g.world.areas, g.world.paths, g.pets.map((q) => q.uid)], [{ oran: 2 }, ['entrance', 'trail'], ['entrance~trail'], pets]);
+  assert.equal(p.energy, 65, 'home does not restore energy'); assert.ok(r.reward.amount > 0, 'it learned something anyway');
+  assert.equal(Wd.wildOf(g.world, 'entrance').length, 1, 'the winner is still there');
+  g = reopen(); assert.deepEqual([g.world.trip, g.world.report.reason, g.companion.away, g.bag], [null, 'fainted', false, { oran: 2 }]);
+  g.dismissReport(); g.companion.energy = 90; assert.equal(g.startTrip('entrance'), ''); assert.equal(g.world.trip.hp, g.companion.stat('hp'));
+});
+test('berries heal: Oran 20%, Sitrus 40% of full HP, never above it, one berry each, only with a yes', () => {
+  const g = withWild(), p = g.companion, t = g.world.trip, max = p.stat('hp'); g.bag = { oran: 2, sitrus: 2, pecha: 1 };
+  assert.equal(g.useItem('oran').error, 'HP is already full'); assert.deepEqual(g.bag, { oran: 2, sitrus: 2, pecha: 1 }, 'nothing is wasted');
+  t.hp = 10; assert.deepEqual(g.useItem('oran'), { healed: Math.round(max * 0.2), hp: 10 + Math.round(max * 0.2) }); assert.equal(g.bag.oran, 1);
+  t.hp = 10; assert.equal(g.useItem('sitrus').healed, Math.round(max * 0.4)); assert.equal(g.bag.sitrus, 1);
+  t.hp = max - 3; assert.deepEqual(g.useItem('sitrus'), { healed: 3, hp: max }); assert.equal(I.count(g.bag, 'sitrus'), 0);
+  t.hp = 5; assert.equal(g.useItem('sitrus').error, 'None left'); assert.equal(g.useItem('pecha').error, "Can't be used here"); assert.equal(g.useItem('rock').error, "Can't be used here");
+  assert.deepEqual([t.hp, g.bag.pecha, g.bag.oran], [5, 1, 1]);
+  assert.equal(RULES.explore && I.ITEMS.oran.effect.heal, 0.2); assert.equal(I.ITEMS.sitrus.effect.heal, 0.4);
+  g.endTrip('home'); assert.equal(g.useItem('oran').error, 'For expeditions'); assert.equal(g.bag.oran, 1);
+  const saved = reopen(); assert.deepEqual(saved.bag, { oran: 1, pecha: 1 });
+});
+test('app closed with low HP and wild Pokemon around: no fight, no berry used, HP as it was', () => {
+  let g = withWild({ behavior: 'territorial' }); g.bag = { oran: 3, sitrus: 2, pecha: 2 }; g.world.trip.hp = 4; g.companion.energy = 100; const lv = [g.companion.lv, g.companion.xp];
+  g = away(g, 200);
+  assert.ok(g.world.trip, 'still out'); assert.deepEqual([g.world.trip.hp, g.world.trip.fights], [4, 0]);
+  assert.deepEqual([g.companion.lv, g.companion.xp], lv); assert.ok(g.bag.oran >= 3 && g.bag.sitrus >= 2 && g.bag.pecha >= 2, 'the bag only grew');
+  assert.ok(Wd.wildOf(g.world, 'entrance').length <= WC.max);
+});
+test('app closed: what it saw in the grass is noted, a short list', () => {
+  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 240);
+  const a = g.world.trip.away; assert.ok(a.seen.length >= 1 && a.seen.length <= 4, `seen: ${a.seen}`);
+  assert.equal(new Set(a.seen).size, a.seen.length); for (const d of a.seen) assert.ok(A.AREAS.entrance.wild.some((e) => e.dex === d && e.hidden));
+  assert.ok(E.awayCount(a) > 0); assert.ok(Wd.wildOf(g.world, 'entrance').length <= WC.max && Wd.findsOf(g.world, 'entrance').length <= WC.maxFinds);
+});
+test('on screen: pointed at, the companion walks up to a wild Pokemon and the player decides', () => {
+  const g = withWild({ behavior: 'territorial' }), trek = new Trek(B.rng(6)); trek.enter('entrance'); watch(trek, g, 1.2);
+  const mob = trek.mobs.get('w1'); assert.ok(mob && A.fieldOf('entrance').walkable(mob.x, mob.y));
+  assert.equal(trek.thingAt(mob.x, mob.y - 16).id, 'w1');
+  const ev = sendTo(trek, g, 'wild', 'w1');
+  assert.deepEqual(ev, []); // kind 'wild' events don't exist: it reports a meeting
+  const g2 = withWild(), t2 = new Trek(B.rng(6)); t2.enter('entrance'); watch(t2, g2, 1.2);
+  assert.ok(t2.point(t2.things().find((q) => q.kind === 'wild'), 2e6));
+  let met = null; const m2 = t2.mobs.get('w1'), stood = { x: m2.x, y: m2.y };
+  for (let ms = 0; ms < 25000 && !met; ms += 50) met = t2.update(g2.world, g2.bag, 2e6 + ms, 50, NOW()).find((e) => e.kind === 'meet' || e.kind === 'greet') || null;
+  assert.deepEqual(met, { kind: 'meet', id: 'w1' });
+  assert.deepEqual([m2.x, m2.y], [stood.x, stood.y], 'it waited for the companion');
+  assert.ok(Math.hypot(t2.a.x - m2.x, t2.a.y - m2.y) < 60, 'which stands next to it');
+  assert.deepEqual([g2.world.trip.fights, g2.world.trip.hp], [0, g2.companion.stat('hp')], 'walking up starts nothing');
+});
+test('on screen: by itself it says hello to friendly ones, keeps away from territorial ones, and never fights', () => {
+  const hello = (behavior) => { const g = withWild({ behavior }), trek = new Trek(B.rng(9)); trek.enter('entrance'); const ev = watch(trek, g, 400); assert.equal(g.world.trip.fights, 0); assert.ok(!ev.some((e) => e.kind === 'meet'), 'only a tap opens a meeting'); for (const m of trek.mobs.values()) assert.ok(A.fieldOf('entrance').walkable(m.x, m.y)); return ev.filter((e) => e.kind === 'greet').length; };
+  assert.ok(hello('friendly') >= 1); assert.ok(hello('curious') >= 1); assert.equal(hello('territorial'), 0);
+});
+test('on screen: rustling grass is looked into, and a wild Pokemon that leaves is let go', () => {
+  const g = withWild({ hidden: true, spot: 3 }), trek = new Trek(B.rng(2)); trek.enter('entrance'); watch(trek, g, 1.2);
+  assert.deepEqual(trek.rustles.map((r) => r.id), ['w1']); assert.equal(trek.mobs.size, 0);
+  const ev = sendTo(trek, g, 'rustle', 'w1').concat(watch(trek, g, 3, 9e6));
+  assert.equal(Wd.wildById(g.world, 'w1').hidden, false); assert.ok(trek.mobs.has('w1') && !trek.rustles.length);
+  const [gx, gy] = A.AREAS.entrance.grass[3], m = trek.mobs.get('w1'); assert.ok(Math.hypot(m.home.x - gx, m.home.y - gy) < 12, 'it comes out where it hid');
+  assert.ok(ev.length >= 0);
+  // it leaves while the companion is on its way
+  trek.point(trek.things().find((q) => q.kind === 'wild'), 9.1e6); E.node(g.world, 'entrance').wild = []; trek.seen = 0;
+  watch(trek, g, 2, 9.1e6); assert.deepEqual([trek.goal, trek.mobs.size], [null, 0]);
+});
+test('a level gained out there is kept; evolving waits until it is home', () => {
+  const g = withWild({ dex: 10, lv: 5, type: 'bug' }), p = g.companion;
+  Object.assign(p, { speciesId: 4, ctype: 'fire', lv: 15, xp: G.xpToNext(15) - 1 });
+  const r = g.fightWild('w1'); assert.ok(r.reward.gained && p.lv === 16); assert.equal(p.speciesId, 4, 'still a Charmander');
+  assert.equal(p.canEvolveNow(), true); assert.equal(p.away, true);
+  g.endTrip('home'); assert.equal(p.wantEvolveButton(), true, 'at home the button is there');
+});
+test('a saved area with nonsense in it is cleaned', () => {
+  const w = E.cleanWorld({ nodes: { entrance: { bushes: {}, next: 5, seq: 3, wild: [{ id: 'a', dex: 10, lv: 2, type: 'bug', behavior: 'curious', hidden: true, spot: 1, until: 9 }, { id: 'b', dex: 999, lv: 2, type: 'bug', spot: 1, until: 9 }, { id: 'c', dex: 10, lv: 2, type: 'fire', spot: 1, until: 9 }, { id: 'd', dex: 10, lv: 2, type: 'bug', spot: 77, until: 9 }, null], finds: [{ id: 'f', item: 'oran', spot: 0, until: 4 }, { id: 'g', item: 'gold', spot: 0, until: 4 }] } } });
+  assert.deepEqual(w.nodes.entrance.wild.map((x) => x.id), ['a']); assert.deepEqual(w.nodes.entrance.finds.map((f) => f.id), ['f']);
+  assert.deepEqual(w.nodes.entrance.wild[0], { id: 'a', dex: 10, lv: 2, type: 'bug', behavior: 'curious', hidden: true, spot: 1, until: 9, friend: 0, socialAt: 0, fed: 0 });
 });

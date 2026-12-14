@@ -12,6 +12,7 @@ import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
 import { cleanBag } from './items.js';
 import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
+import { refreshWild, wildMinute, fightWild, useItem } from './wild.js';
 import { pastureMinutes } from './pasture.js';
 
 const SAVE_KEY = 'tp.save6';
@@ -256,11 +257,35 @@ export class Game {
   // called by the trip's pet after each minute of its clock (live: not a catch-up)
   tripMinute(p, epoch, live) {
     if (!this.world.trip || this.world.trip.uid !== p.uid) return;
-    const e = tripMinute(this.world, p, this.bag, epoch, live && this.tripVisible);
+    const watched = live && this.tripVisible;
+    let e = tripMinute(this.world, p, this.bag, epoch, watched);
+    const t = this.world.trip;
+    // the area's wild Pokemon come and go by the same clock; unwatched, it may look into the grass
+    if (t && refreshWild(this.world, t.area, epoch)) this.save();
+    if (t && !e && !watched) e = wildMinute(this.world, p, this.bag, epoch);
     if (!e) return;
     if (e.kind === 'home') { p.away = false; p.tiredMin = 0; }
     this.tripNews.push(e);
     this.save();
+  }
+  // A fight with a wild Pokemon: only when the player said so. Applied and written at once.
+  // A companion that fainted is home when this returns; the screen still plays the fight.
+  fightWild(id) {
+    const p = this.tripPet();
+    if (!p) return { error: 'Not on an expedition' };
+    const r = fightWild(this.world, p, id);
+    if (r.error) return r;
+    if (r.fainted) this.endTrip('fainted');
+    this.flush();
+    return r;
+  }
+  // a berry from the bag for the companion out there: only when the player said so
+  useItem(id) {
+    const p = this.tripPet();
+    if (!p) return { error: 'For expeditions' };
+    const r = useItem(this.world, p, this.bag, id);
+    if (!r.error) this.flush();
+    return r;
   }
 
   // ---- habitat <-> pasture

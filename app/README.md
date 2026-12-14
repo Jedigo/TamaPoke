@@ -36,6 +36,7 @@ node app/tools/balance.mjs          # balance simulations (scaling, speed, matri
 | `js/items.js` | new: item definitions and the shared bag |
 | `js/areas.js`, `js/explore.js` | new: the areas of an expedition (data) and its rules: trips, bushes, what a minute does |
 | `js/trek.js`, `js/areaart.js` | new: the companion exploring on screen, and how the areas look |
+| `js/wild.js` | new: the wild Pokemon of the areas: who comes and goes, wild fights with lasting HP, berries |
 | `js/yardlife.js` | new: pasture pets walking to the feeder and the pond on screen |
 | `js/main.js` | `TamaPoke.ino` screens, rebuilt around a top-down world: pets roam, tap one to care for it, an apps grid |
 | `js/scenes.js` | new: 8 top-down scenes drawn in code, day/night lighting, where pets can walk |
