@@ -447,8 +447,9 @@ their data is already there.
   (about 20 minutes on average). It is listed in "While you were away".
 
 ### 7e. Exploring (slice 2, built)
-- **By itself:** the companion wanders, pauses, and every 5-12 s has an idea: a bush with berries
-  (70%) or a patch of tall grass to look at. It walks there, looks, and picks what is there.
+- **By itself:** the companion wanders, pauses, and every 5-12 s has an idea. In this order: a
+  pathway nobody found (30%), rustling grass (50%), a friendly wild Pokemon (35%), a bush with
+  berries (70%), else a patch of tall grass. It walks there, looks, and picks what is there.
 - **Pointing:** tapping a thing sends the companion there next. Tapping the ground does nothing:
   there is no way to steer it. Tapping the companion pets it, as at home.
 - **Pointing never makes anything:** what a thing holds is decided by `explore.js` alone. A bush
@@ -456,18 +457,16 @@ their data is already there.
   Going home and back, another companion, reloading or tapping again changes nothing.
 - Found items go straight into the bag, with a message ("PIKACHU found an Oran Berry!") and +2 joy.
 - **Endurance:** no timer, no stamina. Energy drains as at home (1 per 3 minutes awake);
-  exploring, looking, picking and going home cost nothing. From 25 the energy bar warns; at 15
+  exploring, looking, picking, playing, travelling and going home cost nothing; only a wild
+  fight costs energy (15). From 25 the energy bar warns; at 15
   (where it would doze off) the companion goes home by itself and then sleeps as always. It needs
   25 energy to set out. HOME ends an expedition at any time.
 - **Needs out there (TEMPORARY DECISION, to be confirmed):** hunger, joy and hygiene follow the
   gentle "app closed" rules for the whole expedition, also with the app open: they stop at 30, 35
   and 45, there is no mess and no care mistake. Reason: the companion can't be fed or washed out
   there, so the normal open-app rules would punish exploring.
-- **Nobody watching** (app closed, or another screen): the same minutes run from the clock. Each
-  minute the companion has a 20% chance to pick a bush that is ready; nothing else yet. What it
-  did is listed once when the expedition is opened again. If it got tired meanwhile it went home
-  at that minute, and the habitat shows what it brought.
-- HP: starts full and is kept with the expedition (nothing changes it until wild fights exist).
+- **Nobody watching** (app closed, or another screen): see §7i.
+- HP: see §7g.
 
 ### 7f. Wild Pokemon (slice 4, built 2026-12-14)
 Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild fights in `js/main.js`.
@@ -571,6 +570,36 @@ screen) and as a catch-up when the app is opened again. No timers or animations 
   friend!" with YES, JOIN US / NOT NOW, so that chance is not lost. Called home by the player
   or fainted, it is not kept.
 
+### 7j. Numbers and what the simulation says (slice 7, 2026-12-14; all PROVISIONAL)
+Everything below is in `RULES.explore` (`js/rules.js`) or `js/areas.js`.
+`node app/tools/balance.mjs explore` prints the figures again.
+
+| What | Value |
+|---|---|
+| Energy to set out / to go home | 25 / 15 (from 100: 255 minutes without fights) |
+| Bush | 1-2 berries, again after 90-150 minutes |
+| Wild Pokemon in an area | 3 at most; one arrives every 6-14 min; stays 20-45 min |
+| Hidden share / berry in the grass | 40% of those that can hide / 1 arrival in 5 |
+| Wild training | none |
+| Wild XP | a ladder fight's against that level; less from 5 levels below the companion, at least 25% |
+| Friendship | 3 hearts; 2 min between plays; 2 berries at most per Pokemon |
+| Nobody watching, per minute | bush 20%, pathway 5%, rustling grass 8%, play 6% |
+| Healing | Oran 20%, Sitrus 40% of full HP |
+
+Measured (400 simulated hours per area, real rules):
+- 3.9 wild Pokemon an hour per area, 2.1 around at a time, 0.8 berries in the grass an hour.
+- Shares follow the weights: e.g. Trail: Oddish 33%, Paras 25%, Metapod 13%, Kakuna 12%,
+  Bellsprout 11%, Pikachu 6%. Deep Woods: Scyther 3%.
+- Berries: 4.5 on a first visit to an area, then 2.3 an hour regrow.
+- Friendship: PLAY gets 3 hearts in 4 minutes (or one play and 2 Pecha); app closed about 50.
+- Fights in a row on one HP bar, no berries (untrained / half-trained companion):
+  Entrance Lv1 0.2 / 0.5, Lv3 1.6 / 2.8, Lv5 4.0 / 5.4; Trail Lv5 0.6 / 1.1, Lv8 2.0 / 3.1,
+  Lv10 3.5 / 4.8; Deep Woods Lv10 0.1 / 0.3, Lv13 0.4 / 1.0, Lv15 0.7 / 1.7.
+  Read: a fresh Lv1 pet should look before it fights; the Deep Woods are for pets above 15.
+- A 10-15 minute visit to one area: about 2 wild Pokemon there plus 1 arriving, 3 bushes,
+  a pathway, now and then rustling grass. With all three areas found: three times that.
+- Pace to level 50 (§5b) is unchanged by this: it already counted 2 / 4 / 10 wild fights a day.
+
 ## 8. Roadmap (PROVISIONAL)
 
 1. Living habitat: ✅ existing
@@ -579,7 +608,7 @@ screen) and as a catch-up when the app is opened again. No timers or animations 
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
-6. Expeditions and exploration: **in progress (approved 2026-12-14)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
+6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
@@ -597,3 +626,5 @@ The earlier economy-first plan is superseded.
 7. Needs during an expedition (§7e): gentle rules also with the app open, or feeding out there?
 8. Taking along a second Pokemon of a family already owned (§7h): allowed for now.
 9. Friendship numbers (§7h): 3 hearts, 2 minutes between plays, 2 berries at most per Pokemon.
+10. How lively an area should be (§7j): 3.9 wild Pokemon an hour, 2 around at a time.
+11. A wild friend that comes home with a tired companion (§7i): keep, or drop the chance?

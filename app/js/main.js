@@ -1599,6 +1599,7 @@ function drawReport() {
   const lines = [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`];
   if (r.wins) lines.push(`Fights won: ${r.wins}`);
   if (r.joined.length) lines.push(`Joined you: ${names(r.joined)}`);
+  if (p && !p.away && p.wantEvolveButton()) lines.push('It can evolve now!');
   lines.push(...pathLines(r.away), ...seenLines(r.away).slice(0, Math.max(0, 5 - lines.length)));
   foundCard(`${name} IS HOME`, [...lines.slice(0, 5), n ? 'It brought:' : 'It found no berries this time.'], r.found);
 }
