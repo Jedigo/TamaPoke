@@ -41,6 +41,7 @@ import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf,
 import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
+import { Expressions, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
 
 window.addEventListener('resize', resize);
 
@@ -63,7 +64,7 @@ const ui = {
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
-  tripSay: '', tripSayUntil: 0, gain: null,
+  gain: null, tripWas: '',
   cardUid: 0,             // whose stat card is open
   type: null,             // the type chooser: {uid, pick, sure, back}
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
@@ -154,6 +155,73 @@ function drawFace(dex, shiny, name, x, y, s = 1) {
 }
 const evoFrom = new Map();  // uid -> previous form's PmdMon during the evolution flicker
 
+// ---------------------------------------------------------------- expressions (express.js)
+// What Pokemon show instead of words: a portrait and a symbol in a bubble. One set for
+// whatever place is on screen; it is emptied when the screen changes.
+const expr = new Expressions();
+const pk = (p) => `p${p.uid}`, wk = (id) => `w${id}`;
+let exprScreen = '';
+// a symbol, about 16 px, centred. They mean the same everywhere (EXPR in express.js).
+function drawSymbol(name, cx, cy, disc = true) {
+  const plate = () => { if (disc) { fillCircle(cx, cy, 10.5, '#fff'); strokeCircle(cx, cy, 10.5, 'rgba(42,42,54,0.75)', 1.2); } };
+  const mark = (col, ch) => { fillCircle(cx, cy, 9.5, '#fff'); fillCircle(cx, cy, 8.2, col); ctext(ch, cy - 7.5, 1.75, '#fff', cx); };
+  switch (name) {
+    case 'bang': mark('#e8912d', '!'); break;
+    case 'ask': mark('#4a7fc0', '?'); break;
+    case 'warn': fillTri(cx, cy - 11, cx - 11.5, cy + 8.5, cx + 11.5, cy + 8.5, '#fff'); fillTri(cx, cy - 8, cx - 8.8, cy + 7, cx + 8.8, cy + 7, '#d9483b'); ctext('!', cy - 5.5, 1.45, '#fff', cx); break;
+    case 'heart': drawMap('HEART', cx - 15.5, cy - 13.5, 1); break;
+    case 'food': plate(); drawMap('ICON_FOOD', cx - 8, cy - 8, 1); break;
+    case 'bath': plate(); drawMap('ICON_CLEAN', cx - 8.5, cy - 8.5, 1); break;
+    case 'toy': plate(); drawToy(cx, cy, 6.5, 0.4); break;
+    case 'zz': plate(); ctext('Zz', cy - 6, 1.25, '#4a5fb0', cx); break;
+    case 'note': plate(); ctext('\u266a', cy - 8, 1.7, '#2f9a8a', cx); break;
+    case 'dots': plate(); for (const d of [-5, 0, 5]) fillCircle(cx + d, cy + 1, 1.8, '#6c6a72'); break;
+    case 'hurt': plate(); for (let i = 0; i < 4; i++) { const an = Math.PI / 4 + (i * Math.PI) / 2; line(cx + Math.cos(an) * 2.5, cy + Math.sin(an) * 2.5, cx + Math.cos(an) * 7.5, cy + Math.sin(an) * 7.5, '#d9483b', 2.2); } break;
+    case 'dizzy': plate(); g.beginPath(); for (let i = 0; i <= 40; i++) { const an = i * 0.42, r = 0.9 + i * 0.16; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(an) * r, cy + Math.sin(an) * r); } g.strokeStyle = '#7a5fb0'; g.lineWidth = 1.6; g.stroke(); break;
+    default: break;
+  }
+}
+// One bubble for `who` (if it has something to show): a 40 px portrait with its symbol on
+// the corner, or the symbol alone. Thought bubble = a need, pointed tail = a reaction.
+// body: { x, top, bottom, w }; blocked: rectangles it must not cover (it adds its own).
+function drawExpression(who, dex, shiny, body, now, blocked) {
+  const en = expr.of(who, now);
+  if (!en) return false;
+  const lk = lookOf(dex, shiny, en.kind, !!getFace(dex, shiny)), full = !en.small && !!lk.face, size = full ? BUBBLE.face : BUBBLE.symbol;
+  if (!full && !lk.sym) return false;  // a face that can't be shown, and no symbol for it: nothing
+  // placed once, then it follows the Pokemon; placed again if that takes it off the screen or onto something
+  if (!en.pos || en.size !== size || !bubbleFree(body.x + en.pos.dx, body.top + en.pos.dy, size, blocked)) {
+    const c = placeBubble(body, size, blocked);
+    en.pos = { dx: c.x - body.x, dy: c.y - body.top, side: c.side }; en.size = size;
+  }
+  const x = Math.round(body.x + en.pos.dx), y = Math.round(body.top + en.pos.dy), side = en.pos.side, { scale, alpha } = bubblePhase(en, now);
+  blocked.push({ x: x - 3, y: y - 3, w: size + 6, h: size + 6 });
+  const tx = side === 'above' ? Math.max(x + 9, Math.min(x + size - 9, body.x)) : side === 'right' ? x : x + size;
+  const ty = side === 'above' ? y + size : y + size / 2;
+  const [ox, oy] = side === 'above' ? [0, 1] : side === 'right' ? [-1, 0] : [1, 0];  // toward the Pokemon
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(tx + ox * 8, ty + oy * 8); g.scale(scale, scale); g.translate(-(tx + ox * 8), -(ty + oy * 8));
+  const ink = 'rgba(42,42,54,0.9)', r = full ? 7 : 10;
+  if (lk.style === 'thought') {
+    fillCircle(tx + ox * 5, ty + oy * 5, 3.4, '#fff'); strokeCircle(tx + ox * 5, ty + oy * 5, 3.4, ink, 1.3);
+    fillCircle(tx + ox * 11, ty + oy * 11, 2, '#fff'); strokeCircle(tx + ox * 11, ty + oy * 11, 2, ink, 1.2);
+    fillRound(x - 1, y - 1, size + 2, size + 2, r + 5, '#fff'); strokeRound(x - 1, y - 1, size + 2, size + 2, r + 5, ink, 1.6);
+  } else {
+    const [px, py] = [oy * 6, ox * 6];  // across the tail
+    fillTri(tx - px, ty - py, tx + px, ty + py, tx + ox * 9, ty + oy * 9, ink);
+    fillRound(x - 1, y - 1, size + 2, size + 2, r, '#fff'); strokeRound(x - 1, y - 1, size + 2, size + 2, r, ink, 1.6);
+    fillTri(tx - px * 0.72 - ox * 1.5, ty - py * 0.72 - oy * 1.5, tx + px * 0.72 - ox * 1.5, ty + py * 0.72 - oy * 1.5, tx + ox * 6.5, ty + oy * 6.5, '#fff');
+  }
+  if (full) {
+    if (lk.style === 'thought') { g.save(); g.beginPath(); g.roundRect(x + 3, y + 3, 42, 42, 9); g.clip(); drawFace(dex, shiny, lk.face, x + 4, y + 4, 1); g.restore(); }
+    else drawFace(dex, shiny, lk.face, x + 4, y + 4, 1);
+    if (lk.sym) drawSymbol(lk.sym, x + size - 4, y + 4);
+  } else drawSymbol(lk.sym, x + size / 2, y + size / 2, false);
+  g.restore();
+  return true;
+}
+
 // ---------------------------------------------------------------- actors (pets in the world)
 const actors = new Map();
 const sceneOf = (p) => (inPasture(p) ? PASTURE : currentScene());
@@ -208,7 +276,7 @@ function updatePlay(now) {
     const p = game.companion, a = actorOf(p);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
-    for (const e of playground.update([p], new Map([[p.uid, a]]), field, now, dt)) { if (e.kind === 'toyDone') say(e.a, 'That was fun!'); settle(e.a); }
+    for (const e of playground.update([p], new Map([[p.uid, a]]), field, now, dt)) { if (e.kind === 'toyDone' && expr.show(pk(e.a), 'played', now)) sfx('ex_pos'); settle(e.a); }
   } else if (watching('pasture')) {
     const pets = game.pasture, yard = new Map(pets.map((p) => [p.uid, actorOf(p)]));
     if (ui.sel && (meadow.busy(ui.sel) || yardLife.busy(ui.sel))) {  // what it was doing waits while the player looks at it
@@ -240,7 +308,8 @@ function drawToy(x, y, r, roll = 0) {
 }
 function petPet(p) {  // stroke or tap
   if (p.sleeping) return;
-  p.caress();
+  const joy = p.caress(), now = millis();
+  if (!inPasture(p) && !expr.of(pk(p), now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
   const a = actorOf(p), m = monOf(p);
   if (m && !a.pose && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = millis(); a.until = a.t0 + Math.max(900, m.acts[PMD_POSE].total); }
   sfx('heart');
@@ -292,8 +361,9 @@ function chatter(p) {  // what a pet says on its own (no AI: picked from its sta
 }
 
 function stepActor(p, a, m, now) {
-  if (now > a.nextSay && !p.sleeping) {
-    a.say = chatter(p); a.sayUntil = now + 2600; a.nextSay = now + (a.scene === PASTURE ? 30000 + rand(45000) : 12000 + rand(20000));
+  if (a.scene !== PASTURE) { if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now); }  // the habitat: what it feels, now and then
+  else if (now > a.nextSay && !p.sleeping) {  // the pasture still talks (its turn comes with the pasture's own pass)
+    a.say = chatter(p); a.sayUntil = now + 2600; a.nextSay = now + 30000 + rand(45000);
   }
   if (p.isEgg() || !m) return PMD_IDLE;
   const mood = p.mood();
@@ -431,7 +501,7 @@ function renderPlace(now) {  // the habitat or the pasture
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
-    if (p.showHeart()) drawHearts(p, a, now);
+    if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
   }
 
   drawLighting(g, now, sceneHour(), false);
@@ -442,9 +512,14 @@ function renderPlace(now) {  // the habitat or the pasture
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far) : far ? 48 : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
     const alert = !far && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
+    if (!far && !p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the clock, its name tag and its buttons
+      const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m) * 0.7 : 50, blocked = [...HUD_HOME];
+      if (p.uid === ui.sel) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
+      if (drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: bw }, now, blocked)) continue;
+    }
     if (p.uid === ui.sel) continue;  // its name tag is there
     if (p.overweight()) { const wx = a.x - 22, wy = a.y + 6; fillCircle(wx, wy, 10, 'rgba(42,42,54,0.8)'); drawWeight(wx, wy); }
-    if (timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
+    if (far && timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
     else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
   }
 
@@ -471,6 +546,10 @@ function renderPlace(now) {  // the habitat or the pasture
   drawCelebration();
   drawOverlays(p);
 }
+
+// parts of the screen a bubble must not cover: the clock and what is under it
+const HUD_HOME = [{ x: CX - 74, y: 14, w: 148, h: 56 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
+const HUD_TRIP = [{ x: CX - 74, y: 14, w: 148, h: 32 }, { x: CX - 108, y: 44, w: 216, h: 48 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
 
 // ---- dock (nothing selected)
 const DOCK_APPS = { x: CX, y: 408, r: 30 };
@@ -1342,31 +1421,46 @@ function updateTrip(now) {
   if (!p) return;
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
   if (ui.tripAsk || ui.enc || t.offer || awayCount(t.away)) { trek.a.pose = null; return; }  // a card is open: everything waits
-  for (const e of trek.update(game.world, game.bag, now, dt, nowEpoch())) {
+  const me = pk(p), events = trek.update(game.world, game.bag, now, dt, nowEpoch());
+  // what the two show while they do things: a look at something, playing together
+  if (trek.state !== ui.tripWas) {
+    ui.tripWas = trek.state;
+    if (trek.state === 'look' && trek.goal) {
+      const mine = trek.goal.by === 'player';
+      if (trek.goal.kind !== 'wild' && (mine || Math.random() < 0.3) && expr.show(me, 'investigate', now, { cool: mine ? 0 : 40000 }) && mine) sfx('ex_cur');
+    } else if (trek.state === 'social') {
+      const o = wk(trek.pal.id), ms = RULES.explore.friend.socialMs;
+      expr.show(me, 'social', now, { with: o, ms }); expr.show(o, 'social', now, { with: me, ms });
+    }
+  }
+  if (trek.state === 'idle') expr.feel(me, p, now);
+  for (const e of events) {
     if (e.kind === 'found') {
-      toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal');
+      toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal'); expr.show(me, 'discover', now);
       ui.gain = { item: e.item, n: e.n, x: trek.a.x, y: trek.a.y, until: now + 1400 };
       p.addJoy(RULES.explore.findJoy);
       game.save();
     } else if (e.kind === 'empty') {
-      ui.tripSay = '...'; ui.tripSayUntil = now + 1500;
+      if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
       if (e.by === 'player') toast('No berries here yet');
     } else if (e.kind === 'path') {
       // found: it is on the map for good. Going through is only ever done when the player says so.
-      if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); ui.tripSay = '!'; ui.tripSayUntil = now + 1500; game.save(); }
+      if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
       if (e.by === 'player') ui.tripAsk = `go:${e.to}`;
     } else if (e.kind === 'save') game.save();
     else if (e.kind === 'reveal') {  // it was in the grass
-      toast(`A wild ${DEX[e.dex].name}!`); sfx('play'); ui.tripSay = '!'; ui.tripSayUntil = now + 1500; game.save();
+      toast(`A wild ${DEX[e.dex].name}!`); sfx('play'); expr.show(me, 'discover', now); game.save();
       if (e.by === 'player') openMeet(e.id);
     } else if (e.kind === 'meet') openMeet(e.id);
-    else if (e.kind === 'greet') { ui.tripSay = '♪'; ui.tripSayUntil = now + 2200; ui.greet = { id: e.id, until: now + 2200 }; }
+    else if (e.kind === 'greet') {  // they say hello: both show it
+      const mb = trek.mobs.get(e.id), o = wk(e.id);
+      expr.show(me, 'greet', now, { with: o }); expr.show(o, mb && mb.behavior === 'friendly' ? 'friendly' : 'curious', now, { with: me }); sfx('ex_pos');
+    }
     else if (e.kind === 'social') {  // they played: one step closer
-      p.addJoy(RULES.explore.friend.joy); sfx('heart'); ui.greet = { id: e.id, until: now + 1800 }; game.save();
-      if (e.ready) toast(`The wild ${DEX[e.dex].name} wants to join you!`);
+      p.addJoy(RULES.explore.friend.joy); sfx('heart'); game.save();
+      if (e.ready) { toast(`The wild ${DEX[e.dex].name} wants to join you!`); expr.show(wk(e.id), 'wantsJoin', now); }
       if (e.by === 'player') openMeet(e.id);
     }
-    else if (e.kind === 'look') { ui.tripSay = ['?', 'Hm?', '♪', '*sniff*', 'Oh!'][rand(5)]; ui.tripSayUntil = now + 1600; }
   }
 }
 // The companion went up to a wild Pokemon because the player pointed at it: the player decides.
@@ -1385,7 +1479,7 @@ function drawExplorer(p, a, now) {
   const s = worldScale(m, true);
   if (a.pose) { const [pa, pt, up] = playPose(a, m, now); drawPmd(g, m, pa, a.x, a.y - up, pt, true, false, s); }
   else drawPmd(g, m, PMD_IDLE, a.x, a.y, now, true, false, s);
-  if (p.showHeart()) drawHearts(p, a, now);
+  if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);
 }
 // a wild Pokemon in the area: the same sprites, a little smaller than the companion's world
 function drawMob(mb, now) {
@@ -1396,12 +1490,16 @@ function drawMob(mb, now) {
   g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600);
   if (mb.pose) { const [pa, pt, up] = playPose(mb, m, now); drawPmd(g, m, pa, mb.x, mb.y - up, pt, true, false, s); } else drawPmd(g, m, PMD_IDLE, mb.x, mb.y, now, true, false, s);
   g.restore();
-  mb.top = top;
-  // a territorial one warns when the companion comes close; it never starts anything
-  if (mb.behavior === 'territorial' && near < 85) { const b = 2 * Math.sin(now / 120); fillCircle(mb.x, top - 8 + b, 9, '#d9483b'); fillRect(mb.x - 1.5, top - 14 + b, 3, 7, '#fff'); fillRect(mb.x - 1.5, top - 5 + b, 3, 3, '#fff'); }
-  const wd = wildById(game.world, mb.id), playing = trek.state === 'social' && trek.pal.id === mb.id;
-  if ((ui.greet && ui.greet.id === mb.id && now < ui.greet.until) || playing) drawMap('HEART', mb.x - 6 + 3 * Math.sin(now / 150), top - 14 - ((now % 900) / 900) * 12, 1);
-  else if (wd && wantsToJoin(wd)) {  // it would like to come along: a heart that stays
+  mb.top = top; mb.wide = idle ? idle.w * s * 0.7 : 30;
+  if (expr.of(wk(mb.id), now)) return;  // its bubble is drawn over the lighting (renderTrip)
+  // a territorial one warns when the companion comes close; it never starts anything.
+  // Its face once, then a small sign for as long as the companion stays near.
+  if (mb.behavior === 'territorial' && near < 85) {
+    if (expr.show(wk(mb.id), 'territorial', now, { cool: 45000 })) return;
+    const b = 2 * Math.sin(now / 120); fillCircle(mb.x, top - 8 + b, 9, '#d9483b'); fillRect(mb.x - 1.5, top - 14 + b, 3, 7, '#fff'); fillRect(mb.x - 1.5, top - 5 + b, 3, 3, '#fff');
+  }
+  const wd = wildById(game.world, mb.id);
+  if (wd && wantsToJoin(wd)) {  // it would like to come along: a heart that stays
     const b = 2.5 * Math.sin(now / 200);
     fillCircle(mb.x, top - 9 + b, 10, 'rgba(255,255,255,0.92)'); strokeCircle(mb.x, top - 9 + b, 10, '#e2557a', 1.5); drawMap('HEART', mb.x - 6, top - 15 + b, 1);
   }
@@ -1438,7 +1536,12 @@ function renderTrip(now) {
     const gx = mb ? mb.x : trek.goal.x, gy = (mb ? (mb.top || mb.y - 40) + 4 : trek.goal.y - 44) + 3 * Math.sin(now / 160);
     fillTri(gx - 8, gy, gx + 8, gy, gx, gy + 11, '#fff'); fillTri(gx - 5, gy + 1.5, gx + 5, gy + 1.5, gx, gy + 8, UI.UI_BAR_WARN);
   }
-  if (timeLeft(ui.tripSayUntil)) bubble(ui.tripSay, a.x, top);
+  // what they show: the companion first, then the wild ones, none on top of another
+  const wide = tripSize(p)[0] * 0.7, blocked = [...HUD_TRIP, { x: a.x - wide / 2, y: top, w: wide, h: tall + 4 }];
+  if (p.energy <= RULES.explore.lowEnergy || Math.min(t.hp, maxHp(p)) / maxHp(p) <= 0.25) blocked.push({ x: CX - 130, y: 92, w: 260, h: 20 });  // the warning line
+  for (const mb of trek.mobs.values()) if (mb.top) blocked.push({ x: mb.x - mb.wide / 2, y: mb.top, w: mb.wide, h: mb.y - mb.top });
+  drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: wide }, now, blocked);
+  for (const mb of trek.mobs.values()) if (mb.top) drawExpression(wk(mb.id), mb.dex, false, { x: mb.x, top: mb.top + 4, bottom: mb.y, w: mb.wide }, now, blocked);
   if (ui.gain && now < ui.gain.until) {
     const k = 1 - (ui.gain.until - now) / 1400, gx = ui.gain.x, gy = ui.gain.y - tall - 20 - k * 26;
     fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); drawIcon(ITEMS[ui.gain.item].icon, gx - 12, gy, 2);
@@ -1465,7 +1568,7 @@ function renderTrip(now) {
   if (now - ui.tripFade < 500) fillRect(0, 0, W, W, `rgba(16,28,22,${1 - (now - ui.tripFade) / 500})`);
 
   const away = awayCount(t.away) ? t.away : null;
-  if (t.offer) drawJoin(t.offer, `You beat a wild ${DEX[t.offer.dex].name}.`, 'Take it along?');
+  if (t.offer) drawJoin(t.offer, `You beat a wild ${DEX[t.offer.dex].name}.`, 'Take it along?', 'fainted');
   else if (ui.enc) drawMeet(now);
   else if (ui.tripAsk.startsWith('go:')) {
     const B = AREAS[ui.tripAsk.slice(3)];
@@ -1497,19 +1600,27 @@ const MEET = { x: 73, y: 126, w: 320, h: 226 }, MEET_A = { x: 89, y: 296, w: 140
 const MEET_C = { x: 89, y: 246, w: 140, h: 44 }, MEET_D = { x: 237, y: 246, w: 140, h: 44 }, MEET_WIDE = { x: 89, y: 246, w: 288, h: 44 };
 const JOIN = { x: 73, y: 132, w: 320, h: 214 }, JOIN_YES = { x: 89, y: 288, w: 150, h: 46 }, JOIN_NO = { x: 247, y: 288, w: 130, h: 46 };
 const MOOD = {
-  friendly: { label: 'FRIENDLY', col: '#3f8a5a', say: 'It seems happy to see you.' },
-  curious: { label: 'CURIOUS', col: '#4a7fc0', say: 'It watches you with interest.' },
-  territorial: { label: 'TERRITORIAL', col: '#c9632e', say: 'It guards its patch. Only a fight wins it over.' },
+  friendly: { label: 'FRIENDLY', col: '#3f8a5a' },
+  curious: { label: 'CURIOUS', col: '#4a7fc0' },
+  territorial: { label: 'TERRITORIAL', col: '#c9632e' },
 };
+// A wild Pokemon's portrait on a card, 80 px, with the symbol of what it shows. Without
+// its portraits (not loaded): the small picture from the Pokedex, as before.
+function cardFace(dex, kind, x, y) {
+  const lk = lookOf(dex, false, kind, !!getFace(dex, false));
+  if (!lk.face || !drawFace(dex, false, lk.face, x, y, 2)) { const th = thumbs.get(dex); if (th) drawThumb(th, x, y, 2, false, 80); } else strokeRound(x - 1, y - 1, 82, 82, 4, UI.UI_INK, 1.5);
+  if (lk.sym) drawSymbol(lk.sym, x + 76, y + 6);
+}
 function drawMeet(now) {
   const x = wildById(game.world, ui.enc.id), p = game.tripPet();
   if (!x || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') return drawWildVs(x, p);
   if (ui.enc.view === 'join') return drawJoin(x, `${DEX[x.dex].name} wants to join you!`, 'It would live in the pasture.');
-  const b = MEET, mood = MOOD[x.behavior] || MOOD.curious, th = thumbs.get(x.dex), F = RULES.explore.friend;
+  const b = MEET, mood = MOOD[x.behavior] || MOOD.curious, F = RULES.explore.friend;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
   fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
-  if (th) drawThumb(th, b.x + 12, b.y + 12, 2, false, 72);
+  const ready = wantsToJoin(x), at = nowEpoch();
+  cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', b.x + 13, b.y + 11);
   text(`Wild ${DEX[x.dex].name}`, b.x + 104, b.y + 16, Math.min(1.7, (1.7 * 196) / textW(`Wild ${DEX[x.dex].name}`, 1.7)), UI.UI_INK);
   text(`Lv.${x.lv}`, b.x + 104, b.y + 40, 1.5, GREY);
   typeChip(x.type, b.x + 160, b.y + 37, 84, 19);
@@ -1518,8 +1629,8 @@ function drawMeet(now) {
     for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; drawMap('HEART', b.x + 226 + i * 22, b.y + 62, 1.5); }
     g.globalAlpha = 1;
   }
-  const ready = wantsToJoin(x), at = nowEpoch();
-  ctext(ready ? 'It wants to join you!' : mood.say, b.y + 96, 1.25, ready ? '#e2557a' : GREY);
+  // what can be done with it (a fact of the game, not something it says)
+  ctext(ready ? 'It wants to join you!' : canBefriend(x) ? 'Play or share Pecha Berries to befriend it.' : 'Only a fight wins it over.', b.y + 98, 1.2, ready ? '#e2557a' : GREY);
   if (ready) button(MEET_WIDE, 'INVITE IT TO JOIN', '#e2557a', 1.7);
   else if (canBefriend(x)) {
     const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
@@ -1532,12 +1643,12 @@ function drawMeet(now) {
 }
 // "take it along?": after a fight it lost, or when it became a friend. Certain with a yes,
 // if there is room; never without one.
-function drawJoin(x, head, sub) {
-  const b = JOIN, th = thumbs.get(x.dex), room = game.roomLeft(), max = RULES.maxOwned;
+function drawJoin(x, head, sub, kind = 'wantsJoin') {
+  const b = JOIN, room = game.roomLeft(), max = RULES.maxOwned;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
   fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
-  if (th) drawThumb(th, CX - 36, b.y + 6, 2, false, 72);
-  ctext(head, b.y + 82, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
+  cardFace(x.dex, kind, CX - 40, b.y - 4);
+  ctext(head, b.y + 84, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
   ctext(`Lv.${x.lv}   ${sub}`, b.y + 104, 1.2, GREY);
   ctext(room > 0 ? `You have ${max - room} of ${max} Pokemon` : `No room: you have ${max} of ${max} Pokemon`, b.y + 126, 1.35, room > 0 ? UI.UI_INK : UI.UI_BAR_BAD);
   if (room > 0) button(JOIN_YES, 'YES, JOIN US', '#3f8a5a', 1.5); else button(JOIN_YES, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
@@ -1586,7 +1697,7 @@ function meetTap(x, y) {
     if (why) { toast(why); sfx('deny'); } else if (trek.play(wd.id, millis())) { ui.enc = null; sfx('play'); }
   } else if (inBox(MEET_D, x, y)) {  // a Pecha Berry from the bag: this tap is the yes
     const r = game.feedWild(wd.id, 'pecha');
-    if (r.error) { toast(r.error); sfx('deny'); } else { sfx('heart'); toast(r.ready ? `The wild ${DEX[r.dex].name} wants to join you!` : 'It loved the berry!'); }
+    if (r.error) { toast(r.error); sfx('deny'); } else { sfx('heart'); ui.enc.fedUntil = millis() + 2400; if (r.ready) toast(`The wild ${DEX[r.dex].name} wants to join you!`); }
   }
 }
 // FIGHT! was tapped: resolved and applied now (wild.js), then played back like a ladder fight
@@ -1652,12 +1763,14 @@ function tripTap(x, y) {
   // a tap right on a thing means the thing, also when the companion stands in front of it
   const a = trek.a, [w, h] = tripSize(p), close = trek.thingAt(x, y, 20);
   if (!close && a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too
-    if (p.caress() || p.showHeart()) sfx('heart');
+    const joy = p.caress();
+    if (joy || p.showHeart()) sfx('heart');
+    if (!p.sleeping && !expr.of(pk(p), now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
     return;
   }
   const thing = close || trek.thingAt(x, y);
   if (!thing) return;  // the ground: nothing. It finds its own way.
-  if (trek.point(thing, now)) { sfx('tap'); ui.tripSay = '!'; ui.tripSayUntil = now + 900; }
+  if (trek.point(thing, now)) { sfx('tap'); expr.show(pk(p), 'ack', now); }
 }
 
 // ---------------------------------------------------------------- scenes picker
@@ -2455,6 +2568,7 @@ function frame() {
   checkHold(now);
   for (const p of game.hatched.splice(0)) toast(`${petName(p)} hatched in the pasture!`);
   offerType();
+  if (ui.screen !== exprScreen) { exprScreen = ui.screen; expr.clear(); ui.tripWas = ''; }
   updatePlay(now);
   updateTrip(now);
   render(now);
@@ -2472,7 +2586,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek };
+window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

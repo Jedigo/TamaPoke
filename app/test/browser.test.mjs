@@ -421,6 +421,42 @@ test('explore: the app was closed: one summary on the expedition; a wild friend 
   await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.world.report,__tp.game.world.trip]'), [4, null, null]);
 });
 
+test('expressions: the companion thinks of food and shows a face when petted, in portraits; two that play show theirs together; cards show a face', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const me = `'p'+__tp.game.companion.uid`, shown = (who) => `(()=>{const e=__tp.expr.of(${who},Date.now());return e?[e.kind,e.small]:null})()`;
+  await ev(`(()=>{const {game,actors,expr}=__tp,p=game.companion,a=actors.get(p.uid);Object.assign(p,{speciesId:25,sleeping:false,fullness:10,hygiene:80,energy:80,joy:80});a.mode=0;a.until=Date.now()+60000;a.x=233;a.y=260;expr.feelAt.clear()})()`);
+  await until(`!!${shown(me)}`, 8000);
+  assert.deepEqual(await ev(shown(me)), ['hungry', false], 'a need: a thought bubble with its portrait');
+  assert.equal(await ev(`__tp.actors.get(__tp.game.companion.uid).say`), '', 'no words');
+  await until(`[...__tp.faceCache.values()].some((f)=>f&&f.loaded&&f.has('Worried'))`);   // its portraits came with its sprites
+  // the bubble is on the screen: white pixels above its head that are not there without it
+  const white = `(()=>{const c=document.getElementById('screen'),k=c.width/466,d=c.getContext('2d').getImageData(200*k|0,140*k|0,66*k|0,70*k|0).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>245&&d[i+1]>245&&d[i+2]>245)n++;return n})()`;
+  await sleep(300); const withBubble = await ev(white);
+  await ev('__tp.expr.clear()'); await sleep(200); assert.ok(withBubble - await ev(white) > 150, 'a bubble is drawn');
+  assert.equal(await ev(`(()=>{const e=__tp.expr,p=__tp.game.companion;let n=0;for(let t=Date.now();t<Date.now()+50000;t+=500)if(e.feel('p'+p.uid,p,t))n++;return n})()`), 0, 'the same need does not come back within a minute');
+  // petting: tap it (its buttons open), tap it again
+  await tap(233, 235); await tap(233, 235);
+  assert.equal((await ev(shown(me)))[0], 'petted');
+  await ev(`__tp.game.companion.fullness=80`);
+  // out exploring: playing with a wild one, both portraits; a third one only gets its symbol
+  const wild = (id, o) => `{id:'${id}',dex:16,lv:3,type:'flying',behavior:'friendly',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0,...${JSON.stringify(o || {})}}`;
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;__tp.ui.sel=0;G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');Object.assign(__tp.RULES.explore.auto,{gather:0,path:0,rustle:0,social:0});
+    Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:[${wild('w1')},${wild('w2', { dex: 13, behavior: 'territorial' })}],finds:[],next:Date.now()/1000+3600,seq:2});__tp.trek.seen=0;__tp.trek.nextIdea=Date.now()+9e6})()`);
+  await until('__tp.trek.mobs.size===2');
+  assert.equal(await ev(`__tp.trek.play('w1',Date.now())`), true);
+  await until(`!!${shown(me)}&&!!${shown(`'ww1'`)}`, 4000);
+  assert.deepEqual(await ev(`[${shown(me)},${shown(`'ww1'`)}]`), [['social', false], ['social', false]]);
+  assert.equal((await ev(`(()=>{const e=__tp.expr.show('ww2','curious',Date.now());return e&&e.small})()`)), true);
+  assert.equal(await ev(`__tp.expr.list.filter((x)=>!x.small&&!x.cut).length`), 2);
+  await until(`__tp.trek.state!=='social'`, 8000);
+  // the card of a wild Pokemon: its face, no sentence about its mood; feeding shows on the card, with no words
+  await ev(`(()=>{__tp.game.bag.pecha=1;__tp.ui.enc={id:'w1',view:'card'}})()`); await sleep(300);
+  await tap(307, 268); assert.equal(await ev(`__tp.ui.enc.fedUntil>Date.now()&&__tp.ui.toastUntil<Date.now()`), true);
+  await ev(`__tp.ui.enc={id:'w2',view:'card'}`); await sleep(300); await ev(`__tp.ui.enc=null`);
+  // leaving the screen empties the bubbles
+  await ev(`(()=>{__tp.expr.show(${me},'discover',Date.now());__tp.ui.screen='apps'})()`); await sleep(200); assert.equal(await ev('__tp.expr.list.length'), 0);
+  await ev(`(()=>{__tp.game.endTrip('home');__tp.goTo('world');__tp.game.dismissReport&&__tp.game.world.report&&__tp.game.dismissReport()})()`);
+});
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');
@@ -446,6 +482,7 @@ test('offline: the app starts without a connection and keeps the save', opt, asy
   online = false;
   await open('&sw=1');
   assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].lv]'), [6, 16]);
+  await until(`[...__tp.faceCache.values()].some((f)=>f&&f.loaded&&f.has('Normal'))`);  // portraits it saw online are there offline
   online = true;
 });
 

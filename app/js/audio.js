@@ -19,6 +19,13 @@ const NOTES = {
   bt_leaf: [[698, 25], [880, 25], [587, 40]],
   bt_charge: [[262, 60], [330, 60], [392, 60], [523, 60], [659, 90]],
 };
+// Soft ones for what a Pokemon shows (express.js): a rounder wave, quieter, and only for
+// reactions to something that happened, never for what it shows by itself.
+const SOFT = {
+  ex_pos: [[988, 45], [1319, 70]],            // pleased
+  ex_cur: [[740, 40], [0, 25], [932, 60]],    // curious, noticing
+  ex_neg: [[494, 70], [415, 120]],            // let down
+};
 
 let ctx = null;
 export const audio = {
@@ -33,14 +40,15 @@ export const audio = {
 export function sfx(name) {
   if (!audio.enabled || !ctx || ctx.state !== 'running') return;
   let t = ctx.currentTime + 0.01;
-  for (const [f, ms] of NOTES[name] || []) {
+  const soft = SOFT[name], vol = soft ? 0.085 : 0.06;
+  for (const [f, ms] of soft || NOTES[name] || []) {
     const d = ms / 1000;
     if (f) {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square';
+      o.type = soft ? 'triangle' : 'square';
       o.frequency.value = f;
-      g.gain.setValueAtTime(0.06, t);
-      g.gain.setValueAtTime(0.06, t + d - 0.005);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.setValueAtTime(vol, t + d - 0.005);
       g.gain.linearRampToValueAtTime(0, t + d);
       o.connect(g).connect(ctx.destination);
       o.start(t);
