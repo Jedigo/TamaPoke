@@ -866,7 +866,8 @@ function renderCeremony(p, now) {
   // its face, once, in the middle of it all
   if (t > 0.08 && t < 0.62) {
     const lk = lookOf(p.speciesId, p.shiny, feel, !!getFace(p.speciesId, p.shiny));
-    const bx = CX + 62, by = 112;
+    const idle = m && m.acts[PMD_IDLE], sc = m ? pmdScale(m, 5) : 4, hw = idle ? (idle.w * sc) / 2 : 40, top = y - (idle ? (idle.base || idle.h) * sc : 120);
+    const bx = Math.min(W - 112, x + hw * 0.6 + 6), by = Math.max(110, top - 30);
     fillRound(bx - 1, by - 1, 50, 50, 7, '#fff'); strokeRound(bx - 1, by - 1, 50, 50, 7, 'rgba(42,42,54,0.9)', 1.6);
     if (!(lk.face && drawFace(p.speciesId, p.shiny, lk.face, bx + 4, by + 4, 1)) && lk.sym) drawSymbol(lk.sym, bx + 24, by + 24, false);
     else if (lk.sym) drawSymbol(lk.sym, bx + 44, by + 4);

@@ -684,6 +684,13 @@ Situation -> emotion + symbol, time shown (`EXPR`; PROVISIONAL):
   (motion.js) instead of looping the Pose animation. Training already used only walking,
   idle and hurt.
 - "hurt" is defined but nothing shows it yet.
+- **Polish (slice 8, 2026-12-14)**: the obsolete dialogue code is removed (pasture lines,
+  the speech bubble, the `say` fields). Ceremony portrait placed beside the Pokemon's head.
+  Performance, measured in headless Chrome with the CPU slowed 4x: habitat, pasture with
+  two bubbles, an expedition with two wild Pokemon and the capture scene all hold 60 frames
+  a second (worst single frame 27 ms). Bubbles stay inside the round screen and off the
+  clock, the dock and the feeder. Expression sounds unchanged: waiting for the owner's
+  playtest before tuning them.
 
 ### 8c. Joining scenes (slices 4-5, built 2026-12-14; `js/joinfx.js`, drawing in `js/main.js`)
 
@@ -786,7 +793,7 @@ moves the same way. Code: `js/motion.js`.
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
-6b. Expression and Animation V1: **slices 1-5 built 2026-12-14 (playtest checkpoint)**: portraits, bubbles in the habitat and on expeditions, movement for 27 species, the capture scene, peaceful joining scenes. Next (approved, waiting for playtest feedback): the remaining species, the pasture and the other screens, polish. Also approved for later: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
+6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
