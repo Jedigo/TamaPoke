@@ -11,6 +11,7 @@ import { RULES } from './rules.js';
 import { SPECIES_TYPES } from './types.js';
 import { learnedBetween } from './moves.js';
 import { addXp, xpToNext, trainingXp, combatStat, addTraining, trainingFull, trainingTotal, noTraining, familyOf, evolveLevel } from './growth.js';
+import { noPrefs, noFrac, noCooldowns, cleanPrefs, cleanFrac, cleanCooldowns } from './gear.js';
 
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
@@ -85,7 +86,8 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'stages', 'act', 'marks', 'legacy', 'berryKnown', 'shiny', 'eggShiny', 'starterPick', 'ageMinutes',
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
-  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype'];
+  'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
+  'pt', 'ptFrac', 'gearCd'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -123,6 +125,9 @@ export class Pet {
     this.waited = 0;         // pasture: minutes wanting the feeder or the pond
     this.engaged = false;    // set by the UI: training, fighting, playing... no dozing off
     this.away = false;       // set by the Game: it is on an expedition, not in the habitat
+    // equipment (gear.js): passive training is off until the player allows it, per stat; it
+    // stays with the Pokemon wherever it lives and through evolving
+    this.pt = noPrefs(); this.ptFrac = noFrac(); this.gearCd = noCooldowns();
     this.onMinute = null;    // set by the Game: (pet, epoch, live) after each minute of its own clock
   }
 
@@ -130,6 +135,7 @@ export class Pet {
   // and the effort spent so far (to balance the pace: seconds and taps are measured)
   resetGrowth() {
     this.lv = 1; this.xp = 0; this.train = noTraining();
+    this.ptFrac = noFrac();  // passive training's points below 1 belong to these points
     this.stages = []; this.marks = {};
     this.act = { from: 1, battles: 0, trainings: 0, sec: 0, taps: 0 };
   }
@@ -304,6 +310,7 @@ export class Pet {
       this.neglectTicks = 0;
     }
     this.autoSleep();
+    if (this.onMinute) this.onMinute(this, this.lastSeenEpoch, true);  // the equipment, when nobody watches the habitat
     this.save();  // localStorage is cheap: no deferred flush needed
   }
 
@@ -678,6 +685,7 @@ export class Pet {
   toJSON() { const o = {}; for (const k of PET_FIELDS) o[k] = this[k]; return o; }
   load(o) {
     for (const k of PET_FIELDS) if (k in o) this[k] = o[k];
+    this.pt = cleanPrefs(o.pt); this.ptFrac = cleanFrac(o.ptFrac); this.gearCd = cleanCooldowns(o.gearCd);
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
     this.settleType();  // saves from before types, and never a type the species doesn't have
   }

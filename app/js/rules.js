@@ -252,4 +252,41 @@ export const RULES = {
     lose: { bond: 1, joy: -5 },
     cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
   },
+
+  // ---- money (Habitat Items, Economy and Passive Training V1, APPROVED 2026-12-14; every
+  // number is a first playtest value). One currency, Poke Dollars. Nothing for care.
+  economy: {
+    start: 250,               // given once: new games and the v7 save upgrade
+    // a wild Pokemon beaten: min at level fromLv or below, max at toLv or above, linear between
+    wild: { min: 5, max: 15, fromLv: 1, toLv: 15 },
+    // a ladder stage won: min at stage 1, max at the last stage; first time a stage is cleared: + firstClear
+    ladder: { min: 15, max: 50 },
+    firstClear: 100,
+    sell: { oran: 3, sitrus: 8, pecha: 5 },  // berries from expeditions, each
+    lockMs: 450,              // after a purchase or sale the shop ignores taps this long (no double buys)
+  },
+
+  // ---- equipment in the habitat and the pasture (same milestone; first playtest values).
+  // What each item is and does: js/gear.js. Pokemon decide by themselves once a minute; the
+  // same rule runs on screen, on other screens and with the app closed.
+  gear: {
+    slots: { home: 3, yard: 5 },
+    // chance per minute, while it is allowed, that a Pokemon starts something of that kind
+    chance: { fun: 0.1, funBored: 0.25, rest: 0.15, restTired: 0.35, wash: 0.2, washDirty: 0.4, train: 0.035 },
+    bored: 50, tired: 30, dirty: 40,   // below these, the kind is more likely
+    // minutes before the same kind again, per Pokemon (all items of a kind share it: two copies
+    // never make it faster)
+    cooldownMin: { fun: 20, rest: 45, wash: 30, train: 300 },
+    rest: { below: 50, energy: 15 },   // a cushion: only when energy is at most `below`
+    wash: { below: 60, hygiene: 40 },  // a basin: only when hygiene is at most `below`
+    // passive training, points per session (no XP). Points below 1 wait in a per-stat fraction
+    // until they make a whole point. Tuned with tools/gearsim.mjs: about 3.5 points a day for the
+    // companion and 1.4 in the pasture, a quarter and a tenth of a regular player's interactive
+    // training (3 sessions a day, ~13.5 points)
+    train: { home: 1.2, yard: 0.45, minEnergy: 40, energy: 8, fullness: 3, minNeeds: 25 },  // minNeeds: below it a need is unmet (express.js FEEL.low); above the app-closed floors
+    // on screen: how long it takes (ms, random in the range)
+    ms: { fun: [15000, 25000], train: [18000, 28000], rest: [25000, 40000], wash: [9000, 13000] },
+    watchChance: 0.35,                 // in the pasture someone may come to watch a session
+    summaryMin: 30,                    // away at least this long: a summary of what they did
+  },
 };

@@ -66,6 +66,19 @@ export function migrateV4(o, now) {
 export function migrateV5(o) {
   return { ...o, v: 6, pets: (o.pets || []).map((p) => ({ ...p })), bag: { ...(o.bag || {}) }, explore: o.explore || null };
 }
+// v6 -> v7 (Habitat Items, Economy and Passive Training V1): the starting money, once; no
+// equipment; passive training off for every Pokemon (pet.js fills in its defaults). Ladder
+// stages already cleared count as paid, so no money is given for the past. Running it again,
+// or on its own result, changes nothing: a v7 save is returned as it is.
+export function migrateV6(o) {
+  if (o && o.v >= 7) return o;
+  const cleared = Math.max(0, ((o.player || {}).challengeStage || 1) - 1);
+  return {
+    ...o, v: 7, pets: (o.pets || []).map((p) => ({ ...p })),
+    purse: { money: RULES.economy.start, ladderPaid: cleared },
+    gear: null,  // game.js: an empty set
+  };
+}
 // who is above the top level, for the one-time message: [{dex, name, lv}]
 export const aboveCap = (pets) => (pets || []).filter((p) => p.speciesId >= 1 && p.lv > RULES.growth.maxLevel)
   .map((p) => ({ dex: p.speciesId, name: p.nick || '', lv: p.lv }));

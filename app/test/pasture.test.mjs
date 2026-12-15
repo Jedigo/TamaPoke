@@ -20,7 +20,7 @@ beforeEach(() => localStorage.clear());
 const open = () => { const g = new Game(); g.load(); return g; };
 const v4 = (change = () => {}) => { const o = migrateV3(v3()); delete o.player.news; change(o); return o; };
 const fromV4 = (o) => { localStorage.setItem('tp.save4', JSON.stringify(o)); return open(); };
-const away = (g, mins) => { g.flush(); const o = JSON.parse(localStorage.getItem('tp.save6')); o.yard.seen -= mins * 60; for (const p of o.pets) p.lastSeenEpoch -= mins * 60; localStorage.setItem('tp.save6', JSON.stringify(o)); return open(); };
+const away = (g, mins) => { g.flush(); const o = JSON.parse(localStorage.getItem('tp.save7')); o.yard.seen -= mins * 60; for (const p of o.pets) p.lastSeenEpoch -= mins * 60; localStorage.setItem('tp.save7', JSON.stringify(o)); return open(); };
 const pet = (uid, o = {}) => Object.assign(new Pet(new Player()), { uid, speciesId: 4, ageMinutes: 600, lastSeenEpoch: now(), fullness: 80, joy: 80, energy: 80, hygiene: 80 }, o);
 const SAME = ['uid', 'speciesId', 'nick', 'shiny', 'lv', 'xp', 'train', 'stages', 'marks', 'act', 'legacy', 'bond', 'medals', 'battleWins', 'battleLosses', 'careMistakes', 'eggTarget', 'eggTaps', 'eggShiny', 'weight', 'berryKnown', 'fullness', 'joy', 'energy', 'hygiene', 'ageMinutes', 'sleeping'];
 const look = (p) => JSON.stringify(SAME.map((k) => p[k]));
@@ -61,12 +61,12 @@ test('the upgrade is repeat-safe: again from the backup, or on its own result', 
   assert.deepEqual(a, b);
   const g = fromV4(o); g.player.news = null; g.pets[1].gainXp(9000); g.setCompanion(g.pets[1]); g.yard.food = 5; g.flush();
   const h = open(); assert.deepEqual([h.companionUid, h.yard.food, h.player.news], [2, 5, null]); assert.equal(look(h.pets[1]), look(g.pets[1]));
-  localStorage.removeItem('tp.save6'); localStorage.removeItem('tp.save5');  // interrupted before they were written: the backup still works
+  localStorage.removeItem('tp.save7'); localStorage.removeItem('tp.save6'); localStorage.removeItem('tp.save5');  // interrupted before they were written: the backup still works
   assert.equal(open().pets.length, 6);
 });
 test('from v3 straight to the newest save: the messages, one after the other', () => {
   localStorage.setItem('tp.world', JSON.stringify(v3())); const g = open();
-  assert.equal(g.player.news.kind, 'growth'); g.dismissNews(); assert.equal(g.player.news.kind, 'pasture'); g.dismissNews(); assert.equal(g.player.news.kind, 'cap'); g.dismissNews(); assert.equal(g.player.news.kind, 'combat'); g.dismissNews(); assert.equal(g.player.news, null);
+  assert.equal(g.player.news.kind, 'growth'); g.dismissNews(); assert.equal(g.player.news.kind, 'pasture'); g.dismissNews(); assert.equal(g.player.news.kind, 'cap'); g.dismissNews(); assert.equal(g.player.news.kind, 'mart'); g.dismissNews(); assert.equal(g.player.news.kind, 'combat'); g.dismissNews(); assert.equal(g.player.news, null);
 });
 
 // ---- who lives where

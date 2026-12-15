@@ -51,6 +51,7 @@ export const EXPR = {
   fainted: { face: 'Dizzy', sym: null, alone: 'dizzy', style: S, ms: 2400, rank: 3 },
   content: { face: 'Happy', sym: null, alone: 'note', style: S, ms: 2200, rank: 0 },
   ack: { face: 'Normal', sym: 'bang', style: S, ms: 900, rank: 0 },          // "going there": always just the symbol
+  trained: { face: 'Determined', sym: null, alone: 'bang', style: S, ms: 2200, rank: 2 },  // a session on training equipment done
 };
 export const SYMBOLS = ['food', 'bath', 'zz', 'toy', 'heart', 'bang', 'ask', 'warn', 'note', 'dots', 'hurt', 'dizzy'];
 

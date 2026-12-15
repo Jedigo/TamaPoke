@@ -27,7 +27,12 @@ import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs } from
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawFeeder, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree,
+  gearSlots, setSolids,
 } from './scenes.js';
+import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear } from './gear.js';
+import { GearLife } from './gearlife.js';
+import { drawArt, drawArtIn, artSize } from './gearart.js';
+import { price, sellPrice, canSell } from './economy.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
   fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, drawPixels,
@@ -75,6 +80,9 @@ const ui = {
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
   bath: null, train: null, trainUid: 0,
+  mart: { tab: 'buy', page: 0, ask: '', sold: '' },  // the Poke Mart: what is open in it
+  arrange: null,          // arranging equipment: { where: 'home' | 'yard', slot: -1 | n, menu: '' | 'slot' | 'pick' }
+  lockUntil: 0,           // after a purchase or sale: taps are ignored for a moment (no double buys)
   toast: '', toastUntil: 0,
   lastTouch: millis(),
 };
@@ -82,7 +90,7 @@ const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
 const selected = () => petByUid(ui.sel);
 const here = () => (ui.home === 'pasture' ? game.pasture : game.companion && !game.companion.away ? [game.companion] : []);  // pets on screen
 const inPasture = (p) => p.uid !== game.companionUid;
-function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; closeCare(); }
+function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; ui.arrange = null; closeCare(); }
 // the places one can swipe between: the expedition is the third while there is one
 const places = () => (game.world.trip ? ['world', 'pasture', 'trip'] : ['world', 'pasture']);
 const goHome = () => { ui.screen = ui.home; };
@@ -111,7 +119,7 @@ function closeCare() { ui.sel = 0; ui.feeding = false; }
 // a pet stands still while its buttons are open and while it's in the bath
 const held = (p) => ui.sel === p.uid || (!!ui.bath && ui.bath.uid === p.uid);
 // busy with the player or with a friend: it won't doze off in the middle of that
-const isEngaged = (p) => p.away || held(p) || playground.busy(p.uid) || meadow.busy(p.uid) || yardLife.busy(p.uid) || (!!ui.train && ui.train.uid === p.uid) ||
+const isEngaged = (p) => p.away || held(p) || playground.busy(p.uid) || meadow.busy(p.uid) || yardLife.busy(p.uid) || homeGear.busy(p.uid) || yardGear.busy(p.uid) || (!!ui.train && ui.train.uid === p.uid) ||
   (ui.screen === 'battle' && !!ui.bt && ui.bt.uid === p.uid);
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
@@ -259,29 +267,68 @@ function worldScale(m, far = false) {
 
 // ---- play: toys and social play move the actors themselves (play.js)
 const playground = new Playground();  // the habitat: toys
+// equipment used in front of the player (gearlife.js); one decision a game minute, like the minute rule
+const homeGear = new GearLife('home', Math.random, PET_TICK_MS), yardGear = new GearLife('yard', Math.random, PET_TICK_MS);
 const meadow = new Playground(), yardLife = new YardLife();  // the pasture: friends, feeder, pond
-meadow.isFree = (uid) => !yardLife.busy(uid) && ui.sel !== uid;
+meadow.isFree = (uid) => !yardLife.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid;
 const PASTURE_FIELD = {
   walkable: (x, y) => walkable(PASTURE, x, y), clearPath: (...q) => clearPath(PASTURE, ...q), randomSpot: () => randomSpot(PASTURE), ...PASTURE_SPOTS,
   wayIsFree: (from, x, y) => wayIsFree(from, x, y, [...actors.values()].filter((o) => o.scene === PASTURE && Math.hypot(o.x - from.x, o.y - from.y) > 1), 44),
 };
 const watching = (place) => ui.screen === place && !ui.train && !game.starterPet() && !game.player.news && !game.activeCeremony();
 let playLast = 0, playScene = -1;
+const epochNow = () => Math.floor(Date.now() / 1000);
+// ---- equipment standing in the places (DESIGN.md §10b): where each placed piece is this frame,
+// and where Pokemon can stand to use it. Solid pieces are obstacles for walking.
+const gearNow = { home: [], yard: [] };
+function gearItems(where) {
+  const sc = where === 'yard' ? PASTURE : currentScene(), s = where === 'yard' ? 2 : 3, slots = gearSlots(sc);
+  const list = placedGear(game.gear, where).filter((q) => slots[q.slot]).map(({ id, slot }) => ({ id, slot, x: slots[slot][0], y: slots[slot][1], s }));
+  setSolids(sc, list.filter((it) => GEAR[it.id].solid).map((it) => [it.x, it.y, (GEAR[it.id].solid * s) / 3]));
+  for (const it of list) it.spots = GEAR[it.id].spots.map(([dx, dy, face]) => ({ x: it.x + (dx * s) / 3, y: it.y + (dy * s) / 3, face })).filter((q) => walkable(sc, q.x, q.y));
+  return (gearNow[where] = list);
+}
+// leaving a place: whatever its Pokemon were doing with the equipment just ends (nothing given)
+function stopGear(life) {
+  if (!life.tasks.size) return;
+  for (const uid of life.tasks.keys()) { const a = actors.get(uid); if (a) { a.pose = null; a.until = 0; } }
+  life.clear();
+}
+// what they show when it goes well: their faces, never words
+function gearEvents(evs, now) {
+  for (const e of evs) {
+    const P = pk(e.p);
+    if (e.kind === 'arrive') {
+      const q = e.with && petByUid(e.with);
+      if (q) { expr.show(P, 'social', now, { with: pk(q) }); expr.show(pk(q), 'social', now, { with: P }); }
+      if (e.id === 'music') sfx('gear_music');
+    } else if (e.kind === 'done' && e.r) {
+      const kind = e.r.kind === 'train' ? 'trained' : e.r.kind === 'fun' ? 'played' : 'liked';
+      expr.show(P, kind, now);
+    }
+  }
+}
 function updatePlay(now) {
   const sc = currentScene(), dt = now - playLast;
   playLast = now;
-  if (sc !== playScene) { playground.clear(); playScene = sc; }
+  if (sc !== playScene) { playground.clear(); stopGear(homeGear); playScene = sc; }
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
+  gearItems('home'); gearItems('yard');
+  const homeOn = watching('world') && game.companion && !game.companion.away && !joining();
+  if (!homeOn) stopGear(homeGear);
+  if (!watching('pasture')) stopGear(yardGear);
   // places that aren't on screen are paused
-  if (watching('world') && game.companion && !game.companion.away && !joining()) {
+  if (homeOn) {
     const p = game.companion, a = actorOf(p);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
     for (const e of playground.update([p], new Map([[p.uid, a]]), field, now, dt)) { if (e.kind === 'toyDone' && expr.show(pk(e.a), 'played', now)) sfx('ex_pos'); settle(e.a); }
+    if (!p.isEgg()) gearEvents(homeGear.update([p], new Map([[p.uid, a]]), gearNow.home, field, now, dt, epochNow(), (uid) => !playground.busy(uid) && !held(p)), now);
   } else if (watching('pasture')) {
     const pets = game.pasture, yard = new Map(pets.map((p) => [p.uid, actorOf(p)]));
-    if (ui.sel && (meadow.busy(ui.sel) || yardLife.busy(ui.sel))) {  // what it was doing waits while the player looks at it
-      for (const p of pets) if (meadow.busy(p.uid) || yardLife.busy(p.uid)) yard.get(p.uid).pose = { act: 'idle' };
+    const busy = (uid) => meadow.busy(uid) || yardLife.busy(uid) || yardGear.busy(uid);
+    if (ui.sel && busy(ui.sel)) {  // what it was doing waits while the player looks at it
+      for (const p of pets) if (busy(p.uid)) yard.get(p.uid).pose = { act: 'idle' };
       return;
     }
     for (const e of meadow.update(pets, yard, PASTURE_FIELD, now, dt)) {
@@ -289,11 +336,13 @@ function updatePlay(now) {
       const A = pk(e.a), B = pk(e.b);
       if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); }
     }
-    yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && ui.sel !== uid);
+    yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid);
+    gearEvents(yardGear.update(pets, yard, gearNow.yard, PASTURE_FIELD, now, dt, epochNow(), (uid) => !meadow.busy(uid) && !yardLife.busy(uid) && ui.sel !== uid), now);
   }
 }
 function giveToy(p) {
   if (playground.toys.has(p.uid)) { toast('Already playing'); return false; }
+  if (homeGear.busy(p.uid)) { homeGear.cancel(p.uid); actorOf(p).pose = null; }  // the player's toy comes first
   if (!playground.giveToy(p, actorOf(p), { clearPath: (...q) => clearPath(currentScene(), ...q), randomSpot: () => randomSpot(currentScene()) })) {
     toast(p.sleeping ? 'It is sleeping' : p.eating() ? 'Still eating' : 'Busy right now'); sfx('deny'); return false;
   }
@@ -472,7 +521,10 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { a } of list) for (const [x, y] of a.poops) drawMap('POOP', x - 16, y - 24, 1);
   list.sort((u, v) => u.a.y - v.a.y);
   let guest = !far && ui.join && ui.join.kind === 'guest';  // the friend that followed the companion home
+  const items = [...gearNow[far ? 'yard' : 'home']].sort((u, v) => u.y - v.y);  // equipment, in depth order with the Pokemon
+  let gi = 0;
   for (const { p, a, m, act } of list) {
+    while (gi < items.length && items[gi].y <= a.y) drawGearItem(items[gi++], now, far);
     if (guest && ui.join.g.y < a.y) { drawGuest(now); guest = false; }
     fillEllipse(a.x, a.y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
@@ -500,7 +552,9 @@ function renderPlace(now) {  // the habitat or the pasture
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
   }
+  while (gi < items.length) drawGearItem(items[gi++], now, far);
   if (guest) drawGuest(now);
+  if (ui.arrange) drawSlots(far ? 'yard' : 'home', now);
 
   drawLighting(g, now, sceneHour(), false);
   if (ui.bath) drawBath(now);
@@ -541,6 +595,7 @@ function renderPlace(now) {  // the habitat or the pasture
     text(s, x + 18, y, 1.6, '#fff');
   }
 
+  if (ui.arrange) { drawArrange(now); return; }  // arranging equipment: nothing else on top
   const p = selected();
   if (p && p.evolving()) { drawEvolveFX(p, now); return; }
   if (!p) drawDock(now); else if (far) drawVisit(p); else drawCare(p, now);
@@ -549,6 +604,160 @@ function renderPlace(now) {  // the habitat or the pasture
   drawPlaceDots();
   drawCelebration();
   drawOverlays(p);
+}
+
+// ---- equipment in the place (DESIGN.md §10): drawn standing on its spot, like the Pokemon
+function drawGearItem(it, now, far) {
+  const look = (far ? yardGear : homeGear).look(it, now), s = it.s;
+  if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s); return; }  // rolled between them
+  drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0 });
+  const [, h] = artSize(it.id);
+  if (look.notes) for (let i = 0; i < 3; i++) {  // a little tune: notes drift up
+    const k = (now / 1600 + i / 3) % 1, x = it.x + Math.sin(now / 500 + i * 2) * 10 + (i - 1) * 8, y = it.y - h * s - 4 - k * 40;
+    g.globalAlpha = 1 - k; fillCircle(x, y, 3, UI.UI_INK); line(x + 2.5, y, x + 2.5, y - 10, UI.UI_INK, 1.5); line(x + 2.5, y - 10, x + 7, y - 7, UI.UI_INK, 1.5); g.globalAlpha = 1;
+  }
+  if (look.splash !== undefined) drawSplash({ x: it.x, y: it.y - 6 }, { kind: 'wash' }, now);
+  if (look.zz) { const k = (now / 1400) % 1; g.globalAlpha = 1 - k; text('z', it.x + 10 + k * 8, it.y - h * s - 10 - k * 18, 1.4, '#fff'); g.globalAlpha = 1; }
+}
+// the piece of equipment drawn at (x, y), if any (the topmost)
+function gearAt(where, x, y) {
+  let best = null;
+  for (const it of gearNow[where]) {
+    const [w, h] = artSize(it.id), hw = Math.max(18, (w * it.s) / 2) + 4, top = it.y - Math.max(30, h * it.s) - 4;
+    if (x >= it.x - hw && x <= it.x + hw && y >= top && y <= it.y + 8 && (!best || it.y > best.y)) best = it;
+  }
+  return best;
+}
+const homeField = () => { const sc = currentScene(); return { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) }; };
+// The player tapped a piece of equipment: suggest it. In the habitat to the companion; in the
+// pasture to the one that is selected, else the nearest that would go. It may say no: its face
+// shows it, and a short line says why (the same limits as by itself: nothing is bypassed).
+function suggestGear(where, it) {
+  const life = where === 'yard' ? yardGear : homeGear, now = millis();
+  let p = null;
+  if (where === 'home') {
+    p = game.companion;
+    if (!p) { toast('Choose a companion first'); return; }
+    if (p.away) { toast(`${petName(p)} is exploring`); return; }
+    if (p.isEgg()) { toast('It has to hatch first'); return; }
+  } else {
+    const sel = selected(), pets = game.pasture.filter((q) => !q.isEgg() && actors.has(q.uid));
+    const free = (q) => !meadow.busy(q.uid) && !yardLife.busy(q.uid) && !(q.uid !== sel?.uid && yardGear.busy(q.uid));
+    const near = (q) => Math.hypot(actors.get(q.uid).x - it.x, actors.get(q.uid).y - it.y);
+    if (sel && !sel.isEgg()) p = sel;
+    else p = pets.filter((q) => free(q) && !whyNotHere(q, it)).sort((u, v) => near(u) - near(v))[0] || pets.filter((q) => !q.sleeping).sort((u, v) => near(u) - near(v))[0] || pets[0];
+    if (!p) { toast('Nobody here to use it'); return; }
+  }
+  const a = actorOf(p), busyElse = where === 'yard' ? meadow.busy(p.uid) || yardLife.busy(p.uid) : playground.busy(p.uid);
+  const why = busyElse ? 'busy' : life.suggest(p, a, it, where === 'yard' ? PASTURE_FIELD : homeField(), epochNow());
+  if (!why) { closeCare(); expr.show(pk(p), 'ack', now); sfx('tap'); return; }
+  toast(`${petName(p)}: ${WHY[why] || WHY.busy}`);
+  if (!p.sleeping) { expr.show(pk(p), 'nothing', now); a.react = { kind: 'refuse', t0: now, until: now + 1200 }; }
+  sfx('deny');
+}
+const whyNotHere = (p, it) => (yardGear.room(it) < 1 ? 'full' : whyNotGear(p, it.id, { place: 'yard', epoch: epochNow() }));
+
+// ---- arranging (Apps > ITEMS): spots show only now. Tap an empty spot to put something
+// there, a taken one to replace or remove it. Moving is free; removed pieces go to storage.
+const ARR_DONE = { x: CX - 64, y: 382, w: 128, h: 40 };
+const ARR_PANEL = { x: 63, y: 88, w: 340, h: 300 }, arrRow = (i) => ({ x: 79, y: 132 + i * 52, w: 308, h: 46 });
+const ARR_PREV = { x: 79, y: 344, w: 56, h: 34 }, ARR_NEXT = { x: 331, y: 344, w: 56, h: 34 }, ARR_CANCEL = { x: CX - 70, y: 344, w: 140, h: 34 };
+const ARR_REPLACE = { x: 89, y: 262, w: 140, h: 44 }, ARR_REMOVE = { x: 237, y: 262, w: 140, h: 44 }, ARR_SHOP = { x: CX - 90, y: 262, w: 180, h: 44 };
+const PLACE_NAME = { home: 'HABITAT', yard: 'PASTURE' };
+function openArrange() {
+  const where = ui.home === 'pasture' ? 'yard' : 'home';
+  goTo(where === 'yard' ? 'pasture' : 'world');
+  ui.arrange = { where, slot: -1, menu: '', page: 0 };
+}
+function slotSpots(where) { return gearSlots(where === 'yard' ? PASTURE : currentScene()); }
+function drawSlots(where, now) {
+  const pulse = 1.5 * Math.sin(now / 250);
+  slotSpots(where).forEach(([x, y], i) => {
+    const id = game.gear[where][i], on = ui.arrange.slot === i;
+    g.save(); g.setLineDash(id ? [] : [6, 5]);
+    g.beginPath(); g.ellipse(x, y, 30 + pulse, 12 + pulse / 2, 0, 0, Math.PI * 2); g.strokeStyle = on ? UI.UI_BAR_WARN : '#fff'; g.lineWidth = 3; g.stroke();
+    g.restore();
+    if (!id) { fillCircle(x, y - 22, 13, 'rgba(42,42,54,0.75)'); ctext('+', y - 32, 2.2, '#fff', x); }
+  });
+}
+// what can go in a spot: everything owned except what is already there
+const arrList = (where, slot) => GEAR_IDS.filter((id) => owned(game.gear, id) && game.gear[where][slot] !== id);
+function drawArrange(now) {
+  const A = ui.arrange, where = A.where;
+  fillRound(CX - 112, 58, 224, 44, 14, 'rgba(42,42,54,0.85)');
+  ctext(`ARRANGE ${PLACE_NAME[where]}`, 64, 1.7, '#fff');
+  ctext(A.menu ? '' : 'tap a spot', 84, 1.25, '#d8d6e0');
+  button(ARR_DONE, 'DONE', UI.UI_BAR_OK, 1.9);
+  if (!A.menu) return;
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
+  const P = ARR_PANEL;
+  fillRound(P.x, P.y, P.w, P.h, 18, '#fff'); strokeRound(P.x, P.y, P.w, P.h, 18, UI.UI_INK);
+  if (A.menu === 'slot') {  // a taken spot
+    const id = game.gear[where][A.slot];
+    drawArtIn(g, id, CX - 40, 104, 80, 80);
+    ctext(GEAR[id].name, 194, 1.8, UI.UI_INK);
+    ctext(`Spot ${A.slot + 1} in the ${PLACE_NAME[where].toLowerCase()}`, 220, 1.3, GREY);
+    button(ARR_REPLACE, 'REPLACE', UI.UI_BAR_OK, 1.6); button(ARR_REMOVE, 'REMOVE', UI.UI_BAR_BAD, 1.6);
+    button(ARR_CANCEL, 'CANCEL', UI.UI_TRACK, 1.5, UI.UI_INK);
+    return;
+  }
+  const list = arrList(where, A.slot);
+  ctext(`SPOT ${A.slot + 1}: PUT HERE`, 100, 1.6, UI.UI_INK);
+  if (!list.length) {
+    ctext(GEAR_IDS.some((id) => owned(game.gear, id)) ? 'Nothing else to put here.' : 'You have no equipment yet.', 170, 1.5, UI.UI_INK);
+    ctext('The POKE MART sells it.', 196, 1.4, GREY);
+    button(ARR_SHOP, 'TO THE MART', UI.UI_BAR_OK, 1.6);
+  }
+  const pages = Math.max(1, Math.ceil(list.length / 4)); A.page = Math.min(A.page, pages - 1);
+  list.slice(A.page * 4, A.page * 4 + 4).forEach((id, i) => {
+    const r = arrRow(i), free = stored(game.gear, id), other = WHERE_OTHER[where], there = game.gear[other].includes(id);
+    fillRound(r.x, r.y, r.w, r.h, 12, '#f6f4ec'); strokeRound(r.x, r.y, r.w, r.h, 12, UI.UI_TRACK);
+    drawArtIn(g, id, r.x + 6, r.y + 3, 52, 40, 3);
+    text(GEAR[id].name, r.x + 66, r.y + 7, 1.45, UI.UI_INK);
+    const note = free ? `${free} in storage` : there ? `move from the ${PLACE_NAME[other].toLowerCase()}` : 'move from another spot';
+    text(note, r.x + 66, r.y + 27, 1.2, free ? UI.UI_BAR_OK : GREY);
+  });
+  if (pages > 1) { button(ARR_PREV, '<', A.page ? UI.UI_INK : UI.UI_TRACK, 1.8); button(ARR_NEXT, '>', A.page < pages - 1 ? UI.UI_INK : UI.UI_TRACK, 1.8); }
+  button(ARR_CANCEL, 'CANCEL', UI.UI_TRACK, 1.5, UI.UI_INK);
+}
+const WHERE_OTHER = { home: 'yard', yard: 'home' };
+function arrangeTap(x, y) {
+  const A = ui.arrange, where = A.where;
+  if (!A.menu) {
+    if (inBox(ARR_DONE, x, y)) { ui.arrange = null; sfx('tap'); return; }
+    const i = slotSpots(where).findIndex(([sx, sy]) => Math.abs(x - sx) <= 40 && y >= sy - 70 && y <= sy + 18);
+    if (i < 0) return;
+    A.slot = i; A.page = 0; A.menu = game.gear[where][i] ? 'slot' : 'pick'; sfx('tap');
+    return;
+  }
+  if (inBox(ARR_CANCEL, x, y)) { A.menu = ''; A.slot = -1; sfx('tap'); return; }
+  if (A.menu === 'slot') {
+    if (inBox(ARR_REPLACE, x, y)) { A.menu = 'pick'; A.page = 0; sfx('tap'); }
+    else if (inBox(ARR_REMOVE, x, y)) { game.removeGear(where, A.slot); toast('Back in storage'); A.menu = ''; A.slot = -1; sfx('tap'); }
+    return;
+  }
+  const list = arrList(where, A.slot), pages = Math.max(1, Math.ceil(list.length / 4));
+  if (!list.length && inBox(ARR_SHOP, x, y)) { ui.arrange = null; openMart(); return; }
+  if (pages > 1 && inBox(ARR_PREV, x, y)) { A.page = Math.max(0, A.page - 1); return; }
+  if (pages > 1 && inBox(ARR_NEXT, x, y)) { A.page = Math.min(pages - 1, A.page + 1); return; }
+  const k = list.slice(A.page * 4, A.page * 4 + 4).findIndex((_, i) => inBox(arrRow(i), x, y));
+  if (k < 0) return;
+  const id = list[A.page * 4 + k], e = game.placeGear(where, A.slot, id);
+  if (e) { toast(e); sfx('deny'); return; }
+  sfx('eat');
+  makeRoom(where);
+  A.menu = ''; A.slot = -1;
+}
+// a piece put down where a Pokemon stands: it steps aside
+function makeRoom(where) {
+  const items = gearItems(where), sc = where === 'yard' ? PASTURE : currentScene();
+  for (const p of where === 'yard' ? game.pasture : [game.companion].filter(Boolean)) {
+    const a = actors.get(p.uid);
+    if (!a || walkable(sc, a.x, a.y)) continue;
+    const [nx, ny] = openSpot(sc, neighbors(p, sc), RULES.pasture.minGap);
+    Object.assign(a, { x: nx, y: ny, tx: nx, ty: ny, mode: 0, until: 0 });
+  }
+  return items;
 }
 
 // parts of the screen a bubble must not cover: the clock and what is under it
@@ -897,6 +1106,8 @@ const APPS = [
   { id: 'pasture', label: 'PASTURE', icon: '🌳', col: '#3fa58e' },
   { id: 'explore', label: 'EXPLORE', icon: '🧭', col: '#3f8a5a' },
   { id: 'bag', label: 'BAG', icon: '🎒', col: '#b0783f' },
+  { id: 'mart', label: 'MART', icon: '🏪', col: '#4f7fc4' },
+  { id: 'items', label: 'ITEMS', icon: '', col: '#9a6bc0' },
   { id: 'gallery', label: 'POKEDEX', icon: '📖', col: '#e8503a' },
   { id: 'nest', label: 'NEST', icon: '🥚', col: '#e8a23c' },
   { id: 'train', label: 'TRAIN', icon: '🥊', col: '#c75f80' },
@@ -906,22 +1117,26 @@ const APPS = [
   { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
   { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
 ];
-// rows of four; a shorter last row is centered
-const APP_COLS = 4, APP_W = 72, APP_PITCH = 88;
+// rows of four, five in the middle where the round screen is widest; each row centered
+const APP_ROWS = [4, 5, 4], APP_W = 72, APP_PITCH = 86;
 function appRect(i) {
-  const row = Math.floor(i / APP_COLS), inRow = Math.min(APP_COLS, APPS.length - row * APP_COLS);
-  return { x: CX - (inRow * APP_PITCH - (APP_PITCH - APP_W)) / 2 + (i % APP_COLS) * APP_PITCH, y: 96 + row * 100, w: APP_W, h: APP_W };
+  let row = 0, first = 0;
+  while (row < APP_ROWS.length - 1 && i >= first + APP_ROWS[row]) first += APP_ROWS[row++];
+  const inRow = Math.min(APP_ROWS[row], APPS.length - first), k = i - first;
+  return { x: CX - (inRow * APP_PITCH - (APP_PITCH - APP_W)) / 2 + k * APP_PITCH, y: 88 + row * 100, w: APP_W, h: APP_W };
 }
 const appSpot = (id) => { const r = appRect(APPS.findIndex((a) => a.id === id)); return [r.x + r.w / 2, r.y + r.h / 2]; };
 function renderApps() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('APPS', 50, 2.6, UI.UI_INK);
+  ctext('APPS', 44, 2.4, UI.UI_INK);
   APPS.forEach((a, i) => {
     const r = appRect(i);
     fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.15)');
     fillRound(r.x, r.y, r.w, r.h, 18, a.col);
     if (a.id === 'nest' && game.nestReady()) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 20, UI.UI_BAR_WARN, 3);
-    if (a.id === 'toy') drawToy(r.x + r.w / 2, r.y + r.h / 2, 18, 0.4); else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
+    if (a.id === 'toy') drawToy(r.x + r.w / 2, r.y + r.h / 2, 18, 0.4);
+    else if (a.id === 'items') drawArtIn(g, 'cushion', r.x + 8, r.y + 10, r.w - 16, r.h - 20, 3);
+    else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
     ctext(a.label, r.y + r.h + 8, 1.4, UI.UI_INK, r.x + r.w / 2);
   });
 }
@@ -940,6 +1155,8 @@ function appsTap(x, y) {
     else if (id === 'toy') { goTo('world'); giveToy(p); }
     else openTraining(p);
   } else if (id === 'explore' && game.world.trip) goTo('trip');  // one is going on: back to it
+  else if (id === 'mart') openMart();
+  else if (id === 'items') openArrange();
   else ui.screen = id;
 }
 
@@ -949,7 +1166,8 @@ function appsTap(x, y) {
 const bagRow = (i) => ({ x: 73, y: 92 + i * 78, w: 320, h: 70 });
 function renderBag() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('BAG', 40, 2.6, UI.UI_INK);
+  ctext('BAG', 30, 2.4, UI.UI_INK);
+  if (!game.tripPet()) drawMoney(game.purse.money, CX, 62, 1.6);
   const list = contents(game.bag);
   if (!list.length) {
     emoji('🎒', CX, 190, 44);
@@ -997,6 +1215,124 @@ function bagTap(x, y) {
   if (why) { toast(why); sfx('deny'); } else { ui.bagAsk = id; sfx('tap'); }
 }
 
+// ---------------------------------------------------------------- Poke Mart (economy.js, gear.js)
+// Buy equipment, sell berries. Every purchase and sale is written at once; after one, taps are
+// ignored for a moment so a double tap can't buy twice.
+const KIND_NAME = { fun: 'RECREATION', train: 'TRAINING', rest: 'COMFORT', wash: 'COMFORT' };
+const BENEFIT = { fun: 'Happiness', rest: 'Energy', wash: 'Hygiene', hp: 'HP', atk: 'Attack', def: 'Defense', spe: 'Speed' };
+const benefitOf = (d) => BENEFIT[d.stat || d.kind];
+const MART_TABS = { buy: { x: CX - 104, y: 84, w: 100, h: 30 }, sell: { x: CX + 4, y: 84, w: 100, h: 30 } };
+const martRow = (i) => ({ x: 73, y: 124 + i * 70, w: 320, h: 62 });
+const MART_PREV = { x: 103, y: 336, w: 52, h: 32 }, MART_NEXT = { x: 311, y: 336, w: 52, h: 32 };
+const MART_BOX = { x: 73, y: 92, w: 320, h: 292 };
+const MART_BUY = { x: 81, y: 326, w: 96, h: 42 }, MART_PLACE = { x: 185, y: 326, w: 96, h: 42 }, MART_CLOSE = { x: 289, y: 326, w: 96, h: 42 };
+const SELL_ONE = { x: 81, y: 326, w: 96, h: 42 }, SELL_ALL = { x: 185, y: 326, w: 96, h: 42 };
+function drawMoney(n, cx, y, size = 1.9, col = UI.UI_INK) {
+  const t = String(n), tw = textW(t, size), cs = Math.max(2, Math.round(size));
+  const w = 11 * cs + 6 + tw, x = cx - w / 2;
+  drawArt(g, 'coin', x + (11 * cs) / 2, y + 11 * cs - 1 + (8.5 * size - 11 * cs) / 2, cs, { shadow: false });
+  text(t, x + 11 * cs + 6, y, size, col);
+}
+function openMart() { ui.screen = 'mart'; ui.mart = { tab: 'buy', page: 0, ask: '', sold: '' }; }
+const martPages = () => (ui.mart.tab === 'buy' ? Math.ceil(GEAR_IDS.length / 3) : 1);
+function martPage(d) { if (ui.mart.ask) return; ui.mart.page = Math.max(0, Math.min(martPages() - 1, ui.mart.page + d)); }
+const sellable = () => contents(game.bag).filter((it) => canSell(it.id));
+function renderMart() {
+  const M = ui.mart;
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('POKE MART', 26, 2.3, '#4f7fc4');
+  drawMoney(game.purse.money, CX, 56, 1.9);
+  for (const [k, b] of Object.entries(MART_TABS)) { fillRound(b.x, b.y, b.w, b.h, 15, M.tab === k ? UI.UI_INK : UI.UI_TRACK); ctext(k.toUpperCase(), b.y + 8, 1.5, M.tab === k ? '#fff' : UI.UI_INK, b.x + b.w / 2); }
+  if (M.tab === 'buy') {
+    GEAR_IDS.slice(M.page * 3, M.page * 3 + 3).forEach((id, i) => {
+      const d = GEAR[id], r = martRow(i), n = owned(game.gear, id), afford = game.purse.money >= d.price;
+      fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
+      drawArtIn(g, id, r.x + 6, r.y + 5, 60, 52, 3);
+      text(d.name, r.x + 74, r.y + 8, 1.4, UI.UI_INK);
+      text(`${benefitOf(d)} · ${d.cap} at a time`, r.x + 74, r.y + 28, 1.15, GREY);
+      text(n ? `own ${n}` : KIND_NAME[d.kind], r.x + 74, r.y + 44, 1.1, n ? UI.UI_BAR_OK : GREY);
+      drawMoney(d.price, r.x + r.w - 44, r.y + 22, 1.45, afford ? UI.UI_INK : UI.UI_BAR_BAD);
+    });
+    const pages = martPages();
+    button(MART_PREV, '<', M.page ? UI.UI_INK : UI.UI_TRACK, 1.8); button(MART_NEXT, '>', M.page < pages - 1 ? UI.UI_INK : UI.UI_TRACK, 1.8);
+    ctext(`${M.page + 1} / ${pages}`, 344, 1.5, GREY);
+  } else {
+    const list = sellable();
+    if (!list.length) { ctext('No berries to sell.', 170, 1.7, UI.UI_INK); ctext('Berries are found on expeditions.', 198, 1.35, GREY); }
+    list.slice(0, 3).forEach((it, i) => {
+      const r = martRow(i);
+      fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
+      drawIcon(it.icon, r.x + 12, r.y + 7, 4);
+      text(it.name, r.x + 72, r.y + 10, 1.5, UI.UI_INK); text(`x${it.n} in the bag`, r.x + 72, r.y + 34, 1.2, GREY);
+      drawMoney(sellPrice(it.id), r.x + r.w - 52, r.y + 12, 1.45); text('each', r.x + r.w - 68, r.y + 38, 1.1, GREY);
+    });
+    ctext('Keep some for your expeditions!', 344, 1.25, GREY);
+  }
+  ctext('back', 396, 1.5, GREY);
+  if (!M.ask) return;
+  // a closer look: buy (or place what was bought), or sell
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
+  const B = MART_BOX;
+  fillRound(B.x, B.y, B.w, B.h, 18, '#fff'); strokeRound(B.x, B.y, B.w, B.h, 18, UI.UI_INK);
+  if (M.ask.startsWith('sell:')) {
+    const id = M.ask.slice(5), it = ITEMS[id], n = count(game.bag, id);
+    drawIcon(it.icon, CX - 24, 108, 4);
+    ctext(`Sell ${title(it.name)}?`, 168, 1.6, UI.UI_INK);
+    ctext(`You have ${n}`, 196, 1.4, GREY);
+    drawMoney(sellPrice(id), CX, 222, 1.7); ctext('each', 252, 1.2, GREY);
+    if (M.sold) ctext(M.sold, 286, 1.4, UI.UI_BAR_OK);
+    button(SELL_ONE, 'SELL 1', n ? UI.UI_BAR_OK : UI.UI_TRACK, 1.5); button(SELL_ALL, n > 1 ? `ALL ${n}` : 'ALL', n ? UI.UI_BAR_WARN : UI.UI_TRACK, 1.5);
+    button(MART_CLOSE, 'CLOSE', UI.UI_TRACK, 1.5, UI.UI_INK);
+    return;
+  }
+  const id = M.ask, d = GEAR[id], n = owned(game.gear, id), afford = game.purse.money >= d.price;
+  drawArtIn(g, id, CX - 70, 102, 140, 76);
+  ctext(d.name, 186, 1.8, UI.UI_INK);
+  d.desc.forEach((l, i) => ctext(l, 212 + i * 18, 1.3, UI.UI_INK));
+  ctext(`${KIND_NAME[d.kind]} · ${benefitOf(d)} · ${d.cap} at a time`, 254, 1.15, GREY);
+  ctext(n ? `You own ${n} (${stored(game.gear, id)} in storage)` : 'You own none yet', 274, 1.25, n ? UI.UI_BAR_OK : GREY);
+  drawMoney(d.price, CX, 294, 1.6, afford ? UI.UI_INK : UI.UI_BAR_BAD);
+  button(MART_BUY, 'BUY', afford ? UI.UI_BAR_OK : UI.UI_TRACK, 1.6, afford ? '#fff' : GREY);
+  if (stored(game.gear, id)) button(MART_PLACE, 'PLACE', '#9a6bc0', 1.5);
+  button(MART_CLOSE, 'CLOSE', UI.UI_TRACK, 1.5, UI.UI_INK);
+}
+function martTap(x, y) {
+  const M = ui.mart;
+  if (millis() < ui.lockUntil) return;  // just bought or sold: no double transactions
+  const lock = () => { ui.lockUntil = millis() + RULES.economy.lockMs; };
+  if (M.ask) {
+    if (inBox(MART_CLOSE, x, y)) { M.ask = ''; M.sold = ''; sfx('tap'); return; }
+    if (M.ask.startsWith('sell:')) {
+      const id = M.ask.slice(5), n = count(game.bag, id), k = inBox(SELL_ONE, x, y) ? 1 : inBox(SELL_ALL, x, y) ? n : 0;
+      if (!k) return;
+      const r = game.sellItem(id, k);
+      if (r.error) { toast(r.error); sfx('deny'); return; }
+      lock(); M.sold = `Sold ${r.n} for ${r.money}`; sfx('eat');
+      if (!count(game.bag, id)) { M.ask = ''; M.sold = ''; toast(`Sold ${r.n} for ${r.money}`); }
+      return;
+    }
+    if (inBox(MART_BUY, x, y)) {
+      const e = game.buyGear(M.ask);
+      if (e) { toast(e); sfx('deny'); return; }
+      lock(); toast(`Bought: ${GEAR[M.ask].name}`); sfx('medal');
+      return;
+    }
+    if (stored(game.gear, M.ask) && inBox(MART_PLACE, x, y)) { M.ask = ''; sfx('tap'); openArrange(); }
+    return;
+  }
+  for (const [k, b] of Object.entries(MART_TABS)) if (inBox(b, x, y)) { if (M.tab !== k) { M.tab = k; M.page = 0; sfx('tap'); } return; }
+  if (M.tab === 'buy') {
+    if (inBox(MART_PREV, x, y)) { martPage(-1); return; }
+    if (inBox(MART_NEXT, x, y)) { martPage(1); return; }
+    const i = [0, 1, 2].find((k) => inBox(martRow(k), x, y)), id = i === undefined ? null : GEAR_IDS[M.page * 3 + i];
+    if (id) { M.ask = id; sfx('tap'); return; }
+  } else {
+    const list = sellable(), i = [0, 1, 2].find((k) => inBox(martRow(k), x, y));
+    if (i !== undefined && list[i]) { M.ask = `sell:${list[i].id}`; M.sold = ''; sfx('tap'); return; }
+  }
+  if (y > 380 || y < 80) goHome();
+}
+
 // ---------------------------------------------------------------- battle (automatic 1v1)
 // Pick a stage; the companion fights. The fight is resolved up front (battle.js) and
 // the result applied immediately, then played back as an animation. Tap = 3x speed.
@@ -1014,7 +1350,7 @@ function startFight(p) {
   const starts = []; let total = 0;  // when each attack begins: charged ones take longer
   for (const e of sim.events) { starts.push(total); total += TIMING[MOVES[e.move].kind].end; }
   const won = sim.winner === 0;
-  const reward = applyResult(p, won, bt.stage);  // applied now: closing the app can't undo it
+  const reward = game.ladderResult(p, won, bt.stage);  // applied and written now: closing the app can't undo it
   Object.assign(bt, { phase: 'fight', uid: p.uid, me, foe, sim, starts, total, won, reward, t0: millis(), clock: 0, last: millis(), fast: false });
   getMon(foe.dex, false, 'b');
   getMon(p.speciesId, p.shiny, 'b');
@@ -1165,9 +1501,10 @@ function renderBattleResult() {
   const lines = [xpLine(r, p), `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`,
     `Energy -${RULES.battle.cost.energy}   Food -${RULES.battle.cost.fullness}`];
   if (r.learned.length) lines.splice(1, 0, `New attack: ${r.learned.join(', ')}`);
-  const step = r.learned.length ? 21 : 25;
-  lines.forEach((l, i) => ctext(l, 206 + i * step, i ? 1.4 : 1.7, !i && r.gained ? UI.UI_BAR_OK : r.learned.length && i === 1 ? '#7a5cf0' : UI.UI_INK));
-  ctext('tap to continue', 294, 1.3, UI.UI_TRACK);
+  if (r.money) lines.splice(1, 0, `Money +${r.money}${r.first ? `  First clear +${r.first}` : ''}`);
+  const step = lines.length > 4 ? 19 : r.learned.length || r.money ? 21 : 25;
+  lines.forEach((l, i) => ctext(l, 206 + i * step, i ? 1.4 : 1.7, !i && r.gained ? UI.UI_BAR_OK : /^New attack/.test(l) ? '#7a5cf0' : /^Money/.test(l) ? '#b8860b' : UI.UI_INK));
+  ctext('tap to continue', 298, 1.3, UI.UI_TRACK);
 }
 
 // after a fight out there: what it brought and how much HP is left for the rest of the trip
@@ -1178,7 +1515,7 @@ function renderWildResult() {
   ctext(bt.won ? 'YOU WIN!' : bt.fainted ? 'FAINTED' : 'LOST...', 126, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
   const foe = `${bt.foe.name} Lv.${bt.foe.level}`;
   ctext(bt.won ? (wildOffer(bt) ? `The wild ${foe} is beaten` : `Wild ${foe}`) : bt.fainted ? `${name} is carried home. Nothing is lost.` : `The wild ${foe} held its ground`, 170, 1.35, UI.UI_INK);
-  const lines = [xpLine(r, p), `HP ${bt.hp}/${bt.maxHp}   Energy -${RULES.battle.cost.energy}`, `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}`];
+  const lines = [xpLine(r, p), `HP ${bt.hp}/${bt.maxHp}   Energy -${RULES.battle.cost.energy}`, `Bond +${r.bond}   Joy ${r.joy >= 0 ? '+' : ''}${r.joy}${r.money ? `   Money +${r.money}` : ''}`];
   if (r.learned.length) lines.splice(1, 0, `New attack: ${r.learned.join(', ')}`);
   if (p && p.wantEvolveButton()) lines.push('It can evolve when it is home!');
   const step = lines.length > 3 ? 20 : 24;
@@ -2251,7 +2588,9 @@ function trainingPress(x, y) {
 
 // ---------------------------------------------------------------- stat card
 // Pages: 0 identity, 1 care, 2 combat stats + training, 3 type + attacks, 4 progress, 5 battle record, 6 medals
-const CARD_PAGES = 7, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, RELEASE_BTN = { x: 138, y: 338, w: 190, h: 30 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
+// the stat card's pages, in order (swipe between them)
+const PG = { main: 0, care: 1, stats: 2, auto: 3, attacks: 4, progress: 5, battle: 6, medals: 7 };
+const CARD_PAGES = 8, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, RELEASE_BTN = { x: 138, y: 338, w: 190, h: 30 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
 function cardStat(y, label, val, max, color) {
@@ -2279,6 +2618,41 @@ function renderCarePage(p, d) {
   strokeRound(143, 290, 180, 34, 12, UI.UI_TRACK);
   ctext(p.sleeping ? 'SLEEPING  Zz' : 'AWAKE', 301, 1.7, UI.UI_INK);
   ctext(inPasture(p) ? 'It looks after itself in the pasture' : 'Your companion', 338, 1.35, GREY);
+}
+// ---- passive training (DESIGN.md §10d): the player's choice, per Pokemon. Off until turned on;
+// then only the stats switched on here. It goes with the Pokemon wherever it lives and when it evolves.
+const AUTO_MASTER = { x: 296, y: 96, w: 76, h: 32 }, autoRow = (i) => ({ x: 296, y: 150 + i * 38, w: 76, h: 30 });
+const AUTO_STATS = [['hp', 'HP', ''], ['atk', 'ATTACK', '+SP.ATK'], ['def', 'DEFENSE', '+SP.DEF'], ['spe', 'SPEED', '']];
+function toggleSwitch(b, on, dim = false) {
+  fillRound(b.x, b.y, b.w, b.h, b.h / 2, dim ? UI.UI_TRACK : on ? UI.UI_BAR_OK : '#b9b7c2');
+  fillCircle(on ? b.x + b.w - b.h / 2 : b.x + b.h / 2, b.y + b.h / 2, b.h / 2 - 4, '#fff');
+  ctext(on ? 'ON' : 'OFF', b.y + b.h / 2 - 7, 1.3, dim ? GREY : '#fff', on ? b.x + b.w / 2 - 10 : b.x + b.w / 2 + 10);
+}
+function renderAutoPage(p) {
+  const pt = p.pt, t = RULES.training;
+  ctext('PASSIVE TRAINING', 34, 2.2, UI.UI_INK);
+  ctext(`${petName(p)}: training equipment, by itself`, 64, 1.3, GREY);
+  text('ALLOWED', 76, 104, 1.9, UI.UI_INK);
+  toggleSwitch(AUTO_MASTER, pt.on);
+  AUTO_STATS.forEach(([k, name, also], i) => {
+    const r = autoRow(i), full = p.trainingFull(k), col = pt.on ? UI.UI_INK : GREY;
+    text(name, 76, r.y + 4, 1.6, col);
+    if (also) text(also, 76 + textW(name, 1.6) + 6, r.y + 8, 1.1, GREY);
+    text(full ? 'MAX' : `${p.train[k]}/${t.statCap}`, 222, r.y + 6, 1.4, full ? UI.UI_BAR_BAD : col);
+    toggleSwitch(r, pt[k], !pt.on);
+  });
+  const none = pt.on && !AUTO_STATS.some(([k]) => pt[k]), used = p.trainingUsed();
+  const lines = !pt.on ? ['Off: it never trains by itself.', 'Toys, cushions and basins it uses anyway.']
+    : none ? ['Choose at least one to train.', ''] : ['When it is rested and cared for, it may use', `that equipment. Slow: ${inPasture(p) ? 'about a tenth' : 'about a quarter'} of your sessions.`];
+  lines.forEach((l, i) => ctext(l, 306 + i * 18, 1.2, none && !i ? UI.UI_BAR_BAD : GREY));
+  ctext(`TOTAL ${used}/${t.totalCap}`, 346, 1.3, UI.UI_INK);
+}
+function autoTap(p, x, y) {
+  const flip = (k) => { p.pt = { ...p.pt, [k]: !p.pt[k] }; p.save(); sfx('tap'); return true; };
+  if (inBox(AUTO_MASTER, x, y)) return flip('on');
+  const i = AUTO_STATS.findIndex((_, n) => inBox(autoRow(n), x, y));
+  if (i >= 0) { if (!p.pt.on) { toast('Turn passive training on first'); sfx('deny'); return true; } return flip(AUTO_STATS[i][0]); }
+  return y > 90 && y < 360;  // the rest of the page does nothing (no accidental way out)
 }
 const ATTRS_SHOWN = ['hp', 'atk', 'spa', 'def', 'spd', 'spe'];
 const ATTR_NAME = { hp: 'HP', atk: 'ATTACK', spa: 'SP.ATK', def: 'DEFENSE', spd: 'SP.DEF', spe: 'SPEED' };
@@ -2359,9 +2733,11 @@ function renderCard(now) {
     const away = inPasture(p);  // training is for the companion
     fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, away ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
     ctext(away ? 'MAKE COMPANION' : 'TRAIN', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
-  } else if (ui.cardPage === 3) {
+  } else if (ui.cardPage === PG.auto) {
+    renderAutoPage(p, d);
+  } else if (ui.cardPage === PG.attacks) {
     renderAttacksPage(p, d);
-  } else if (ui.cardPage === 4) {
+  } else if (ui.cardPage === PG.progress) {
     ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
     ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
     const need = p.xpNeeded(), bx = 93, bw = 280, by = 146, bh = 22;
@@ -2380,7 +2756,7 @@ function renderCard(now) {
       ctext('always your choice', 290, 1.3, GREY);
     }
     ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
-  } else if (ui.cardPage === 5) {
+  } else if (ui.cardPage === PG.battle) {
     ctext(STR.BATTLE, 44, 2.8, UI.UI_INK);
     ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 82, 1.8, UI.UI_INK);
     const n = RULES.battle.stages;
@@ -2420,10 +2796,11 @@ function cardTap(x, y) {
   if (ui.confirmUntil) { if (confirmTap(p, x, y)) goHome(); return; }
   if (ui.cardPage === 0 && RULES.allowRelease && onRelease(x, y)) { toast('Keep holding to release'); return; }
   if (ui.cardPage === 0 && y < 84) { openRename(p); return; }
-  if (ui.cardPage === 3 && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
+  if (ui.cardPage === PG.attacks && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
+  if (ui.cardPage === PG.auto && autoTap(p, x, y)) return;
   goHome();
-  if (ui.cardPage === 2 && inBox(TRAIN_BTN, x, y)) { if (p.away) toast('It trains when it is home'); else if (inPasture(p)) makeCompanion(p); else openTraining(p); }
-  else if (ui.cardPage === 4 && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+  if (ui.cardPage === PG.stats && inBox(TRAIN_BTN, x, y)) { if (p.away) toast('It trains when it is home'); else if (inPasture(p)) makeCompanion(p); else openTraining(p); }
+  else if (ui.cardPage === PG.progress && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
     if (p.away) { toast('It can evolve when it is home'); return; }
     if (inPasture(p)) { toast('Make it your companion first'); return; }
     goTo('world');
@@ -2472,7 +2849,44 @@ function renderCapNews() {
   fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
   ctext('OK', 378, 2.2, '#fff');
 }
+function renderMartNews() {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('NEW: THE POKE MART', 48, 2.3, UI.UI_INK);
+  drawMoney(game.player.news.money, CX, 88, 2.4, UI.UI_BAR_OK);
+  ctext('to start with', 120, 1.3, GREY);
+  ['Wins in battles and on expeditions earn', 'money; spare berries can be sold.', 'The MART (in Apps) sells toys, cushions,', 'basins and training equipment.'].forEach((l, i) => ctext(l, 146 + i * 20, 1.35, UI.UI_INK));
+  ['ITEMS (in Apps) places them in the', 'habitat or the pasture. Your Pokemon', 'use them by themselves.'].forEach((l, i) => ctext(l, 236 + i * 20, 1.35, UI.UI_INK));
+  ctext('Passive training is off until you allow', 304, 1.25, GREY);
+  ctext('it: Stats > PASSIVE TRAINING.', 322, 1.25, GREY);
+  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
+  ctext('OK', 378, 2.2, '#fff');
+}
+// what they did with the equipment while nobody watched: told once, short
+function renderGearNews() {
+  const n = game.player.news, list = n.list.filter((l) => game.pets.some((p) => p.uid === l.uid));
+  fillRect(0, 0, W, W, UI.UI_BG_DAY);
+  ctext('WHILE YOU WERE AWAY', 46, 2.1, UI.UI_INK);
+  const h = Math.floor(n.mins / 60), mins = h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : h ? `${h} h ${n.mins % 60} min` : `${n.mins} min`;
+  ctext(mins, 74, 1.4, GREY);
+  const tot = (k) => list.reduce((a, l) => a + l[k], 0), parts = [];
+  if (tot('fun')) parts.push(`played ${tot('fun')}x`);
+  if (tot('rest')) parts.push(`rested ${tot('rest')}x`);
+  if (tot('wash')) parts.push(`washed ${tot('wash')}x`);
+  if (tot('train')) parts.push(`trained ${tot('train')}x`);
+  ctext(parts.length ? `They ${parts.join(', ')}` : 'They took it easy', 104, 1.4, UI.UI_INK);
+  const gains = list.filter((l) => Object.values(l.pts).some((v) => v > 0));
+  gains.slice(0, 5).forEach((l, i) => {
+    const p = game.pets.find((q) => q.uid === l.uid), y = 142 + i * 34;
+    text(petName(p).slice(0, 11), 86, y, 1.6, DEX[p.speciesId].accent);
+    text(Object.entries(l.pts).filter(([, v]) => v > 0).map(([k, v]) => `${STAT_NAME[k]} +${v}`).join('  '), 222, y + 2, 1.35, UI.UI_BAR_OK);
+  });
+  if (!gains.length) ctext('No new training points this time.', 150, 1.3, GREY);
+  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
+  ctext('OK', 378, 2.2, '#fff');
+}
 function renderNews() {
+  if (game.player.news.kind === 'mart') return renderMartNews();
+  if (game.player.news.kind === 'gearAway') return renderGearNews();
   if (game.player.news.kind === 'cap') return renderCapNews();
   if (game.player.news.kind === 'combat') return renderCombatNews();
   if (game.player.news.kind === 'pasture') return renderPastureNews();
@@ -2612,6 +3026,7 @@ function render(now) {
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'bag') renderBag();
+  else if (ui.screen === 'mart') renderMart();
   else if (ui.screen === 'explore') renderExplore();
   else if (ui.screen === 'trip') renderTrip(now);
   else if (ui.screen === 'train') renderTrainMenu();
@@ -2650,6 +3065,7 @@ function petAt(x, y) {  // topmost pet whose sprite box contains the point
 }
 
 function pastureTap(x, y) {
+  if (ui.arrange) { arrangeTap(x, y); return; }
   const p = selected();
   if (p && !p.isEgg()) {
     if (inBox(VISIT.stats, x, y)) { sfx('tap'); closeCare(); openCard(p); return; }
@@ -2662,7 +3078,8 @@ function pastureTap(x, y) {
     sfx(n ? 'eat' : 'tap');
     return;
   }
-  const hit = petAt(x, y);
+  const hit = petAt(x, y), item = !hit && gearAt('yard', x, y);
+  if (item) { suggestGear('yard', item); return; }  // a piece of equipment: somebody may go and use it
   if (!hit) { closeCare(); return; }
   if (hit.isEgg()) { hit.eggTap(); sfx('tap'); openCare(hit); } else if (hit.uid === ui.sel) petPet(hit);
   else { openCare(hit); sfx('tap'); }
@@ -2675,6 +3092,7 @@ function dockTap(x, y) {
 }
 
 function worldTap(x, y) {
+  if (ui.arrange) { arrangeTap(x, y); return; }
   const p = selected();
   if (ui.choiceKind && p) {
     const b1 = x >= 93 && x <= 373 && y >= 170 && y <= 222, b2 = x >= 93 && x <= 373 && y >= 232 && y <= 284;
@@ -2702,6 +3120,8 @@ function worldTap(x, y) {
     if (!p.isEgg() && !deciding(p) && inBox(TO_PASTURE, x, y)) { sendToPasture(p); return; }
   }
   if (!p && dockTap(x, y)) return;
+  const item = !petAt(x, y) && !(!p && !game.companion && inBox(CHOOSE, x, y)) && gearAt('home', x, y);
+  if (item) { suggestGear('home', item); return; }  // a piece of equipment: the companion may go and use it
   if (!p && !game.companion) { if (inBox(CHOOSE, x, y)) { sfx('tap'); goTo('pasture'); } return; }
   if (!p && game.companion.away) { if (inBox(CHOOSE, x, y)) { sfx('tap'); goTo('trip'); } return; }
   const hit = petAt(x, y);
@@ -2741,6 +3161,7 @@ function onTap(x, y) {
     case 'trip': return tripTap(x, y);
     case 'apps': return appsTap(x, y);
     case 'bag': return bagTap(x, y);
+    case 'mart': return martTap(x, y);
     case 'train': return trainMenuTap(x, y);
     case 'battle': return battleTap(x, y);
     case 'type': return typeTap(x, y);
@@ -2757,6 +3178,7 @@ function onTap(x, y) {
 
 function onSwipeV(dir) {  // dir +1 = down
   ui.confirmUntil = 0;
+  if (ui.arrange) return;
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
   if (game.starterPet() || game.player.news || ui.train || game.activeCeremony()) return;
   if (ui.screen !== ui.home) { if (ui.screen === 'card' && dir > 0) return; goHome(); return; }
@@ -2767,6 +3189,8 @@ function onSwipeV(dir) {  // dir +1 = down
 
 function onSwipe(dir) {  // dir +1 = right
   ui.confirmUntil = 0;
+  if (ui.arrange) return;
+  if (ui.screen === 'mart') { martPage(dir > 0 ? -1 : 1); return; }
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
   if (game.starterPet() || game.player.news || ui.train) return;
   if (ui.screen === 'card') { ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
@@ -2873,6 +3297,7 @@ function frame() {
   const now = millis();
   for (const p of game.pets) p.engaged = isEngaged(p);
   game.yardVisible = watching('pasture') && !document.hidden;
+  game.homeVisible = watching('world') && !document.hidden;  // the habitat's equipment is played out on screen
   game.tripVisible = watching('trip') && !document.hidden;
   game.update(now);
   for (const e of game.tripNews.splice(0)) if (e.kind === 'home') sfx('play');
@@ -2904,7 +3329,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache };
+window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

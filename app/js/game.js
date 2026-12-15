@@ -4,23 +4,27 @@
 //
 // Save versions: 1 = 'tp.pet' single pet (first web port), 2 = up to 4 pets all
 // in the habitat, 3 = habitat + reserve, 4 = XP levels and training points, 5 = companion
-// + pasture, 6 = the bag and the explored world, top level 50 (migrate.js). Older saves are
-// upgraded on load and nothing is deleted: v4, v5 and v6 have their own keys, so the save
-// each came from stays in storage as a backup.
+// + pasture, 6 = the bag and the explored world, top level 50, 7 = money, equipment and passive
+// training (migrate.js). Older saves are upgraded on load and nothing is deleted: v4 to v7 have
+// their own keys, so the save each came from stays in storage as a backup.
 import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
-import { migrateV3, migrateV4, migrateV5, aboveCap } from './migrate.js';
+import { migrateV3, migrateV4, migrateV5, migrateV6, aboveCap } from './migrate.js';
 import { cleanBag } from './items.js';
 import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
 import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
+import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
+import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
+import { applyResult } from './battle.js';
 
-const SAVE_KEY = 'tp.save6';
+const SAVE_KEY = 'tp.save7';
+const V6_SAVE_KEY = 'tp.save6';  // read once, never written again
 const V5_SAVE_KEY = 'tp.save5';  // read once, never written again
 const V4_SAVE_KEY = 'tp.save4';  // the same
 const V3_SAVE_KEY = 'tp.world';  // v2/v3 save: the same
 const OLD_SAVE_KEY = 'tp.pet';  // single-pet save from the first web port
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 7;
 const MAX_AWAY_MIN = 14 * 24 * 60;
 const NEST_COOLDOWN_S = 12 * 3600;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
@@ -49,6 +53,11 @@ export class Game {
     this.wiped = false;
     this.lastWrite = 0;
     this.notes = [];     // one-off messages for the UI (e.g. what a migration did)
+    this.purse = newPurse();  // the player's money (economy.js)
+    this.gear = newGear();    // equipment owned, and where it stands (gear.js)
+    this.homeVisible = false; // set by the UI: the habitat is on screen (its equipment is played out there)
+    this.catch = null;        // while catching up on time nobody watched: what they did with the equipment
+    this.lastUpdate = 0;
   }
 
   newPet() {
@@ -58,7 +67,7 @@ export class Game {
   }
   blankPet() {
     const p = new Pet(this.player, () => this.save());
-    p.onMinute = (pet, epoch, live) => this.tripMinute(pet, epoch, live);
+    p.onMinute = (pet, epoch, live) => { this.tripMinute(pet, epoch, live); this.homeMinute(pet, epoch, live); };
     return p;
   }
 
@@ -74,6 +83,8 @@ export class Game {
     const read = (k) => JSON.parse(localStorage.getItem(k) || 'null');
     let o = read(SAVE_KEY);
     if (!o) {
+      o = read(V6_SAVE_KEY);
+      if (!o) {
       o = read(V5_SAVE_KEY);
       if (!o) {
         o = read(V4_SAVE_KEY);
@@ -85,6 +96,8 @@ export class Game {
         if (o) o = this.upgradeToV5(o);
       }
       if (o) o = this.upgradeToV6(o);
+      }
+      if (o) o = this.upgradeToV7(o);
     }
     if (o) {
       this.player.load(o.player || {});
@@ -99,13 +112,21 @@ export class Game {
       this.yard = { food: Number.isFinite(y.food) ? Math.max(0, Math.min(RULES.pasture.meals, y.food)) : RULES.pasture.meals, seen: y.seen || nowEpoch() };
       this.bag = cleanBag(o.bag);
       this.world = cleanWorld(o.explore);
+      // a v7 save without a purse (damaged) gets none: the starting money is given only once
+      this.purse = o.purse ? cleanPurse(o.purse) : { money: 0, ladderPaid: Math.max(0, this.player.challengeStage - 1) };
+      this.gear = cleanGear(o.gear);
     }
     this.explainCombat();
     this.normalize();
     if (!this.pets.length) this.firstEgg();
     this.restoreTrip();
-    if (this.companion) this.companion.begin();
+    // the time nobody watched: the companion's minutes and the pasture's, with the equipment
+    const c = this.companion, away = Math.max(c ? nowEpoch() - (c.lastSeenEpoch || nowEpoch()) : 0, nowEpoch() - (this.yard.seen || nowEpoch()));
+    this.startCatch(away / 60);
+    if (c) c.begin();
     this.updatePasture();
+    this.endCatch();
+    this.lastUpdate = nowEpoch();
     this.flush();
   }
 
@@ -147,6 +168,12 @@ export class Game {
     o.player = { ...o.player, news: before ? { ...before, next: news } : news };
     return o;
   }
+  // v6 -> v7, plus the one-time message about the Mart, after any that are still waiting
+  upgradeToV7(old) {
+    const o = migrateV6(old);
+    o.player = { ...o.player, news: chain((old.player || {}).news, { kind: 'mart', money: o.purse.money }) };
+    return o;
+  }
   // v5 -> v6, plus the one-time message, after any that are still waiting
   upgradeToV6(old) {
     const o = migrateV5(old);
@@ -170,14 +197,20 @@ export class Game {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
       companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
+      purse: this.purse, gear: this.gear,
     }));
     this.dirty = false;
     this.lastWrite = millis();
   }
 
   update(now) {
+    // back after a while (the tab slept): what happened meanwhile is summed up once
+    const at = nowEpoch(), gap = this.lastUpdate ? at - this.lastUpdate : 0;
+    this.lastUpdate = at;
+    if (gap >= 180) this.startCatch(gap / 60);
     if (this.companion) this.companion.update(now);
     this.updatePasture();
+    if (this.catch) this.endCatch();
     for (const p of this.pasture) if (p.ceremony !== CER_NONE) p.update(now);  // a goodbye in the pasture
     // a finished release frees the slot
     if (this.pets.some((p) => p.finished)) {
@@ -208,11 +241,52 @@ export class Game {
     this.yard.seen += mins * step;
     const eggs = pets.filter((p) => p.isEgg()), watching = this.yardVisible && mins < 3;
     if (!watching) for (const p of pets) p.engaged = false;
-    pastureMinutes(pets, this.yard, Math.min(mins, MAX_AWAY_MIN), { visible: watching });
+    const n = Math.min(mins, MAX_AWAY_MIN), from = this.yard.seen - n * step;
+    if (this.catch) this.catch.mins = Math.max(this.catch.mins, n);
+    for (let i = 0; i < n; i++) {
+      pastureMinutes(pets, this.yard, 1, { visible: watching });
+      // on screen the equipment is used in front of the player (gearlife.js); else by this rule
+      if (!watching) gearMinute(pets, this.gear, 'yard', Math.round(from + (i + 1) * step), Math.random, this.catch && this.catch.log);
+    }
     for (const p of pets) { p.lastSeenEpoch = now; if (mins < 3) p.checkMedals(); }
     this.hatched.push(...eggs.filter((p) => !p.isEgg()));
     this.save();
   }
+  // The companion's minute with the equipment, when the habitat isn't on screen (there it is
+  // played out in front of the player) or the app was closed. Same rule as the pasture's.
+  homeMinute(p, epoch, live) {
+    if (p.uid !== this.companionUid || p.away || (live && this.homeVisible)) return;
+    if (gearMinute([p], this.gear, 'home', epoch, Math.random, this.catch && this.catch.log).length) this.save();
+  }
+  // Catching up on time nobody watched: what they did with the equipment is collected, and if
+  // it was a while and something worth telling happened, it is told once (a one-time message).
+  startCatch(mins) { this.catch = { log: {}, mins: Math.max(0, Math.floor(mins)) }; }
+  endCatch() {
+    const c = this.catch;
+    this.catch = null;
+    if (!c || c.mins < RULES.gear.summaryMin) return;
+    const list = Object.entries(c.log).map(([uid, l]) => ({ uid: +uid, ...l })).filter((l) => this.pets.some((p) => p.uid === l.uid));
+    const points = list.some((l) => Object.values(l.pts).some((n) => n > 0)), sessions = list.reduce((n, l) => n + l.fun + l.rest + l.wash + l.train, 0);
+    if (!points && sessions < 2) return;
+    const named = list.map((l) => { const p = this.pets.find((q) => q.uid === l.uid); return { ...l, dex: p.speciesId, name: p.nick || '' }; });
+    this.player.news = chain(this.player.news, { kind: 'gearAway', mins: c.mins, list: named });
+    this.save();
+  }
+
+  // ---- money and equipment (economy.js, gear.js): every change is written at once
+  buyGear(id) { const e = buy(this.purse, this.gear, id); if (!e) this.flush(); return e; }
+  sellItem(id, n) { const r = sell(this.purse, this.bag, id, n); if (!r.error) this.flush(); return r; }
+  placeGear(where, slot, id) { const e = place(this.gear, where, slot, id); if (!e) this.flush(); return e; }
+  removeGear(where, slot) { const ok = remove(this.gear, where, slot); if (ok) this.flush(); return ok; }
+  // a ladder fight: the battle's own result, and the money for a win (first clears once)
+  ladderResult(p, won, stage) {
+    const r = applyResult(p, won, stage);
+    r.money = 0; r.first = 0;
+    if (won) Object.assign(r, payLadder(this.purse, stage));
+    this.flush();
+    return r;
+  }
+
   // Fill the feeder. Counts as care for the streak, but only if something was missing.
   refillFeeder() {
     const added = RULES.pasture.meals - this.yard.food;
@@ -276,6 +350,7 @@ export class Game {
     const r = fightWild(this.world, p, id);
     if (r.error) return r;
     if (r.fainted) this.endTrip('fainted');
+    r.reward.money = r.won ? payWild(this.purse, r.wild.lv).money : 0;
     this.flush();
     return r;
   }
@@ -366,6 +441,7 @@ export class Game {
   reset() {
     this.wiped = true;
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(V6_SAVE_KEY);
     localStorage.removeItem(V5_SAVE_KEY);
     localStorage.removeItem(V4_SAVE_KEY);
     localStorage.removeItem(V3_SAVE_KEY);  // or the old save would be upgraded again

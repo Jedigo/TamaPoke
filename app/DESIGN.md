@@ -815,7 +815,89 @@ moves the same way. Code: `js/motion.js`.
   in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing
   spreads rising 5 px; Pikachu 6 jumps, 3.7 s. Walking 45% and standing 55% as before.
 
-## 10. Roadmap (PROVISIONAL)
+## 10. Habitat items, economy and passive training V1 (APPROVED 2026-12-14; built; all numbers PROVISIONAL, in `js/rules.js` `economy` and `gear`)
+
+### 10a. Money and the Poke Mart (`js/economy.js`)
+- Poke Dollars, shown with a pixel coin. ₽250 to start, given once: new games, and older saves at
+  the upgrade to save v7. Nothing back-dated, nothing for care.
+- Earned: a wild Pokemon beaten ₽5-15 (by its level, 1-15); a ladder stage won ₽15-50 (by stage);
+  the first win of each ladder stage +₽100, once (stages already cleared before v7 count as paid);
+  berries sold at the Mart: Oran ₽3, Pecha ₽5, Sitrus ₽8.
+- The MART app: BUY (three items a page, swipe or arrows; picture, benefit, capacity, owned,
+  price) with a closer look (description, storage count, BUY, PLACE); SELL (berries in the bag).
+  Every purchase or sale is saved at once; taps are ignored for 0.45 s after one (no double buys).
+  Not enough money: nothing changes, a short message says so.
+- Equipment is permanent: no wear, no resale, no upgrades. Duplicates allowed.
+
+| Item | Kind | Gives | At a time | Price |
+|---|---|---|---|---|
+| Toy Ball | fun | joy +12 | 2 | ₽50 |
+| Poke Doll | fun | joy +15 | 1 | ₽75 |
+| Music Box | fun | joy +10 | 3 | ₽125 |
+| Punching Bag | training | Attack (+Sp.Atk, combined) | 1 | ₽150 |
+| Training Dummy | training | Defense (+Sp.Def, combined) | 1 | ₽150 |
+| Obstacle Course | training | Speed | 1 | ₽150 |
+| Exercise Mat | training | HP | 1 | ₽150 |
+| Resting Cushion | comfort | energy +15 | 2 | ₽100 |
+| Water Basin | comfort | hygiene +40 | 1 | ₽100 |
+
+Definitions are data in `js/gear.js`. The art (`js/gearart.js`) is original pixel art drawn in
+code, PROVISIONAL: to be replaced with PMD-style sprites.
+
+### 10b. Placing (ITEMS app)
+- Fixed spots: 3 in the habitat (each scene has its own, all walkable), 5 in the pasture (clear
+  of the feeder and the pond). The ITEMS app opens arranging for the place on screen: spots show
+  only then. Empty spot: pick from what is owned. Taken: REPLACE or REMOVE. Removed things go
+  back to storage. Moving is free; a copy is only in one spot at a time.
+- Solid things (doll, music box, bag, dummy, basin) can't be walked through; things are drawn in
+  depth order with the Pokemon. The feeder and the pond stay as they were.
+- Tapping a thing (not arranging) suggests it: the companion in the habitat; in the pasture the
+  selected Pokemon, else the nearest that may. No confirmation. A refusal shows a face and a
+  short factual line (e.g. "Too tired", "Passive training is off").
+
+### 10c. Using equipment by themselves (`js/gear.js` rules, `js/gearlife.js` on screen)
+- Once a minute each Pokemon may start something: each kind is tried once with its chance
+  (likelier when the need is low: joy < 50, energy < 30, hygiene < 40), then one item of that
+  kind (one already in use is likelier: they join in). A second copy never makes it likelier.
+- Each kind has its own wait after a session: fun 20 min, cushion 45, basin 30, training 300.
+- A session: reserve a spot, walk, face, 15-25 s (training 18-28, cushion 25-40, basin 9-13),
+  one benefit at the end, the spot is free again. Anything that interrupts it ends it with
+  nothing given and nothing kept reserved.
+- What it looks like: the ball rolls between two who take turns (or is nudged alone); the doll
+  is looked at, played with, rested beside; up to three listen to the music box (notes, a soft
+  tune if sound is on); the bag sways after spaced attacks; the dummy is braced against; the
+  course is run twice at 1.5x; the mat with exercise gestures; the cushion with sleep or sitting
+  (energy only: it doesn't replace sleep); the basin with splashes. In the pasture an idle
+  Pokemon sometimes comes to watch a training session (nothing given for it).
+- The cushion only when energy is 50 or less, the basin when hygiene is 60 or less.
+
+### 10d. Passive training
+- Per Pokemon, the player's choice: a main switch and HP / Attack / Defense / Speed, all OFF for
+  every Pokemon until changed (stats card, PASSIVE TRAINING page). It goes with the Pokemon
+  between habitat and pasture and through evolution.
+- Only switched-on stats, with energy 40+, no need under 25, the shared 5-hour training wait;
+  costs 8 energy and 3 food. Same pool and caps as training (50 a stat, 100 in all); no XP.
+- Points: 1.2 a session for the companion, 0.45 in the pasture; parts of a point wait (saved)
+  until they make a whole one; a stat that is full drops its part.
+- Suggestions follow exactly the same rules.
+
+### 10e. Nobody watching, and the numbers
+- The same per-minute rule runs for the habitat when it isn't on screen and the app was closed
+  (the companion's offline minutes) and for the pasture (its minutes), with no animation. Each
+  minute counts once, so nothing is given twice; later changes don't touch the past.
+- After 30+ minutes away, if points were gained or there were 2+ sessions, a short WHILE YOU WERE
+  AWAY message lists what they did and the points.
+- `tools/gearsim.mjs` (all stats on, training items placed): companion ~2.9 sessions and ~3.5
+  points a day (~26% of a regular player's ~13.5 interactive points a day); a pasture Pokemon
+  ~3.1 sessions, ~1.4 points a day (~10%). 100 points take about 4 weeks and 10 weeks.
+
+### 10f. Save v7
+`tp.save7`, v6 kept as backup. Adds the purse (money, highest ladder stage already paid), the
+equipment (owned, habitat and pasture spots), and per Pokemon the switches, the waits and the
+parts of points. The upgrade gives ₽250 once, marks cleared ladder stages as paid, and turns
+nothing on. Running it again changes nothing.
+
+## 10z. Roadmap (PROVISIONAL)
 
 1. Living habitat: ✅ existing
 2. Capacity and foundational life-cycle changes: ✅ done
@@ -825,7 +907,7 @@ moves the same way. Code: `js/motion.js`.
    Later: personalities
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
-7. Economy, items and habitat customization
+7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). Later: café, fishing, biomes, treasure, upgrades
 8. Catching, collection and legacy progression
 9. ESP32 device integration
 
@@ -848,3 +930,6 @@ The earlier economy-first plan is superseded.
 13. Speed on expeditions (§9): the same for every species, to keep the schedule. Or let slow
     species walk slower and stand shorter, so the events still come at the same times?
 14. Extra upstream animations and 8-direction walking (research 2026-12-14): import any?
+15. Economy numbers (§10): prices, rewards, the ₽250 start, berry prices.
+16. Passive training (§10d-e): ~25% and ~10% of interactive; the 5-hour wait; no XP for it.
+17. Equipment art: replace the provisional drawn-in-code pieces with PMD-style sprites.

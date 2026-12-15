@@ -109,8 +109,9 @@ test('v5 -> v6: every pet exactly as it was, an empty bag, and the old save stay
   for (const k of ['streak', 'bestStreak', 'challengeStage', 'nestReadyAt', 'nextUid', 'scene', 'totalMedals']) assert.deepEqual(g.player[k], o.player[k], k);
   o.player.dexReg.forEach((b, i) => assert.equal(g.player.dexReg[i] & b, b, 'discoveries'));
   assert.equal(localStorage.getItem('tp.save5'), raw);
-  assert.equal(JSON.parse(localStorage.getItem('tp.save6')).v, 6);
-  assert.deepEqual(g.player.news, { kind: 'cap', above: [] });
+  assert.equal(JSON.parse(localStorage.getItem('tp.save7')).v, 7);  // straight on to the newest save; v6 is never written
+  assert.equal(localStorage.getItem('tp.save6'), null);
+  assert.deepEqual(g.player.news, { kind: 'cap', above: [], next: { kind: 'mart', money: 250 } });
 });
 test('v5 -> v6 with pets above level 50: they are listed, and not changed', () => {
   const g = start(v5([{ speciesId: 6, lv: 72, xp: 310 }, { speciesId: 9, lv: 50, xp: 20 }, { speciesId: 3, lv: 51, xp: 0 }, { speciesId: -1, lv: 1, eggTarget: 25 }]));
@@ -121,15 +122,15 @@ test('v5 -> v6 with pets above level 50: they are listed, and not changed', () =
 test('the upgrade is repeat-safe: on its own result, from the backup again, and after a reload', () => {
   const o = v5(), a = migrateV5(o);
   assert.deepEqual(migrateV5(a), a); assert.deepEqual(migrateV5(o), a); assert.notEqual(a.pets[0], o.pets[0]);
-  const g = start(o); g.dismissNews(); I.addItem(g.bag, 'oran', 3); g.pets[1].gainXp(400); g.flush();
+  const g = start(o); g.dismissNews(); g.dismissNews(); I.addItem(g.bag, 'oran', 3); g.pets[1].gainXp(400); g.flush();
   const h = reopen(); assert.deepEqual([h.bag, h.player.news, h.pets[1].lv], [{ oran: 3 }, null, g.pets[1].lv]);
-  localStorage.removeItem('tp.save6');  // interrupted before it was written: the backup still works
+  localStorage.removeItem('tp.save7');  // interrupted before it was written: the backup still works
   const again = reopen(); assert.deepEqual([again.pets.length, again.bag, again.pets[1].lv], [3, {}, 12]);
 });
 test('reset erases every save, backups included', () => {
   const g = start(v5()); g.flush(); localStorage.setItem('tp.save4', '{}'); localStorage.setItem('tp.world', '{}');
   g.reset(); g.flush();
-  for (const k of ['tp.save6', 'tp.save5', 'tp.save4', 'tp.world', 'tp.pet']) assert.equal(localStorage.getItem(k), null, k);
+  for (const k of ['tp.save7', 'tp.save6', 'tp.save5', 'tp.save4', 'tp.world', 'tp.pet']) assert.equal(localStorage.getItem(k), null, k);
 });
 test('a new game: level 1, an empty bag, nothing to explain', () => {
   const g = reopen(); assert.deepEqual([g.bag, g.player.news, g.pets.length], [{}, null, 1]);
@@ -186,11 +187,11 @@ function watch(trek, g, sec, t0 = 1e6, at = NOW(), each = () => {}) {
 }
 // closes the app for some minutes and opens it again
 function away(g, mins) {
-  g.flush(); const o = JSON.parse(localStorage.getItem('tp.save6'));
+  g.flush(); const o = JSON.parse(localStorage.getItem('tp.save7'));
   o.yard.seen -= mins * 60; for (const p of o.pets) p.lastSeenEpoch -= mins * 60;
   if (o.explore.trip) o.explore.trip.since -= mins * 60;
   for (const n of Object.values(o.explore.nodes)) for (const k of Object.keys(n.bushes)) n.bushes[k] -= mins * 60;
-  localStorage.setItem('tp.save6', JSON.stringify(o));
+  localStorage.setItem('tp.save7', JSON.stringify(o));
   return reopen();
 }
 
@@ -352,7 +353,7 @@ test('watched, the minutes do nothing by themselves: the companion on screen doe
 });
 test('an expedition that can\'t be restored ends at home: the bag and the map stay', () => {
   const g = fresh(); g.startTrip('entrance'); E.gather(g.world, g.bag, 'e1', NOW()); g.world.areas.push('trail'); g.flush();
-  const bag = { ...g.bag }, broken = (f) => { const o = JSON.parse(localStorage.getItem('tp.save6')); f(o); localStorage.setItem('tp.save6', JSON.stringify(o)); return reopen(); };
+  const bag = { ...g.bag }, broken = (f) => { const o = JSON.parse(localStorage.getItem('tp.save7')); f(o); localStorage.setItem('tp.save7', JSON.stringify(o)); return reopen(); };
   for (const f of [(o) => { o.pets.shift(); }, (o) => { o.companion = 2; }, (o) => { o.explore.trip.area = 'moon'; }, (o) => { o.explore.trip.uid = 99; }, (o) => { o.pets[0].speciesId = -1; }]) {
     const h = broken(f);
     assert.equal(h.world.trip, null); assert.ok(!h.pets.some((p) => p.away)); assert.deepEqual(h.bag, bag); assert.deepEqual(h.world.areas, ['entrance', 'trail']);
@@ -817,8 +818,8 @@ test('app closed for an afternoon: berries, a pathway, sightings, a friend; all 
 });
 test('opening the app again and again adds nothing: the same world every time', () => {
   let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 120); g.flush();
-  const was = localStorage.getItem('tp.save6'), strip = (s) => { const o = JSON.parse(s); delete o.savedAt; for (const p of o.pets) { delete p.lastSeenEpoch; } delete o.yard.seen; return o; };
-  for (let i = 0; i < 5; i++) { const h = reopen(); h.flush(); assert.deepEqual(strip(localStorage.getItem('tp.save6')).explore, strip(was).explore, `time ${i + 1}`); assert.deepEqual(h.bag, g.bag); }
+  const was = localStorage.getItem('tp.save7'), strip = (s) => { const o = JSON.parse(s); delete o.savedAt; for (const p of o.pets) { delete p.lastSeenEpoch; } delete o.yard.seen; return o; };
+  for (let i = 0; i < 5; i++) { const h = reopen(); h.flush(); assert.deepEqual(strip(localStorage.getItem('tp.save7')).explore, strip(was).explore, `time ${i + 1}`); assert.deepEqual(h.bag, g.bag); }
 });
 test('the same minutes with the app open on another screen: it explores, never fights, never travels', () => {
   const g = fresh(), p = g.companion; p.energy = 100; g.startTrip('entrance'); g.tripVisible = false;

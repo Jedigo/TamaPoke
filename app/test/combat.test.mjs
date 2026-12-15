@@ -201,15 +201,15 @@ test('old saves: types appear, nothing else changes, and loading again changes n
   assert.deepEqual(g.pets.map((p) => p.ctype), ['fire', '', '', 'electric']);
   for (const [i, p] of g.pets.entries()) for (const k of ['uid', 'speciesId', 'nick', 'lv', 'xp', 'train', 'stages', 'battleWins', 'bond', 'medals', 'ageMinutes', 'act']) assert.deepEqual(p[k], s.pets[i][k], k);
   assert.deepEqual([g.companionUid, g.player.challengeStage, g.player.bestStreak], [1, 12, 6]);
-  assert.deepEqual(g.player.news, { kind: 'cap', above: [], next: { kind: 'combat' } }); assert.ok(!g.pets.some((p) => p.askType));  // nobody is pushed into choosing
-  g.pets[1].chooseType('poison'); g.dismissNews(); g.dismissNews(); g.flush();
+  assert.deepEqual(g.player.news, { kind: 'cap', above: [], next: { kind: 'mart', money: 250, next: { kind: 'combat' } } }); assert.ok(!g.pets.some((p) => p.askType));  // nobody is pushed into choosing
+  g.pets[1].chooseType('poison'); g.dismissNews(); g.dismissNews(); g.dismissNews(); g.flush();
   const h = new Game(); h.load();
   assert.deepEqual(h.pets.map((p) => p.ctype), ['fire', 'poison', '', 'electric']); assert.equal(h.player.news, null);
 });
 test('a much older save gets every message in order, and its backup stays', () => {
   const raw = JSON.stringify(v3()); localStorage.clear(); localStorage.setItem('tp.world', raw);
   const g = new Game(); g.load(); const kinds = []; while (g.player.news) { kinds.push(g.player.news.kind); g.dismissNews(); }
-  assert.deepEqual(kinds, ['growth', 'pasture', 'cap', 'combat']); assert.equal(localStorage.getItem('tp.world'), raw);
+  assert.deepEqual(kinds, ['growth', 'pasture', 'cap', 'mart', 'combat']); assert.equal(localStorage.getItem('tp.world'), raw);
 });
 test('a new game explains nothing, and a broken type in a save is repaired', () => {
   localStorage.clear(); const g = new Game(); g.load(); assert.equal(g.player.news, null);

@@ -71,7 +71,8 @@ test('every species, every meaning: a sprite it has, never the hurt animation, n
     for (const k of MEANINGS) for (const way of ['left', 'up', 'down']) for (let t = 0; t < 3600; t += 170) {
       const p = present(dex, m, k, t, { way, now: 5000 + t, n: 0, turn: t % 2, total: 2600, pick: (t / 3600), toward: 1 });
       assert.ok(m.has(p.act), `#${dex} ${k}: action ${p.act}`);
-      assert.ok(p.act !== PMD_HURT && p.act !== PMD_ATTACK && p.act !== PMD_SLEEP, `#${dex} ${k}`);
+      // attacking and sleeping only where they are the point: a punching bag, a cushion (equipment)
+      assert.ok(p.act !== PMD_HURT && (p.act !== PMD_ATTACK || k === 'strike') && (p.act !== PMD_SLEEP || k === 'doze'), `#${dex} ${k}`);
       assert.ok(Math.abs(p.dx || 0) <= 3 && Math.abs(p.dy || 0) <= 1, `#${dex} ${k}`);
       if (p.frame !== undefined) assert.ok([PMD_WALKL, PMD_WALKR, PMD_WALKU, PMD_WALKD].includes(p.act));
     }

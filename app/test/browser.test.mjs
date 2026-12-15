@@ -42,7 +42,7 @@ async function tap(x, y) {
   const p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
 }
-const okNews = async () => { for (let i = 0; i < 4; i++) await tap(233, 386); };  // growth, pasture, top level 50, types and attacks
+const okNews = async () => { for (let i = 0; i < 5; i++) await tap(233, 386); };  // growth, pasture, top level 50, the Poke Mart, types and attacks
 const app = (id) => ev(`__tp.appSpot('${id}')`);  // where an app's tile is
 async function swipe(x0, y0, x1, y1) {
   const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466;
@@ -164,7 +164,7 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   await tap(233, 440); assert.equal((await at())[0], 'pasture');
   // make it the companion
   await ev(still); await tap(230, 315); await tap(290, 396); assert.deepEqual(await at(), ['world', second, 0]);
-  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save6'));return [o.companion,o.pets.length,!!localStorage.getItem('tp.world')]})()`), [second, 6, true]);
+  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save7'));return [o.companion,o.pets.length,!!localStorage.getItem('tp.world')]})()`), [second, 6, true]);
   // send it back: all six together, nobody in the habitat
   await sleep(200); await ev(`(()=>{const a=__tp.actors.get(${second});a.x=233;a.y=260;a.mode=0;a.until=Date.now()+6e5})()`);
   await tap(233, 245); await tap(233, 404); await sleep(300);
@@ -258,7 +258,7 @@ test('the bag: every app tile is on the round screen, the bag lists what is in i
   await ev(`import('./js/items.js').then((m)=>{m.addItem(__tp.game.bag,'oran',3);m.addItem(__tp.game.bag,'pecha',1);__tp.game.save()})`);
   await ev(`__tp.ui.screen='bag'`); await sleep(300);
   await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
-  assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save6')).v`), 6);
+  assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save7')).v`), 7);
 });
 test('explore: setting out, pointing at a bush, the empty habitat, and coming home', opt, async () => {
   await seed(v3()); await open(); await okNews();
@@ -370,7 +370,7 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(233, 268); await tap(164, 311);
   // it joined and is saved before anything is shown; then the two celebrate (no ball) and it leaves for the pasture
   assert.deepEqual(await ev(`(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,p.ctype,G.pasture.includes(p),__tp.ui.enc,G.world.nodes.entrance.wild.length,G.companion.away]})()`), [n0 + 1, 10, 3, 'bug', true, null, 0, true]);
-  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save6')`)).pets.length, n0 + 1, 'written before the scene');
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save7')`)).pets.length, n0 + 1, 'written before the scene');
   assert.deepEqual(await ev(`[__tp.ui.join.kind,__tp.trek.mobs.has('w1')]`), ['trip', true]);
   await sleep(1100);
   assert.deepEqual(await ev(`[__tp.expr.of('ww1',Date.now())?.kind,__tp.trek.a.pose?.act,__tp.ui.join.mb.pose?.act]`), ['joined', 'celebrate', 'celebrate'], 'both show their portraits and celebrate');
@@ -384,7 +384,7 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(162, 292);
   assert.deepEqual(await ev(`(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,p.ctype,G.world.trip.offer,G.world.trip.joined]})()`), [n0 + 2, 13, 2, '', null, [10, 13]]);
   // the capture is shown after it is saved: the ball, three shakes, the card. Taps hurry it and change nothing.
-  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save6')`)).pets.length, n0 + 2, 'written before the ball flies');
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save7')`)).pets.length, n0 + 2, 'written before the ball flies');
   assert.deepEqual(await ev(`[__tp.ui.screen,!!__tp.ui.bt.cap,__tp.ui.bt.cap.dex]`), ['battle', true, 13]);
   for (let i = 0; i < 2; i++) await tap(233, 150);
   assert.ok(await ev(`__tp.ui.bt.cap.scene.at(Date.now())>=4000`), 'two taps: the card');
@@ -411,11 +411,11 @@ test('explore: the app was closed: one summary on the expedition; a wild friend 
   // the app is closed for `min` minutes: every time in the save moves back
   const closedFor = async (min, change = '') => {
     await ev(`(()=>{${change};__tp.game.flush()})()`);
-    const o = JSON.parse(await ev(`localStorage.getItem('tp.save6')`)), sec = min * 60;
+    const o = JSON.parse(await ev(`localStorage.getItem('tp.save7')`)), sec = min * 60;
     o.yard.seen -= sec; for (const p of o.pets) p.lastSeenEpoch -= sec; if (o.explore.trip) o.explore.trip.since -= sec;
     for (const n of Object.values(o.explore.nodes)) { for (const k of Object.keys(n.bushes)) n.bushes[k] -= sec; if (n.next) n.next -= sec; for (const x of n.wild || []) { x.socialAt -= sec; } for (const f of n.finds || []) f.until -= sec; }
     await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300);
-    await ev(`localStorage.setItem('tp.save6',${JSON.stringify(JSON.stringify(o))})`); await open();
+    await ev(`localStorage.setItem('tp.save7',${JSON.stringify(JSON.stringify(o))})`); await open();
   };
   await closedFor(90);
   const a = await ev('__tp.game.world.trip.away'), bag = await ev('__tp.game.bag');
@@ -509,6 +509,47 @@ test('pasture: no words; a petted Pokemon shows a face, and two that meet to pla
   assert.equal(await ev(`[...__tp.actors.values()].some((a)=>'say' in a)`), false, 'nobody keeps a line to say');
 });
 
+test('mart and equipment: buy (once per tap), not enough money, arrange a spot, tap it to suggest, passive training switches', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const money = () => ev('__tp.game.purse.money');
+  assert.equal(await money(), 250);
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('mart')); assert.equal(await ev('__tp.ui.screen'), 'mart');
+  await tap(233, 150); assert.equal(await ev('__tp.ui.mart.ask'), 'ball');
+  await tap(129, 347); await tap(129, 347);  // a double tap buys one
+  assert.equal(await money(), 200); assert.equal(await ev('__tp.game.gear.own.ball'), 1);
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save7')`)).purse.money, 200, 'written at once');
+  await sleep(600); await ev('__tp.game.purse.money=20'); await tap(129, 347);
+  assert.deepEqual([await money(), await ev('__tp.game.gear.own.ball')], [20, 1], 'not enough money: nothing changes');
+  await tap(337, 347); assert.equal(await ev('__tp.ui.mart.ask'), '');
+  // put it in the habitat
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('items'));
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.arrange.where]'), ['world', 'home']);
+  const [sx, sy] = await ev('__tp.gearSlots(__tp.currentScene())[0]');
+  await tap(sx, sy - 10); assert.equal(await ev('__tp.ui.arrange.menu'), 'pick');
+  await tap(233, 155); assert.equal(await ev('__tp.game.gear.home[0]'), 'ball');
+  await tap(233, 402); assert.equal(await ev('__tp.ui.arrange'), null);
+  await sleep(300);
+  // tapping it: the companion goes over to play
+  await ev(`(()=>{const p=__tp.game.companion;p.sleeping=false;p.gearCd={fun:0,rest:0,wash:0,train:0}})()`);
+  await tap(sx, sy - 12);
+  assert.equal(await ev(`(__tp.homeGear.task(__tp.game.companion.uid)||{}).id`), 'ball');
+  // and back into storage
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('items')); await tap(sx, sy - 10);
+  assert.equal(await ev('__tp.ui.arrange.menu'), 'slot');
+  await tap(307, 284); assert.deepEqual(await ev('[__tp.game.gear.home[0],__tp.game.gear.own.ball]'), [null, 1]);
+  await tap(233, 402);
+  // passive training: off until the player turns it on, a stat at a time
+  const uid = await ev('__tp.game.companion.uid');
+  await ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=3})()`);
+  assert.equal(await ev('__tp.game.companion.pt.on'), false);
+  await tap(334, 226); assert.equal(await ev('__tp.game.companion.pt.atk'), false, 'stats wait for the main switch');
+  await tap(334, 112); await tap(334, 203);
+  assert.deepEqual(await ev('[__tp.game.companion.pt.on,__tp.game.companion.pt.atk,__tp.game.companion.pt.def]'), [true, true, false]);
+  await open(); assert.deepEqual(await ev('[__tp.game.companion.pt.on,__tp.game.companion.pt.atk]'), [true, true]);
+  // every app tile is still inside the round screen
+  const tiles = await ev(`['mart','items','settings','battle','pasture'].map((id)=>__tp.appSpot(id))`);
+  for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
+});
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');

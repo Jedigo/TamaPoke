@@ -18,7 +18,7 @@ import {
   PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_EAT, PMD_POSE, PMD_HOP, PMD_NOD, PMD_BREATH, PMD_SIT,
   PMD_WALKDR, PMD_WALKUR, PMD_WALKUL, PMD_WALKDL, PMD_IDLEDR, PMD_IDLER, PMD_IDLEUR, PMD_IDLEU, PMD_IDLEUL, PMD_IDLEL, PMD_IDLEDL,
   PMD_CHARGE, PMD_ROTATE, PMD_WAKE, PMD_LAYING, PMD_LOOKUP, PMD_HOVER, PMD_FLAP, PMD_WITHDRAW, PMD_REARUP, PMD_TWIRL, PMD_DANCE,
-  PMD_LICK, PMD_TAILWHIP, PMD_SHAKE,
+  PMD_LICK, PMD_TAILWHIP, PMD_SHAKE, PMD_ATTACK, PMD_SLEEP,
 } from './sprites.js';
 
 //   speed    walking speed where walking is only for show (strolling in the habitat and pasture)
@@ -208,7 +208,7 @@ export function profileOf(dex) {
 
 // what the game may ask for
 export const MEANINGS = ['idle', 'stand', 'investigate', 'discover', 'greet', 'socialize', 'happy', 'celebrate', 'refuse', 'disappointed',
-  'tired', 'rest', 'eat', 'wash', 'gesture', 'warn', 'wake'];
+  'tired', 'rest', 'eat', 'wash', 'gesture', 'warn', 'wake', 'strike', 'doze'];
 const WALK = { left: PMD_WALKL, right: PMD_WALKR, up: PMD_WALKU, down: PMD_WALKD };
 export const isWay = (s) => s in WALK;
 // eight directions (dNNN.bin): way8 is drawn only when it agrees with the four-way `way`
@@ -274,6 +274,10 @@ export function present(dex, m, meaning, t = 0, o = {}) {
     // a territorial one braces itself (Charge, every species): a moment, then it stands its ground
     case 'warn': return (m.has(PMD_CHARGE) && t >= 0 && t < 1100 ? { act: PMD_CHARGE, t, loop: true } : null) || st();
     case 'wake': return once(m, PMD_WAKE, t) || st();
+    // equipment (gearlife.js): one blow at a punching bag; dozing on a cushion (its sleeping
+    // animation, else sitting or lying down)
+    case 'strike': return once(m, PMD_ATTACK, t) || st();
+    case 'doze': return m.has(PMD_SLEEP) ? { act: PMD_SLEEP, t: now, loop: true } : m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : st();
     // it looks at the thing. Facing the camera a nod reads as peering at it; below it, looking up.
     case 'investigate': return ((!o.way || o.way === 'down') && once(m, PMD_NOD, t)) || (o.way === 'up' && m.has(PMD_LOOKUP) && t >= 0 ? { act: PMD_LOOKUP, t, loop: false } : null) || st();
     case 'disappointed': return once(m, PMD_BREATH, t) || st();

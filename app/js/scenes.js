@@ -382,11 +382,49 @@ export function drawLighting(g, now, hour, sleeping) {
   }
 }
 
-export function walkable(sceneIdx, x, y) {
+// equipment standing in a scene (main.js sets it): [x, y, r] like the obstacles
+const solids = new Map();
+export function setSolids(sceneIdx, list) { solids.set(sceneIdx, list); }
+// the ground alone: the scene's own things, without the equipment
+function open(sceneIdx, x, y) {
   if ((x - CX) ** 2 + (y - CY) ** 2 > 185 ** 2) return false;
   if (y < (ALL[sceneIdx].top || 0) || y > (ALL[sceneIdx].bottom || W)) return false;
   for (const [ox, oy, r] of ALL[sceneIdx].obstacles) if ((x - ox) ** 2 + (y - oy) ** 2 < (r + 14) ** 2) return false;
   return true;
+}
+export function walkable(sceneIdx, x, y) {
+  if (!open(sceneIdx, x, y)) return false;
+  for (const [ox, oy, r] of solids.get(sceneIdx) || []) if ((x - ox) ** 2 + (y - oy) ** 2 < (r + 14) ** 2) return false;
+  return true;
+}
+
+// ---- where equipment can stand (DESIGN.md §10b): a few fixed spots per scene, found once from
+// anchor points: open ground all around (room to stand beside it), apart from each other,
+// clear of the clock and the buttons, and in the pasture clear of the feeder and the pond.
+const HOME_ANCHORS = [[128, 296], [338, 286], [236, 170]];
+const YARD_ANCHORS = [[230, 180], [102, 306], [204, 330], [306, 318], [390, 252]];
+const slotCache = new Map();
+export function gearSlots(sceneIdx) {
+  if (slotCache.has(sceneIdx)) return slotCache.get(sceneIdx);
+  const yard = sceneIdx === PASTURE, anchors = yard ? YARD_ANCHORS : HOME_ANCHORS, gap = yard ? 92 : 112, out = [];
+  const keep = yard ? [...PASTURE_SPOTS.feeder, ...PASTURE_SPOTS.pond] : [];
+  const fits = (x, y) => {
+    if (y < 140 || y > 336 || Math.hypot(x - CX, y - CY) > 158 || !open(sceneIdx, x, y)) return false;
+    if (out.some(([u, v]) => Math.hypot(u - x, v - y) < gap) || keep.some(([u, v]) => Math.hypot(u - x, v - y) < 52)) return false;
+    let room = 0;
+    for (let i = 0; i < 8; i++) if (open(sceneIdx, x + Math.cos((i * Math.PI) / 4) * 42, y + Math.sin((i * Math.PI) / 4) * 20)) room++;
+    return room >= 7;
+  };
+  for (const [ax, ay] of anchors) {
+    let best = null;
+    for (let r = 0; r <= 120 && !best; r += 6) for (let k = 0; k < Math.max(1, Math.round(r / 3)) && !best; k++) {
+      const a = (k / Math.max(1, Math.round(r / 3))) * Math.PI * 2, x = Math.round(ax + Math.cos(a) * r), y = Math.round(ay + Math.sin(a) * r * 0.8);
+      if (fits(x, y)) best = [x, y];
+    }
+    out.push(best || [ax, ay]);
+  }
+  slotCache.set(sceneIdx, out);
+  return out;
 }
 export function clearPath(sceneIdx, x0, y0, x1, y1) {
   const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10);
