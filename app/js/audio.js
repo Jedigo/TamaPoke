@@ -18,6 +18,13 @@ const NOTES = {
   bt_soft: [[880, 45], [1109, 45], [988, 70]],
   bt_leaf: [[698, 25], [880, 25], [587, 40]],
   bt_charge: [[262, 60], [330, 60], [392, 60], [523, 60], [659, 90]],
+  // capture (joinfx.js): the ball flies, opens, lands, shakes, clicks shut; a short jingle
+  cap_throw: [[523, 22], [659, 22], [784, 22], [988, 30]],
+  cap_pop: [[1568, 25], [1175, 25], [1760, 45]],
+  cap_land: [[196, 30], [0, 40], [165, 25]],
+  cap_shake: [[330, 18], [0, 30], [294, 22]],
+  cap_click: [[2093, 18], [0, 12], [1568, 30]],
+  cap_jingle: [[659, 80], [784, 80], [1047, 80], [0, 30], [988, 70], [1175, 70], [1319, 220]],
 };
 // Soft ones for what a Pokemon shows (express.js): a rounder wave, quieter, and only for
 // reactions to something that happened, never for what it shows by itself.
@@ -25,6 +32,7 @@ const SOFT = {
   ex_pos: [[988, 45], [1319, 70]],            // pleased
   ex_cur: [[740, 40], [0, 25], [932, 60]],    // curious, noticing
   ex_neg: [[494, 70], [415, 120]],            // let down
+  ex_join: [[784, 70], [988, 70], [1175, 90], [0, 30], [1319, 70], [1568, 160]],  // a friend joins: no ball, softer than a capture
 };
 
 let ctx = null;

@@ -368,7 +368,14 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(307, 268); assert.equal(await fr(), 3);
   await tap(233, 268); assert.equal(await ev('__tp.ui.enc.view'), 'join'); await tap(312, 311); assert.deepEqual(await ev('[__tp.ui.enc.view,__tp.game.pets.length]'), ['card', n0], 'NOT NOW: it keeps waiting');
   await tap(233, 268); await tap(164, 311);
+  // it joined and is saved before anything is shown; then the two celebrate (no ball) and it leaves for the pasture
   assert.deepEqual(await ev(`(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,p.ctype,G.pasture.includes(p),__tp.ui.enc,G.world.nodes.entrance.wild.length,G.companion.away]})()`), [n0 + 1, 10, 3, 'bug', true, null, 0, true]);
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save6')`)).pets.length, n0 + 1, 'written before the scene');
+  assert.deepEqual(await ev(`[__tp.ui.join.kind,__tp.trek.mobs.has('w1')]`), ['trip', true]);
+  await sleep(1100);
+  assert.deepEqual(await ev(`[__tp.expr.of('ww1',Date.now())?.kind,__tp.trek.a.pose?.act,__tp.ui.join.mb.pose?.act]`), ['joined', 'celebrate', 'celebrate'], 'both show their portraits and celebrate');
+  await until('!__tp.ui.join', 4000);
+  assert.deepEqual(await ev(`[__tp.trek.mobs.has('w1'),__tp.game.pets.length,__tp.trek.state]`), [false, n0 + 1, 'idle'], 'gone to the pasture, once');
   // one beaten in a fight: CAPTURE or CONTINUE has to be tapped
   await ev(`(()=>{__tp.game.world.nodes.entrance.wild=[${wild('w2', { dex: 13, lv: 2, behavior: 'territorial' })}];__tp.trek.seen=0;__tp.ui.enc={id:'w2',view:'vs'}})()`);
   await tap(289, 387); assert.equal(await ev('__tp.ui.bt.won'), true);
@@ -376,6 +383,13 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(233, 150); assert.equal(await ev('__tp.ui.screen'), 'battle');
   await tap(162, 292);
   assert.deepEqual(await ev(`(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,p.ctype,G.world.trip.offer,G.world.trip.joined]})()`), [n0 + 2, 13, 2, '', null, [10, 13]]);
+  // the capture is shown after it is saved: the ball, three shakes, the card. Taps hurry it and change nothing.
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save6')`)).pets.length, n0 + 2, 'written before the ball flies');
+  assert.deepEqual(await ev(`[__tp.ui.screen,!!__tp.ui.bt.cap,__tp.ui.bt.cap.dex]`), ['battle', true, 13]);
+  for (let i = 0; i < 2; i++) await tap(233, 150);
+  assert.ok(await ev(`__tp.ui.bt.cap.scene.at(Date.now())>=4000`), 'two taps: the card');
+  assert.equal(await ev('__tp.game.pets.length'), n0 + 2, 'no second Weedle from the taps');
+  await tap(233, 150);
   // Weedle has two types: the player is asked, as after hatching, and may decide later
   await until(`__tp.ui.screen==='type'`, 5000); assert.equal(await ev('__tp.ui.type.uid===__tp.game.pets[__tp.game.pets.length-1].uid'), true);
   await tap(233, 415); assert.equal(await ev('__tp.ui.screen'), 'trip');
@@ -414,11 +428,30 @@ test('explore: the app was closed: one summary on the expedition; a wild friend 
   // later it gets tired while nobody looks: home, with the friend that wanted to join
   await closedFor(40, '__tp.game.companion.energy=18');
   assert.deepEqual(await ev('[__tp.game.world.trip,__tp.game.world.report.reason,__tp.game.world.report.guest,__tp.game.companion.away,__tp.ui.screen]'), [null, 'tired', { id: 'w1', dex: 16, lv: 4 }, false, 'world']);
-  await tap(233, 200); assert.ok(await ev('!!__tp.game.world.report.guest'), 'it waits for a yes or a no');
+  // it is there beside the companion first, both pleased; a tap brings the card at once
+  await until(`__tp.ui.join&&__tp.ui.join.kind==='guest'`, 3000);
+  assert.deepEqual(await ev(`(()=>{const j=__tp.ui.join,a=__tp.actors.get(__tp.game.companion.uid);return [j.phase,j.dex,Math.round(Math.abs(j.g.x-a.x)),__tp.game.pets.length]})()`), ['arrive', 16, 58, 3], 'beside it, not yet one of yours');
+  await tap(233, 200); assert.deepEqual(await ev('[!!__tp.game.world.report.guest,__tp.ui.join.phase]'), [true, 'ask'], 'it waits for a yes or a no');
   await tap(164, 311); assert.deepEqual(await ev('(()=>{const G=__tp.game,p=G.pets[G.pets.length-1];return [G.pets.length,p.speciesId,p.lv,G.world.report.guest,G.world.report.joined]})()'), [4, 16, 4, null, [16]]);
+  assert.equal(await ev('__tp.ui.join.phase'), 'yes', 'a short celebration, then it leaves for the pasture');
+  await sleep(700); assert.equal(await ev(`__tp.expr.of('guest',Date.now())?.kind`), 'joined');
   await until(`__tp.ui.screen==='type'`, 5000); await tap(233, 415);  // Pidgey has two types: later
   await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
   await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.world.report,__tp.game.world.trip]'), [4, null, null]);
+});
+
+test('capture: the offer card after a reload plays the capture too; closing the app in the middle keeps the Pokemon, once', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');G.world.trip.offer={id:'w9',dex:19,lv:3};G.flush()})()`);
+  const n0 = await ev('__tp.game.pets.length');
+  await open(); await ev(`__tp.goTo('trip')`); await sleep(300);
+  await tap(164, 311);  // CAPTURE on the card that waited on the expedition screen
+  assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.cap.dex,__tp.game.pets.length,__tp.game.world.trip.offer]'), ['battle', 19, n0 + 1, null]);
+  await sleep(1300);  // the ball is in the air: the app is closed
+  await open();
+  assert.deepEqual(await ev(`[__tp.game.pets.length,__tp.game.pets.filter((p)=>p.speciesId===19).length,__tp.game.world.trip.offer,!!__tp.ui.bt]`), [n0 + 1, 1, null, false]);
+  await ev(`__tp.goTo('trip')`); await sleep(300); await tap(164, 311);
+  assert.equal(await ev('__tp.game.pets.length'), n0 + 1, 'nothing to capture twice');
 });
 
 test('expressions: the companion thinks of food and shows a face when petted, in portraits; two that play show theirs together; cards show a face', opt, async () => {

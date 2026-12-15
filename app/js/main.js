@@ -42,6 +42,7 @@ import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
 import { Expressions, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
+import { Scene, CAPTURE, SHAKE_MS, BEFRIEND, GUEST, GUEST_YES, GUEST_NO, captureTap, meetSpots, wayTo, exitPoint } from './joinfx.js';
 
 window.addEventListener('resize', resize);
 
@@ -272,7 +273,7 @@ function updatePlay(now) {
   const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
   // places that aren't on screen are paused
-  if (watching('world') && game.companion && !game.companion.away) {
+  if (watching('world') && game.companion && !game.companion.away && !joining()) {
     const p = game.companion, a = actorOf(p);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
@@ -481,7 +482,9 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const it of list) it.act = stepActor(it.p, it.a, it.m, now);
   for (const { a } of list) for (const [x, y] of a.poops) drawMap('POOP', x - 16, y - 24, 1);
   list.sort((u, v) => u.a.y - v.a.y);
+  let guest = !far && ui.join && ui.join.kind === 'guest';  // the friend that followed the companion home
   for (const { p, a, m, act } of list) {
+    if (guest && ui.join.g.y < a.y) { drawGuest(now); guest = false; }
     fillEllipse(a.x, a.y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
       const pulse = 2 * Math.sin(now / 200);
@@ -508,6 +511,7 @@ function renderPlace(now) {  // the habitat or the pasture
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
   }
+  if (guest) drawGuest(now);
 
   drawLighting(g, now, sceneHour(), false);
   if (ui.bath) drawBath(now);
@@ -526,6 +530,13 @@ function renderPlace(now) {  // the habitat or the pasture
     if (p.overweight()) { const wx = a.x - 22, wy = a.y + 6; fillCircle(wx, wy, 10, 'rgba(42,42,54,0.8)'); drawWeight(wx, wy); }
     if (far && timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
     else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
+  }
+
+  if (!far && ui.join && ui.join.kind === 'guest') {
+    const j = ui.join, m = getMon(j.dex, false), c = list.find((it) => it.p.uid === j.uid);
+    const idle = m && m.acts[PMD_IDLE], top = j.g.y - (idle ? (idle.base || idle.h) * worldScale(m) : 60) - 4;
+    if (c && j.phase === 'yes') joinHearts(j.scene, c.a.x, c.a.y, j.g.x, j.g.y, now, c.a.y - top);
+    if (j.g.fade > 0.5) drawExpression('guest', j.dex, false, { x: j.g.x, top, bottom: j.g.y, w: idle ? idle.w * worldScale(m) * 0.7 : 40 }, now, [...HUD_HOME]);
   }
 
   // top bar: clock + streak
@@ -1011,6 +1022,7 @@ function renderBattle(now) {
   const bt = ui.bt;
   if (!bt) { goHome(); return; }
   if (bt.phase === 'pick') return renderBattlePick(now);
+  if (bt.cap) return renderCapture(now);
   // battle clock: pauses until both sprites are loaded; tap for 3x speed
   const p = petByUid(bt.uid), mMe = p && getMon(p.speciesId, p.shiny, 'b'), mFoe = getMon(bt.foe.dex, false, 'b');
   const dt = now - bt.last; bt.last = now;
@@ -1178,6 +1190,130 @@ const WIN_TAKE = { x: 89, y: 270, w: 146, h: 44 }, WIN_GO = { x: 243, y: 270, w:
 // the beaten wild Pokemon of this fight, while the player hasn't decided about it
 const wildOffer = (bt) => { const t = game.world.trip; return bt.won && t && t.offer && t.offer.id === bt.wildId ? t.offer : null; };
 
+// ---- the capture (DESIGN.md §8c; joinfx.js): CAPTURE was tapped and the Pokemon is ALREADY
+// in the pasture and saved. What follows only shows it: the battle is over (no bars), a ball
+// flies, a flash, a white silhouette is drawn into it, it lands, shakes three times, clicks,
+// stars, a jingle, the companion celebrates, then its portrait. A tap hurries it along.
+function startCapture(id) {
+  const t = game.world.trip, p = game.tripPet(), area = t ? t.area : '';
+  const r = game.recruit(id);  // applied and written now: nothing below can undo or repeat it
+  if (r.error) { toast(r.error); sfx('deny'); return false; }
+  const bt = ui.bt && ui.bt.wild ? ui.bt : { wild: true, phase: 'end', area, uid: p ? p.uid : 0 };
+  bt.cap = { scene: new Scene(CAPTURE, millis()), dex: r.pet.speciesId, lv: r.pet.lv, uid: r.pet.uid };
+  ui.bt = bt; ui.enc = null; ui.screen = 'battle';
+  getMon(r.pet.speciesId, false, 'b'); getFace(r.pet.speciesId, false);
+  return true;
+}
+// a programmatic ball, 12x12 pixel art
+const BALL = ['....KKKK....', '..KKRRRRKK..', '.KRRRRRRHHK.', '.KRRRRRRRHK.', 'KRRRRRRRRRRK', 'KKKKKWWKKKKK',
+  'KWWWKWWKWWWK', 'KWWWWKKWWWWK', '.KWWWWWWWWK.', '.KWWWWWWWSK.', '..KKSSSSKK..', '....KKKK....'];
+const BALL_COL = { K: '#22222c', R: '#e0433a', H: '#ff9a8a', W: '#f4f4f0', S: '#c9c9cf' };
+function drawBall(x, y, ang = 0, s = 2, glow = 0) {  // x, y: its centre
+  g.save(); g.translate(x, y); g.rotate(ang);
+  BALL.forEach((row, j) => { for (let i = 0; i < 12; i++) { const c = row[i]; if (c !== '.') fillRect((i - 6) * s, (j - 6) * s, s, s, glow && c === 'W' && j >= 5 && j <= 7 && i >= 5 && i <= 6 ? '#fff27a' : BALL_COL[c]); } });
+  g.restore();
+}
+// a sprite as a white silhouette (the sprite code has black ones): tinted once per frame
+const whiteOf = new WeakMap();
+function drawWhite(m, act, cx, groundY, s, mirror) {
+  const a = m && (m.acts[act] || m.acts[PMD_IDLE]);
+  if (!a) return;
+  const fr = a.frames[a.frames.length - 1];
+  let c = whiteOf.get(fr);
+  if (!c) {
+    const src = fr.sil; c = document.createElement('canvas'); c.width = a.w; c.height = a.h;
+    const x = c.getContext('2d'); x.drawImage(src, 0, 0, a.w, a.h); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, a.w, a.h);
+    whiteOf.set(fr, c);
+  }
+  const sc = pmdScale(m, s);
+  g.save(); g.translate(cx, 0); if (mirror) g.scale(-1, 1);
+  g.drawImage(c, Math.round((-a.w * sc) / 2), Math.round(groundY - (a.base || a.h) * sc), a.w * sc, a.h * sc);
+  g.restore();
+}
+function sparkle(x, y, r, col) {  // a four-pointed star
+  g.beginPath();
+  for (let i = 0; i < 8; i++) { const an = (i * Math.PI) / 4 - Math.PI / 2, q = i % 2 ? r * 0.32 : r; g.lineTo(x + Math.cos(an) * q, y + Math.sin(an) * q); }
+  g.closePath(); g.fillStyle = col; g.fill();
+}
+const CAP_SFX = { throw: 'cap_throw', flash: 'cap_pop', land: 'cap_land', shake1: 'cap_shake', shake2: 'cap_shake', shake3: 'cap_shake', click: 'cap_click', jingle: 'cap_jingle' };
+function renderCapture(now) {
+  const bt = ui.bt, c = bt.cap, s = c.scene, M = CAPTURE;
+  const p = petByUid(bt.uid), mMe = p && getMon(p.speciesId, p.shiny, 'b'), mFoe = getMon(c.dex, false, 'b');
+  // like the fight's clock, it waits for both sprites (at most 3 s: offline it goes on without them)
+  if ((!mFoe || (p && !mMe)) && !c.waited) { const dt = Math.min(100, now - (c.last || now)); c.held = (c.held || 0) + dt; s.t0 += dt; if (c.held > 3000) c.waited = true; }
+  c.last = now;
+  const t = s.at(now);
+  for (const k of s.cues(now)) if (CAP_SFX[k]) sfx(CAP_SFX[k]);
+  g.drawImage(areaCanvas(bt.area), 0, 0);
+  // the place darkens a little around the beaten Pokemon
+  const dk = s.part(now, 0, 350), fy = BT_FOE.y - 40, grd = g.createRadialGradient(BT_FOE.x, fy, 40, BT_FOE.x, fy, 320);
+  grd.addColorStop(0, `rgba(20,20,40,${0.12 * dk})`); grd.addColorStop(1, `rgba(10,10,30,${0.58 * dk})`);
+  g.fillStyle = grd; g.fillRect(0, 0, W, W);
+  fillEllipse(BT_FOE.x, BT_FOE.y, 46 * (1 - s.part(now, 'flash', 'pulled') * 0.6), 12, 'rgba(0,0,0,0.25)');
+  fillEllipse(BT_ME.x, BT_ME.y, 52, 14, 'rgba(0,0,0,0.25)');
+  const idleH = (m) => (m && m.acts[PMD_IDLE] ? (m.acts[PMD_IDLE].base || m.acts[PMD_IDLE].h) * pmdScale(m, 3) : 60);
+  const hover = { x: BT_FOE.x, y: BT_FOE.y - idleH(mFoe) * 0.55 - 14 }, ground = BT_FOE.y - 12;
+  // the beaten one: as the fight left it, then a white silhouette drawn into the ball
+  if (mFoe && t < M.flash) {
+    g.save(); g.translate(BT_FOE.x, 0); if (mFoe.facing === 'right') g.scale(-1, 1);
+    drawPmd(g, mFoe, mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, 0, BT_FOE.y, 9999, false, false, 3);
+    g.restore();
+  } else if (mFoe && t < M.pulled) {
+    const k = s.part(now, 'flash', 'pulled'), e = k * k, cy = BT_FOE.y - idleH(mFoe) / 2;
+    g.save();
+    g.translate(BT_FOE.x + (hover.x - BT_FOE.x) * e, cy + (hover.y - cy) * e); g.scale(1 - e * 0.92, 1 - e * 0.92); g.translate(-BT_FOE.x, -cy);
+    g.globalAlpha = 1 - Math.max(0, k - 0.8) * 5;
+    drawWhite(mFoe, mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, BT_FOE.x, BT_FOE.y, 3, mFoe.facing === 'right');
+    g.restore();
+  }
+  // the companion: watches, then celebrates in its own way (motion.js)
+  if (mMe) {
+    const pr = t >= M.jingle ? present(p.speciesId, mMe, 'celebrate', t - M.jingle, { now, way: 'down' }) : { act: PMD_IDLE, t: now, loop: true };
+    drawPmd(g, mMe, mMe.has(pr.act) ? pr.act : PMD_IDLE, BT_ME.x + (pr.dx || 0), BT_ME.y, pr.t || 0, !!pr.loop, false, 3, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
+  }
+  // the ball
+  if (t >= M.throw) {
+    let bx, by, ang = 0;
+    const from = { x: BT_ME.x + 26, y: BT_ME.y - idleH(mMe) * 0.7 };
+    if (t < M.flash) {
+      const q = s.part(now, 'throw', 'flash');
+      bx = from.x + (hover.x - from.x) * q; by = from.y + (hover.y - from.y) * q - 120 * Math.sin(q * Math.PI); ang = q * Math.PI * 5;
+    } else if (t < M.pulled) { bx = hover.x; by = hover.y + Math.sin((t - M.flash) / 60) * 1.5; }
+    else if (t < M.land) { const q = s.part(now, 'pulled', 'land'); bx = hover.x; by = hover.y + (ground - hover.y) * q * q; }
+    else {
+      bx = hover.x; by = ground;
+      const b = t - M.land; if (b < 260) by -= 9 * Math.sin((b / 260) * Math.PI);
+      for (const m of [M.shake1, M.shake2, M.shake3]) if (t >= m && t < m + SHAKE_MS) { const k = (t - m) / SHAKE_MS; ang = 0.42 * Math.sin(k * Math.PI * 2) * (1 - k * 0.3); bx += 2 * Math.sin(k * Math.PI * 2); }
+    }
+    if (t >= M.land) fillEllipse(bx, ground + 12, 11, 3.5, 'rgba(0,0,0,0.3)');
+    g.save(); g.translate(bx, by + 12); g.rotate(ang); drawBall(0, -12, 0, 2, t >= M.click ? 1 : 0); g.restore();
+    // the flash where it opened
+    if (t >= M.flash && t < M.flash + 320) { const k = (t - M.flash) / 320; g.globalAlpha = 1 - k; fillCircle(hover.x, hover.y, 14 + 70 * k, '#fff'); g.globalAlpha = 1; }
+    // caught: stars burst from it
+    if (t >= M.click && t < M.click + 900) {
+      const k = (t - M.click) / 900;
+      for (let i = 0; i < 5; i++) { const an = -Math.PI / 2 + (i - 2) * 0.55, d = 14 + 46 * k; g.globalAlpha = 1 - k * k; sparkle(bx + Math.cos(an) * d, by - 4 + Math.sin(an) * d, 7 - 3 * k, i % 2 ? '#fff' : '#ffd84a'); }
+      g.globalAlpha = 1;
+    }
+  }
+  if (t >= M.card) captureCard(c, s.part(now, M.card, M.card + 180));
+}
+// what happened, as facts: who, its level, where it went, room left
+function captureCard(c, k) {
+  const room = game.roomLeft(), max = RULES.maxOwned, pet = petByUid(c.uid), name = DEX[c.dex].name;
+  g.globalAlpha = k;
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
+  fillRound(73, 120, 320, 226, 18, 'rgba(255,255,255,0.97)'); strokeRound(73, 120, 320, 226, 18, UI.UI_INK);
+  cardFace(c.dex, 'joined', CX - 40, 134);
+  ctext('CAPTURED!', 226, 2.2, '#3f8a5a');
+  const head = `${name} Lv.${c.lv} joined you`;
+  ctext(head, 256, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
+  ctext(`It is in the pasture. You have ${max - room} of ${max} Pokemon`, 280, 1.15, GREY);
+  if (pet && pet.needsType()) ctext('It has two types: choose one next', 300, 1.2, '#7a5cf0');
+  ctext('tap to continue', 322, 1.3, UI.UI_TRACK);
+  g.globalAlpha = 1;
+}
+
 // Before the fight: both sides, how every attack works on the other, energy. The numbers
 // come from the functions the fight itself uses (battle.js matchup).
 const BT_FIGHT = { x: 214, y: 366, w: 150, h: 42 }, BT_SWAP = { x: 102, y: 366, w: 100, h: 42 };
@@ -1301,7 +1437,7 @@ function typeTap(x, y) {
 }
 // right after hatching or evolving, once things are quiet
 function offerType() {
-  if (ui.screen !== ui.home || ui.train || ui.bath || ui.choiceKind || ui.confirmUntil || touch || game.player.news || game.starterPet() || game.activeCeremony() || game.pets.some((p) => p.evolving())) return;
+  if (ui.screen !== ui.home || joining() || ui.train || ui.bath || ui.choiceKind || ui.confirmUntil || touch || game.player.news || game.starterPet() || game.activeCeremony() || game.pets.some((p) => p.evolving())) return;
   const p = game.pets.find((q) => q.askType);
   if (!p) return;
   if (p.needsType()) { closeCare(); openType(p); } else p.askType = false;
@@ -1335,10 +1471,16 @@ function battleTap(x, y) {
     if (y > 414) { goHome(); ui.bt = null; }
     return;
   }
+  if (bt.cap) {  // the capture is shown: a tap hurries it along; on its card, back to the area
+    if (captureTap(bt.cap.scene, millis())) return;
+    ui.bt = null;
+    if (game.world.trip) ui.screen = 'trip'; else goTo('world');
+    return;
+  }
   if (bt.wild && bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // back to the area, or home if it fainted
     const offer = wildOffer(bt);
     if (offer) {  // CAPTURE or CONTINUE: one of the two has to be tapped
-      if (inBox(WIN_TAKE, x, y)) { if (!takeIn(offer.id)) return; } else if (inBox(WIN_GO, x, y)) { game.declineOffer(); sfx('tap'); } else return;
+      if (inBox(WIN_TAKE, x, y)) { startCapture(offer.id); return; } else if (inBox(WIN_GO, x, y)) { game.declineOffer(); sfx('tap'); } else return;
     }
     ui.bt = null;
     if (game.world.trip) ui.screen = 'trip'; else goTo('world');
@@ -1421,10 +1563,13 @@ let trekLast = 0;
 function updateTrip(now) {
   const t = game.world.trip, dt = now - trekLast;
   trekLast = now;
+  const live = ui.join && ui.join.kind === 'trip';
+  if (live && (!t || !watching('trip') || !game.tripPet())) endJoin();  // looked away: it is over
   if (!t || !watching('trip')) return;
   const p = game.tripPet();
   if (!p) return;
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
+  if (ui.join && ui.join.kind === 'trip') { stepBefriend(p, now); return; }  // two new friends: everything else waits
   if (ui.tripAsk || ui.enc || t.offer || awayCount(t.away)) { trek.a.pose = null; return; }  // a card is open: everything waits
   const me = pk(p), events = trek.update(game.world, game.bag, now, dt, nowEpoch());
   // what the two show while they do things: a look at something, playing together
@@ -1490,7 +1635,7 @@ function drawMob(mb, now) {
   fillEllipse(mb.x, mb.y, 14, 4.5, 'rgba(0,0,0,0.22)');
   if (!m) return;
   const s = worldScale(m, true), idle = m.acts[PMD_IDLE], top = mb.y - (idle ? (idle.base || idle.h) * s : 40) - 6;
-  g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600);
+  g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600) * (mb.fade ?? 1);
   drawPres(m, presOf(mb.dex, m, mb, now, restOf(mb.dex, m, mb, now)), mb.x, mb.y, s);
   g.restore();
   mb.top = top; mb.wide = idle ? idle.w * s * 0.7 : 30;
@@ -1539,6 +1684,7 @@ function renderTrip(now) {
     const gx = mb ? mb.x : trek.goal.x, gy = (mb ? (mb.top || mb.y - 40) + 4 : trek.goal.y - 44) + 3 * Math.sin(now / 160);
     fillTri(gx - 8, gy, gx + 8, gy, gx, gy + 11, '#fff'); fillTri(gx - 5, gy + 1.5, gx + 5, gy + 1.5, gx, gy + 8, UI.UI_BAR_WARN);
   }
+  if (ui.join && ui.join.kind === 'trip') joinHearts(ui.join.scene, a.x, a.y, ui.join.mb.x, ui.join.mb.y, now, tall);
   // what they show: the companion first, then the wild ones, none on top of another
   const wide = tripSize(p)[0] * 0.7, blocked = [...HUD_TRIP, { x: a.x - wide / 2, y: top, w: wide, h: tall + 4 }];
   if (p.energy <= RULES.explore.lowEnergy || Math.min(t.hp, maxHp(p)) / maxHp(p) <= 0.25) blocked.push({ x: CX - 130, y: 92, w: 260, h: 20 });  // the warning line
@@ -1657,13 +1803,144 @@ function drawJoin(x, head, sub, kind = 'wantsJoin') {
   if (room > 0) button(JOIN_YES, 'YES, JOIN US', '#3f8a5a', 1.5); else button(JOIN_YES, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
   button(JOIN_NO, 'NOT NOW', UI.UI_TRACK, 1.5, UI.UI_INK);
 }
-// YES on a join card: the Pokemon is in the pasture
-function takeIn(id) {
+// ---- joining as friends (DESIGN.md §8c; joinfx.js): no ball. The Pokemon is ALREADY in the
+// pasture and saved when this starts; the scene only shows it, and a tap ends it at once.
+// ui.join: { kind: 'trip' | 'guest', scene, ... } while one is shown.
+const joinedToast = (pet) => toast(`${DEX[pet.speciesId].name} joined! It is in the pasture.`);
+const lerpXY = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+// on an expedition: YES, JOIN US on the card of a wild friend
+function startBefriend(id) {
+  const mb = trek.mobs.get(id), now = millis();
   const r = game.recruit(id);
   if (r.error) { toast(r.error); sfx('deny'); return false; }
-  sfx('medal'); toast(`${DEX[r.pet.speciesId].name} joined! It is in the pasture.`);
+  if (!mb || !trek.a) { sfx('ex_join'); joinedToast(r.pet); return true; }  // nobody to show it with: the fact alone
+  trek.drop(); trek.rest(now);
+  const a = trek.a, to = meetSpots(a, mb, (x, y) => trek.field.walkable(x, y));
+  mb.hold = Infinity; mb.act = null;
+  ui.join = { kind: 'trip', scene: new Scene(BEFRIEND, now), id, pet: r.pet, mb, from: { a: { x: a.x, y: a.y }, b: { x: mb.x, y: mb.y } }, to };
   return true;
 }
+function stepBefriend(p, now) {
+  const j = ui.join, s = j.scene, a = trek.a, mb = j.mb, me = pk(p), o = wk(j.id);
+  for (const k of s.cues(now)) {
+    if (k === 'together') { expr.show(me, 'joined', now, { with: o, ms: 2300 }); expr.show(o, 'joined', now, { with: me, ms: 2300 }); sfx('ex_join'); }
+    else if (k === 'notice') { j.told = true; joinedToast(j.pet); }
+  }
+  const t = s.at(now), B = BEFRIEND;
+  if (t < B.together) {  // they walk up to each other
+    const k = s.part(now, 'meet', 'together'), pa = lerpXY(j.from.a, j.to.a, k), pb = lerpXY(j.from.b, j.to.b, k);
+    const wa = wayTo(j.from.a, j.to.a, a.way), wb = wayTo(j.from.b, j.to.b, mb.way);
+    a.pose = Math.hypot(j.to.a.x - j.from.a.x, j.to.a.y - j.from.a.y) > 2 ? { act: wa } : null;
+    mb.pose = Math.hypot(j.to.b.x - j.from.b.x, j.to.b.y - j.from.b.y) > 2 ? { act: wb } : null;
+    Object.assign(a, pa); Object.assign(mb, pb); if (a.pose) a.way = wa; if (mb.pose) mb.way = wb;
+  } else if (t < B.leave) {  // face to face: each celebrates in its own way, the new friend a moment later
+    a.way = mb.x < a.x ? 'left' : 'right'; mb.way = a.x < mb.x ? 'left' : 'right';
+    a.pose = { act: 'celebrate', t: t - B.together, way: a.way };
+    mb.pose = { act: 'celebrate', t: t - B.together - 300, way: mb.way };
+  } else {  // off to the pasture: it walks away toward the edge and fades
+    const k = s.part(now, 'leave', 'end'), ex = exitPoint(j.to.b.x, j.to.b.y), d = Math.min(1, 90 / Math.max(1, Math.abs(ex.x - j.to.b.x)));
+    mb.way = ex.x < j.to.b.x ? 'left' : 'right';
+    Object.assign(mb, lerpXY(j.to.b, ex, d * k)); mb.pose = { act: mb.way }; mb.fade = 1 - k;
+    a.way = mb.x < a.x ? 'left' : 'right'; a.pose = { act: 'stand', way: a.way };
+  }
+  if (s.done(now)) endJoin();
+}
+// a few small hearts rising between the two while they celebrate
+function joinHearts(s, ax, ay, bx, by, now, top) {
+  const t = s.at(now) - s.marks.together, len = (s.marks.leave - s.marks.together);
+  if (t < 0 || t > len) return;
+  for (let i = 0; i < 4; i++) {
+    const k = (t / len) * 1.5 - i * 0.18;
+    if (k <= 0 || k >= 1) continue;
+    const x = (ax + bx) / 2 + (i - 1.5) * 12 + 5 * Math.sin(now / 170 + i), y = Math.min(ay, by) - top * 0.5 - k * 46;
+    g.globalAlpha = 1 - k * k * k; drawMap('HEART', x - 12, y - 10, 0.75); g.globalAlpha = 1;
+  }
+}
+// The friend that came home with a tired companion: it is there beside it, both pleased,
+// then the yes/no card. YES: they celebrate and it heads for the pasture. NOT NOW: it leaves.
+// Only in the habitat with the companion there; anywhere else the card alone, as before.
+function updateGuest(now) {
+  const r = game.world.report, j = ui.join && ui.join.kind === 'guest' ? ui.join : null, c = game.companion;
+  const here = watching('world') && ui.home === 'world' && c && !c.away && !c.isEgg() && !ui.sel;
+  if (!j) {
+    if (!r || !r.guest || !here || (ui.join && ui.join.kind === 'trip')) return;
+    const a = actorOf(c), sc = currentScene(), side = a.x <= CX ? 1 : -1;
+    const spot = [side, -side].map((k) => ({ x: a.x + k * 58, y: a.y })).find((q) => walkable(sc, q.x, q.y) && Math.hypot(q.x - CX, q.y - CY) < 180);
+    if (!spot) return;
+    const again = ui.guestSeen === r.guest.id;  // it was shown already (the player looked away): straight to the card
+    ui.guestSeen = r.guest.id;
+    ui.join = { kind: 'guest', phase: 'arrive', scene: new Scene(GUEST, now), dex: r.guest.dex, uid: c.uid, g: { x: spot.x, y: spot.y, way: spot.x < a.x ? 'right' : 'left', pose: null, fade: 0 }, at: { ...spot } };
+    if (again) { ui.join.scene.skip(now, 'ask'); ui.join.g.fade = 1; }
+    getMon(r.guest.dex, false); getFace(r.guest.dex, false);
+    return;
+  }
+  if (!here || !c || c.uid !== j.uid) { endJoin(); return; }
+  const a = actorOf(c), s = j.scene, gst = j.g, me = pk(c);
+  a.mode = 0; a.tx = a.x; a.ty = a.y; a.until = now + 600;
+  if (j.phase === 'arrive' || j.phase === 'ask') {
+    for (const k of s.cues(now)) {
+      if (k === 'arrive') { expr.show('guest', 'wantsJoin', now, { with: me, ms: 2600 }); expr.show(me, 'greet', now, { with: 'guest', ms: 2600 }); sfx('ex_pos'); }
+      else if (k === 'ask') j.phase = 'ask';
+    }
+    gst.fade = Math.min(1, s.at(now) / 350);
+    gst.pose = { act: 'stand', way: gst.way }; a.way = gst.x < a.x ? 'left' : 'right'; a.pose = { act: 'stand', way: a.way };
+    return;
+  }
+  const t = s.at(now);
+  for (const k of s.cues(now)) {
+    if (k === 'together' && j.phase === 'yes') { expr.show('guest', 'joined', now, { with: me, ms: 2000 }); expr.show(me, 'joined', now, { with: 'guest', ms: 2000 }); sfx('ex_join'); }
+    else if (k === 'notice') { j.told = true; joinedToast(j.pet); }
+  }
+  a.way = gst.x < a.x ? 'left' : 'right';
+  if (j.phase === 'yes' && t < GUEST_YES.leave) {
+    gst.way = a.x < gst.x ? 'left' : 'right';
+    a.pose = { act: 'celebrate', t, way: a.way }; gst.pose = { act: 'celebrate', t: t - 300, way: gst.way };
+  } else {  // it walks off: toward the pasture after a yes, back the way it came after a no
+    const from = j.phase === 'yes' ? GUEST_YES.leave : GUEST_NO.leave, k = s.part(now, from, 'end');
+    const dir = j.phase === 'yes' ? 1 : j.at.x < a.x ? -1 : 1;
+    gst.way = dir < 0 ? 'left' : 'right'; gst.x = j.at.x + dir * 100 * k; gst.pose = { act: gst.way }; gst.fade = 1 - k;
+    a.pose = { act: 'stand', way: a.way };
+  }
+  if (s.done(now)) endJoin();
+}
+// the answer on the guest's card (the existing confirmation); the Pokemon is saved first
+function guestAnswer(yes) {
+  const j = ui.join && ui.join.kind === 'guest' ? ui.join : null, now = millis();
+  if (yes) {
+    const r = game.recruitGuest();
+    if (r.error) { toast(r.error); sfx('deny'); return; }
+    if (!j) { sfx('medal'); joinedToast(r.pet); return; }
+    Object.assign(j, { phase: 'yes', pet: r.pet, scene: new Scene(GUEST_YES, now) });
+  } else {
+    game.dropGuest(); sfx('tap');
+    if (j) Object.assign(j, { phase: 'no', scene: new Scene(GUEST_NO, now) });
+  }
+}
+function drawGuest(now) {
+  const j = ui.join, gst = j.g, m = getMon(j.dex, false);
+  if (!m) return;
+  g.save(); g.globalAlpha = gst.fade;
+  fillEllipse(gst.x, gst.y, 18, 6, 'rgba(0,0,0,0.22)');
+  drawPres(m, presOf(j.dex, m, gst, now, stand(profileOf(j.dex), m, gst.way, now)), gst.x, gst.y, worldScale(m));
+  g.restore();
+}
+// a scene is over, or was tapped away: everything as it would be at its end
+function endJoin() {
+  const j = ui.join, now = millis();
+  ui.join = null;
+  if (!j) return;
+  if (j.pet && !j.told) joinedToast(j.pet);
+  if (j.kind === 'trip') {
+    trek.mobs.delete(j.id); expr.clear();
+    if (trek.a) { trek.a.pose = null; trek.rest(now); }
+    ui.tripWas = '';
+  } else {
+    const a = actors.get(j.uid);
+    if (a) { a.pose = null; a.until = 0; }
+    expr.clear();
+  }
+}
+const joining = () => !!ui.join;
 // the matchup before a wild fight: the same preview as on the ladder, plus the HP it has left
 function drawWildVs(x, p) {
   const me = meOf(game.world, p), foe = foeOf(x), b = RULES.battle, why = whyCantBattle(game.world, p, x.id);
@@ -1688,7 +1965,7 @@ function meetTap(x, y) {
     return;
   }
   if (ui.enc.view === 'join') {
-    if (inBox(JOIN_YES, x, y)) { if (takeIn(wd.id)) ui.enc = null; } else if (inBox(JOIN_NO, x, y)) { ui.enc.view = 'card'; sfx('tap'); }
+    if (inBox(JOIN_YES, x, y)) { if (startBefriend(wd.id)) ui.enc = null; } else if (inBox(JOIN_NO, x, y)) { ui.enc.view = 'card'; sfx('tap'); }
     return;
   }
   if (inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
@@ -1729,6 +2006,7 @@ function foundCard(head, lines, items) {
 function drawReport() {
   const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
   const why = { tired: 'It got tired and came home to rest.', fainted: 'It fainted, but it is fine again.', home: 'You called it home.' }[r.reason] || '';
+  if (ui.join && ui.join.kind === 'guest' && ui.join.phase !== 'ask') return;  // it arrives, or celebrates and leaves: the card waits
   if (r.guest) return drawJoin(r.guest, `${name} came home with a friend!`, `A wild ${title(DEX[r.guest.dex].name)} wants to join.`);
   const n = Object.values(r.found).reduce((x, v) => x + v, 0), names = (list) => list.slice(0, 3).map((d) => title(DEX[d].name)).join(', ');
   const lines = [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`];
@@ -1741,12 +2019,13 @@ function drawReport() {
 function tripTap(x, y) {
   const t = game.world.trip, p = game.tripPet(), now = millis();
   if (!t || !p) return;
+  if (ui.join) { endJoin(); return; }  // a joining scene: a tap ends it (the Pokemon joined already)
   if (ui.tripAsk === 'leave') {
     if (inBox(ASK_YES, x, y)) { ui.tripAsk = ''; game.endTrip('home'); goTo('world'); sfx('play'); } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
     return;
   }
   if (t.offer) {  // a beaten one the player hasn't decided about yet
-    if (inBox(JOIN_YES, x, y)) takeIn(t.offer.id); else if (inBox(JOIN_NO, x, y)) { game.declineOffer(); sfx('tap'); }
+    if (inBox(JOIN_YES, x, y)) startCapture(t.offer.id); else if (inBox(JOIN_NO, x, y)) { game.declineOffer(); sfx('tap'); }
     return;
   }
   if (ui.enc) return meetTap(x, y);
@@ -2416,8 +2695,11 @@ function onTap(x, y) {
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
   if (game.world.report && ui.screen === ui.home) {
+    const j = ui.join && ui.join.kind === 'guest' ? ui.join : null;
+    if (j && j.phase === 'arrive') { j.scene.skip(millis(), 'ask'); return; }  // a tap: the card at once
+    if (j && j.phase !== 'ask') { endJoin(); return; }                     // a tap ends the goodbye
     if (game.world.report.guest) {  // the friend it brought along: yes or no, then the report
-      if (inBox(JOIN_YES, x, y)) { const r = game.recruitGuest(); if (r.error) { toast(r.error); sfx('deny'); } else { sfx('medal'); toast(`${DEX[r.pet.speciesId].name} joined! It is in the pasture.`); } } else if (inBox(JOIN_NO, x, y)) { game.dropGuest(); sfx('tap'); }
+      if (inBox(JOIN_YES, x, y)) guestAnswer(true); else if (inBox(JOIN_NO, x, y)) guestAnswer(false);
       return;
     }
     game.dismissReport(); sfx('tap'); return;
@@ -2573,6 +2855,7 @@ function frame() {
   offerType();
   if (ui.screen !== exprScreen) { exprScreen = ui.screen; expr.clear(); ui.tripWas = ''; }
   updatePlay(now);
+  updateGuest(now);
   updateTrip(now);
   render(now);
   requestAnimationFrame(frame);
@@ -2599,7 +2882,7 @@ requestAnimationFrame(frame);
 // (installed apps are usually resumed, not restarted) and every half hour. It is
 // applied with one reload at a quiet moment, never in the middle of a fight or session.
 let swReg = null, updateReady = false, lastCheck = 0;
-const quiet = () => document.hidden || (!ui.train && !ui.bath && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
+const quiet = () => document.hidden || (!ui.train && !ui.bath && !ui.join && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
   document.getElementById('rename').hidden && !game.activeCeremony() && !game.pets.some((p) => p.evolving()));
 function applyUpdate() {
   if (!updateReady || !quiet()) return;
