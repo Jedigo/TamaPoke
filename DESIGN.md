@@ -1,0 +1,935 @@
+# TamaPoke: Game Design
+
+Living document for the web app (and, later, the ESP32 firmware fork).
+Every item is marked **APPROVED**, **PROVISIONAL** (implemented for now, but the rule
+itself is not decided), **PROPOSED** (an idea, not approved, not built) or **UNDECIDED**.
+Gameplay mechanics that are not approved are not finalized here.
+
+The earlier Mon-Mon project (github.com/Jedigo/Mon-Mon-Vpet) is a source of
+inspiration only. Its mechanics are not requirements.
+
+---
+
+## 1. Vision (APPROVED)
+
+A virtual pet, not a traditional Pokémon RPG. It blends:
+
+| Influence | What we take from it |
+|---|---|
+| Digimon V-Pet | automatic battles, training, care, creature development |
+| Pokémon Mystery Dungeon | visual style (PMD sprites), environments, exploration, discovery |
+| Neko Atsume | autonomous creatures, social interactions, living environments |
+| Pokéwalker | short sessions, expeditions, encounters, collection |
+
+It should support quick check-ins through the day as well as longer play sessions with meaningful things to do.
+
+### Development principles
+- Every reported bug gets an automated regression test. Reset, updates and offline start are
+  tested in a real browser (`app/test/browser.test.mjs`).
+- Approachable and relaxing; avoid needless micromanagement and feature bloat.
+- Individual Pokémon matter.
+- Systems are modular and data-driven where practical (undecided rules live in `js/rules.js`).
+- Existing saves always keep working, and no pet is ever deleted by a migration.
+- Keep the ESP32 hardware's limits in mind without unnecessarily restricting the web version.
+
+## 2. Current implementation (preserved)
+
+Installable PWA, offline play, saves on the device, automatic updates. A top-down
+living habitat with autonomous movement and emotion bubbles (§8), care buttons around the tapped pet, need
+alerts, 8 scenes, day/night lighting, the Pokédex, training,
+stat cards, evolution and the nest. The game rules come from the TamaPoke firmware
+(`pet.cpp`) unless changed below.
+
+## 3. One companion and a shared pasture (APPROVED 2026-12-13, implemented)
+
+Why: three active pets felt like a checklist. The aim is to enjoy raising one Pokémon while the
+rest live together with almost no work. Replaces the old habitat of 3 + frozen reserve of 3.
+
+- **Owned:** up to six, eggs included (`RULES.maxOwned`).
+- **Habitat:** one companion, or nobody. Care, training, battles and evolving are about the companion.
+- **Pasture:** everyone else, up to all six. Switching is free and instant and changes nothing
+  about the pets. Sideways swipes (or the button next to Apps) go between the two.
+- Tap a pasture pet: name, STATS, MAKE COMPANION. Tap it again to pet it; stroking is for the
+  habitat only, because it would get in the way of swiping.
+- Without a companion, the habitat offers CHOOSE A COMPANION, and Stats, Train, Battle and Toy
+  lead to the pasture with a hint.
+- The Team screen is gone. The Pokédex is in Apps.
+- Nest eggs always go to the pasture and hatch there with the usual rules. They never replace
+  the companion. Exception: the starter egg of a new game, and the egg given when no pet is left
+  at all, are in the habitat.
+
+### Eating must be visible (user request 2026-12-13)
+123 of the 151 species have no eating sprite. So for everyone, in the habitat and at the feeder,
+the chosen food lies in front of the pet and disappears in four bites with crumbs; pets without
+the sprite also bob down to it. 2.5 s; another snack starts it again.
+
+### Shared care (first playtest values in `RULES.pasture`; code `js/pasture.js`)
+- Hunger, hygiene and joy drop 1 every 6 minutes. Energy, sleep and age as everywhere.
+- Feeder: 72 meals, about 2 days for six. They eat at 40 hunger; a meal gives 40. One tap on it
+  fills it, free. The heap of food shows how much is left.
+- Empty feeder: they nibble around; hunger never goes below 30. No alert.
+- They wash in the pond at 40 hygiene. No mess, no care mistakes, no XP, no training points.
+- Joy does not go below 40, on screen or away (PROVISIONAL: the approved rule is for offline).
+  A pet that arrives with less recovers 1 every 6 minutes if it has company (PROVISIONAL).
+- The same rule runs minute by minute with the app open or closed. On screen they walk to the
+  feeder and pond (`js/yardlife.js`); if one can't get there in 5 minutes it counts anyway.
+- Now and then one goes for a drink: only for show.
+- Filling the feeder counts for the daily streak, only if something was missing. The daily bond
+  gift still goes to the first pet cared for directly.
+- Not in this milestone: decoration, passive training equipment, personalities, friendships,
+  currency, items.
+
+### Care page (APPROVED 2026-12-13)
+The second page of the stat card, for any hatched pet: food, joy, energy, hygiene, weight
+(with the overweight note) and awake or asleep. Information only: no alerts, no duties.
+
+### The companion's needs (`RULES.needs`)
+- Hunger drops 1 per minute (was 2).
+- App closed: food, joy and hygiene stop dropping at 30, 35 and 45, awake or asleep. Lower
+  values stay as they are: it's a limit, not recovery.
+
+### Save upgrade v4 -> v5 (`js/migrate.js`)
+- New key `tp.save5`. The v4 save (`tp.save4`) is never written again and stays as a backup;
+  only Reset erases it.
+- Companion: the pet tapped last if it was in the habitat, else the first hatched one there.
+- Every pet is copied as it is. Reserve pets were frozen: their clock starts at the upgrade.
+- Tested with every mix of habitat and reserve sizes, and with a save made by the version before.
+
+## 4. Life cycle: no mandatory endings (APPROVED, implemented)
+
+- Pokémon can stay with the player indefinitely. Nothing leaves because of age or stage.
+- Evolution is not required for maturity (some Pokémon can't evolve).
+- Firmware endings that are now **switched off** (`rules.js`):
+  - **Farewell** (offered to a final-form pet after 3 days): `farewellEnding: false`.
+  - **Runaway** (after 60 min of total neglect): `runawayEnding: false`.
+    Neglect still costs care mistakes and bond.
+  - A save caught in the middle of either sequence has it cancelled on load.
+- The firmware's farewell bonus to the next egg (better shiny/rarity odds) is now
+  unreachable. It is left in the code, inert, until retirement rewards are decided.
+
+### Release (existing feature, PENDING REVIEW)
+Holding the selected companion for 3 s, or HOLD TO RELEASE on the first page of any pet's stat
+card (also in the pasture, APPROVED 2026-12-13) → a question that names the pet, its species and
+level → it leaves for good. Its slot and its egg family are free again. It is kept for now as
+the only way to free a slot, and it is behind `RULES.allowRelease`. It is irreversible,
+so it needs a decision: keep it as-is, hide it, or fold it into retirement.
+
+### Voluntary retirement (APPROVED in principle, NOT BUILT)
+Players will be able to retire eligible Pokémon to make room for new generations.
+Irreversible retirement stays disabled until its **eligibility, confirmation flow
+and rewards** are approved.
+
+PROPOSED rewards (not approved): unlocking egg groups, inherited traits, habitat or
+expedition unlocks, commemorative decorations, a legacy journal.
+
+## 5. Battles (APPROVED, implemented)
+
+- Automatic 1v1. The player is the trainer, with no move selection during combat.
+- Outcome = species + level + training + types + attacks + care condition + randomness.
+- Types and automatic attacks: §5i. Not approved: choosing attacks or plans, cheering, status
+  effects, opponent personalities, daily challengers, team battles.
+- Engine: `js/battle.js` (pure logic: the fight is resolved first, then animated).
+  Numbers: `RULES.battle`.
+- **Turn order and speed:** the faster side acts first, dodges more and gets a few extra
+  turns. Extra turns are APPROVED FOR TESTING (`extraTurns`, 0 = strictly alternating).
+- **Damage:** `(3.4 + 0.34 x level) x attack power x ATK/DEF (or SP.ATK/SP.DEF) x type x same-type bonus`, +-20%, 10% chance of a x1.5 critical hit,
+  at most 40% of max HP per hit. Each side also has a good or bad day (+-12%).
+- **Care:** needs and bond move every attribute but HP by up to +-15%.
+- **Energy (unchanged):** a battle costs 15 and needs at least 20. No rest timer.
+- **Rewards:** XP (§5b). Win: bond +3, joy +10. Loss: bond +1, joy -5. Either way food -10.
+  Battles no longer give training points: those are limited, so only the player spends them.
+- **Balance goal:** no build that beats everything. Builds may have good and bad matchups.
+
+### Challenge ladder (APPROVED as a TEMPORARY testing ground)
+- 30 stages, a boss every 5th, a legendary last. Unlocks are shared by all pets and stay
+  when a pet leaves. Beaten stages can be replayed.
+- Each pet records the stages it has beaten itself (from save v4 on).
+- Wild level = `1 + 49 x ((stage-1)/29)^1.6` (top level 50 since 2026-12-14; it was `1 + 99 x ...`),
+  so early steps are small. Same 30 opponents, shared unlocks and records. A stage is met after the
+  same share of the way to the top as before. Wilds start at 80% strength (full from stage 8) and
+  get even training after stage 8, up to 20 points per stat.
+- Simulated win rate at equal level and training (Combat V1): 83% on stage 1, 62% on 3, 57% and
+  50% on 6 and 7, about 70-99% in the middle, 53% on 25, 45-54% on the last four. Care is not
+  included. Provisional until playtested.
+- `stageTune` eases single stages that were far harder than their neighbors: 3, 6, 7, 17, 20,
+  25, 27, 28, 30, and since the top level is 50 also 10 and 14 (evolved opponents at levels 9 and 15,
+  before the player's pet can evolve: 39% and 37% without it, 64% and 67% with it). Species and
+  order of the opponents are unchanged. Stages 16-30 simulate within 7 points of what they were.
+
+## 5b. Growth and training (APPROVED 2026-12-12; numbers are first playtest values)
+
+Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
+
+- Level and age are independent. Pets start at level 1, the maximum is 50 (APPROVED 2026-12-14; it
+  was 100), levels are never lost.
+- XP comes only from battles and finished training sessions. Care, feeding, petting and
+  play give none. No daily caps or cooldowns.
+- XP to the next level: `20 + 5L + 0.12L^2` (PROVISIONAL; `0.03L^2` before the top level came down:
+  the first ten levels cost the same within 8 XP, level 49 costs 553 instead of 337; 11,956 XP in
+  all, a third of the old 1-100 total). Win: `20 + 3 x wild level`. Loss: 40% of a win.
+  Training: `12 + 2 x level`, for any rating.
+- A wild Pokemon on an expedition gives what a ladder opponent of its level gives, in full up to
+  5 levels below the pet, then `(wild level + 5) / pet level` of it, never under a quarter
+  (`RULES.explore.wildXp`): no levelling up on the forest's weakest inhabitants.
+- Attributes: HP, Attack, Defense, Special Attack, Special Defense, Speed, from the canonical base
+  stats. Four trainings: Attack training also raises Special Attack, Defense training also Special
+  Defense, with the same percentage. `floor(2 x base x level / 100) + 5` (HP: `+ level + 10`).
+- No individual differences: same species, level and training = same stats.
+- Training: 100 points per pet for life, at most 50 per stat. Poor 2, Good 4, Excellent 6
+  (doubled 2026-12-13 because sessions felt unrewarding; caps, XP and points already earned are unchanged).
+  Points past a cap are not awarded and never moved. Training at capacity still gives XP.
+- A session costs 10 energy, paid at the start, so abandoned sessions lose the energy and give nothing.
+- Retraining: approved in principle, NOT BUILT.
+
+### Training formula: linear (compared 2026-12-12, `node app/tools/balance.mjs scaling`)
+`stat x (1 + points/75)`: 25 points = +33%, so an even build is 25% of the final stat.
+
+| | linear (used) | compounding |
+|---|---|---|
+| 50 points | x1.67 | x1.78 |
+| a lower natural stat at 50 points beats a higher one at 25 | 43% of species pairs | 54% |
+| average win rate of the builds at Lv100 | 42-58% | 43-57% |
+
+Balance is equal, and linear keeps species differences better. `scaling` switches between them.
+
+### Pace
+Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36 and 50
+(`act`, `marks`; shown on the stat card). Estimates: `node app/tools/balance.mjs pace`.
+
+Simulated way to level 50 (PROVISIONAL targets: 6-8 weeks, 3-4 weeks, 1-2 weeks):
+
+| Player | A day | Lv.16 | Lv.36 | Lv.50 |
+|---|---|---|---|---|
+| casual check-ins | 1 ladder fight, 1 session, 2 wild fights | day 7 | day 28 | day 53 (7.6 weeks) |
+| regular play | 2 ladder fights, 3 sessions, 4 wild fights | day 4 | day 13 | day 24 (3.4 weeks) |
+| very active | 5 ladder fights, 7 sessions, 10 wild fights | day 2 | day 6 | day 10 (1.4 weeks) |
+
+About 210 activities in every case. Ladder fights are against an opponent of the pet's level, 70%
+won; wild fights are in the forest area that fits best, 80% won. With only the forest (wild levels
+1-15) expeditions add little XP after about level 25: later destinations will carry higher levels.
+
+### Training activities (`js/minigames.js` rules, `js/trainui.js` drawing)
+- **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
+  each time. Yellow = perfect (3), green = good (2), else 0. Score: 40% Good, 75% Excellent.
+  About 10-15 s. The exercise pauses while the app is in the background. X = stop, no reward.
+- **Obstacle Course (Speed): implemented.** Ten hurdles scroll in, getting faster; tap to jump.
+  Two shapes (tall fence, long log) and a short landing pause, so jumps must be timed.
+  60% cleared Good, 85% Excellent.
+- **Guard Practice (Defense): implemented.** Twelve balls from the left, top or right; tap that
+  side as the ball arrives. A wrong or early guard leaves the pet open. 50% / 85%.
+- **Endurance (HP): implemented.** Tap on the beat, 16 beats, faster in the second half. Extra
+  taps cost points. 50% / 80%.
+- Apps > Train, or the stat card, opens a menu to pick the companion's exercise.
+- Training gives no joy (decided 2026-12-12).
+
+### Evolution (APPROVED)
+- Level is the only condition. Always optional and started by the player; after "Keep form"
+  it stays available on the stat card's progress page.
+- Canonical levels, except where one is above the top level: Dragonair evolves at 45 instead of 55
+  (`RULES.evolution.levelOverrides`; PROVISIONAL). It is the only one; `evolveLevel()` in `js/growth.js`.
+- Keeps level, XP, training, records and identity.
+- **PLACEHOLDERS:** these evolve by stone or trade in the traditional games and use a stand-in level
+  until those systems exist (`RULES.evolution`, national numbers):
+  stones 25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133; trades 64, 67, 75, 93.
+  The branch picked for 133 (an undiscovered one first) is also a placeholder.
+
+## 5e. Random eggs (APPROVED 2026-12-12, implemented)
+- A random egg is never from an evolution family the player owns any member of, branches
+  included: companion, pasture and unhatched eggs count. The family returns once its last
+  member is gone. Random eggs only: other ways to get pets may have different rules later.
+- Species that are gone can come back, whatever the collection says. 75% of eggs favor lines not
+  fully discovered (APPROVED for playtesting, `RULES.eggs.preferNew`); the rest can be anything.
+- Existing duplicates and relatives stay, and evolving is never blocked.
+
+## 5c. Save upgrade v3 -> v4 (APPROVED 2026-12-12, implemented)
+
+Code: `js/migrate.js`. v4 is stored under a new key (`tp.save4`); the v3 save (`tp.world`)
+is never written again and stays as a backup, except that "Reset game" erases everything.
+
+- Level = the higher of what past battles and training earned and what the current form
+  needs; never above the old level or 100.
+- Old training / 4 (at most 25 per stat), HP starts at 0.
+- Identity, forms, age, bond, medals, records, places, collection, unlocks and duplicates stay.
+- The old level, training and hidden potential are kept in each pet's `legacy`.
+- A one-time message lists old and new levels.
+
+## 5d. Joy and play (APPROVED 2026-12-12, implemented; numbers are playtest values)
+
+The old ball keep-up minigame is removed. Joy comes from being with the pets and watching
+them, never from a skill game. Nothing here gives XP or training points.
+Code: `js/play.js`. Numbers: `RULES.joy`.
+
+- **Petting:** stroke or tap a pet. It always reacts (hearts, happy pose); joy +10 counts
+  once per 30 s, so repeated tapping is never needed.
+- **Toy:** the ball button around the pet (§5f), or Apps > Toy. The pet chases and bats the ball
+  by itself for about 15 s: joy +24 in total. Always available, costs nothing.
+- **Social play (pasture):** now and then one pet walks up to another and they hop or play chase:
+  joy +6 each, then both rest 10-20 min. Only while the pasture is on screen. Pets that
+  are asleep, hungry, dirty or tired (below 25) don't take part. Simulated with three pets: it
+  returns about 27% of the joy lost.
+- NOT approved: toy inventory, shop, decorations, personalities, favorite toys.
+- FUTURE (not built): social play while the player is away, as part of the autonomous
+  behavior system.
+
+## 5d-2. Walking directions (APPROVED 2026-12-13, implemented)
+
+Pets roam in all directions, so they walk with 4 sprites: left, right, toward the camera and
+away from it (the firmware only moves left and right). On near-diagonals a pet keeps the way
+it already faced. Without the extra file a species uses the side sprites.
+Code: `heading` in `js/play.js`. Sprites: `tools/pack_walk.py`.
+
+- UNDECIDED: the 4 diagonals; decided after playtesting these.
+
+## 5f. Care buttons (APPROVED 2026-12-12, implemented)
+
+They replace the old care panel, which covered the bottom third of the habitat.
+Code: `js/radial.js` (placement), `drawCare` / `careTap` in `js/main.js`.
+
+- Tap a pet: its name and four round buttons (food, ball, sleep, bath) open around it.
+- The ring on each button is the need it fills: hunger, joy, energy, cleanliness.
+- Food swaps the buttons for the three berries and the candy, in the same spots.
+- The foods stay open so several can be given in a row: one tap, one snack.
+- They close after another choice, on a tap on the ground, or 10 s after the last tap. The pet stands still
+  meanwhile; a game it was in waits. Near an edge the group slides inward.
+- Evolve and goodbye prompts sit at the bottom of the screen while the buttons are open.
+- SEND TO PASTURE sits at the bottom of the screen while they are open.
+
+## 5g. Energy (APPROVED 2026-12-13, implemented)
+
+Numbers: `RULES.energy`. Energy is mostly for battles (15, needs 20) and training (10).
+
+- Awake: -1 every 3 minutes, app open or closed. It stops at 15 while the app is closed.
+- Overweight (weight above 50): -2 every 3 minutes, only while the app is open, as before
+  (PROVISIONAL). A small weight mark sits by the pet, explained when its buttons are open.
+- Asleep: +6 per minute.
+
+## 5h. Sleeping and waking on their own (APPROVED 2026-12-13, implemented)
+
+Numbers: `RULES.sleep` (first playtest values). Code: `autoSleep` in `js/pet.js`, the same
+rule minute by minute with the app open or closed.
+
+- At 15 energy or less, a pet dozes off after 3 quiet minutes. It gets up at 90.
+- Never in the middle of training, a battle, a game, a bath or with its care buttons open.
+- The sleep button still works and its choice holds: woken pets stay up for at least 30
+  minutes, pets put to bed stay there for at least 20, even if they are already rested.
+- Untouched, that is about 4 hours awake and 13 minutes asleep. The gentle limits for
+  needs while the app is closed (§3) don't depend on sleeping.
+
+## 5i. Types and attacks: Combat V1 (APPROVED 2026-12-13; numbers are first playtest values)
+
+Code: `js/types.js` (generated: species types, special stats, type chart), `js/moves.js` (library
+and movesets), `js/battle.js`, `js/battlefx.js` and `js/typeui.js` (drawing). Numbers: `RULES.battle`.
+
+- **One combat type per pet** (`ctype`). Species keep their canonical types (18 types). One type:
+  set by itself. Two: the player chooses once, with weaknesses and resistances shown, and confirms.
+  Offered right after hatching or evolving, or later from Stats > TYPE & ATTACKS and before a
+  fight. Without a choice a pet can't fight; everything else works.
+- Evolution: same possible types = the choice stays; other types = choose again.
+- Choosing is for good. A later rare item may change it (`chooseType(type, true)`), NOT BUILT.
+- **Effectiveness:** canonical chart with x1.25, x1, x0.75, and x0.5 instead of immunity. Attack type
+  against the defender's chosen type. Same-type bonus x1.1, only for the chosen type.
+- **Attacks:** at most three: basic at Lv.1, basic at Lv.5, charged at Lv.10, for all species.
+  A move has a type, physical or special, basic or charged, and an effect; optionally its own
+  power, accuracy, charge need. Which moves a species can use does not depend on the chosen type.
+- Every assignment is checked against the canonical learnsets (`tools/gen_combat.mjs`). Two-type
+  species have at least one attack of each type. Exception: 132 can't learn any and has normal ones.
+- **Choice of basic attack:** random, weighted by expected damage (power, attributes, type, same-type
+  bonus, accuracy; never luck): 50/50, 60/40 from 10% better, 75/25 from 30% better.
+- **Charge:** +20 per basic hit, +15 per hit received, misses nothing, charged attack at 100 on the
+  next turn, then 0 even if it misses. Power 2 against 1. Every fight starts at 0.
+- **Base damage** was lowered by 15% so that charged attacks don't shorten fights. Simulated at Lv.50:
+  9 attacks per fight, 81% of fights have a charged one, 25% of all damage.
+- **Preview before a fight:** both types, every attack's effect both ways (same function as the
+  fight), energy, and SWAP, which makes somebody from the pasture the companion. Green is good for
+  the player, red is bad.
+- **Speed:** fights are shown at 0.8 of the first version's speed (EXPERIMENT, `playSpeed`); the result
+  doesn't change. A tap still speeds up to 3x.
+- Opponents follow the same rules. Two-type opponents have a fixed type (`stageTypes`).
+- Saves: still v5. Pets gained one field; old pets with two types wait for the player.
+- Checks: `node app/tools/balance.mjs combat | ladder | matrix`.
+
+## 6. Living habitat (FUTURE, needs design)
+
+PROPOSED: personalities and quirks, autonomous sleeping and resting, friendships and
+social interactions, environmental preferences, food placed in the habitat, toys and
+decorations, independent play and training.
+Principle: autonomous behavior should reflect real needs, personality or environment
+rather than pure randomness.
+
+Today: what a Pokemon shows comes from its needs (§8), how it moves from its species (§9),
+and where it wanders is random.
+
+## 7. Expeditions V1 (APPROVED 2026-12-14; numbers, names and tables are first playtest values)
+
+The player accompanies the companion on an adventure: it explores by itself, the player may point
+things out by tapping them. No movement controls, no manual combat, no timers.
+
+Approved: semi-autonomous exploration of connected handcrafted areas; tapping objects as optional
+guidance; permanent geographical discoveries shared by all pets; discovered areas as starting
+points; fixed wild level ranges per area; visible and hidden encounters; wild fights only with the
+player's approval, fully automatic; HP that lasts for the whole expedition; a guaranteed capture
+after a won fight; peaceful recruiting by socializing and gifts; a shared permanent bag; exploring
+while the app is closed, without fights; top level 50.
+
+Built in seven slices; each section says what exists.
+
+### 7a. Top level 50 (slice 1, built 2026-12-14)
+See §5b (curve, pace), §5 (ladder) and Evolution. Nothing about an existing pet is changed.
+
+**Pets above level 50: WAITING FOR A DECISION.** Until then a pet that was already above 50 keeps
+its level, its XP and its stats, and gains no more XP (`addXp` in `js/growth.js`). The one-time
+message names them. Proposed (not done): set them to level 50 and keep the old level and XP in the
+pet's `legacy`, so it can be undone.
+
+### 7b. Save v6 (slice 1, built)
+- New key `tp.save6`. The v5 save (`tp.save5`) is never written again and stays as a backup; only
+  Reset erases it. `migrateV5` in `js/migrate.js` copies every pet as it is and adds the bag and
+  the explored world. Running it again, or on its own result, changes nothing.
+- One-time message: top level 50, what stayed, the bag.
+
+### 7c. The bag (slice 1, built)
+Code: `js/items.js` (definitions and pure functions), the BAG app in `js/main.js`.
+
+- One bag for the player, `{item: quantity}` in the save. It stays through changing companions,
+  travelling, going home, fainting, closing and updating the app.
+- An item has an id, a name, an icon, a description, a category, the contexts it can be used in
+  and its effect. Quantities are whole and never negative; taking is all or nothing.
+
+| Item | Category | Used | Effect |
+|---|---|---|---|
+| Oran Berry | healing | during an expedition, outside a fight | restores 20% of max HP |
+| Sitrus Berry | healing | during an expedition, outside a fight | restores 40% of max HP |
+| Pecha Berry | friendship | offered to a friendly or curious wild Pokemon | +1 friendship |
+
+- The habitat's food buttons and the pasture feeder are unchanged and never use the bag.
+- NOT approved: weight, bag slots, preparing a backpack, currency, shops, crafting, equipment,
+  losing items, evolution stones, TMs, type-changing items.
+
+### 7d. The Explore app and the forest (slices 2-3 built 2026-12-14)
+Code: `js/areas.js` (data), `js/explore.js` (rules), `js/trek.js` (the companion on screen),
+`js/areaart.js` (scenery), the EXPLORE app and the expedition screen in `js/main.js`.
+
+- EXPLORE lists the areas of the destination: found ones with their wild levels and GO, the
+  others as "? ? ?". Any found area is a starting point. With an expedition under way, EXPLORE
+  goes straight back to it. No level is required to enter an area.
+- Only the companion goes. Until it is home the habitat is empty (with a button to the
+  expedition), it can't be swapped, released, trained, sent up the ladder or given the toy, and
+  evolving waits. The others live on in the pasture.
+- The expedition is a third place next to habitat and pasture (swipe, three dots). Its screen is
+  the area itself: area name, HP and energy bars on top; bag, Apps and HOME (with a question) below.
+- An area is data: name, wild levels, obstacles, berry bushes, tall grass, pathways, who lives
+  there, what hidden finds hold. Scenery is drawn in code like the habitat's scenes.
+
+| Area | Wild levels | Inhabitants (weights in `areas.js`) | Bushes |
+|---|---|---|---|
+| Forest Entrance | 1-5 | Caterpie 1-3, Weedle 1-3, Pidgey 2-5, Rattata 2-4 | 2 Oran, 1 Pecha |
+| Woodland Trail | 5-10 | Oddish, Paras, Metapod, Kakuna, Bellsprout, Pikachu (rare) | 1 Oran, 2 Pecha |
+| Deep Woods | 10-15 | Butterfree, Beedrill, Pidgeotto, Venonat, Scyther (rare) | 1 Sitrus, 2 Oran |
+
+Entrance <-> Trail <-> Deep. Only the Entrance is known at first. All three areas, their
+pathways and travel are built (slice 3, 2026-12-14). Wild Pokemon: NOT BUILT YET (slices 4-5);
+their data is already there.
+
+**Pathways and travel (slice 3, built)**
+- A pathway nobody found yet shows as a glinting "?" at the edge of the area. The companion
+  finds it by looking at it: by itself (30% of its ideas while one is unfound) or when the player
+  points at it. Found, it becomes a signpost.
+- Finding a pathway is permanent and shared by all pets: it is open in both directions, and the
+  area behind it is on the map and can be chosen as a starting point in EXPLORE.
+- **Travel always needs a yes.** Pointing at a signpost sends the companion there; when it
+  arrives the game asks "Go on to the WOODLAND TRAIL? Wild Pokemon there: Lv.5-10" (GO / STAY).
+  The companion never goes through by itself, on screen or while nobody watches.
+- Travel keeps the expedition as it is: HP, what was found, the clock. It costs no energy. The
+  companion arrives at the other end of the pathway.
+- Every area keeps its own bushes and timers; walking back and forth refills nothing.
+- **The map:** tapping the area's name on the expedition screen shows the EXPLORE list with the
+  found areas, the ways between them and where the companion is. It starts nothing.
+- Nobody watching: each minute a 5% chance to notice an unfound pathway of the area it is in
+  (about 20 minutes on average). It is listed in "While you were away".
+
+### 7e. Exploring (slice 2, built)
+- **By itself:** the companion wanders, pauses, and every 5-12 s has an idea. In this order: a
+  pathway nobody found (30%), rustling grass (50%), a friendly wild Pokemon (35%), a bush with
+  berries (70%), else a patch of tall grass. It walks there, looks, and picks what is there.
+- **Pointing:** tapping a thing sends the companion there next. Tapping the ground does nothing:
+  there is no way to steer it. Tapping the companion pets it, as at home.
+- **Pointing never makes anything:** what a thing holds is decided by `explore.js` alone. A bush
+  gives 1-2 berries, then has none for 90-150 minutes by the clock, whoever is or isn't there.
+  Going home and back, another companion, reloading or tapping again changes nothing.
+- Found items go straight into the bag, with a message ("PIKACHU found an Oran Berry!") and +2 joy.
+- **Endurance:** no timer, no stamina. Energy drains as at home (1 per 3 minutes awake);
+  exploring, looking, picking, playing, travelling and going home cost nothing; only a wild
+  fight costs energy (15). From 25 the energy bar warns; at 15
+  (where it would doze off) the companion goes home by itself and then sleeps as always. It needs
+  25 energy to set out. HOME ends an expedition at any time.
+- **Needs out there (TEMPORARY DECISION, to be confirmed):** hunger, joy and hygiene follow the
+  gentle "app closed" rules for the whole expedition, also with the app open: they stop at 30, 35
+  and 45, there is no mess and no care mistake. Reason: the companion can't be fed or washed out
+  there, so the normal open-app rules would punish exploring.
+- **Nobody watching** (app closed, or another screen): see §7i.
+- HP: see §7g.
+
+### 7f. Wild Pokemon (slice 4, built 2026-12-14)
+Code: `js/wild.js` (rules), `js/trek.js` (on screen), the meeting card and wild fights in `js/main.js`.
+
+- **Inhabitants, by the clock.** Every area has its own comings and goings whether anybody is
+  there or not: one arrival every 6-14 minutes while there is room (3 wild Pokemon at most),
+  each staying 20-45 minutes. Species by the area's weights, level within the area's range
+  (never scaled to the companion), one of the species' types picked on arrival and kept.
+  Rarity is meeting it at all: e.g. Pikachu is 6 of 100 arrivals on the Trail.
+- **Nothing brings a new one:** not tapping, not leaving and coming back, not another
+  companion, not reloading. The list is in the save and only the clock changes it.
+- **Seen and hidden.** About 40% of those that can hide do: rustling grass with a "!" marker.
+  Looking into it brings the Pokemon out. One arrival in five is a berry lying in the grass
+  instead (1 at a time). From outside the two look the same.
+- **On screen** they stroll about and fade in when they arrive. Friendly and curious ones drift
+  toward the companion; a territorial one keeps to its patch and shows a red "!" when the
+  companion is close. It never starts anything.
+- **The companion by itself** looks into rustling grass and walks up to friendly and curious
+  ones to play (§7h). It keeps away from territorial ones and never fights.
+- **Meeting.** Tapping a wild Pokemon sends the companion over; then a card shows species,
+  level, type and behaviour with BATTLE and LEAVE IT. Leaving costs nothing and the Pokemon
+  stays around (at least 5 more minutes once looked at).
+- **BATTLE** shows the same matchup preview as the ladder, plus the HP the companion has left
+  and "it starts with full HP". FIGHT! starts Combat V1 unchanged: same fighter as on the
+  ladder (attributes, chosen type, attacks, care), wild opponent with attacks by level and no
+  training. Needs what a ladder fight needs: 20 energy, a chosen type.
+- **Result:** applied and saved the moment FIGHT! is tapped, then shown, like ladder fights:
+  closing the app in the middle changes and repeats nothing. Costs 15 energy and 10 food,
+  win +10 joy +3 bond, loss -5 joy +1 bond (the ladder's numbers). XP by the wild one's level
+  (§5b). The ladder, its stages, records and effort log are not touched.
+- A beaten wild Pokemon may be taken along (§7h), else it is gone. One that won stays.
+- **No XP farm:** XP is at most a ladder fight's against that level, drops for wild Pokemon
+  more than 5 levels below the companion, every fight costs 15 energy, and an area only
+  brings 4-5 wild Pokemon an hour.
+
+### 7g. HP on an expedition (slice 4, built)
+- The expedition has its own HP (`world.trip.hp`), apart from the attribute. It starts full,
+  each fight starts with what the last one left, travel changes nothing, and the next
+  expedition starts full again. Ladder fights start at full HP as before.
+- The HP bar is on the expedition screen and blinks red at 25% or less.
+- **Berries:** Bag -> USE -> "Give PIKACHU the Oran Berry? HP 9 -> 15 of 32" -> YES. Oran 20%,
+  Sitrus 40% of full HP, never above it; at full HP nothing is used. Never by itself.
+- **Fainting:** the fight is shown to its end, then the companion is home. Report "It fainted,
+  but it is fine again." Bag, finds, paths and all Pokemon stay; energy is not restored.
+- A level gained out there counts at once; evolving is offered at home ("It can evolve when it
+  is home!").
+- Nobody watching: no fights, nothing used from the bag. It may look into rustling grass (8% a
+  minute): a berry goes into the bag, a Pokemon that came out is listed as "It saw a wild ...".
+
+### 7h. Joining: capture and friendship (slice 5, built 2026-12-14)
+Two ways for a wild Pokemon to join, with the same result. No balls, no chances, no minigame.
+
+- **After a won fight** the result card says "The wild RATTATA Lv.2 is beaten", shows XP, HP
+  left and "You have 4 of 6 Pokemon", with CAPTURE and CONTINUE. One of the two has to be
+  tapped. CAPTURE always works if there is room. If the app closes first, the question comes
+  back on the expedition screen; going home lets it go.
+- **Friendship** (friendly and curious ones; territorial ones only through a fight): each wild
+  Pokemon has 0-3 hearts for as long as it is around.
+  - Playing together: +1. It takes 2.6 s on screen and the same Pokemon plays again only
+    after 2 minutes. The companion does it by itself when it walks up to one; PLAY on the
+    meeting card does the same.
+  - A Pecha Berry (GIVE on the card; the tap is the yes): +1, one berry from the bag, at most
+    2 per Pokemon, so at least one play is always needed.
+  - At 3 hearts it wants to join: a heart marker over it, and it stays while the expedition
+    is in its area. The card then offers INVITE IT TO JOIN -> "YES, JOIN US" / "NOT NOW".
+- **What joins:** the species and level that were met, no training, the attacks of that level,
+  needs at 80/80/80/100, in the pasture. The companion stays the companion. It is entered in
+  the Pokedex. A one-type species has its type; a two-type species asks the player (the usual
+  chooser, "later" allowed), whatever type it fought with as a wild Pokemon.
+- **Room:** 6 owned as before, eggs included. Full: "No room: you have 6 of 6 Pokemon". Nobody
+  is released and nothing else stores Pokemon.
+- **Families (PROPOSED default, to be play-tested):** a wild Pokemon may be taken along even if
+  its family is already owned. Eggs keep avoiding every family owned, captured ones included.
+- Nobody watching: friendship may grow by play (6% a minute with one that is around), listed as
+  "It played with a wild ...". Nobody joins, no berry is given, no fight.
+
+### 7i. Nobody watching: the app closed, or another screen (slice 6, built 2026-12-14)
+The expedition goes on by the clock: the same per-minute rules run live (app open on another
+screen) and as a catch-up when the app is opened again. No timers or animations are needed.
+
+| By itself (chance per minute) | Never by itself |
+|---|---|
+| picks a bush that is ready (20%) | fights |
+| notices an unfound pathway of its area (5%) | goes to another area |
+| looks into rustling grass: a berry, or a Pokemon comes out (8%) | takes a Pokemon along |
+| plays with a friendly or curious wild Pokemon (6%) | uses or gives anything from the bag |
+| goes home at 15 energy, then sleeps as always | chooses a type |
+
+- **Bounded by the world, not by a counter:** bushes regrow in 90-150 minutes, an area holds
+  3 wild Pokemon and 1 berry in the grass, friendship stops at 3 hearts, energy ends the trip
+  (from 100: 255 minutes). Days away give the haul of those hours and no more.
+- **Told once:** opening the expedition again shows "WHILE YOU WERE AWAY" with the berries, a
+  pathway found, wild Pokemon seen, who it played with and "One of them wants to join you!".
+  One tap closes it. Opening the app again adds nothing.
+- **What waits:** the things themselves are still in the area (the signpost, the Pokemon that
+  came out of the grass, the one with the heart marker). In the habitat the "is exploring"
+  panel shows one hint line, e.g. "A wild PIDGEY wants to join you!".
+- **Home by itself:** the habitat shows "PIKACHU IS HOME" with the reason, minutes out, fights
+  won, who joined, pathways found and berries brought.
+- **A wild friend at 3 hearts when it went home tired comes along:** "PIKACHU came home with a
+  friend!" with YES, JOIN US / NOT NOW, so that chance is not lost. Called home by the player
+  or fainted, it is not kept.
+
+### 7j. Numbers and what the simulation says (slice 7, 2026-12-14; all PROVISIONAL)
+Everything below is in `RULES.explore` (`js/rules.js`) or `js/areas.js`.
+`node app/tools/balance.mjs explore` prints the figures again.
+
+| What | Value |
+|---|---|
+| Energy to set out / to go home | 25 / 15 (from 100: 255 minutes without fights) |
+| Bush | 1-2 berries, again after 90-150 minutes |
+| Wild Pokemon in an area | 3 at most; one arrives every 6-14 min; stays 20-45 min |
+| Hidden share / berry in the grass | 40% of those that can hide / 1 arrival in 5 |
+| Wild training | none |
+| Wild XP | a ladder fight's against that level; less from 5 levels below the companion, at least 25% |
+| Friendship | 3 hearts; 2 min between plays; 2 berries at most per Pokemon |
+| Nobody watching, per minute | bush 20%, pathway 5%, rustling grass 8%, play 6% |
+| Healing | Oran 20%, Sitrus 40% of full HP |
+
+Measured (400 simulated hours per area, real rules):
+- 3.9 wild Pokemon an hour per area, 2.1 around at a time, 0.8 berries in the grass an hour.
+- Shares follow the weights: e.g. Trail: Oddish 33%, Paras 25%, Metapod 13%, Kakuna 12%,
+  Bellsprout 11%, Pikachu 6%. Deep Woods: Scyther 3%.
+- Berries: 4.5 on a first visit to an area, then 2.3 an hour regrow.
+- Friendship: PLAY gets 3 hearts in 4 minutes (or one play and 2 Pecha); app closed about 50.
+- Fights in a row on one HP bar, no berries (untrained / half-trained companion):
+  Entrance Lv1 0.2 / 0.5, Lv3 1.6 / 2.8, Lv5 4.0 / 5.4; Trail Lv5 0.6 / 1.1, Lv8 2.0 / 3.1,
+  Lv10 3.5 / 4.8; Deep Woods Lv10 0.1 / 0.3, Lv13 0.4 / 1.0, Lv15 0.7 / 1.7.
+  Read: a fresh Lv1 pet should look before it fights; the Deep Woods are for pets above 15.
+- A 10-15 minute visit to one area: about 2 wild Pokemon there plus 1 arriving, 3 bushes,
+  a pathway, now and then rustling grass. With all three areas found: three times that.
+- Pace to level 50 (§5b) is unchanged by this: it already counted 2 / 4 / 10 wild fights a day.
+
+## 8. Expressions: portraits instead of words (APPROVED 2026-12-14; slices 1-2, 4-5 built)
+
+**Pokemon express themselves. The game provides factual information.**
+Pokemon no longer speak in sentences. What they feel is shown with an emotion portrait in a
+small bubble, a symbol, or both. Everything the player needs to know stays as text: item
+names, discoveries, areas and pathways, names and levels, HP and XP, battle results,
+confirmations, recruitment options, capacity, summaries, notices and refusals.
+
+### 8a. Portraits (`tools/pack_portraits.py`, `js/faces.js`, `js/facedata.js`)
+
+- Source: PMD SpriteCollab, the same project as the sprites. 16 standard emotions, normal and
+  shiny, dex 1-151: 3,712 portraits of 40x40. Packed without any change: the packed files were
+  compared pixel by pixel with the originals (0 different). Authors: `portrait-credits.txt`
+  (shown from Settings), `CREDITS.md`.
+- Files: `mons/fNNN.bin` (normal) and `mons/fsNNN.bin` (shiny), format TPF1: a directory of
+  emotions, then per portrait its own palette and 4-bit pixels (8-bit for the 57 portraits
+  with more than 16 colours). 3.2 MB in all. Each portrait can be read alone, by seeking: the
+  same files are meant to work on the ESP32 later (no firmware change in this milestone).
+- Drawn only at whole multiples of 40 px, nearest neighbour, on whole device pixels.
+- Loaded with the sprites of a Pokemon and cached by the service worker with them, so they
+  work offline once that Pokemon has been seen online.
+- Coverage is uneven: 110 species have all 16 emotions, 22 only Normal, 19 something in
+  between (shiny: 108 / 26 / 17). Nothing is generated to fill the gaps.
+- Fallback, in this order: 1 the emotion asked for; 2 an alternative with the same meaning
+  (table `FACE_ALT`; never one of the opposite feeling); 3 Normal with a symbol that says it;
+  4 the symbol alone if the file can't be loaded. Never another species. A shiny Pokemon only
+  ever uses its shiny portraits.
+- Settings > PORTRAITS: every portrait of every species, to look at.
+
+### 8b. Bubbles (`js/express.js`, drawing in `js/main.js`)
+
+- Portrait bubble about 48 px with a 40 px portrait; symbol-only bubble about 28 px
+  (PROVISIONAL sizes). Thought bubble = a need, pointed bubble = a reaction.
+- Placed above the Pokemon; beside it near the screen edge or the interface; never over the
+  Pokemon itself; moved again if Pokemon walk into each other's bubbles.
+- One portrait at a time, two when two Pokemon do something together. A need or a
+  spontaneous feeling waits its turn; a reaction that can't wait is shown as a small symbol;
+  a more important one (rank) replaces a lesser one.
+- Quick pop in (150 ms), short fade out (280 ms).
+
+Situation -> emotion + symbol, time shown (`EXPR`; PROVISIONAL):
+
+| Situation | Emotion | Symbol | Shown |
+|---|---|---|---|
+| Hungry / dirty | Worried | food / bath | 3.6 s, thought |
+| Tired | Sigh | Zz | 3.6 s, thought |
+| Bored | Sad | toy | 3.6 s, thought |
+| Evolution available | Inspired | ! | 3.6 s, thought |
+| Petted (first / again) | Joyous / Happy | heart | 2 s |
+| Enjoyed playing | Joyous | heart | 2.2 s |
+| Discovered something | Surprised | ! | 2 s |
+| Investigating | Normal | ? | 1.8 s |
+| Found nothing | Sigh | (dots if no Sigh portrait) | 1.8 s |
+| Friendly wild / greeting | Happy | heart / note | 2.4 s |
+| Curious wild | Normal | ? | 2.4 s |
+| Territorial wild | Angry | warning | 2.2 s |
+| Playing together, was fed | Joyous | heart | 2.4-2.6 s |
+| Wants to join / joined | Joyous | heart | 3 s |
+| Hurt / fainted | Pain / Dizzy | | 2-2.4 s |
+| Content | Happy | (note) | 2.2 s |
+
+- Frequency: a need is shown at most once a minute, any two bubbles a Pokemon starts by
+  itself are 25 s apart, a content Pokemon shows it every 50-110 s. Far less often than the
+  old text lines.
+- Companion: portraits. Wild Pokemon: portraits when greeting, playing together, being fed,
+  warning (once per 45 s, then a small badge) and wanting to join; small symbols otherwise.
+- Meeting cards: the wild Pokemon's portrait instead of a mood sentence; the FRIENDLY /
+  CURIOUS / TERRITORIAL label and the line that says what can be done stay.
+- Sounds: three soft ones (pleased, curious, let down), only for an answer to the player or
+  a discovery, never for idle feelings; they follow the sound setting.
+- **The pasture and the other screens (slice 7, 2026-12-14)**: no Pokemon says anything
+  anywhere any more. The pasture shows feelings the same way as the habitat (needs, content,
+  petting), two friends that meet to play show Happy and Happy-or-heart together, and both
+  show Joyous when they finish playing. A favourite berry shows Joyous with a heart (the
+  floating hearts stay for when no portrait can be shown), a finished bath Happy.
+  Ceremonies: the captions are facts ("It leaves, happy", "It ran away...", "It waves
+  goodbye") with its portrait beside it (Joyous, Sad, Happy) instead of "THANKS! Farewell"
+  and "Bye! Waving goodbye...". The old chatter lines and the speech bubble are removed.
+  Fights: a dodge is a hop only for species whose profile allows one (at its lift), else a
+  sidestep on the ground (Blastoise, Onix, Snorlax...); the winner celebrates its own way
+  (motion.js) instead of looping the Pose animation. Training already used only walking,
+  idle and hurt.
+- "hurt" is defined but nothing shows it yet.
+- **Polish (slice 8, 2026-12-14)**: the obsolete dialogue code is removed (pasture lines,
+  the speech bubble, the `say` fields). Ceremony portrait placed beside the Pokemon's head.
+  Performance, measured in headless Chrome with the CPU slowed 4x: habitat, pasture with
+  two bubbles, an expedition with two wild Pokemon and the capture scene all hold 60 frames
+  a second (worst single frame 27 ms). Bubbles stay inside the round screen and off the
+  clock, the dock and the feeder. Expression sounds unchanged: waiting for the owner's
+  playtest before tuning them.
+
+### 8c. Joining scenes (slices 4-5, built 2026-12-14; `js/joinfx.js`, drawing in `js/main.js`)
+
+Presentation only. The Pokemon is added and the save written BEFORE a scene starts (as
+before: `game.recruit`, `game.recruitGuest`). Nothing about joining changed: capture is
+still certain after a won fight if there is room, friendship rules are the same, a full
+team (6) still refuses, nobody is released. Closing the app during a scene keeps the
+Pokemon once; taps never add a second one.
+
+**Capture after a won fight** (CAPTURE on the result card), about 4 s to the card:
+the result card and the HP/charge bars go away; the area darkens around the beaten Pokemon;
+a ball (drawn in code, 12x12 pixels at 2x) flies from the companion in an arc; a flash; the
+Pokemon becomes a white silhouette and is drawn into the ball; the ball falls, bounces, shakes
+three times; a click and stars; a short jingle while the companion celebrates its own way
+(motion.js "celebrate"); then a card: its portrait (Joyous), CAPTURED!, name and level, "It is
+in the pasture", how many of 6, and, for two-type species, that the type is chosen next. The
+existing type chooser then opens by itself. Tapping: to the click, then to the card, then
+back to the area. The scene waits up to 3 s for sprites to load. The same scene plays from
+the "Take it along?" card that waits on the expedition screen after a reload.
+
+**Peaceful joining on an expedition** (YES, JOIN US on a wild friend's card), about 3.2 s,
+no ball: the two walk up to each other (each at most 60 px, they stop 44 px apart, nobody
+steps onto ground it can't stand on), face each other, both show Joyous portraits together,
+hearts rise between them, each celebrates in its own way (Snorlax stretches, Blastoise
+flexes, Pikachu poses or hops: motion.js), the factual toast "X joined! It is in the pasture.",
+then the new friend walks off toward the nearer edge and fades. A tap ends it at once.
+Exploring waits while it plays.
+
+**A friend that followed a tired companion home**: in the habitat it stands beside the
+companion (58 px away), it shows Joyous with a heart and the companion greets it; after
+1.5 s (or a tap) the existing yes/no card. YES: it is added and saved, a short celebration
+(portraits, hearts, toast), then it walks off toward the pasture side and fades (2.9 s).
+NOT NOW: it walks away the other way and fades (1.3 s). It takes no place on the team until
+YES. The rest of the report follows. Anywhere other than the habitat with the companion there
+(the pasture, a selected pet): the card alone, as before.
+
+**Sounds** (`js/audio.js`, PROVISIONAL, follow the sound setting): throw, opening, landing,
+each shake, the click, a capture jingle; a softer rounder jingle for peaceful joining.
+All times are PROVISIONAL, for playtesting.
+
+## 9. Movement by species (APPROVED 2026-12-14; slice 3 built for 27 species)
+
+Cosmetic only. Nothing here changes combat, stats, energy, encounters, finds, care,
+friendship or what happens while nobody watches. No personality: every Pokemon of a species
+moves the same way. Code: `js/motion.js`.
+
+- **Profiles**: a few presets (steady, lively, heavy, lazy, floaty, serpent) and per species
+  a preset plus its own overrides. Properties: speed (strolling), stride (how fast the walk
+  frames play), pause, roam, gesture (how often it shows one), move (walk / hover / fly /
+  slither / crawl / burrow), hop (0 never, 1 to celebrate, 2 also when excited or idle),
+  lift (how much of the jump's height is shown; 0 = feet on the ground), idleHop.
+- **All 151 species are set** (slice 6, 2026-12-14). The 27 looked at one by one at the first
+  checkpoint (Bulbasaur, Charmander, Charizard, Squirtle, Blastoise, Caterpie, Metapod,
+  Butterfree, Weedle, Pidgey, Pidgeotto, Rattata, Ekans, Pikachu, Diglett, Arcanine, Machamp,
+  Geodude, Slowpoke, Magnemite, Gastly, Haunter, Onix, Gyarados, Lapras, Eevee, Snorlax) are
+  unchanged. The other 124 were set from their body type and the sprites they have, and
+  conservatively: 123 species have no gestures of their own besides the Hop, and their Hop
+  frames are real jumps (checked for the odd bodies: blobs, shells, stars, eggs, fish,
+  jellyfish), so an unreviewed Hop is only ever a small jump to celebrate (hop 1, a few for
+  small lively ones also when excited), never a pose with the feet on the ground and never an
+  idle gesture. Heavy, huge, serpent-like and lazy bodies never jump (Venusaur, Golem,
+  Rhydon, Exeggutor, Kangaskhan, Tauros, Muk, the legendary birds...). Fliers keep flapping
+  when they stand (Zubat, Golbat, Beedrill, Venomoth, Aerodactyl, the three birds); slimes,
+  shells and cocoons crawl (Grimer, Muk, Ditto, Kakuna, Paras, Omanyte, Kabuto); floaters
+  drift (Koffing, Tentacool, Horsea, Goldeen, Porygon, Mew, Dragonair). Ten watched minutes
+  on an expedition: Golem, Grimer, Aerodactyl 0 jumps; Jigglypuff, Meowth, Mew about 6;
+  Magikarp flops about 10 times.
+- **Meanings, not animations**: the game says what an action means (investigate, greet,
+  happy, celebrate, refuse, disappointed, tired, socialize, eat, rest, discover, wash); the
+  species' profile picks what is shown: 1 a native animation that fits, 2 another of the
+  species' own, 3 a very small movement (a 3 px lean, a 1 px dip), 4 standing with a
+  portrait. Standing still is a fine reaction.
+- **Hop**: no longer the answer to everything. Played once, to its end, with a pause after
+  it; never looped. Grounded species use its frames with their feet on the ground (Charizard
+  spreads its wings, Snorlax stretches, Ekans raises its head) or not at all (Blastoise only
+  to celebrate, Onix never).
+- **One size**: a Pokemon is drawn at the scale of its idle sprite whatever it does (it used
+  to shrink while hopping or attacking if those frames were tall).
+- **Facing**: it keeps looking the way it walked, and turns to the thing or Pokemon it deals
+  with. Standing sideways or away = the first frame of that walk animation (species that
+  hover keep that animation running in place); toward the camera = the idle animation.
+- **Needs**: the hurt animation is only for damage. A low Pokemon sits or sighs, strolls
+  less and pauses longer. Eating without an eating sprite: the idle animation, no squash.
+- **Speed and the schedule** (option B, approved and built 2026-12-14): in the habitat and
+  pasture the speed property changes strolling, where walking decides nothing. On an
+  expedition the walking IS the schedule (when things are found and met), so the real
+  companion keeps the shared pace for every species and nothing about the expedition
+  changes. What is drawn walks the same paths at the species' own pace (`js/follow.js`): a
+  slow one (Snorlax, Slowpoke) walks slower and pauses less, catching up during the pause; a
+  quick one (Rattata, Ponyta) gets there first and waits a little longer. It always walks
+  just fast enough to be there 0.3 s before anything is found or met, never falls more than
+  110 px behind, and is simply put in place after a jump (travel, a joining scene). Tests run
+  ten minutes with Snorlax, Pikachu and Rattata: the same events at the same times, never
+  late, Snorlax slower and Rattata quicker than the shared pace.
+- **Eight directions** (approved, built 2026-12-14): walking diagonally uses the species' own
+  diagonal walk, and standing still any way but toward the camera uses its own animated
+  standing pose that way (before: a walking frame held still). From the PMD SpriteCollab
+  Walk and Idle sheets, packed by `tools/pack_dirs.py` into an optional `mons/dNNN.bin`
+  (`dsNNN.bin` shiny): 4 walks and 7 standing poses for all 151, about 47 KB a species and
+  colour, 14 MB in all; a phone only downloads the species it sees. Without the file (or an
+  older one) the game uses four directions as before; the firmware's files are not touched.
+  The direction is picked with 10 degrees of hysteresis so it does not flicker on a shallow
+  slant, and only when it agrees with the way the Pokemon was turned (one turned to face a
+  friend on its left is never drawn looking the way it walked before). Wild Pokemon that
+  wait for the companion turn to it diagonally too.
+- **More native animations** (approved, built 2026-12-14), each used only where the species
+  has it in its own sprites, otherwise everything stays as before. Facing the camera they
+  come in an optional `mons/xNNN.bin` (`tools/pack_extra.py`), and facing right for fights
+  in `mons/yNNN.bin` (`tools/pack_battle_extra.py`):
+  - Charge (all 151): a territorial wild Pokemon braces itself for about a second when the
+    companion comes close, then stands its ground; in fights, a charged move's wind-up.
+  - Rotate (all 151): celebrating, as the last choice, after its own pose, dance, twirl,
+    rearing up or its hop. The 27 reviewed species keep their approved celebration.
+  - Faint (29 species): losing a fight, and lying there while the ball is thrown at it.
+  - Wake (29): getting up after sleeping. Laying (29): tired or low, if it has no sitting
+    pose. LookUp (29): looking at a bush from below it, held for the whole look.
+  - Species gestures, joining the idle gestures: Hover, FlapAround, Lick, TailWhip, Shake.
+    TailWhip also greets a friend, Shake also shakes off the water after a bath, Withdraw
+    (shells) refuses, Dance, Twirl and RearUp celebrate.
+- Ten watched minutes in the Forest Entrance, nobody tapping, 20 runs
+  (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
+  in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing
+  spreads rising 5 px; Pikachu 6 jumps, 3.7 s. Walking 45% and standing 55% as before.
+
+## 10. Habitat items, economy and passive training V1 (APPROVED 2026-12-14; built; all numbers PROVISIONAL, in `js/rules.js` `economy` and `gear`)
+
+### 10a. Money and the Poke Mart (`js/economy.js`)
+- Poke Dollars, shown with a pixel coin. ₽250 to start, given once: new games, and older saves at
+  the upgrade to save v7. Nothing back-dated, nothing for care.
+- Earned: a wild Pokemon beaten ₽5-15 (by its level, 1-15); a ladder stage won ₽15-50 (by stage);
+  the first win of each ladder stage +₽100, once (stages already cleared before v7 count as paid);
+  berries sold at the Mart: Oran ₽3, Pecha ₽5, Sitrus ₽8.
+- The MART app: BUY (three items a page, swipe or arrows; picture, benefit, capacity, owned,
+  price) with a closer look (description, storage count, BUY, PLACE); SELL (berries in the bag).
+  Every purchase or sale is saved at once; taps are ignored for 0.45 s after one (no double buys).
+  Not enough money: nothing changes, a short message says so.
+- Equipment is permanent: no wear, no resale, no upgrades. Duplicates allowed.
+
+| Item | Kind | Gives | At a time | Price |
+|---|---|---|---|---|
+| Toy Ball | fun | joy +12 | 2 | ₽50 |
+| Poke Doll | fun | joy +15 | 1 | ₽75 |
+| Music Box | fun | joy +10 | 3 | ₽125 |
+| Punching Bag | training | Attack (+Sp.Atk, combined) | 1 | ₽150 |
+| Training Dummy | training | Defense (+Sp.Def, combined) | 1 | ₽150 |
+| Obstacle Course | training | Speed | 1 | ₽150 |
+| Exercise Mat | training | HP | 1 | ₽150 |
+| Resting Cushion | comfort | energy +15 | 2 | ₽100 |
+| Water Basin | comfort | hygiene +40 | 1 | ₽100 |
+
+Definitions are data in `js/gear.js`. The art (`js/gearart.js`) is original pixel art drawn in
+code, PROVISIONAL: to be replaced with PMD-style sprites.
+
+### 10b. Placing (ITEMS app)
+- Fixed spots: 3 in the habitat (each scene has its own, all walkable), 5 in the pasture (clear
+  of the feeder and the pond). The ITEMS app opens arranging for the place on screen: spots show
+  only then. Empty spot: pick from what is owned. Taken: REPLACE or REMOVE. Removed things go
+  back to storage. Moving is free; a copy is only in one spot at a time.
+- Solid things (doll, music box, bag, dummy, basin) can't be walked through; things are drawn in
+  depth order with the Pokemon. The feeder and the pond stay as they were.
+- Tapping a thing (not arranging) suggests it: the companion in the habitat; in the pasture the
+  selected Pokemon, else the nearest that may. No confirmation. A refusal shows a face and a
+  short factual line (e.g. "Too tired", "Passive training is off").
+
+### 10c. Using equipment by themselves (`js/gear.js` rules, `js/gearlife.js` on screen)
+- Once a minute each Pokemon may start something: each kind is tried once with its chance
+  (likelier when the need is low: joy < 50, energy < 30, hygiene < 40), then one item of that
+  kind (one already in use is likelier: they join in). A second copy never makes it likelier.
+- Each kind has its own wait after a session: fun 20 min, cushion 45, basin 30, training 300.
+- A session: reserve a spot, walk, face, 15-25 s (training 18-28, cushion 25-40, basin 9-13),
+  one benefit at the end, the spot is free again. Anything that interrupts it ends it with
+  nothing given and nothing kept reserved.
+- What it looks like: the ball rolls between two who take turns (or is nudged alone); the doll
+  is looked at, played with, rested beside; up to three listen to the music box (notes, a soft
+  tune if sound is on); the bag sways after spaced attacks; the dummy is braced against; the
+  course is run twice at 1.5x; the mat with exercise gestures; the cushion with sleep or sitting
+  (energy only: it doesn't replace sleep); the basin with splashes. In the pasture an idle
+  Pokemon sometimes comes to watch a training session (nothing given for it).
+- The cushion only when energy is 50 or less, the basin when hygiene is 60 or less.
+
+### 10d. Passive training
+- Per Pokemon, the player's choice: a main switch and HP / Attack / Defense / Speed, all OFF for
+  every Pokemon until changed (stats card, PASSIVE TRAINING page). It goes with the Pokemon
+  between habitat and pasture and through evolution.
+- Only switched-on stats, with energy 40+, no need under 25, the shared 5-hour training wait;
+  costs 8 energy and 3 food. Same pool and caps as training (50 a stat, 100 in all); no XP.
+- Points: 1.2 a session for the companion, 0.45 in the pasture; parts of a point wait (saved)
+  until they make a whole one; a stat that is full drops its part.
+- Suggestions follow exactly the same rules.
+
+### 10e. Nobody watching, and the numbers
+- The same per-minute rule runs for the habitat when it isn't on screen and the app was closed
+  (the companion's offline minutes) and for the pasture (its minutes), with no animation. Each
+  minute counts once, so nothing is given twice; later changes don't touch the past.
+- After 30+ minutes away, if points were gained or there were 2+ sessions, a short WHILE YOU WERE
+  AWAY message lists what they did and the points.
+- `tools/gearsim.mjs` (all stats on, training items placed): companion ~2.9 sessions and ~3.5
+  points a day (~26% of a regular player's ~13.5 interactive points a day); a pasture Pokemon
+  ~3.1 sessions, ~1.4 points a day (~10%). 100 points take about 4 weeks and 10 weeks.
+
+### 10f. Save v7
+`tp.save7`, v6 kept as backup. Adds the purse (money, highest ladder stage already paid), the
+equipment (owned, habitat and pasture spots), and per Pokemon the switches, the waits and the
+parts of points. The upgrade gives ₽250 once, marks cleared ladder stages as paid, and turns
+nothing on. Running it again changes nothing.
+
+## 10z. Roadmap (PROVISIONAL)
+
+1. Living habitat: ✅ existing
+2. Capacity and foundational life-cycle changes: ✅ done
+3. Automatic battles: ✅ first version
+4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
+5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
+   Later: personalities
+6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
+6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
+7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). Later: café, fishing, biomes, treasure, upgrades
+8. Catching, collection and legacy progression
+9. ESP32 device integration
+
+The earlier economy-first plan is superseded.
+
+## 11. Open questions
+
+1. Release: keep, hide, or replace with retirement?
+2. Retirement eligibility, confirmation flow and rewards.
+3. The nest (a free egg every 12 h) is a placeholder egg source. Should it stay until catching or economy arrives?
+4. Battle tuning after playtesting: ladder difficulty, XP rewards, number of daily activities.
+5. Pets above level 50 (§7a): set them to 50 and keep the old level on record, or leave them?
+6. Dragonair at level 45 (§5b Evolution), the XP curve for top level 50 and the pace targets.
+7. Needs during an expedition (§7e): gentle rules also with the app open, or feeding out there?
+8. Taking along a second Pokemon of a family already owned (§7h): allowed for now.
+9. Friendship numbers (§7h): 3 hearts, 2 minutes between plays, 2 berries at most per Pokemon.
+10. How lively an area should be (§7j): 3.9 wild Pokemon an hour, 2 around at a time.
+11. A wild friend that comes home with a tired companion (§7i): keep, or drop the chance?
+12. Bubble sizes, times and how often feelings are shown (§8b): first values.
+13. Speed on expeditions (§9): the same for every species, to keep the schedule. Or let slow
+    species walk slower and stand shorter, so the events still come at the same times?
+14. Extra upstream animations and 8-direction walking (research 2026-12-14): import any?
+15. Economy numbers (§10): prices, rewards, the ₽250 start, berry prices.
+16. Passive training (§10d-e): ~25% and ~10% of interactive; the 5-hour wait; no XP for it.
+17. Equipment art: replace the provisional drawn-in-code pieces with PMD-style sprites.
