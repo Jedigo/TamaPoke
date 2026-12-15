@@ -3,7 +3,14 @@
 //  TPTH thumbs.bin: 40x40-ish Pokedex thumbnails (see tools/make_thumbs.py)
 export const PMD_IDLE = 0, PMD_WALKL = 1, PMD_WALKR = 2, PMD_SLEEP = 3, PMD_EAT = 4, PMD_HURT = 5,
   PMD_ATTACK = 6, PMD_POSE = 7, PMD_HOP = 8, PMD_NOD = 9, PMD_BREATH = 10, PMD_SIT = 11,
-  PMD_WALKD = 12, PMD_WALKU = 13, PMD_NACTS = 14;  // toward the camera / away (wNNN.bin)
+  PMD_WALKD = 12, PMD_WALKU = 13,  // toward the camera / away (wNNN.bin)
+  // eight directions (dNNN.bin, tools/pack_dirs.py): the diagonal walks, and standing every way
+  PMD_WALKDR = 14, PMD_WALKUR = 15, PMD_WALKUL = 16, PMD_WALKDL = 17,
+  PMD_IDLEDR = 18, PMD_IDLER = 19, PMD_IDLEUR = 20, PMD_IDLEU = 21, PMD_IDLEUL = 22, PMD_IDLEL = 23, PMD_IDLEDL = 24,
+  // more native animations, facing the camera (xNNN.bin, tools/pack_extra.py)
+  PMD_CHARGE = 25, PMD_ROTATE = 26, PMD_FAINT = 27, PMD_WAKE = 28, PMD_LAYING = 29, PMD_LOOKUP = 30,
+  PMD_HOVER = 31, PMD_FLAP = 32, PMD_WITHDRAW = 33, PMD_REARUP = 34, PMD_TWIRL = 35, PMD_DANCE = 36, PMD_LICK = 37, PMD_TAILWHIP = 38, PMD_SHAKE = 39,
+  PMD_NACTS = 40;
 
 export const MONS_URL = 'mons/';
 const INK_K = [0x1b, 0x1b, 0x25];
@@ -47,7 +54,8 @@ export class PmdMon {
     m.facing = prefix === 'b' ? 'right' : 'front';
     // walking up and down comes in its own file (tools/pack_walk.py) and may arrive
     // later or not at all: until then the pet walks with the side sprites
-    if (prefix === 'p') fetch(MONS_URL + name.replace('p', 'w')).then(async (r) => { if (r.ok) m.parse(new Uint8Array(await r.arrayBuffer())); }).catch(() => {});
+    // so do the other directions (pack_dirs.py) and the extra animations (pack_extra.py)
+    if (prefix === 'p') for (const k of ['w', 'd', 'x']) fetch(MONS_URL + name.replace('p', k)).then(async (r) => { if (r.ok) m.parse(new Uint8Array(await r.arrayBuffer())); }).catch(() => {});
     return m;
   }
 

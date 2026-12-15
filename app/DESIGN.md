@@ -785,6 +785,17 @@ moves the same way. Code: `js/motion.js`.
   110 px behind, and is simply put in place after a jump (travel, a joining scene). Tests run
   ten minutes with Snorlax, Pikachu and Rattata: the same events at the same times, never
   late, Snorlax slower and Rattata quicker than the shared pace.
+- **Eight directions** (approved, built 2026-12-14): walking diagonally uses the species' own
+  diagonal walk, and standing still any way but toward the camera uses its own animated
+  standing pose that way (before: a walking frame held still). From the PMD SpriteCollab
+  Walk and Idle sheets, packed by `tools/pack_dirs.py` into an optional `mons/dNNN.bin`
+  (`dsNNN.bin` shiny): 4 walks and 7 standing poses for all 151, about 47 KB a species and
+  colour, 14 MB in all; a phone only downloads the species it sees. Without the file (or an
+  older one) the game uses four directions as before; the firmware's files are not touched.
+  The direction is picked with 10 degrees of hysteresis so it does not flicker on a shallow
+  slant, and only when it agrees with the way the Pokemon was turned (one turned to face a
+  friend on its left is never drawn looking the way it walked before). Wild Pokemon that
+  wait for the companion turn to it diagonally too.
 - Ten watched minutes in the Forest Entrance, nobody tapping, 20 runs
   (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
   in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing

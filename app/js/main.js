@@ -13,7 +13,7 @@ import { ATTRS, TRAINED_BY, evolveLevel } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
-import { Playground, canPlay, heading } from './play.js';
+import { Playground, canPlay, heading, heading8 } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
 import { MINIGAMES } from './minigames.js';
 import { DRAW, GUARD_AT } from './trainui.js';
@@ -324,7 +324,7 @@ function petPet(p) {  // stroke or tap
 // a: { pose: {act, t, ...} | null, way }. Without a pose: `rest` (what it does by itself).
 function presOf(dex, m, a, now, rest) {
   if (!a.pose) return rest;
-  return present(dex, m, a.pose.act, a.pose.t || 0, { ...a.pose, now, way: a.pose.way || a.way });
+  return present(dex, m, a.pose.act, a.pose.t || 0, { ...a.pose, now, way: a.pose.way || a.way, way8: a.pose.way8 || a.way8 });
 }
 // draws it: the action, a frame held still, a hop shown lower than drawn, a small shift
 function drawPres(m, pr, x, y, s) {
@@ -334,7 +334,7 @@ function drawPres(m, pr, x, y, s) {
 // the way it went for a moment, then turns to the camera
 function restOf(dex, m, a, now) {
   if (a.pose && isWay(a.pose.act)) a.walked = now;
-  return now - (a.walked || 0) < 2500 ? stand(profileOf(dex), m, a.way, now) : { act: PMD_IDLE, t: now, loop: true };
+  return now - (a.walked || 0) < 2500 ? stand(profileOf(dex), m, a.way, now, a.way8) : { act: PMD_IDLE, t: now, loop: true };
 }
 
 function behNext(p, a, m, now) {
@@ -379,7 +379,8 @@ function stepActor(p, a, m, now) {
     const step = Math.min((32 * profileOf(p.speciesId).speed * dt) / 1000, d);  // strolling is only for show: each species at its own pace
     a.x += (dx / d) * step; a.y += (dy / d) * step;
     a.way = heading(dx, dy, a.way);
-    return walkAct(m, a.way, dx);
+    a.way8 = heading8(dx, dy, a.way8);
+    return walkAct(m, a.way, dx, a.way8);
   }
   return a.mode === 2 && m.has(a.act) ? a.act : PMD_IDLE;
 }
@@ -488,7 +489,7 @@ function renderPlace(now) {  // the habitat or the pasture
         : a.react && now < a.react.until && act === PMD_IDLE ? present(dex, m, a.react.kind, now - a.react.t0, { now, way: 'down', n: a.react.n })
           : walking ? { act, t: (now - a.t0) * G.stride, loop: true }
             : a.mode === 2 && act !== PMD_IDLE ? { act, t: now - a.t0, loop: false, lift: act === PMD_HOP ? G.lift : undefined }
-              : act === PMD_IDLE && now < (a.faceUntil || 0) ? stand(G, m, a.way, now)
+              : act === PMD_IDLE && now < (a.faceUntil || 0) ? stand(G, m, a.way, now, a.way8)
                 : { act, t: now - a.t0, loop: true };
     drawPres(m, pr, a.x, a.y, worldScale(m, far));
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
@@ -1635,9 +1636,9 @@ function followTrip(p, now) {
   if (ui.join) { shown.snap(a); shown.src = a; shown.plan = trek.goal || trek.spot; shown.real = { x: a.x, y: a.y }; }  // a scene places them itself
   else followTrek(shown, trek, RULES.explore, profileOf(p.speciesId).speed, dt);
   D.x = shown.pos.x; D.y = shown.pos.y;
-  if (shown.moving) { D.way = heading(shown.dir.dx, shown.dir.dy, D.way); D.pose = { act: D.way }; }
+  if (shown.moving) { D.way = heading(shown.dir.dx, shown.dir.dy, D.way); D.way8 = heading8(shown.dir.dx, shown.dir.dy, D.way8); D.pose = { act: D.way }; }
   else if (a.pose && isWay(a.pose.act)) D.pose = null;     // there already, the real one still on its way: it waits
-  else { D.pose = a.pose; if (!ui.join || a.pose) D.way = a.way; }
+  else { D.pose = a.pose; if (!ui.join || a.pose) { if (D.way !== a.way) D.way8 = a.way8; D.way = a.way; } }
   return D;
 }
 function tripSize(p) {  // the box of the companion's sprite out there: [width, height, scale]
@@ -1854,14 +1855,16 @@ function stepBefriend(p, now) {
     const wa = wayTo(j.from.a, j.to.a, a.way), wb = wayTo(j.from.b, j.to.b, mb.way);
     a.pose = Math.hypot(j.to.a.x - j.from.a.x, j.to.a.y - j.from.a.y) > 2 ? { act: wa } : null;
     mb.pose = Math.hypot(j.to.b.x - j.from.b.x, j.to.b.y - j.from.b.y) > 2 ? { act: wb } : null;
-    Object.assign(a, pa); Object.assign(mb, pb); if (a.pose) a.way = wa; if (mb.pose) mb.way = wb;
+    if (a.pose) { a.way = wa; a.way8 = heading8(pa.x - a.x, pa.y - a.y, a.way8); }
+    if (mb.pose) { mb.way = wb; mb.way8 = heading8(pb.x - mb.x, pb.y - mb.y, mb.way8); }
+    Object.assign(a, pa); Object.assign(mb, pb);
   } else if (t < B.leave) {  // face to face: each celebrates in its own way, the new friend a moment later
-    a.way = mb.x < a.x ? 'left' : 'right'; mb.way = a.x < mb.x ? 'left' : 'right';
+    a.way = a.way8 = mb.x < a.x ? 'left' : 'right'; mb.way = mb.way8 = a.x < mb.x ? 'left' : 'right';
     a.pose = { act: 'celebrate', t: t - B.together, way: a.way };
     mb.pose = { act: 'celebrate', t: t - B.together - 300, way: mb.way };
   } else {  // off to the pasture: it walks away toward the edge and fades
     const k = s.part(now, 'leave', 'end'), ex = exitPoint(j.to.b.x, j.to.b.y), d = Math.min(1, 90 / Math.max(1, Math.abs(ex.x - j.to.b.x)));
-    mb.way = ex.x < j.to.b.x ? 'left' : 'right';
+    mb.way = mb.way8 = ex.x < j.to.b.x ? 'left' : 'right';
     Object.assign(mb, lerpXY(j.to.b, ex, d * k)); mb.pose = { act: mb.way }; mb.fade = 1 - k;
     a.way = mb.x < a.x ? 'left' : 'right'; a.pose = { act: 'stand', way: a.way };
   }

@@ -17,7 +17,7 @@ const B = await import('../js/battle.js');
 export function sprites(dex) {
   const m = new PmdMon(), file = (pre) => new URL(`../mons/${pre}${String(dex).padStart(3, '0')}.bin`, import.meta.url);
   m.parse(new Uint8Array(readFileSync(file('p'))));
-  if (existsSync(file('w'))) m.parse(new Uint8Array(readFileSync(file('w'))));
+  for (const k of ['w', 'd', 'x']) if (existsSync(file(k))) m.parse(new Uint8Array(readFileSync(file(k))));
   return m;
 }
 const NOW = () => Math.floor(Date.now() / 1000);

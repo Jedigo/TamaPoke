@@ -28,11 +28,21 @@ export function heading(dx, dy, last) {
   const v = Math.abs(dy) * (last === 'up' || last === 'down' ? 1.25 : 0.8) > Math.abs(dx);
   return v ? (dy < 0 ? 'up' : 'down') : dx < 0 ? 'left' : 'right';
 }
+// The same in eight directions, for drawing only: 'down', 'downright', 'right', 'upright',
+// 'up', 'upleft', 'left', 'downleft'. It keeps the last one until the way is clearly
+// (10 degrees) past the edge between two, so it doesn't flicker on a shallow slant.
+export const WAYS8 = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
+export function heading8(dx, dy, last) {
+  if (!dx && !dy) return last || 'down';
+  const ang = Math.atan2(dy, dx), k = WAYS8.indexOf(last);
+  if (k >= 0) { const off = Math.abs(((ang - (k * Math.PI) / 4 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); if (off <= Math.PI / 8 + 0.175) return last; }
+  return WAYS8[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
+}
 // walk straight to t; true when there
 export function walk(a, t, speed, dt) {
   const d = dist(a, t), step = (speed * dt) / 1000;
   if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; return true; }
-  a.way = heading(t.x - a.x, t.y - a.y, a.way);
+  a.way = heading(t.x - a.x, t.y - a.y, a.way); a.way8 = heading8(t.x - a.x, t.y - a.y, a.way8);
   a.pose = { act: a.way };
   a.x += ((t.x - a.x) / d) * step; a.y += ((t.y - a.y) / d) * step;
   return false;

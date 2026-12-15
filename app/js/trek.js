@@ -15,7 +15,7 @@
 // mobs (the wild Pokemon one can see): id -> { id, dex, behavior, x, y, way, pose, home, hold, greeted, born }
 import { RULES } from './rules.js';
 import { AREAS, standAt, fieldOf } from './areas.js';
-import { walk } from './play.js';
+import { walk, heading8 } from './play.js';
 import { route } from './yardlife.js';
 import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
 import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
@@ -118,6 +118,7 @@ export class Trek {
     m.pose = null;
     if (now < m.hold) {  // it waits for the companion, facing it; what the two do together is named, not animated here
       m.way = Math.abs(a.x - m.x) > Math.abs(a.y - m.y) ? (a.x < m.x ? 'left' : 'right') : a.y < m.y ? 'up' : 'down';
+      m.way8 = heading8(a.x - m.x, a.y - m.y, m.way8);  // drawn turned toward it, diagonals too
       const doing = m.act && now < m.act.until;
       m.pose = { act: doing ? m.act.name : 'stand', t: doing ? now - m.act.t0 : 0, turn: 1, total: doing ? m.act.until - m.act.t0 : 0, toward: Math.sign(a.x - m.x) };
       return;

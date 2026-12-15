@@ -16,6 +16,7 @@
 // Snorlax stretches. Frames are never cut or deformed, only moved up or down as a whole.
 import {
   PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_EAT, PMD_POSE, PMD_HOP, PMD_NOD, PMD_BREATH, PMD_SIT,
+  PMD_WALKDR, PMD_WALKUR, PMD_WALKUL, PMD_WALKDL, PMD_IDLEDR, PMD_IDLER, PMD_IDLEUR, PMD_IDLEU, PMD_IDLEUL, PMD_IDLEL, PMD_IDLEDL,
 } from './sprites.js';
 
 //   speed    walking speed where walking is only for show (strolling in the habitat and pasture)
@@ -208,9 +209,16 @@ export const MEANINGS = ['idle', 'stand', 'investigate', 'discover', 'greet', 's
   'tired', 'rest', 'eat', 'wash', 'gesture'];
 const WALK = { left: PMD_WALKL, right: PMD_WALKR, up: PMD_WALKU, down: PMD_WALKD };
 export const isWay = (s) => s in WALK;
+// eight directions (dNNN.bin): way8 is drawn only when it agrees with the four-way `way`
+// (downleft agrees with left and down), so a Pokemon turned to face something by name
+// ('left') is never shown looking the way it walked before
+const WALK8 = { ...WALK, downright: PMD_WALKDR, upright: PMD_WALKUR, upleft: PMD_WALKUL, downleft: PMD_WALKDL };
+const STAND8 = { down: PMD_IDLE, downright: PMD_IDLEDR, right: PMD_IDLER, upright: PMD_IDLEUR, up: PMD_IDLEU, upleft: PMD_IDLEUL, left: PMD_IDLEL, downleft: PMD_IDLEDL };
+export const agrees = (way, way8) => !!way8 && (!way || way8 === way || way8.includes(way));
 
 // the walking sprite for a heading; without up/down sprites, the side ones
-export function walkAct(m, way, dx = 0) {
+export function walkAct(m, way, dx = 0, way8) {
+  if (agrees(way, way8) && m.has(WALK8[way8])) return WALK8[way8];
   if (m.has(WALK[way])) return WALK[way];
   const side = way === 'left' || dx < 0 ? PMD_WALKL : PMD_WALKR;
   return m.has(side) ? side : PMD_IDLE;
@@ -218,7 +226,10 @@ export function walkAct(m, way, dx = 0) {
 // Standing and looking one way. Toward the camera that is the idle animation. Any other
 // way there is no idle sprite: a walking frame held still (one that hovers or flies keeps
 // moving in place). Without that sprite: the idle animation.
-export function stand(G, m, way, now = 0) {
+export function stand(G, m, way, now = 0, way8) {
+  // its own standing pose that way, if it has one (eight directions)
+  const w8 = agrees(way, way8) ? way8 : way;
+  if (w8 && w8 !== 'down' && m.has(STAND8[w8])) return { act: STAND8[w8], t: now, loop: true };
   const act = way && way !== 'down' ? WALK[way] : undefined;
   if (act === undefined || !m.has(act)) return { act: PMD_IDLE, t: now, loop: true };
   return G.move === 'hover' || G.move === 'fly' ? { act, t: now * G.stride, loop: true } : { act, frame: 0 };
@@ -246,11 +257,11 @@ export const gestureMs = (m, act, hold = 3000) => lenOf(m, act) + (act === PMD_S
 // Returns { act, t, loop, frame?, lift?, dx?, dy?, done? }: the sprite action, where in it,
 // how much of a hop's height to show, and a small shift of the whole sprite.
 export function present(dex, m, meaning, t = 0, o = {}) {
-  const G = profileOf(dex), now = o.now ?? t, st = () => ({ ...stand(G, m, o.way, now), done: true });
+  const G = profileOf(dex), now = o.now ?? t, st = () => ({ ...stand(G, m, o.way, now, o.way8), done: true });
   const hop = (at = 0, min = 2) => (G.hop >= min ? once(m, PMD_HOP, t - at, { lift: G.lift }) : null);
   switch (meaning) {
     case 'left': case 'right': case 'up': case 'down':
-      return { act: walkAct(m, meaning, o.dx), t: now * G.stride, loop: true };
+      return { act: walkAct(m, meaning, o.dx, o.way8), t: now * G.stride, loop: true };
     case 'idle': return { act: PMD_IDLE, t: now, loop: true };
     case 'stand': case 'discover': case 'greet': case 'refuse': return st();
     // it looks at the thing. Facing the camera a nod reads as peering at it.

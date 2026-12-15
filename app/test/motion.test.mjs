@@ -150,16 +150,27 @@ test('scale: a species is drawn at one size whatever it does', () => {
 });
 test('facing: after walking it keeps looking that way; toward the camera it is the idle animation; floaters keep moving in place', () => {
   const blast = mon(9), gas = mon(92);
-  assert.deepEqual(stand(profileOf(9), blast, 'left'), { act: PMD_WALKL, frame: 0 });
-  assert.deepEqual(stand(profileOf(9), blast, 'up'), { act: PMD_WALKU, frame: 0 });
+  // with the eight-direction file: its own standing pose that way, animated (not a frozen walking frame)
+  assert.deepEqual(stand(profileOf(9), blast, 'left', 7), { act: S.PMD_IDLEL, t: 7, loop: true });
+  assert.deepEqual(stand(profileOf(9), blast, 'up', 7), { act: S.PMD_IDLEU, t: 7, loop: true });
+  assert.deepEqual(stand(profileOf(9), blast, 'left', 7, 'downleft'), { act: S.PMD_IDLEDL, t: 7, loop: true });
+  assert.deepEqual(stand(profileOf(9), blast, 'left', 7, 'upright'), { act: S.PMD_IDLEL, t: 7, loop: true }, 'a diagonal that does not agree with the way it was turned is not used');
+  assert.equal(walkAct(blast, 'right', 1, 'downright'), S.PMD_WALKDR); assert.equal(walkAct(blast, 'right', 1, 'upleft'), PMD_WALKR);
+  // without it (older files): four directions, a walking frame held still, as before
+  const four = { has: (a) => a <= PMD_WALKU, acts: blast.acts };
+  assert.deepEqual(stand(profileOf(9), four, 'left', 7, 'downleft'), { act: PMD_WALKL, frame: 0 });
+  assert.deepEqual(stand(profileOf(9), four, 'up'), { act: PMD_WALKU, frame: 0 });
+  assert.equal(walkAct(four, 'right', 1, 'downright'), PMD_WALKR);
   assert.deepEqual(stand(profileOf(9), blast, 'down', 7), { act: PMD_IDLE, t: 7, loop: true });
   assert.deepEqual(stand(profileOf(9), blast, undefined, 7), { act: PMD_IDLE, t: 7, loop: true });
   const hov = stand(profileOf(92), gas, 'right', 1000);
-  assert.equal(hov.act, PMD_WALKR); assert.equal(hov.loop, true); assert.equal(hov.frame, undefined);
+  assert.equal(hov.act, S.PMD_IDLER); assert.equal(hov.loop, true); assert.equal(hov.frame, undefined);  // its own floating pose that way
+  const hov4 = stand(profileOf(92), { has: (a) => a <= PMD_WALKU, acts: gas.acts }, 'right', 1000);
+  assert.equal(hov4.act, PMD_WALKR); assert.equal(hov4.loop, true); assert.equal(hov4.frame, undefined);  // four directions: the walk keeps running in place
   const noUp = { has: (a) => a === PMD_IDLE || a === PMD_WALKL || a === PMD_WALKR, acts: [] };
   assert.equal(stand(profileOf(9), noUp, 'up').act, PMD_IDLE); assert.equal(walkAct(noUp, 'up', -1), PMD_WALKL);
   // looking at a bush it stands below: its back to the camera, not a jump toward it
-  assert.deepEqual({ ...present(9, blast, 'investigate', 400, { way: 'up' }), done: undefined }, { act: PMD_WALKU, frame: 0, done: undefined });
+  assert.deepEqual({ ...present(9, blast, 'investigate', 400, { way: 'up', now: 9 }), done: undefined }, { act: S.PMD_IDLEU, t: 9, loop: true, done: undefined });
   // on an expedition the companion turns to a wild Pokemon it plays with, and that one turns to it
   const src2 = src('trek.js');
   assert.match(src2, /this\.a\.way = m\.x < this\.a\.x \? 'left' : 'right'/);
