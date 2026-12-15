@@ -774,11 +774,17 @@ moves the same way. Code: `js/motion.js`.
   hover keep that animation running in place); toward the camera = the idle animation.
 - **Needs**: the hurt animation is only for damage. A low Pokemon sits or sighs, strolls
   less and pauses longer. Eating without an eating sprite: the idle animation, no squash.
-- **Speed and the schedule**: the speed property changes strolling in the habitat and
-  pasture, where walking decides nothing. On an expedition every species walks at the same
-  speed, because there the walking IS the schedule (when things are found and met); only
-  stride, gestures and facing differ. Tests run the same expedition with three species and
-  compare every event and its time.
+- **Speed and the schedule** (option B, approved and built 2026-12-14): in the habitat and
+  pasture the speed property changes strolling, where walking decides nothing. On an
+  expedition the walking IS the schedule (when things are found and met), so the real
+  companion keeps the shared pace for every species and nothing about the expedition
+  changes. What is drawn walks the same paths at the species' own pace (`js/follow.js`): a
+  slow one (Snorlax, Slowpoke) walks slower and pauses less, catching up during the pause; a
+  quick one (Rattata, Ponyta) gets there first and waits a little longer. It always walks
+  just fast enough to be there 0.3 s before anything is found or met, never falls more than
+  110 px behind, and is simply put in place after a jump (travel, a joining scene). Tests run
+  ten minutes with Snorlax, Pikachu and Rattata: the same events at the same times, never
+  late, Snorlax slower and Rattata quicker than the shared pace.
 - Ten watched minutes in the Forest Entrance, nobody tapping, 20 runs
   (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
   in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing

@@ -42,6 +42,7 @@ import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
 import { Expressions, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
+import { Follower, followTrek } from './follow.js';
 import { Scene, CAPTURE, SHAKE_MS, BEFRIEND, GUEST, GUEST_YES, GUEST_NO, captureTap, meetSpots, wayTo, exitPoint } from './joinfx.js';
 
 window.addEventListener('resize', resize);
@@ -1621,6 +1622,24 @@ function openMeet(id) {
   if (!meet(game.world, id, nowEpoch())) return;
   ui.enc = { id, view: 'card' }; sfx('tap'); game.save();
 }
+// The companion as drawn out there: it walks the real one's paths at its species' own pace and
+// is always there before anything is found or met (follow.js). The real one (trek.a) keeps
+// the shared pace, so the schedule and everything that happens stay the same for every species.
+const shown = new Follower(), shownActor = { x: 0, y: 0, way: 'down', pose: null };
+let shownLast = 0;
+function followTrip(p, now) {
+  const a = trek.a, dt = Math.min(100, now - (shownLast || now));
+  shownLast = now;
+  const D = shownActor;
+  if (!a) return D;
+  if (ui.join) { shown.snap(a); shown.src = a; shown.plan = trek.goal || trek.spot; shown.real = { x: a.x, y: a.y }; }  // a scene places them itself
+  else followTrek(shown, trek, RULES.explore, profileOf(p.speciesId).speed, dt);
+  D.x = shown.pos.x; D.y = shown.pos.y;
+  if (shown.moving) { D.way = heading(shown.dir.dx, shown.dir.dy, D.way); D.pose = { act: D.way }; }
+  else if (a.pose && isWay(a.pose.act)) D.pose = null;     // there already, the real one still on its way: it waits
+  else { D.pose = a.pose; if (!ui.join || a.pose) D.way = a.way; }
+  return D;
+}
 function tripSize(p) {  // the box of the companion's sprite out there: [width, height, scale]
   const m = monOf(p), s = m ? worldScale(m, true) : 2, idle = m && m.acts[PMD_IDLE];
   return idle ? [idle.w * s, (idle.base || idle.h) * s, s] : [44, 48, s];
@@ -1668,7 +1687,7 @@ function renderTrip(now) {
   const t = game.world.trip, p = game.tripPet();
   if (!t || !p) { ui.home = ui.screen = 'world'; renderPlace(now); return; }
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
-  const A = AREAS[t.area], a = trek.a, at = nowEpoch();
+  const A = AREAS[t.area], a = followTrip(p, now), at = nowEpoch();
   g.drawImage(areaCanvas(t.area), 0, 0);
   areaAnim(t.area, g, now);
   // the things of the area and the companion, nearest last
