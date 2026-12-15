@@ -601,7 +601,7 @@ Measured (400 simulated hours per area, real rules):
   a pathway, now and then rustling grass. With all three areas found: three times that.
 - Pace to level 50 (§5b) is unchanged by this: it already counted 2 / 4 / 10 wild fights a day.
 
-## 8. Expressions: portraits instead of words (APPROVED 2026-12-14; slices 1-2 built)
+## 8. Expressions: portraits instead of words (APPROVED 2026-12-14; slices 1-2, 4-5 built)
 
 **Pokemon express themselves. The game provides factual information.**
 Pokemon no longer speak in sentences. What they feel is shown with an emotion portrait in a
@@ -671,8 +671,47 @@ Situation -> emotion + symbol, time shown (`EXPR`; PROVISIONAL):
   CURIOUS / TERRITORIAL label and the line that says what can be done stay.
 - Sounds: three soft ones (pleased, curious, let down), only for an answer to the player or
   a discovery, never for idle feelings; they follow the sound setting.
-- NOT BUILT YET: the pasture still uses the old text lines (slice 7); "hurt" and "joined"
-  are defined but nothing shows them yet (capture and recruitment scenes, slices 4-5).
+- NOT BUILT YET: the pasture still uses the old text lines (slice 7); "hurt" is defined but
+  nothing shows it yet.
+
+### 8c. Joining scenes (slices 4-5, built 2026-12-14; `js/joinfx.js`, drawing in `js/main.js`)
+
+Presentation only. The Pokemon is added and the save written BEFORE a scene starts (as
+before: `game.recruit`, `game.recruitGuest`). Nothing about joining changed: capture is
+still certain after a won fight if there is room, friendship rules are the same, a full
+team (6) still refuses, nobody is released. Closing the app during a scene keeps the
+Pokemon once; taps never add a second one.
+
+**Capture after a won fight** (CAPTURE on the result card), about 4 s to the card:
+the result card and the HP/charge bars go away; the area darkens around the beaten Pokemon;
+a ball (drawn in code, 12x12 pixels at 2x) flies from the companion in an arc; a flash; the
+Pokemon becomes a white silhouette and is drawn into the ball; the ball falls, bounces, shakes
+three times; a click and stars; a short jingle while the companion celebrates its own way
+(motion.js "celebrate"); then a card: its portrait (Joyous), CAPTURED!, name and level, "It is
+in the pasture", how many of 6, and, for two-type species, that the type is chosen next. The
+existing type chooser then opens by itself. Tapping: to the click, then to the card, then
+back to the area. The scene waits up to 3 s for sprites to load. The same scene plays from
+the "Take it along?" card that waits on the expedition screen after a reload.
+
+**Peaceful joining on an expedition** (YES, JOIN US on a wild friend's card), about 3.2 s,
+no ball: the two walk up to each other (each at most 60 px, they stop 44 px apart, nobody
+steps onto ground it can't stand on), face each other, both show Joyous portraits together,
+hearts rise between them, each celebrates in its own way (Snorlax stretches, Blastoise
+flexes, Pikachu poses or hops: motion.js), the factual toast "X joined! It is in the pasture.",
+then the new friend walks off toward the nearer edge and fades. A tap ends it at once.
+Exploring waits while it plays.
+
+**A friend that followed a tired companion home**: in the habitat it stands beside the
+companion (58 px away), it shows Joyous with a heart and the companion greets it; after
+1.5 s (or a tap) the existing yes/no card. YES: it is added and saved, a short celebration
+(portraits, hearts, toast), then it walks off toward the pasture side and fades (2.9 s).
+NOT NOW: it walks away the other way and fades (1.3 s). It takes no place on the team until
+YES. The rest of the report follows. Anywhere other than the habitat with the companion there
+(the pasture, a selected pet): the card alone, as before.
+
+**Sounds** (`js/audio.js`, PROVISIONAL, follow the sound setting): throw, opening, landing,
+each shake, the click, a capture jingle; a softer rounder jingle for peaceful joining.
+All times are PROVISIONAL, for playtesting.
 
 ## 9. Movement by species (APPROVED 2026-12-14; slice 3 built for 27 species)
 
@@ -725,7 +764,7 @@ moves the same way. Code: `js/motion.js`.
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
    Later: personalities
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
-6b. Expression and Animation V1: **slices 1-3 built 2026-12-14 (playtest checkpoint)**: portraits, bubbles in the habitat and on expeditions, movement for 27 species. Waiting for approval: capture scene, peaceful recruitment scene, the remaining species, the pasture and the other screens, polish
+6b. Expression and Animation V1: **slices 1-5 built 2026-12-14 (playtest checkpoint)**: portraits, bubbles in the habitat and on expeditions, movement for 27 species, the capture scene, peaceful joining scenes. Next (approved, waiting for playtest feedback): the remaining species, the pasture and the other screens, polish. Also approved for later: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
 7. Economy, items and habitat customization
 8. Catching, collection and legacy progression
 9. ESP32 device integration
