@@ -724,11 +724,22 @@ moves the same way. Code: `js/motion.js`.
   frames play), pause, roam, gesture (how often it shows one), move (walk / hover / fly /
   slither / crawl / burrow), hop (0 never, 1 to celebrate, 2 also when excited or idle),
   lift (how much of the jump's height is shown; 0 = feet on the ground), idleHop.
-- **Set so far (27)**: Bulbasaur, Charmander, Charizard, Squirtle, Blastoise, Caterpie,
-  Metapod, Butterfree, Weedle, Pidgey, Pidgeotto, Rattata, Ekans, Pikachu, Diglett,
-  Arcanine, Machamp, Geodude, Slowpoke, Magnemite, Gastly, Haunter, Onix, Gyarados, Lapras,
-  Eevee, Snorlax. Every other species: "steady", which never jumps. The rest of the 151 are
-  set only after the owner has looked at these (slice 6).
+- **All 151 species are set** (slice 6, 2026-12-14). The 27 looked at one by one at the first
+  checkpoint (Bulbasaur, Charmander, Charizard, Squirtle, Blastoise, Caterpie, Metapod,
+  Butterfree, Weedle, Pidgey, Pidgeotto, Rattata, Ekans, Pikachu, Diglett, Arcanine, Machamp,
+  Geodude, Slowpoke, Magnemite, Gastly, Haunter, Onix, Gyarados, Lapras, Eevee, Snorlax) are
+  unchanged. The other 124 were set from their body type and the sprites they have, and
+  conservatively: 123 species have no gestures of their own besides the Hop, and their Hop
+  frames are real jumps (checked for the odd bodies: blobs, shells, stars, eggs, fish,
+  jellyfish), so an unreviewed Hop is only ever a small jump to celebrate (hop 1, a few for
+  small lively ones also when excited), never a pose with the feet on the ground and never an
+  idle gesture. Heavy, huge, serpent-like and lazy bodies never jump (Venusaur, Golem,
+  Rhydon, Exeggutor, Kangaskhan, Tauros, Muk, the legendary birds...). Fliers keep flapping
+  when they stand (Zubat, Golbat, Beedrill, Venomoth, Aerodactyl, the three birds); slimes,
+  shells and cocoons crawl (Grimer, Muk, Ditto, Kakuna, Paras, Omanyte, Kabuto); floaters
+  drift (Koffing, Tentacool, Horsea, Goldeen, Porygon, Mew, Dragonair). Ten watched minutes
+  on an expedition: Golem, Grimer, Aerodactyl 0 jumps; Jigglypuff, Meowth, Mew about 6;
+  Magikarp flops about 10 times.
 - **Meanings, not animations**: the game says what an action means (investigate, greet,
   happy, celebrate, refuse, disappointed, tired, socialize, eat, rest, discover, wash); the
   species' profile picks what is shown: 1 a native animation that fits, 2 another of the

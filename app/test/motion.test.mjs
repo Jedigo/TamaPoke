@@ -16,9 +16,11 @@ const mons = new Map(), mon = (dex) => { if (!mons.has(dex)) mons.set(dex, sprit
 const src = (f) => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
 const NAMED = { 25: 'Pikachu', 9: 'Blastoise', 1: 'Bulbasaur', 6: 'Charizard', 143: 'Snorlax', 92: 'Gastly', 17: 'Pidgeotto', 23: 'Ekans' };
 
-test('profiles: presets plus overrides; about twenty species are set, the eight asked for among them; the rest get the calm default', () => {
+// the 27 looked at one by one at the first checkpoint (approved); the rest were set in slice 6
+const REVIEWED = [1, 4, 6, 7, 9, 10, 11, 12, 13, 16, 17, 19, 23, 25, 50, 59, 68, 74, 79, 81, 92, 93, 95, 130, 131, 133, 143];
+test('profiles: presets plus overrides for all 151 species, the eight asked for among them', () => {
   const set = Object.keys(MOTION).map(Number);
-  assert.ok(set.length >= 20 && set.length <= 30, `${set.length} species`);
+  assert.deepEqual(set.sort((a, b) => a - b), Array.from({ length: 151 }, (_, i) => i + 1));
   for (const dex of Object.keys(NAMED)) assert.ok(MOTION[dex], `${NAMED[dex]} is not set`);
   for (const [dex, [preset, own]] of Object.entries(MOTION)) {
     assert.ok(PRESETS[preset], `#${dex}: ${preset}`);
@@ -28,7 +30,6 @@ test('profiles: presets plus overrides; about twenty species are set, the eight 
     const G = profileOf(dex);
     assert.ok(G.speed >= 0.4 && G.speed <= 1.4 && G.stride >= 0.75 && G.stride <= 1.25 && G.pause >= 0.7 && G.pause <= 2.5 && G.gesture >= 0 && G.gesture <= 0.5, `#${dex}`);
     assert.ok([0, 1, 2].includes(G.hop) && G.lift >= 0 && G.lift <= 1 && ['walk', 'hover', 'fly', 'slither', 'crawl', 'burrow'].includes(G.move), `#${dex}`);
-    if (!MOTION[dex]) assert.deepEqual({ ...G, preset: undefined }, { ...PRESETS.steady, preset: undefined });
   }
   assert.equal(PRESETS.steady.hop, 0);  // the default never jumps
 });
@@ -76,17 +77,28 @@ test('every species, every meaning: a sprite it has, never the hurt animation, n
     }
   }
 });
-test('the default is conservative: a species nobody set never leaves the ground and never plays the hop', () => {
+test('the species set in slice 6 are conservative: no grounded hop poses, heavy bodies never jump, the default still never does', () => {
+  assert.equal(PRESETS.steady.hop, 0);
+  const never = ['heavy', 'lazy', 'serpent'];
   for (let dex = 1; dex <= 151; dex++) {
-    if (MOTION[dex]) continue;
-    const m = mon(dex);
-    for (const k of MEANINGS) for (let t = 0; t < 3600; t += 130) {
+    if (REVIEWED.includes(dex)) continue;
+    const G = profileOf(dex), m = mon(dex);
+    if (G.hop) assert.ok(G.lift > 0, `#${dex}: a hop with its feet on the ground was only ever approved after looking at it`);
+    assert.equal(G.idleHop, false, `#${dex}: no hop as an idle gesture without a review`);
+    if (never.includes(G.preset) && !G.hop) for (const k of MEANINGS) for (let t = 0; t < 3600; t += 130) {
       const p = present(dex, m, k, t, { way: 'right', now: t, n: 0, turn: 0, total: 3600, pick: t / 3600, sure: 1 });
       assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}`);
-      assert.equal(riseOf(m, { ...p, lift: p.lift }) > 0 && p.act === PMD_HOP, false);
     }
-    assert.ok(!gesturesOf(dex, m).includes(PMD_HOP));
+    if (G.hop === 1) for (const k of MEANINGS.filter((x) => x !== 'celebrate')) for (let t = 0; t < 3600; t += 130) {
+      const p = present(dex, m, k, t, { way: 'right', now: t, n: 0, turn: 0, total: 3600, pick: t / 3600, sure: 1 });
+      assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}: hop 1 is only to celebrate`);
+    }
   }
+  // huge bodies never leave the ground
+  for (const dex of [3, 31, 34, 75, 76, 103, 108, 111, 112, 115, 128, 144, 145, 146]) assert.equal(profileOf(dex).hop, 0, `#${dex}`);
+  // things that fly keep flapping when they stand; slime and shells crawl
+  for (const dex of [15, 41, 42, 49, 142, 144, 145, 146]) assert.equal(profileOf(dex).move, 'fly', `#${dex}`);
+  for (const dex of [14, 46, 88, 89, 132, 138, 139, 140]) assert.equal(profileOf(dex).move, 'crawl', `#${dex}`);
 });
 test('a hop is played once, to its end, with a pause after it; never looped', () => {
   const pika = mon(25), len = pika.acts[PMD_HOP].total;
