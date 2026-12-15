@@ -55,6 +55,7 @@ export class PmdMon {
     // walking up and down comes in its own file (tools/pack_walk.py) and may arrive
     // later or not at all: until then the pet walks with the side sprites
     // so do the other directions (pack_dirs.py) and the extra animations (pack_extra.py)
+    if (prefix === 'b') fetch(MONS_URL + name.replace('b', 'y')).then(async (r) => { if (r.ok) m.parse(new Uint8Array(await r.arrayBuffer())); }).catch(() => {});  // facing right: Charge, Faint
     if (prefix === 'p') for (const k of ['w', 'd', 'x']) fetch(MONS_URL + name.replace('p', k)).then(async (r) => { if (r.ok) m.parse(new Uint8Array(await r.arrayBuffer())); }).catch(() => {});
     return m;
   }

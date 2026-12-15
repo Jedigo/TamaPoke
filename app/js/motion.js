@@ -17,6 +17,8 @@
 import {
   PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_EAT, PMD_POSE, PMD_HOP, PMD_NOD, PMD_BREATH, PMD_SIT,
   PMD_WALKDR, PMD_WALKUR, PMD_WALKUL, PMD_WALKDL, PMD_IDLEDR, PMD_IDLER, PMD_IDLEUR, PMD_IDLEU, PMD_IDLEUL, PMD_IDLEL, PMD_IDLEDL,
+  PMD_CHARGE, PMD_ROTATE, PMD_WAKE, PMD_LAYING, PMD_LOOKUP, PMD_HOVER, PMD_FLAP, PMD_WITHDRAW, PMD_REARUP, PMD_TWIRL, PMD_DANCE,
+  PMD_LICK, PMD_TAILWHIP, PMD_SHAKE,
 } from './sprites.js';
 
 //   speed    walking speed where walking is only for show (strolling in the habitat and pasture)
@@ -206,7 +208,7 @@ export function profileOf(dex) {
 
 // what the game may ask for
 export const MEANINGS = ['idle', 'stand', 'investigate', 'discover', 'greet', 'socialize', 'happy', 'celebrate', 'refuse', 'disappointed',
-  'tired', 'rest', 'eat', 'wash', 'gesture'];
+  'tired', 'rest', 'eat', 'wash', 'gesture', 'warn', 'wake'];
 const WALK = { left: PMD_WALKL, right: PMD_WALKR, up: PMD_WALKU, down: PMD_WALKD };
 export const isWay = (s) => s in WALK;
 // eight directions (dNNN.bin): way8 is drawn only when it agrees with the four-way `way`
@@ -236,18 +238,21 @@ export function stand(G, m, way, now = 0, way8) {
 }
 const lenOf = (m, act) => (m.has(act) ? m.acts[act].total : 0);
 // a native animation played once from its start; null when it is over (or missing)
+// the species whose motion was reviewed and approved one by one (Expression V1)
+export const APPROVED = new Set([1, 4, 6, 7, 9, 10, 11, 12, 13, 16, 17, 19, 23, 25, 50, 59, 68, 74, 79, 81, 92, 93, 95, 130, 131, 133, 143]);
 const once = (m, act, t, extra) => (m.has(act) && t >= 0 && t < m.acts[act].total ? { act, t, loop: false, ...extra } : null);
 
 // the gestures a species can show in an idle moment (native animations it has)
 export function gesturesOf(dex, m, sad = false) {
   const G = profileOf(dex);
-  if (sad) return [PMD_SIT, PMD_BREATH].filter((a) => m.has(a));   // low: it sits down or sighs, nothing cheerful
-  const list = [PMD_NOD, PMD_BREATH, PMD_SIT, PMD_POSE].filter((a) => m.has(a));
+  if (sad) return [PMD_SIT, PMD_BREATH, ...(m.has(PMD_SIT) ? [] : [PMD_LAYING])].filter((a) => m.has(a));   // low: it sits, lies down or sighs, nothing cheerful
+  // its own gestures (xNNN.bin): a flap of the wings, a lick, a wag of the tail, a shake, hovering
+  const list = [PMD_NOD, PMD_BREATH, PMD_SIT, PMD_POSE, PMD_HOVER, PMD_FLAP, PMD_LICK, PMD_TAILWHIP, PMD_SHAKE].filter((a) => m.has(a));
   if ((G.hop >= 2 || G.idleHop) && m.has(PMD_HOP)) list.push(PMD_HOP);
   return list;
 }
 // how long a gesture is shown: once through; sitting down stays seated for a while
-export const gestureMs = (m, act, hold = 3000) => lenOf(m, act) + (act === PMD_SIT ? hold : 0);
+export const gestureMs = (m, act, hold = 3000) => lenOf(m, act) + (act === PMD_SIT || act === PMD_LAYING ? hold : 0);
 
 // What `dex` shows for a meaning. m: its sprites ({ has(act), acts[act].total }).
 //   t    ms since this action began (never wrapped: an animation is played, not looped)
@@ -263,9 +268,14 @@ export function present(dex, m, meaning, t = 0, o = {}) {
     case 'left': case 'right': case 'up': case 'down':
       return { act: walkAct(m, meaning, o.dx, o.way8), t: now * G.stride, loop: true };
     case 'idle': return { act: PMD_IDLE, t: now, loop: true };
-    case 'stand': case 'discover': case 'greet': case 'refuse': return st();
-    // it looks at the thing. Facing the camera a nod reads as peering at it.
-    case 'investigate': return ((!o.way || o.way === 'down') && once(m, PMD_NOD, t)) || st();
+    case 'stand': case 'discover': return st();
+    case 'greet': return once(m, PMD_TAILWHIP, t) || st();          // a wag of the tail, if that is its own
+    case 'refuse': return once(m, PMD_WITHDRAW, t) || st();         // shells pull back in
+    // a territorial one braces itself (Charge, every species): a moment, then it stands its ground
+    case 'warn': return (m.has(PMD_CHARGE) && t >= 0 && t < 1100 ? { act: PMD_CHARGE, t, loop: true } : null) || st();
+    case 'wake': return once(m, PMD_WAKE, t) || st();
+    // it looks at the thing. Facing the camera a nod reads as peering at it; below it, looking up.
+    case 'investigate': return ((!o.way || o.way === 'down') && once(m, PMD_NOD, t)) || (o.way === 'up' && m.has(PMD_LOOKUP) && t >= 0 ? { act: PMD_LOOKUP, t, loop: false } : null) || st();
     case 'disappointed': return once(m, PMD_BREATH, t) || st();
     case 'socialize': {
       // the two take turns, each with a pause after its own: a hop for the lively, a pose or
@@ -282,13 +292,22 @@ export function present(dex, m, meaning, t = 0, o = {}) {
     // pleased with something (a toy, a stroke): lively ones hop every other time, others
     // pose if they can; the rest show it with their face only
     case 'happy': return ((o.n | 0) % 2 === 0 && hop()) || once(m, PMD_POSE, t) || st();
-    case 'celebrate': return once(m, PMD_POSE, t) || hop(0, 1) || st();
-    case 'tired': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : once(m, PMD_BREATH, t) || st();
-    case 'rest': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : st();
+    // its own way: a pose, a dance, a twirl, rearing up, its hop, else a turn on the spot
+    // (the 27 reviewed in Expression V1 keep the celebration that was approved for them)
+    case 'celebrate': {
+      if (APPROVED.has(dex)) return once(m, PMD_POSE, t) || hop(0, 1) || st();
+      return once(m, PMD_POSE, t) || once(m, PMD_DANCE, t) || once(m, PMD_TWIRL, t) || once(m, PMD_REARUP, t) || hop(0, 1) || once(m, PMD_ROTATE, t) || st();
+    }
+    case 'tired': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : once(m, PMD_BREATH, t) || st();
+    case 'rest': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : st();
     // eating: its own eating animation, or it just dips its head a pixel at every bite
     case 'eat': return m.has(PMD_EAT) ? { act: PMD_EAT, t: now, loop: true } : { act: PMD_IDLE, t: now, loop: true, dy: Math.sin((now * Math.PI) / 420) ** 2 > 0.75 ? 1 : 0 };
     // washing: it stands in the water and shakes itself a little now and then
-    case 'wash': { const k = t % 1300; return { act: PMD_IDLE, t: now, loop: true, dx: k < 420 ? Math.round(1.5 * Math.sin((k / 70) * Math.PI)) : 0 }; }
+    case 'wash': {
+      const k = t % 1300;
+      if (m.has(PMD_SHAKE) && k < m.acts[PMD_SHAKE].total) return { act: PMD_SHAKE, t: k, loop: false };  // shakes the water off, its own way
+      return { act: PMD_IDLE, t: now, loop: true, dx: k < 420 ? Math.round(1.5 * Math.sin((k / 70) * Math.PI)) : 0 };
+    }
     case 'gesture': {
       // asked for at about every other pause: how often it really shows one is the species' own
       if (!o.sure && ((o.pick || 0) * 7.919) % 1 >= G.gesture * 2) return st();

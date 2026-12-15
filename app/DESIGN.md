@@ -796,6 +796,20 @@ moves the same way. Code: `js/motion.js`.
   slant, and only when it agrees with the way the Pokemon was turned (one turned to face a
   friend on its left is never drawn looking the way it walked before). Wild Pokemon that
   wait for the companion turn to it diagonally too.
+- **More native animations** (approved, built 2026-12-14), each used only where the species
+  has it in its own sprites, otherwise everything stays as before. Facing the camera they
+  come in an optional `mons/xNNN.bin` (`tools/pack_extra.py`), and facing right for fights
+  in `mons/yNNN.bin` (`tools/pack_battle_extra.py`):
+  - Charge (all 151): a territorial wild Pokemon braces itself for about a second when the
+    companion comes close, then stands its ground; in fights, a charged move's wind-up.
+  - Rotate (all 151): celebrating, as the last choice, after its own pose, dance, twirl,
+    rearing up or its hop. The 27 reviewed species keep their approved celebration.
+  - Faint (29 species): losing a fight, and lying there while the ball is thrown at it.
+  - Wake (29): getting up after sleeping. Laying (29): tired or low, if it has no sitting
+    pose. LookUp (29): looking at a bush from below it, held for the whole look.
+  - Species gestures, joining the idle gestures: Hover, FlapAround, Lick, TailWhip, Shake.
+    TailWhip also greets a friend, Shake also shakes off the water after a bath, Withdraw
+    (shells) refuses, Dance, Twirl and RearUp celebrate.
 - Ten watched minutes in the Forest Entrance, nobody tapping, 20 runs
   (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
   in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing

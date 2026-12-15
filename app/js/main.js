@@ -21,7 +21,7 @@ import { RULES } from './rules.js';
 import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS, matchup } from './battle.js';
 import {
-  PmdMon, Thumbs, drawPmd, pmdScale, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP, PMD_NOD,
+  PMD_CHARGE, PMD_FAINT, PmdMon, Thumbs, drawPmd, pmdScale, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP, PMD_NOD,
 } from './sprites.js';
 import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs } from './motion.js';
 import { YardLife } from './yardlife.js';
@@ -357,6 +357,8 @@ function behNext(p, a, m, now) {
 function stepActor(p, a, m, now) {
   if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now);  // what it feels, now and then (the habitat and the pasture alike)
   if (p.isEgg() || !m) return PMD_IDLE;
+  if (a.slept && !p.sleeping) a.react = { kind: 'wake', t0: now, until: now + 1400 };  // it gets up (its own Wake, if it has one)
+  a.slept = p.sleeping;
   const mood = p.mood();
   if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
   if (mood === MOOD_EATING) {  // stands still and eats (drawn by its "eat" presentation)
@@ -1063,6 +1065,7 @@ function renderBattle(now) {
     const go = te - time.start, run = HIT_AT - time.start;  // contact attacks run in, the others stay put
     const lunge = go > 0 && go < run ? Math.sin((go / run) * Math.PI) * (CONTACT.has(move.fx) ? (move.kind === 'charged' ? 74 : 46) : 8) : 0;
     if (go > 0) pose[a] = { act: PMD_ATTACK, dx: dir[0] * lunge, dy: dir[1] * lunge, t: go, loop: false };
+    else if (move.kind === 'charged') pose[a] = { act: PMD_CHARGE, dx: 0, dy: 0, t: te, loop: true };  // it braces itself while the power gathers
     if (move.kind === 'charged' && !bt[`chg${idx}`]) { bt[`chg${idx}`] = 1; sfx('bt_charge'); }
     if (te >= HIT_AT) {
       const k = te - HIT_AT;
@@ -1077,7 +1080,8 @@ function renderBattle(now) {
     const k = bt.clock - bt.endAt, w = bt.won ? 0 : 1;
     const mw = w ? mFoe : mMe, cel = mw ? present(dexOf(w), mw, 'celebrate', k, { now, way: 'down' }) : { act: PMD_IDLE, t: now, loop: true };
     pose[w] = { act: cel.act, dx: cel.dx || 0, dy: 0, t: cel.t, loop: !!cel.loop, lift: cel.lift };
-    pose[1 - w] = { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
+    const ml = w ? mMe : mFoe;  // the loser: it faints, if that is one of its own animations; else as before
+    pose[1 - w] = ml && ml.has(PMD_FAINT) ? { act: PMD_FAINT, dx: 0, dy: 0, t: k, loop: false } : { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
   }
   // battle sprites face right: mine as-is, the opponent mirrored to face left
   const draw = (m, pos, at, s, mirror) => {
@@ -1261,14 +1265,14 @@ function renderCapture(now) {
   // the beaten one: as the fight left it, then a white silhouette drawn into the ball
   if (mFoe && t < M.flash) {
     g.save(); g.translate(BT_FOE.x, 0); if (mFoe.facing === 'right') g.scale(-1, 1);
-    drawPmd(g, mFoe, mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, 0, BT_FOE.y, 9999, false, false, 3);
+    drawPmd(g, mFoe, mFoe.has(PMD_FAINT) ? PMD_FAINT : mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, 0, BT_FOE.y, 9999, false, false, 3);
     g.restore();
   } else if (mFoe && t < M.pulled) {
     const k = s.part(now, 'flash', 'pulled'), e = k * k, cy = BT_FOE.y - idleH(mFoe) / 2;
     g.save();
     g.translate(BT_FOE.x + (hover.x - BT_FOE.x) * e, cy + (hover.y - cy) * e); g.scale(1 - e * 0.92, 1 - e * 0.92); g.translate(-BT_FOE.x, -cy);
     g.globalAlpha = 1 - Math.max(0, k - 0.8) * 5;
-    drawWhite(mFoe, mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, BT_FOE.x, BT_FOE.y, 3, mFoe.facing === 'right');
+    drawWhite(mFoe, mFoe.has(PMD_FAINT) ? PMD_FAINT : mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, BT_FOE.x, BT_FOE.y, 3, mFoe.facing === 'right');
     g.restore();
   }
   // the companion: watches, then celebrates in its own way (motion.js)
@@ -1658,6 +1662,9 @@ function drawMob(mb, now) {
   fillEllipse(mb.x, mb.y, 14, 4.5, 'rgba(0,0,0,0.22)');
   if (!m) return;
   const s = worldScale(m, true), idle = m.acts[PMD_IDLE], top = mb.y - (idle ? (idle.base || idle.h) * s : 40) - 6;
+  const warns = mb.behavior === 'territorial' && near < 85 && !mb.pose;
+  if (warns && !mb.warnT0) mb.warnT0 = now; else if (!warns) mb.warnT0 = 0;
+  if (warns) mb.pose = { act: 'warn', t: now - mb.warnT0, way: mb.way };  // it braces itself (Charge), then stands its ground
   g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600) * (mb.fade ?? 1);
   drawPres(m, presOf(mb.dex, m, mb, now, restOf(mb.dex, m, mb, now)), mb.x, mb.y, s);
   g.restore();

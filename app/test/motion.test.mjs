@@ -4,7 +4,7 @@ import './env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const { PRESETS, MOTION, MEANINGS, profileOf, present, stand, gesturesOf, gestureMs, riseOf, walkAct } = await import('../js/motion.js');
+const { PRESETS, MOTION, MEANINGS, profileOf, present, stand, gesturesOf, gestureMs, riseOf, walkAct, APPROVED } = await import('../js/motion.js');
 const S = await import('../js/sprites.js');
 const { PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKU, PMD_WALKD, PMD_HURT, PMD_HOP, PMD_POSE, PMD_NOD, PMD_SIT, PMD_BREATH, PMD_EAT, PMD_ATTACK, PMD_SLEEP } = S;
 const { sprites, watch, measure } = await import('../tools/motion.mjs');
@@ -99,6 +99,33 @@ test('the species set in slice 6 are conservative: no grounded hop poses, heavy 
   // things that fly keep flapping when they stand; slime and shells crawl
   for (const dex of [15, 41, 42, 49, 142, 144, 145, 146]) assert.equal(profileOf(dex).move, 'fly', `#${dex}`);
   for (const dex of [14, 46, 88, 89, 132, 138, 139, 140]) assert.equal(profileOf(dex).move, 'crawl', `#${dex}`);
+});
+test('the extra native animations: each meaning uses one only where the species has it', () => {
+  const fake = (acts) => ({ has: (a) => a === PMD_IDLE || acts.includes(a), acts: Object.fromEntries([PMD_IDLE, ...acts].map((a) => [a, { total: 600, w: 32, h: 32 }])) });
+  const none = fake([]);
+  // a territorial one braces itself: Charge for a moment, then it stands its ground
+  assert.equal(present(150, fake([S.PMD_CHARGE]), 'warn', 300).act, S.PMD_CHARGE);
+  assert.equal(present(150, fake([S.PMD_CHARGE]), 'warn', 1500).act, PMD_IDLE);
+  assert.equal(present(150, none, 'warn', 300).act, PMD_IDLE);
+  // celebrating: its own pose first, then a dance, then a hop where allowed, a turn on the spot last
+  assert.equal(present(150, fake([S.PMD_ROTATE, S.PMD_DANCE]), 'celebrate', 100).act, S.PMD_DANCE);
+  assert.equal(present(150, fake([S.PMD_ROTATE]), 'celebrate', 100).act, S.PMD_ROTATE);
+  assert.equal(present(9, fake([S.PMD_ROTATE, PMD_HOP]), 'celebrate', 100).act, PMD_HOP, 'Blastoise keeps its approved flex');
+  assert.equal(present(143, fake([S.PMD_TWIRL, S.PMD_ROTATE]), 'celebrate', 100).act, PMD_IDLE, 'a reviewed species keeps its approved celebration');
+  assert.deepEqual([...APPROVED].sort((a, b) => a - b), REVIEWED);
+  // waking up, lying down when tired, looking up from below a bush, shaking the water off, a wag to greet, shells pull in
+  assert.equal(present(150, fake([S.PMD_WAKE]), 'wake', 100).act, S.PMD_WAKE);
+  assert.equal(present(150, fake([S.PMD_LAYING]), 'tired', 100).act, S.PMD_LAYING);
+  assert.equal(present(150, fake([S.PMD_LAYING, PMD_SIT]), 'tired', 100).act, PMD_SIT);
+  const look = present(150, fake([S.PMD_LOOKUP]), 'investigate', 900, { way: 'up' });
+  assert.equal(look.act, S.PMD_LOOKUP); assert.equal(look.loop, false, 'held at its end for the whole look');
+  assert.equal(present(150, fake([S.PMD_SHAKE]), 'wash', 100).act, S.PMD_SHAKE);
+  assert.equal(present(150, fake([S.PMD_TAILWHIP]), 'greet', 100).act, S.PMD_TAILWHIP);
+  assert.equal(present(150, fake([S.PMD_WITHDRAW]), 'refuse', 100).act, S.PMD_WITHDRAW);
+  // its own gestures join the idle ones; a low one may lie down, nothing cheerful
+  assert.ok(gesturesOf(150, fake([S.PMD_FLAP, S.PMD_LICK])).includes(S.PMD_FLAP));
+  assert.deepEqual(gesturesOf(150, fake([S.PMD_LAYING, S.PMD_FLAP]), true), [S.PMD_LAYING]);
+  for (const k of ['warn', 'wake', 'celebrate', 'tired', 'greet', 'refuse']) assert.equal(present(150, none, k, 100, { way: 'down', now: 5 }).act, PMD_IDLE, k);
 });
 test('a hop is played once, to its end, with a pause after it; never looped', () => {
   const pika = mon(25), len = pika.acts[PMD_HOP].total;
