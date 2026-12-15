@@ -144,6 +144,9 @@ test('Pokemon do not talk: no sentence is left where the habitat and the expedit
   // the game still tells facts in words
   for (const s of ['found ${itemPhrase', 'A path to the', 'A wild ${DEX[e.dex].name}!', 'No berries here yet', 'wants to join you!', "'FRIENDLY'", "'CURIOUS'", "'TERRITORIAL'", 'Only a fight wins it over.', 'joined! It is in the pasture.', 'You have ${max - room} of ${max} Pokemon'])
     assert.ok(src.includes(s), `${s} is gone`);
-  // the habitat no longer picks a line: only the pasture still does, until its own pass
-  assert.match(src, /if \(a\.scene !== PASTURE\) \{[^\n]*expr\.feel/);
+  // nowhere picks a line any more: the pasture shows feelings the same way (slice 7)
+  for (const s of ['chatter', "'La la la~'", "'Play with me!'", "'I feel strange!'", 'a.say', 'nextSay', "'THANKS! Farewell'"]) assert.ok(!src.includes(s), `${s} is still there`);
+  assert.ok(!/STR\.(FAREWELL|GOODBYE)\b/.test(src), 'a ceremony still speaks');
+  assert.ok(!readFileSync(new URL('../js/gfx.js', import.meta.url), 'utf8').includes('export function bubble'), 'the speech bubble is gone');
+  assert.match(src, /if \(!held\(p\) && !a\.pose && !p\.eating\(\)\) expr\.feel/);
 });

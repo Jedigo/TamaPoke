@@ -460,7 +460,7 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   await ev(`(()=>{const {game,actors,expr}=__tp,p=game.companion,a=actors.get(p.uid);Object.assign(p,{speciesId:25,sleeping:false,fullness:10,hygiene:80,energy:80,joy:80});a.mode=0;a.until=Date.now()+60000;a.x=233;a.y=260;expr.feelAt.clear()})()`);
   await until(`!!${shown(me)}`, 8000);
   assert.deepEqual(await ev(shown(me)), ['hungry', false], 'a need: a thought bubble with its portrait');
-  assert.equal(await ev(`__tp.actors.get(__tp.game.companion.uid).say`), '', 'no words');
+  assert.equal(await ev(`'say' in __tp.actors.get(__tp.game.companion.uid)`), false, 'no words');
   await until(`[...__tp.faceCache.values()].some((f)=>f&&f.loaded&&f.has('Worried'))`);   // its portraits came with its sprites
   // the bubble is on the screen: white pixels above its head that are not there without it
   const white = `(()=>{const c=document.getElementById('screen'),k=c.width/466,d=c.getContext('2d').getImageData(200*k|0,140*k|0,66*k|0,70*k|0).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>245&&d[i+1]>245&&d[i+2]>245)n++;return n})()`;
@@ -491,6 +491,24 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   await ev(`(()=>{__tp.expr.show(${me},'discover',Date.now());__tp.ui.screen='apps'})()`); await sleep(200); assert.equal(await ev('__tp.expr.list.length'), 0);
   await ev(`(()=>{__tp.game.endTrip('home');__tp.goTo('world');__tp.game.dismissReport&&__tp.game.world.report&&__tp.game.dismissReport()})()`);
 });
+test('pasture: no words; a petted Pokemon shows a face, and two that meet to play show theirs together', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`__tp.goTo('pasture')`); await sleep(600);
+  const uid = await ev(`__tp.game.pasture.find((p)=>!p.isEgg()&&!p.sleeping)?.uid`);
+  assert.ok(uid, 'somebody awake in the pasture');
+  await ev(`(()=>{const p=__tp.game.pets.find((q)=>q.uid===${'${uid}'});p.sleeping=false;const a=__tp.actors.get(p.uid);a.mode=0;a.tx=a.x;a.ty=a.y;a.until=Date.now()+60000})()`.replace('${uid}', uid));
+  const [x, y] = await ev(`(()=>{const a=__tp.actors.get(${uid});return [a.x,a.y-20]})()`);
+  await tap(x, y); await tap(x, y);
+  assert.ok(['petted', 'liked'].includes(await ev(`__tp.expr.of('p${uid}',Date.now())?.kind`)), 'a face, in the pasture too');
+  // two meet to play: both faces at once (the pasture's play, play.js)
+  const two = await ev(`__tp.game.pasture.filter((p)=>!p.isEgg()).slice(0,2).map((p)=>p.uid)`);
+  if (two.length === 2) {
+    await ev(`(()=>{const e=__tp.expr,n=Date.now();e.clear();e.show('p${two[0]}','greet',n,{with:'p${two[1]}'});e.show('p${two[1]}','friendly',n,{with:'p${two[0]}'})})()`);
+    assert.equal(await ev(`__tp.expr.active(Date.now()).filter((x)=>!x.small).length`), 2);
+  }
+  assert.equal(await ev(`[...__tp.actors.values()].some((a)=>'say' in a)`), false, 'nobody keeps a line to say');
+});
+
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');

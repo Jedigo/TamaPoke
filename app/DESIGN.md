@@ -671,8 +671,19 @@ Situation -> emotion + symbol, time shown (`EXPR`; PROVISIONAL):
   CURIOUS / TERRITORIAL label and the line that says what can be done stay.
 - Sounds: three soft ones (pleased, curious, let down), only for an answer to the player or
   a discovery, never for idle feelings; they follow the sound setting.
-- NOT BUILT YET: the pasture still uses the old text lines (slice 7); "hurt" is defined but
-  nothing shows it yet.
+- **The pasture and the other screens (slice 7, 2026-12-14)**: no Pokemon says anything
+  anywhere any more. The pasture shows feelings the same way as the habitat (needs, content,
+  petting), two friends that meet to play show Happy and Happy-or-heart together, and both
+  show Joyous when they finish playing. A favourite berry shows Joyous with a heart (the
+  floating hearts stay for when no portrait can be shown), a finished bath Happy.
+  Ceremonies: the captions are facts ("It leaves, happy", "It ran away...", "It waves
+  goodbye") with its portrait beside it (Joyous, Sad, Happy) instead of "THANKS! Farewell"
+  and "Bye! Waving goodbye...". The old chatter lines and the speech bubble are removed.
+  Fights: a dodge is a hop only for species whose profile allows one (at its lift), else a
+  sidestep on the ground (Blastoise, Onix, Snorlax...); the winner celebrates its own way
+  (motion.js) instead of looping the Pose animation. Training already used only walking,
+  idle and hurt.
+- "hurt" is defined but nothing shows it yet.
 
 ### 8c. Joining scenes (slices 4-5, built 2026-12-14; `js/joinfx.js`, drawing in `js/main.js`)
 

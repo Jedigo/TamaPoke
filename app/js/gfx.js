@@ -86,12 +86,3 @@ export function drawPixels(c, x, y, w, h) {
   g.drawImage(c, Math.round(x * k) / k, Math.round(y * k) / k, Math.round(w * k) / k, Math.round(h * k) / k);
 }
 
-// speech bubble with a tail pointing down at (x, y)
-export function bubble(s, x, y, n = 1.6) {
-  const w = textW(s, n) + 14, h = 8.5 * n + 10;
-  const bx = Math.max(30, Math.min(W - 30 - w, x - w / 2)), by = y - h - 8;
-  fillRound(bx, by, w, h, 8, '#ffffff');
-  fillTri(x - 5, by + h - 1, x + 5, by + h - 1, x, by + h + 7, '#ffffff');
-  strokeRound(bx, by, w, h, 8, 'rgba(42,42,54,0.6)', 1.5);
-  text(s, bx + 7, by + 5, n, '#2a2a36');
-}

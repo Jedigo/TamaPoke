@@ -30,7 +30,7 @@ import {
 } from './scenes.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
-  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, bubble, drawPixels,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, drawPixels,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
@@ -231,7 +231,7 @@ function actorOf(p) {
   const sc = sceneOf(p);
   if (!a || a.scene !== sc) {  // new, or it just moved between the habitat and the pasture
     const [x, y] = openSpot(sc, neighbors(p, sc), RULES.pasture.minGap);
-    a = { scene: sc, x, y, tx: x, ty: y, mode: 0, act: PMD_IDLE, t0: millis(), until: 0, walkLast: 0, say: '', sayUntil: 0, nextSay: millis() + 3000 + rand(sc === PASTURE ? 25000 : 8000), poops: [] };
+    a = { scene: sc, x, y, tx: x, ty: y, mode: 0, act: PMD_IDLE, t0: millis(), until: 0, walkLast: 0, poops: [] };
     actors.set(p.uid, a);
   }
   // poop piles live next to their owner (the pasture has none)
@@ -270,7 +270,6 @@ function updatePlay(now) {
   const sc = currentScene(), dt = now - playLast;
   playLast = now;
   if (sc !== playScene) { playground.clear(); playScene = sc; }
-  const say = (p, s) => { const a = actors.get(p.uid); if (a) { a.say = s; a.sayUntil = now + 1800; a.nextSay = now + 15000; } };
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
   // places that aren't on screen are paused
   if (watching('world') && game.companion && !game.companion.away && !joining()) {
@@ -285,7 +284,9 @@ function updatePlay(now) {
       return;
     }
     for (const e of meadow.update(pets, yard, PASTURE_FIELD, now, dt)) {
-      if (e.kind === 'met') say(e.a, 'Play with me!'); else { settle(e.a); settle(e.b); }
+      // two friends meet and then play: they show it in their faces, both at once
+      const A = pk(e.a), B = pk(e.b);
+      if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); }
     }
     yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && ui.sel !== uid);
   }
@@ -312,7 +313,7 @@ const beingPetted = (p, now) => { const e = expr.of(pk(p), now); return !!e && (
 function petPet(p) {  // stroke or tap
   if (p.sleeping) return;
   const joy = p.caress(), now = millis();
-  if (!inPasture(p) && !beingPetted(p, now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
+  if (!beingPetted(p, now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
   const a = actorOf(p);
   // pleased: what that looks like depends on the species (motion.js); most just stand and show it in their face
   if (!a.pose && !(a.react && now < a.react.until)) a.react = { kind: 'happy', t0: now, until: now + 1100, n: (a.pets = (a.pets || 0) + 1) };
@@ -352,24 +353,8 @@ function behNext(p, a, m, now) {
   a.mode = 0; a.until = now + (2000 + rand(4000)) * G.pause * (low ? 1.4 : 1);
 }
 
-function chatter(p) {  // what a pet says on its own (no AI: picked from its state)
-  if (p.isEgg()) return ['...', '*wobble*'][rand(2)];
-  if (p.sleeping) return 'Zzz...';
-  if (p.fullness < 25) return ['Hungry...', 'Food?', 'My tummy...'][rand(3)];
-  if (p.hygiene < 25) return ['Itchy!', 'I need a bath'][rand(2)];
-  if (p.energy < 25) return ['So sleepy...', '*yawn*'][rand(2)];
-  if (p.joy < 25) return ['Bored...', 'Play with me?'][rand(2)];
-  if (p.wantEvolveButton()) return 'I feel strange!';
-  const others = here().filter((q) => q !== p && !q.isEgg());
-  if (others.length && rand(3) === 0) return `Hi ${petName(others[rand(others.length)])}!`;
-  return ['La la la~', 'What a day!', 'Hehe', '♪', 'Hello!', 'Nice spot!', ':)'][rand(7)];
-}
-
 function stepActor(p, a, m, now) {
-  if (a.scene !== PASTURE) { if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now); }  // the habitat: what it feels, now and then
-  else if (now > a.nextSay && !p.sleeping) {  // the pasture still talks (its turn comes with the pasture's own pass)
-    a.say = chatter(p); a.sayUntil = now + 2600; a.nextSay = now + 30000 + rand(45000);
-  }
+  if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now);  // what it feels, now and then (the habitat and the pasture alike)
   if (p.isEgg() || !m) return PMD_IDLE;
   const mood = p.mood();
   if (mood === MOOD_SLEEPING && m.has(PMD_SLEEP)) { a.mode = 0; return PMD_SLEEP; }
@@ -521,15 +506,14 @@ function renderPlace(now) {  // the habitat or the pasture
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far) : far ? 48 : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
     const alert = !far && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
-    if (!far && !p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the clock, its name tag and its buttons
-      const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m) * 0.7 : 50, blocked = [...HUD_HOME];
-      if (p.uid === ui.sel) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
+    if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the clock, its name tag and its buttons
+      const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];
+      if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
       if (drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: bw }, now, blocked)) continue;
     }
     if (p.uid === ui.sel) continue;  // its name tag is there
     if (p.overweight()) { const wx = a.x - 22, wy = a.y + 6; fillCircle(wx, wy, 10, 'rgba(42,42,54,0.8)'); drawWeight(wx, wy); }
-    if (far && timeLeft(a.sayUntil)) bubble(a.say, a.x, top);
-    else if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
+    if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
   }
 
   if (!far && ui.join && ui.join.kind === 'guest') {
@@ -565,6 +549,7 @@ function renderPlace(now) {  // the habitat or the pasture
 
 // parts of the screen a bubble must not cover: the clock and what is under it
 const HUD_HOME = [{ x: CX - 74, y: 14, w: 148, h: 56 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
+const HUD_PASTURE = [...HUD_HOME, { x: FEEDER.x - FEEDER.w / 2 - 4, y: FEEDER.y - FEEDER.h / 2 - 4, w: FEEDER.w + 8, h: FEEDER.h + 8 }];
 const HUD_TRIP = [{ x: CX - 74, y: 14, w: 148, h: 32 }, { x: CX - 108, y: 44, w: 216, h: 48 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
 
 // ---- dock (nothing selected)
@@ -738,8 +723,10 @@ function drawCare(p, now) {
 }
 function careTap(p, i) {
   if (ui.feeding) {
+    const before = p.heartUntil;
     if (i === 3) p.feedCandy(); else p.feedBerry(i);
     actorOf(p).snack = FOODS[i];
+    if (p.heartUntil !== before && expr.show(pk(p), 'fed', millis())) sfx('ex_pos');  // its favourite berry: it shows it
     sfx('eat'); return;  // stays open: one tap, one snack
   }
   if (p.sleeping && i !== 2) { toast('It is sleeping'); sfx('deny'); return; }
@@ -817,6 +804,7 @@ function drawBath(now) {
     ui.bath = null;
     if (p) {
       p.clean();
+      expr.show(pk(p), 'liked', now);  // clean again: pleased
       const a = actorOf(p), m = monOf(p);
       if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
     }
@@ -842,7 +830,9 @@ function renderCeremony(p, now) {
   g.drawImage(sceneCanvas(sceneOf(p)), 0, 0);
   const m = monOf(p), t = p.ceremonyT(), y = 300;
   const d = DEX[p.speciesId];
-  const msg = p.ceremony === CER_FAREWELL ? STR.FAREWELL : p.ceremony === CER_RUNAWAY ? STR.RUNAWAY : STR.GOODBYE;
+  // what happened, told by the game (the Pokemon itself says nothing: it shows it in its face)
+  const msg = p.ceremony === CER_FAREWELL ? 'It leaves, happy' : p.ceremony === CER_RUNAWAY ? STR.RUNAWAY : 'It waves goodbye';
+  const feel = p.ceremony === CER_FAREWELL ? 'joined' : p.ceremony === CER_RUNAWAY ? 'bored' : 'liked';
   let x = CX, act = PMD_IDLE;
   if (p.ceremony === CER_RUNAWAY) {
     fillRect(0, 0, W, W, 'rgba(20,28,50,0.55)');
@@ -873,6 +863,14 @@ function renderCeremony(p, now) {
   }
   ctext(petName(p), 50, 3, d.accent);
   ctext(msg, 90, 2, '#fff');
+  // its face, once, in the middle of it all
+  if (t > 0.08 && t < 0.62) {
+    const lk = lookOf(p.speciesId, p.shiny, feel, !!getFace(p.speciesId, p.shiny));
+    const bx = CX + 62, by = 112;
+    fillRound(bx - 1, by - 1, 50, 50, 7, '#fff'); strokeRound(bx - 1, by - 1, 50, 50, 7, 'rgba(42,42,54,0.9)', 1.6);
+    if (!(lk.face && drawFace(p.speciesId, p.shiny, lk.face, bx + 4, by + 4, 1)) && lk.sym) drawSymbol(lk.sym, bx + 24, by + 24, false);
+    else if (lk.sym) drawSymbol(lk.sym, bx + 44, by + 4);
+  }
 }
 
 // ---------------------------------------------------------------- starter pick (first run)
@@ -1053,6 +1051,8 @@ function renderBattle(now) {
   const hp = idx < 0 ? hpAt(-1) : over ? hpAt(evs.length - 1) : te >= HIT_AT ? hpAt(idx) : hpAt(idx - 1);
 
   const pose = [{ act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }, { act: PMD_IDLE, dx: 0, dy: 0, t: now, loop: true, fade: false }];
+  // how each side dodges and celebrates is its species' own (motion.js): heavy ones never jump
+  const dexOf = (who) => (who === 0 ? (p ? p.speciesId : 0) : bt.foe.dex), profOf = (who) => profileOf(dexOf(who));
   let pop = null;
   if (!over && idx >= 0) {
     const ev = evs[idx], a = ev.who, d = 1 - a;
@@ -1063,7 +1063,8 @@ function renderBattle(now) {
     if (move.kind === 'charged' && !bt[`chg${idx}`]) { bt[`chg${idx}`] = 1; sfx('bt_charge'); }
     if (te >= HIT_AT) {
       const k = te - HIT_AT;
-      if (ev.kind === 'dodge') pose[d] = { act: PMD_HOP, dx: -dir[0] * 18 * Math.sin(Math.min(1, k / 300) * Math.PI), dy: 0, t: k, loop: false };
+      const G = profOf(d), side = Math.sin(Math.min(1, k / 300) * Math.PI);
+      if (ev.kind === 'dodge') pose[d] = G.hop && G.lift > 0 ? { act: PMD_HOP, dx: -dir[0] * 18 * side, dy: 0, t: k, loop: false, lift: G.lift } : { act: PMD_IDLE, dx: -dir[0] * 14 * side, dy: 0, t: now, loop: true };
       else pose[d] = { act: PMD_HURT, dx: Math.sin(k * 0.08) * (k < 350 ? 6 : 0), dy: 0, t: k, loop: false, flash: k < 120 };
       if (!bt[`snd${idx}`]) { bt[`snd${idx}`] = 1; sfx(ev.kind === 'dodge' ? 'tap' : ev.crit ? 'play' : SOUND[move.sfx] || 'bt_hit'); }
       pop = { who: d, text: ev.kind === 'dodge' ? 'MISS' : `${ev.crit ? 'CRIT ' : ''}-${ev.dmg}`, k, crit: ev.crit, eff: ev.kind === 'dodge' ? 'neutral' : ev.eff };
@@ -1071,7 +1072,8 @@ function renderBattle(now) {
   }
   if (over) {
     const k = bt.clock - bt.endAt, w = bt.won ? 0 : 1;
-    pose[w] = { act: PMD_POSE, dx: 0, dy: 0, t: k, loop: true };
+    const mw = w ? mFoe : mMe, cel = mw ? present(dexOf(w), mw, 'celebrate', k, { now, way: 'down' }) : { act: PMD_IDLE, t: now, loop: true };
+    pose[w] = { act: cel.act, dx: cel.dx || 0, dy: 0, t: cel.t, loop: !!cel.loop, lift: cel.lift };
     pose[1 - w] = { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
   }
   // battle sprites face right: mine as-is, the opponent mirrored to face left
@@ -1082,8 +1084,8 @@ function renderBattle(now) {
     if (pos.fade) g.globalAlpha = 0.35;
     if (mirror && m.facing === 'right') {
       g.translate(at.x + pos.dx, 0); g.scale(-1, 1);
-      drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
-    } else drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s);
+      drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s, pos.lift !== undefined ? { lift: pos.lift } : undefined);
+    } else drawPmd(g, m, act, at.x + pos.dx, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s, pos.lift !== undefined ? { lift: pos.lift } : undefined);
     g.restore();
   };
   draw(mFoe, pose[1], BT_FOE, 3, true);
