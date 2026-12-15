@@ -35,7 +35,7 @@ const READY = `document.readyState==='complete'&&!!window.__tp&&__tp.game.ownedC
 async function open(query = '') { await send('Page.navigate', { url: `${base}?hour=13${query}` }); await sleep(300); await until(READY); }
 async function seed(save) {
   await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300);
-  await ev(`localStorage.clear();localStorage.setItem('tp.world',${JSON.stringify(JSON.stringify(save))})`);
+  await ev(`localStorage.clear();localStorage.setItem('tp.sound','0');localStorage.setItem('tp.world',${JSON.stringify(JSON.stringify(save))})`);
 }
 async function tap(x, y) {
   const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`);
@@ -66,7 +66,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://localhost:${server.address().port}/`;
   profile = mkdtempSync(join(tmpdir(), 'tp-test-'));
-  chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
   const portFile = join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
   await sleep(200);
