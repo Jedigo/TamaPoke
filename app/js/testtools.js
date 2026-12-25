@@ -1,0 +1,185 @@
+// What the buttons of the test version do (test.html, testlab.js): changes to the Game's state,
+// no page. Never used by the real game.
+import { DEX } from './data.js';
+import { RULES } from './rules.js';
+import { SPECIES_TYPES } from './types.js';
+import { evolveLevel, noTraining } from './growth.js';
+import { GEAR_IDS, noCooldowns, place } from './gear.js';
+import { ITEM_IDS, addItem } from './items.js';
+import { AREAS, AREA_IDS, pathId } from './areas.js';
+import { newWorld, node } from './explore.js';
+import { refreshWild, wantsToJoin, canBefriend } from './wild.js';
+
+export const HOUR = 3600e3;
+const epoch = () => Math.floor(Date.now() / 1000);
+const nameOf = (p) => (p.isEgg() ? 'The egg' : p.nick || DEX[p.speciesId].name);
+const only = (p) => (!p ? 'Choose a Pokemon first' : p.isEgg() ? 'It is still an egg' : '');
+
+// ---- Pokemon
+export function addPokemon(game, dex, lv, shiny = false) {
+  if (!(dex >= 1 && dex <= 151)) return 'No such Pokemon';
+  if (game.roomLeft() < 1) return `Full: ${RULES.maxOwned} is the most. Remove one first`;
+  game.updatePasture();
+  const p = game.newPet();
+  p.joinWild(dex, Math.max(1, Math.min(RULES.growth.maxLevel, Math.round(lv) || 1)));
+  p.shiny = !!shiny;
+  if (shiny) p.registerSpecies(dex);
+  if (!p.ctype) p.chooseType(SPECIES_TYPES[dex][0]);
+  p.askType = false;
+  game.pets.push(p);
+  game.flush();
+  return `${nameOf(p)} is in the pasture`;
+}
+export function removePokemon(game, p) {
+  if (!p) return 'Choose a Pokemon first';
+  if (p.away) game.endTrip('home');
+  const name = nameOf(p);
+  game.pets = game.pets.filter((q) => q !== p);
+  if (game.companionUid === p.uid) { const q = game.pets.find((r) => !r.isEgg()); game.companionUid = q ? q.uid : 0; if (q) q.resumeClock(); }
+  if (!game.pets.length) game.firstEgg();
+  game.flush();
+  return `${name} removed`;
+}
+export function addEgg(game) {
+  if (game.roomLeft() < 1) return `Full: ${RULES.maxOwned} is the most. Remove one first`;
+  if (game.starterPet()) return 'Choose the first Pokemon first';
+  game.player.nestReadyAt = 0;
+  game.flush();
+  return 'The nest has an egg: tap it in the habitat';
+}
+export function setLevel(game, p, lv) {
+  const e = only(p); if (e) return e;
+  p.lv = Math.max(1, Math.min(RULES.growth.maxLevel, lv)); p.xp = 0; p.evoDeclinedLv = 0;
+  game.flush();
+  return `${nameOf(p)} is level ${p.lv}`;
+}
+export function readyToEvolve(game, p) {
+  const e = only(p); if (e) return e;
+  if (!DEX[p.speciesId].evolvesTo) return `${nameOf(p)} does not evolve further`;
+  p.lv = Math.max(p.lv, evolveLevel(p.speciesId)); p.evoDeclinedLv = 0;
+  Object.assign(p, { sleeping: false });
+  game.flush();
+  return `${nameOf(p)} can evolve: make it the companion and tap it`;
+}
+export function askType(game, p) {
+  const e = only(p); if (e) return e;
+  if (SPECIES_TYPES[p.speciesId].length < 2) return `${nameOf(p)} has only one type`;
+  p.ctype = ''; p.askType = true;
+  game.flush();
+  return 'It will ask for its type again';
+}
+const NEEDS = {
+  good: { fullness: 100, joy: 100, energy: 100, hygiene: 100, poops: 0, weight: 0, sleeping: false },
+  low: { fullness: 15, joy: 15, energy: 20, hygiene: 15, sleeping: false },
+  hungry: { fullness: 15, sleeping: false }, bored: { joy: 20, sleeping: false }, tired: { energy: 28, sleeping: false },
+  dirty: { hygiene: 25, poops: 3, sleeping: false }, heavy: { weight: 80 }, asleep: { sleeping: true, energy: 30 },
+};
+export function setNeeds(game, p, kind) {
+  const e = only(p); if (e) return e;
+  if (kind === 'asleep' && p.away) return 'It is exploring';
+  Object.assign(p, NEEDS[kind], { tiredMin: 0, lightHold: 0 });
+  game.flush();
+  return `${nameOf(p)}: ${kind === 'good' ? 'everything full' : kind === 'low' ? 'everything low' : kind}`;
+}
+export function setTraining(game, p, full) {
+  const e = only(p); if (e) return e;
+  p.train = full ? { ...noTraining(), atk: RULES.training.statCap, spe: RULES.training.totalCap - RULES.training.statCap } : noTraining();
+  p.ptFrac = { hp: 0, atk: 0, def: 0, spe: 0 };
+  game.flush();
+  return `${nameOf(p)}: training ${full ? 'full' : 'back to 0'}`;
+}
+
+// ---- equipment
+// everyone may use everything at once: no waits, allowed to train, needs that make it want to
+export function readyForGear(game) {
+  for (const p of game.pets) {
+    if (p.isEgg()) continue;
+    p.gearCd = noCooldowns(); p.pt = { on: true, hp: true, atk: true, def: true, spe: true };
+    Object.assign(p, { sleeping: false, energy: 48, hygiene: 50, joy: 45, fullness: 80 });
+    if (Object.values(p.train).reduce((a, b) => a + b, 0) >= RULES.training.totalCap) p.train = noTraining();
+  }
+  game.flush();
+  return 'Everyone may use the equipment now: tap a piece';
+}
+const SETS = [['bag', 'dummy', 'course', 'mat', 'cushion'], ['music', 'ball', 'doll', 'basin', 'bag'], ['mat', 'cushion', 'basin', 'music', 'ball'], ['doll', 'basin', 'dummy', 'course', 'mat']];
+export function placeSet(game, where) {
+  const g = game.gear, was = g[where][0], n = SETS.findIndex((s) => s[0] === was), set = SETS[(n + 1) % SETS.length];
+  giveGear(game);
+  g[where].fill(null);
+  g[where].forEach((_, i) => place(g, where, i, set[i]));
+  game.flush();
+  return `${where === 'home' ? 'Habitat' : 'Pasture'}: set ${((n + 1) % SETS.length) + 1} of ${SETS.length}`;
+}
+export function giveGear(game) {
+  for (const id of GEAR_IDS) game.gear.own[id] = Math.max(game.gear.own[id] || 0, 3);
+  game.flush();
+  return 'You own 3 of every piece';
+}
+export function feeder(game, share) { game.yard.food = Math.round(RULES.pasture.meals * share); game.flush(); return share ? 'Feeder changed' : 'The feeder is empty'; }
+
+// ---- money, items, progress
+export function giveMoney(game, n) { game.purse.money = Math.max(0, game.purse.money + n); game.flush(); return `Money: ${game.purse.money}`; }
+export function noMoney(game) { game.purse.money = 0; game.flush(); return 'Money: 0'; }
+export function giveBerries(game) { for (const id of ITEM_IDS) addItem(game.bag, id, 10); game.flush(); return '10 more of each berry'; }
+export function fillDex(game) { for (let i = 1; i <= 151; i++) game.player.dexReg[(i - 1) >> 3] |= 1 << ((i - 1) & 7); game.flush(); return 'The Pokedex is full'; }
+export function setStage(game, n) {
+  const max = RULES.battle.stages;
+  game.player.challengeStage = Math.max(1, Math.min(max, Math.round(n) || 1));
+  game.flush();
+  return `The battle ladder is at stage ${game.player.challengeStage}`;
+}
+
+// ---- expeditions
+export function openAreas(game) {
+  game.world.areas = [...AREA_IDS];
+  game.world.paths = [...new Set(AREA_IDS.flatMap((a) => AREAS[a].paths.map((q) => pathId(a, q.to))))];
+  game.flush();
+  return 'All areas and pathways are open';
+}
+export function growBushes(game) { for (const id of AREA_IDS) node(game.world, id).bushes = {}; game.flush(); return 'Every bush has berries'; }
+// the area's own rule for arrivals, asked until there are some
+export function callWild(game) {
+  const t = game.world.trip;
+  if (!t) return 'Send the companion exploring first';
+  const n = node(game.world, t.area), at = epoch();
+  for (let i = 0; i < 60 && (n.wild || []).filter((x) => !x.hidden).length < 2; i++) {
+    n.wild = (n.wild || []).filter((x) => !x.hidden);
+    n.next = at; refreshWild(game.world, t.area, at);
+  }
+  game.flush();
+  return `${n.wild.filter((x) => !x.hidden).length} wild Pokemon around`;
+}
+export function makeFriend(game) {
+  const t = game.world.trip;
+  if (!t) return 'Send the companion exploring first';
+  const list = () => (node(game.world, t.area).wild || []).filter((x) => !x.hidden && canBefriend(x));
+  for (let i = 0; i < 20 && !list().length; i++) { const n = node(game.world, t.area); n.wild = []; callWild(game); }
+  const x = list().find((q) => !wantsToJoin(q)) || list()[0];
+  if (!x) return 'Nobody friendly came: try again';
+  x.friend = RULES.explore.friend.max;
+  game.flush();
+  return `${DEX[x.dex].name} wants to join${game.roomLeft() < 1 ? ' (but you have no room)' : ''}`;
+}
+export function healTrip(game) {
+  const t = game.world.trip, p = game.tripPet();
+  if (!t || !p) return 'Send the companion exploring first';
+  t.hp = p.stat('hp'); p.energy = 100;
+  game.flush();
+  return 'Full HP and energy';
+}
+
+// ---- a whole game with something of everything, and room for one more
+const TEAM = [[5, 36], [25, 22], [143, 30], [95, 25], [92, 24]];  // small, big, long and floating ones
+export function everything(game) {
+  game.world = newWorld(); game.pets = []; game.companionUid = 0; game.bag = {};
+  Object.assign(game.player, { news: null, combat: 1, nestReadyAt: 0, scene: -1 });
+  for (const [dex, lv] of TEAM) addPokemon(game, dex, lv);
+  game.companionUid = game.pets[0].uid;
+  game.pets[0].resumeClock();
+  game.purse.money = 5000;
+  game.gear.home.fill(null); game.gear.yard.fill(null);
+  giveBerries(game); openAreas(game); placeSet(game, 'home'); placeSet(game, 'yard'); readyForGear(game);
+  game.yard.food = RULES.pasture.meals;
+  game.flush();
+  return 'Ready: five Pokemon, all equipment, all areas';
+}

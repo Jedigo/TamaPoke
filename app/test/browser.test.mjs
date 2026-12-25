@@ -550,6 +550,35 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   const tiles = await ev(`['mart','items','settings','battle','pasture'].map((id)=>__tp.appSpot(id))`);
   for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
 });
+test('test version: its own save and clock; the real save is never changed, not even by starting over', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);  // the real game is closed
+  const real = () => ev(`JSON.stringify(Object.keys(window.localStorage).filter((k)=>!k.startsWith('test')).sort().map((k)=>[k,window.localStorage[k]]))`);
+  const before = await real();
+  assert.ok(before.includes('tp.save7'));
+  const go = async () => { await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); };
+  const press = (label) => ev(`(()=>{const b=[...document.querySelectorAll('#lab button')].find((x)=>x.textContent===${JSON.stringify(label)});if(!b)throw new Error('no button '+${JSON.stringify(label)});b.click();return document.getElementById('lab-say').textContent})()`);
+  await go();
+  assert.equal(await ev('localStorage.isTest'), true);
+  assert.equal(await ev('__tp.game.pets.length'), 5);
+  // every button works without errors
+  const labels = await ev(`[...document.querySelectorAll('#lab button')].map((b)=>b.textContent)`), errs = errors.length;
+  for (const l of labels) if (!['Remove', 'Fill with everything', 'New game from the first egg'].includes(l)) { await press(l); await sleep(40); }
+  assert.equal(errors.length, errs, errors.slice(errs).join());
+  // the clock: a day later the game has lived it
+  await press('Fill with everything'); await press('Tap again to confirm');
+  await press('All full'); const t0 = await ev('Date.now()'), age = await ev('__tp.game.companion.ageMinutes');
+  await press('+1 day'); await sleep(500);
+  assert.ok(await ev('Date.now()') - t0 >= 864e5);
+  assert.ok(await ev('__tp.game.companion.ageMinutes') - age >= 1400, 'it lived that day');
+  assert.ok(await ev('__tp.game.companion.fullness') < 60);
+  await go();  // the save and the clock are kept
+  assert.ok(await ev('Date.now()') - t0 >= 864e5); assert.equal(await ev('__tp.game.pets.length'), 5);
+  await press('New game from the first egg'); await press('Tap again to confirm'); await sleep(600); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
+  assert.equal(await ev('!!__tp.game.starterPet()'), true);
+  await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);
+  assert.equal(await real(), before, 'the real save is exactly as it was');
+});
 test('update: a resumed app finds the new version, keeps the save and waits for a quiet moment', opt, async () => {
   await seed(v3()); await open('&sw=1');
   await until('navigator.serviceWorker.ready.then(()=>true)'); await open('&sw=1');

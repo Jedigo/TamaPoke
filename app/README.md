@@ -8,6 +8,8 @@ node app/serve.mjs          # http://localhost:8466 (also prints your LAN addres
 
 For testing, add `?speed=60` to the URL (1 game minute per real second) and/or `?hour=13` to fix the time of day. In the browser console, `__tp` gives access to the game state.
 
+**Test version:** `test.html` is the same game with its own save and clock and a panel of buttons (levels, needs, any Pokemon, equipment, expeditions, money, skipping time). It never reads or changes the real game's save. Its files: `js/testboot.js` (separate storage and clock), `js/testtools.js` (what the buttons do), `js/testlab.js` (the page).
+
 Game design (what is approved, provisional or proposed): [DESIGN.md](DESIGN.md).
 
 
