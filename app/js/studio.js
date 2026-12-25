@@ -20,7 +20,7 @@ const title = (dex) => DEX[dex].name.charAt(0) + DEX[dex].name.slice(1).toLowerC
 const S = {
   dex: 25, shiny: false, set: null, anim: 'Idle', dir: 0, only: 'all', find: '',
   view: 'native', play: true, t: 0, speed: 1, loop: true, range: false, size: 0, guides: false,
-  id: 'idle', level: 'global', entry: 0, yard: true, spot: 0, moves: true, tab: 'find',
+  id: 'idle', level: 'global', entry: 0, yard: true, spot: 0, moves: true, tab: 'play',
 };
 let draft, index = {}, scene = new SceneView(), used = new Map(), stage, g, failed = '';
 const sets = new Map();
@@ -116,30 +116,34 @@ function mark() {
 
 // ---------------------------------------------------------------- left: species and animations
 const pick = (sel, keep) => { const box = $(sel), top = box ? box.scrollTop : 0; keep(); if ($(sel)) $(sel).scrollTop = top; };
-function fillSpecies() {
-  const q = S.find.trim().toLowerCase(), own = draft.cfg.species;
+function speciesItems(find) {
+  const q = find.trim().toLowerCase(), own = draft.cfg.species;
   const hits = DEX.slice(1, 152).map((d, i) => i + 1).filter((n) => !q || (/^\d+$/.test(q) ? String(n).startsWith(String(+q)) : DEX[n].name.toLowerCase().includes(q)));
-  $('species').replaceChildren(...(hits.length ? hits.map((n) => {
+  return hits.length ? hits.map((n) => {
     const b = el('button', { type: 'button', className: 'item', onclick: () => choose(n) }, el('span', { textContent: `${n} ${title(n)}` }), own[n] && tag(`${Object.keys(own[n]).length} own`, 'mod'));
     b.setAttribute('aria-selected', n === S.dex); return b;
-  }) : [el('p', { className: 'note', textContent: '  No species by that name or number' })]));
+  }) : [el('p', { className: 'note', textContent: '  No species by that name or number' })];
 }
+const fillSpecies = () => $('species').replaceChildren(...speciesItems(S.find));
 function shownAnims() { return S.set.list.filter((a) => S.only === 'all' || (S.only === 'used') === used.has(a.name)); }
+function animItems() {
+  return !S.set ? [el('p', { className: 'note', textContent: failed || 'Loading...' })] : shownAnims().map((a) => {
+    const u = used.get(a.name), b = el('button', { type: 'button', className: 'item', onclick: () => show(a.name), title: u ? `The game shows it now for: ${[...u].map(nameOf).join(', ')}` : IN_GAME.has(a.name) ? 'The game has it but does not show it for this species' : 'New: the game did not have this one' },
+      el('span', { textContent: a.name }), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
+    b.setAttribute('aria-selected', a.name === S.anim); return b;
+  });
+}
+const animFilter = (after) => el('select', { ariaLabel: 'Which animations', onchange: (e) => { S.only = e.target.value; after(); } }, opt('all', 'All', S.only), opt('used', 'In use now', S.only), opt('unused', 'Unused', S.only));
 function drawLeft() {
   const find = el('input', { type: 'search', placeholder: 'Name or number', value: S.find, className: 'grow', ariaLabel: 'Find a species', oninput: (e) => { S.find = e.target.value; fillSpecies(); }, onkeydown: (e) => { if (e.key === 'Enter') $('species').querySelector('button')?.click(); } });
   const typing = document.activeElement?.type === 'search';
   pick('species', () => pick('anims', () => {
-    const anims = !S.set ? [el('p', { className: 'note', textContent: failed || 'Loading...' })] : shownAnims().map((a) => {
-      const u = used.get(a.name), b = el('button', { type: 'button', className: 'item', onclick: () => show(a.name), title: u ? `The game shows it now for: ${[...u].map(nameOf).join(', ')}` : IN_GAME.has(a.name) ? 'The game has it but does not show it for this species' : 'New: the game did not have this one' },
-        el('span', { textContent: a.name }), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
-      b.setAttribute('aria-selected', a.name === S.anim); return b;
-    });
     $('left').replaceChildren(
       el('div', { className: 'row' }, find, el('label', {}, el('input', { type: 'checkbox', checked: S.shiny, onchange: (e) => choose(S.dex, e.target.checked) }), 'Shiny')),
       el('div', { id: 'species', className: 'list' }),
       el('div', { className: 'row' }, el('h2', { className: 'grow', textContent: S.set ? `${title(S.dex)}: ${S.set.list.length} animations` : title(S.dex) }),
-        el('select', { ariaLabel: 'Which animations', onchange: (e) => { S.only = e.target.value; drawLeft(); } }, opt('all', 'All', S.only), opt('used', 'In use now', S.only), opt('unused', 'Unused', S.only))),
-      el('div', { id: 'anims', className: 'list' }, anims));
+        animFilter(drawLeft)),
+      el('div', { id: 'anims', className: 'list' }, animItems()));
     fillSpecies();
     if (typing) { const f = $('left').querySelector('input[type=search]'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
   }));
@@ -206,11 +210,12 @@ function statusOf(id) {  // what this species shows for it
 }
 function autoNames(id) { const n = [...used].filter(([, ids]) => ids.has(id)).map(([k]) => k).filter((k) => k !== 'Idle' || id === 'idle'); return n.length ? `: ${n.slice(0, 2).join(' / ')}${n.length > 2 ? '...' : ''}` : ''; }
 const isNew = (id) => draft.modified('global', 0, id) || draft.modified('species', S.dex, id);
-function drawRight() {
-  const act = activity(S.id), items = GROUPS.flatMap((gr) => [el('h3', { textContent: gr }), ...ACTIVITIES.filter((a) => a.group === gr).map((a) => {
+const actItems = () => GROUPS.flatMap((gr) => [el('h3', { textContent: gr }), ...ACTIVITIES.filter((a) => a.group === gr).map((a) => {
     const st = statusOf(a.id), b = el('button', { type: 'button', className: 'item', onclick: () => { Object.assign(S, { id: a.id, entry: 0, spot: 0, level: draft.get('species', S.dex, a.id) ? 'species' : S.level }); drawAll(); } }, el('span', { textContent: a.name }), tag(st.text, st.cls), isNew(a.id) && tag('changed', 'mod'));
     b.setAttribute('aria-selected', a.id === S.id); return b;
   })]);
+function drawRight() {
+  const act = activity(S.id), items = actItems();
   pick('acts', () => {
     $('right').replaceChildren(el('h2', { textContent: `Activities, as ${title(S.dex)} shows them` }), el('div', { id: 'acts', className: 'list', style: 'max-height:36vh;padding:0 8px' }, items), editor(act), files());
   });
@@ -297,10 +302,31 @@ function files() {
 // ----------------------------------------------------------------
 function changed() { scene.cfg = null; if (draft.problem) say(draft.problem, true); drawAll(); }
 function drawTabs() {
-  const T = [['find', 'Find'], ['play', 'Play'], ['assign', 'Assign']];
+  const T = [['play', 'Play'], ['assign', 'Assign'], ['file', 'Save / export']];
+  if (!T.some(([id]) => id === S.tab)) S.tab = 'play';
   document.body.dataset.tab = S.tab;
-  $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { S.tab = id; drawTabs(); remember(); scrollTo(0, 0); reveal('species', 'acts'); }), S.tab === id)));
-  $('left').hidden = S.tab !== 'find'; $('right').hidden = S.tab !== 'assign';
+  $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { S.tab = id; drawTabs(); remember(); scrollTo(0, 0); }), S.tab === id)));
+  // on a phone each list is one closed row; it opens over the page and closes when something is chosen
+  const row = (kind, label, value) => el('button', { type: 'button', className: 'picker', onclick: () => openSheet(kind) }, el('small', { textContent: label }), el('span', { textContent: value }), el('span', { textContent: '▾', ariaHidden: 'true' }));
+  $('pickers').replaceChildren(row('species', 'Pokemon', `${S.dex} ${title(S.dex)}`), row('anims', 'Animation', S.anim), row('acts', 'Activity', nameOf(S.id)));
+}
+const closeSheet = () => { $('sheet').hidden = true; $('sheet').replaceChildren(); document.body.classList.remove('sheeted'); };
+function openSheet(kind) {
+  const box = el('div', { id: 'sheetlist' }), find = el('input', { type: 'search', placeholder: { species: 'Search by name or number', anims: 'Search animations', acts: 'Search activities' }[kind], ariaLabel: 'Search', autocomplete: 'off', className: 'grow', enterKeyHint: 'go' });
+  const fill = () => {
+    let items = kind === 'species' ? speciesItems(find.value) : kind === 'anims' ? animItems() : actItems();
+    const q = find.value.trim().toLowerCase();
+    if (q && kind !== 'species') items = items.filter((b) => b.classList.contains('item') && b.firstChild.textContent.toLowerCase().includes(q));
+    box.replaceChildren(...(items.length ? items : [el('p', { className: 'note', textContent: 'Nothing by that name' })])); box.scrollTop = 0;
+  };
+  find.oninput = fill;
+  find.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('.item')?.click(); };
+  box.addEventListener('click', (e) => { if (e.target.closest('.item')) closeSheet(); });
+  $('sheet').replaceChildren(el('div', { className: 'row' }, find, btn('Close', closeSheet)),
+    kind === 'species' ? el('label', {}, el('input', { type: 'checkbox', checked: S.shiny, onchange: (e) => { choose(S.dex, e.target.checked); } }), 'Shiny') : kind === 'anims' ? animFilter(fill) : '', box);
+  $('sheet').hidden = false; document.body.classList.add('sheeted'); fill();
+  const at = box.querySelector('[aria-selected=true]');
+  if (at) box.scrollTop = Math.max(0, at.offsetTop - box.offsetTop - box.clientHeight / 3);
 }
 function drawAll() { drawTabs(); drawLeft(); drawMiddle(); drawRight(); remember(); }
 function reveal(...ids) { for (const id of ids) { const b = $(id), it = b?.querySelector('[aria-selected=true]'); if (it) b.scrollTop = Math.max(0, it.offsetTop - b.offsetTop - b.clientHeight / 3); } }
@@ -320,6 +346,7 @@ async function start() {
   reveal('species', 'anims', 'acts');
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('sheet').hidden) { closeSheet(); return; }
   if (/INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(e.target.tagName) && !(e.target.tagName === 'BUTTON' && e.key.startsWith('Arrow'))) return;
   if (e.key === ' ') { e.preventDefault(); $('playpause')?.click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
 });

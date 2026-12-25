@@ -686,3 +686,21 @@ test('studio: the test game shows what was sent to it; the real game does not', 
   await ev(`__tp.goTo('pasture')`); await sleep(1500); assert.deepEqual(errors, []);
   await send('Page.navigate', { url: base }); await sleep(300); await until(READY); assert.equal(await ev('__tp.hands.any'), false);
 });
+
+test('studio on a phone: each list is one closed row that opens, searches and closes again', opt, async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  try {
+    await studio();
+    const seen = (q) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(q)});return !!e&&e.getClientRects().length>0})()`), rows = () => ev(`[...document.querySelectorAll('.picker')].map((b)=>b.children[1].textContent)`);
+    const openRow = (i) => ev(`document.querySelectorAll('.picker')[${i}].click()`), search = (q) => ev(`(()=>{const f=document.querySelector('#sheet input[type=search]');f.value='${q}';f.dispatchEvent(new Event('input'));return [...document.querySelectorAll('#sheetlist .item')].map((b)=>b.firstChild.textContent)})()`), first = () => ev(`document.querySelector('#sheetlist .item').click()`);
+    for (const q of ['#species', '#anims', '#acts', '#sheet']) assert.equal(await seen(q), false, q);
+    await openRow(0); assert.equal(await seen('#sheet'), true); assert.deepEqual(await search('onix'), ['95 Onix']); assert.deepEqual(await search('143'), ['143 Snorlax']); await first();
+    assert.equal(await seen('#sheet'), false); await until('__studioPage.S.set?.dex===143');
+    await openRow(1); assert.deepEqual(await search('swi'), ['Swing']); await first();
+    await openRow(2); assert.deepEqual(await search('punch'), ['Punching bag']); await first();
+    assert.deepEqual(await rows(), ['143 Snorlax', 'Swing', 'Punching bag']);
+    await ev(`document.getElementById('addown').click()`); assert.equal(await ev(`__studioPage.draft.cfg.species[143]['gear.bag'].anims[0].anim`), 'Swing');
+    for (const t of ['Play', 'Assign', 'Save / export']) { await pressIn('#tabs', t); assert.ok(await ev('document.documentElement.scrollWidth<=390'), `${t}: nothing sticks out`); assert.equal(await seen('#files'), t === 'Save / export'); assert.equal(await seen('#editor'), t === 'Assign'); }
+    assert.deepEqual(errors, []);
+  } finally { await send('Emulation.clearDeviceMetricsOverride'); }
+});
