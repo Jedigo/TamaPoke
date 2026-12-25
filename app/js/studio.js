@@ -28,7 +28,8 @@ const say = (text, bad = false) => { $('status').textContent = text; $('status')
 const remember = () => { try { localStorage.setItem('studio:view', JSON.stringify(Object.fromEntries(['dex', 'shiny', 'anim', 'dir', 'speed', 'loop', 'id', 'level', 'tab', 'view', 'yard'].map((k) => [k, S[k]])))); } catch { /* only where it was */ } };
 
 // ---------------------------------------------------------------- species
-async function choose(dex, shiny = S.shiny) {
+async function choose(dex, shiny = S.shiny, level = '') {
+  if (dex !== S.dex) fresh = level || 'any';
   Object.assign(S, { dex, shiny, set: null, t: 0, entry: 0 }); failed = '';
   const key = `${dex}${shiny ? 's' : ''}`;
   drawAll();
@@ -39,9 +40,22 @@ async function choose(dex, shiny = S.shiny) {
   }
   if (S.dex !== dex || S.shiny !== shiny) return;
   S.set = set; used = usedNow(dex, set);
+  if (fresh) showSet(fresh);
   if (!set.has(S.anim)) S.anim = 'Idle';
   await set.load(S.anim);
   drawAll();
+}
+// What is set for an activity is what the preview shows, whenever another activity or species is chosen
+let fresh = '';  // still to do, once the species is loaded
+function current(id = S.id) {  // what this species shows for it: { names, level, pick, missing }
+  const r = resolve(draft.cfg, S.dex, id, has);
+  return r ? { names: [...new Set(r.entries.map((e) => e.anim))], level: r.level, from: r.from, pick: r.pick, missing: r.missing } : { names: autoNames(id), level: 'auto', from: id, pick: '', missing: [] };
+}
+function showSet(level = 'any') {
+  if (!S.set) { fresh = level; return; }
+  fresh = '';
+  const at = level !== 'any' ? level : draft.get('species', S.dex, S.id)?.anims.length ? 'species' : 'global', own = list(at), i = own.findIndex((e) => has(e.anim));
+  Object.assign(S, { level: at, entry: Math.max(0, i), anim: i >= 0 ? own[i].anim : current().names[0] || 'Idle', t: 0, play: true, range: false });
 }
 function show(anim, o = {}) { Object.assign(S, { anim, t: 0, view: 'native', play: true, range: false, ...o }); drawAll(); }
 function step(by) {
@@ -127,9 +141,10 @@ function speciesItems(find) {
 const fillSpecies = () => $('species').replaceChildren(...speciesItems(S.find));
 function shownAnims() { return S.set.list.filter((a) => S.only === 'all' || (S.only === 'used') === used.has(a.name)); }
 function animItems() {
+  const set = S.set ? current().names : [];
   return !S.set ? [el('p', { className: 'note', textContent: failed || 'Loading...' })] : shownAnims().map((a) => {
     const u = used.get(a.name), b = el('button', { type: 'button', className: 'item', onclick: () => show(a.name), title: u ? `The game shows it now for: ${[...u].map(nameOf).join(', ')}` : IN_GAME.has(a.name) ? 'The game has it but does not show it for this species' : 'New: the game did not have this one' },
-      el('span', { textContent: a.name }), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
+      el('span', { textContent: a.name }), set.includes(a.name) && tag('set', 'mod'), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
     b.setAttribute('aria-selected', a.name === S.anim); return b;
   });
 }
@@ -151,6 +166,16 @@ function drawLeft() {
 
 // ---------------------------------------------------------------- middle: the preview and its controls
 function skip(by) { const all = shownAnims(), i = all.findIndex((a) => a.name === S.anim); if (all.length) show(all[(i + by + all.length) % all.length].name); }
+const BY = { species: () => `your choice for ${title(S.dex)}`, global: () => 'your choice for all species', fallback: (c) => (c.from !== S.id ? `not set: the same as ${nameOf(c.from)}` : 'your fallback'), idle: () => 'nothing you set fits', auto: () => 'automatic: nothing set by you' };
+function nowSet() {  // the line that says what is set, whatever is being watched
+  const c = S.set && current(), box = el('div', { id: 'nowset' });
+  if (!c) return box;
+  const seen = c.names.includes(S.anim), gone = [...new Set(c.missing.map((m) => m.anim))];
+  box.append(el('div', { className: 'row' }, el('b', { textContent: `${nameOf(S.id)} is set to:` }), c.names.map((n) => press(btn(n, () => { Object.assign(S, { anim: n, t: 0, play: true, range: false, entry: Math.max(0, list().findIndex((e) => e.anim === n)) }); drawAll(); }), n === S.anim)), tag(BY[c.level](c), c.level === 'auto' ? 'raw' : c.level === 'idle' ? 'bad' : 'game')));
+  const notes = [c.names.length > 1 && (c.pick === 'first' ? 'Always the first.' : c.level === 'auto' ? 'It changes between these.' : 'One of these by chance, each time.'), gone.length && `${title(S.dex)} does not have ${gone.join(', ')}.`, !seen && `You are watching ${S.anim}, which is not set for this.`].filter(Boolean);
+  if (notes.length) box.append(el('p', { className: `note${seen ? '' : ' other'}`, textContent: notes.join(' ') }));
+  return box;
+}
 function drawMiddle() {
   const native = S.view === 'native', a = S.set && S.set.anims.get(S.anim), act = activity(S.id), e = chosenEntry();
   const fits = e && e.anim === S.anim && (e.from > 0 || e.to >= 0);
@@ -186,7 +211,7 @@ function drawMiddle() {
   const add = S.set && el('div', { className: 'row use' }, el('span', { className: 'note', textContent: `Use ${S.anim} for ${act.name}:` }),
     btn('All species', () => addShown('global'), { id: 'addall' }), btn(`Only ${title(S.dex)}`, () => addShown('species'), { id: 'addown' }));
   const box = $('stagebox') || el('div', { id: 'stagebox' }, stage);
-  $('middle').replaceChildren(top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
+  $('middle').replaceChildren(nowSet(), top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
   words = '';
 }
 function addShown(level) {
@@ -203,15 +228,15 @@ const has = (n) => (S.set ? S.set.has(n) : !!index[S.dex]?.[n]);
 const support = (anim) => Object.values(index).filter((t) => t[anim]).length;
 function statusOf(id) {  // what this species shows for it
   const r = resolve(draft.cfg, S.dex, id, has);
-  if (!r) return { text: `automatic${S.set ? autoNames(id) : ''}`, cls: 'raw' };
+  if (!r) { const n = autoNames(id); return { text: `automatic${n.length ? `: ${n.slice(0, 2).join(' / ')}${n.length > 2 ? '...' : ''}` : ''}`, cls: 'raw' }; }
   const names = r.entries.map((e) => e.anim).join(' / ');
   if (r.level === 'idle') return { text: `${r.missing[0]?.anim || 'It'} missing: Idle`, cls: 'bad' };
   return { text: `${r.level === 'species' ? 'own' : r.level === 'global' ? 'all' : r.from !== id ? `like ${nameOf(r.from)}` : 'fallback'}: ${names}`, cls: 'game', missing: r.missing };
 }
-function autoNames(id) { const n = [...used].filter(([, ids]) => ids.has(id)).map(([k]) => k).filter((k) => k !== 'Idle' || id === 'idle'); return n.length ? `: ${n.slice(0, 2).join(' / ')}${n.length > 2 ? '...' : ''}` : ''; }
+function autoNames(id) { return S.set && used.by ? used.by.get(id).filter((n, _, all) => n !== 'Idle' || all.length === 1) : []; }
 const isNew = (id) => draft.modified('global', 0, id) || draft.modified('species', S.dex, id);
 const actItems = () => GROUPS.flatMap((gr) => [el('h3', { textContent: gr }), ...ACTIVITIES.filter((a) => a.group === gr).map((a) => {
-    const st = statusOf(a.id), b = el('button', { type: 'button', className: 'item', onclick: () => { Object.assign(S, { id: a.id, entry: 0, spot: 0, level: draft.get('species', S.dex, a.id) ? 'species' : S.level }); drawAll(); } }, el('span', { textContent: a.name }), tag(st.text, st.cls), isNew(a.id) && tag('changed', 'mod'));
+    const st = statusOf(a.id), b = el('button', { type: 'button', className: 'item', onclick: () => { Object.assign(S, { id: a.id, spot: 0 }); showSet(); drawAll(); } }, el('span', { textContent: a.name }), tag(st.text, st.cls), isNew(a.id) && tag('changed', 'mod'));
     b.setAttribute('aria-selected', a.id === S.id); return b;
   })]);
 function drawRight() {
@@ -227,7 +252,7 @@ function editor(act) {
   const r = resolve(draft.cfg, S.dex, S.id, has), miss = r ? r.missing : [];
   const box = el('div', { className: 'box', id: 'editor' }, el('h2', { textContent: act.name }), act.where && el('p', { className: 'note', textContent: act.where }),
     act.like && el('p', { className: 'note', textContent: `Not set: it does the same as ${nameOf(act.like)}.` }),
-    el('div', { className: 'row' }, press(btn('All species', () => { S.level = 'global'; S.entry = 0; drawAll(); }), !own), press(btn(`Only ${title(S.dex)}`, () => { S.level = 'species'; S.entry = 0; drawAll(); }), own), draft.modified(S.level, S.dex, S.id) && tag('changed', 'mod')),
+    el('div', { className: 'row' }, press(btn('All species', () => { showSet('global'); drawAll(); }), !own), press(btn(`Only ${title(S.dex)}`, () => { showSet('species'); drawAll(); }), own), draft.modified(S.level, S.dex, S.id) && tag('changed', 'mod')),
     miss.length > 0 && el('p', { className: 'note bad', id: 'missing', textContent: `${title(S.dex)} does not have ${[...new Set(miss.map((m) => m.anim))].join(', ')}. It shows ${r.level === 'idle' ? 'its Idle' : r.entries.map((e) => e.anim).join(' / ')} instead${r.level === 'idle' ? '; you can write down a fallback, or give it its own' : ''}.` }));
   if (!entries.length) box.append(el('p', { className: 'note', textContent: `Nothing assigned for ${who}. Choose an animation in the list, watch it, then press "Use".` }));
   box.append(...entries.map((e, i) => {
@@ -287,7 +312,7 @@ function files() {
   return el('div', { className: 'box', id: 'files' }, el('h2', { textContent: 'Configuration' }),
     el('p', { className: 'note', textContent: `${all.length ? `${all.length} assignment${all.length > 1 ? 's' : ''} changed from the published game` : 'The same as the published game'}. The draft is kept in this browser; the real game does not see it.` }),
     draft.problem && el('p', { className: 'note bad', textContent: draft.problem }),
-    all.length > 0 && el('details', {}, el('summary', { textContent: 'What changed' }), el('div', {}, all.map((c) => btn(`${nameOf(c.id)}: ${c.dex ? title(c.dex) : 'all species'}`, () => { Object.assign(S, { id: c.id, level: c.level, entry: 0 }); if (c.dex && c.dex !== S.dex) choose(c.dex); else drawAll(); }, { style: 'margin:3px 4px 0 0' })))),
+    all.length > 0 && el('details', {}, el('summary', { textContent: 'What changed' }), el('div', {}, all.map((c) => btn(`${nameOf(c.id)}: ${c.dex ? title(c.dex) : 'all species'}`, () => { S.id = c.id; if (c.dex && c.dex !== S.dex) choose(c.dex, S.shiny, c.level); else { showSet(c.level); drawAll(); } }, { style: 'margin:3px 4px 0 0' })))),
     el('div', { className: 'row', style: 'margin-top:8px' }, btn('Undo', () => { draft.undo(); changed(); }, { disabled: !draft.undos.length }),
       btn('Export file', () => { const a = el('a', { href: URL.createObjectURL(new Blob([draft.export()], { type: 'application/json' })), download: 'anims.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); say('anims.json was downloaded'); }),
       btn('Copy', async () => { copied = draft.export(); try { await navigator.clipboard.writeText(copied); say('Copied'); } catch { say('Copy it from the box below'); } drawRight(); }), btn('Import file', () => file.click()), file),
@@ -307,8 +332,9 @@ function drawTabs() {
   document.body.dataset.tab = S.tab;
   $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { S.tab = id; drawTabs(); remember(); scrollTo(0, 0); }), S.tab === id)));
   // on a phone each list is one closed row; it opens over the page and closes when something is chosen
-  const row = (kind, label, value) => el('button', { type: 'button', className: 'picker', onclick: () => openSheet(kind) }, el('small', { textContent: label }), el('span', { textContent: value }), el('span', { textContent: '▾', ariaHidden: 'true' }));
-  $('pickers').replaceChildren(row('species', 'Pokemon', `${S.dex} ${title(S.dex)}`), row('anims', 'Animation', S.anim), row('acts', 'Activity', nameOf(S.id)));
+  const isSet = S.set && current().names.includes(S.anim);
+  const row = (kind, label, value, mark) => el('button', { type: 'button', className: 'picker', onclick: () => openSheet(kind) }, el('small', { textContent: label }), el('span', { textContent: value }), mark, el('span', { textContent: '▾', ariaHidden: 'true' }));
+  $('pickers').replaceChildren(row('species', 'Pokemon', `${S.dex} ${title(S.dex)}`), row('acts', 'Activity', nameOf(S.id)), row('anims', 'Animation', S.anim, S.set && tag(isSet ? 'set' : 'not set', isSet ? 'game' : 'mod')));
 }
 const closeSheet = () => { $('sheet').hidden = true; $('sheet').replaceChildren(); document.body.classList.remove('sheeted'); };
 function openSheet(kind) {

@@ -674,6 +674,32 @@ test('studio: assign for all and for one, missing ones, reload, export, import, 
   await pickMon(25); await pressIn('#files', "Reset Pikachu's own (1)"); await pressIn('#files', 'Press again to confirm'); assert.deepEqual((await cfg()).species, {}); assert.ok((await cfg()).global.celebrate);
   assert.equal(await saves(), before, 'no save was touched'); assert.deepEqual(errors, []);
 });
+test('studio: choosing an activity or a species shows what is set for it', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await studio(); await pickMon(25);
+  const at = () => ev(`[__studioPage.S.anim,__studioPage.S.level,document.getElementById('nowset').textContent]`), use = async (act, anim, id) => { await pressIn('#acts', act); await pressIn('#anims', anim); await ev(`document.getElementById('${id}').click()`); };
+  await pressIn('#anims', 'Swing'); await pressIn('#acts', 'Punching bag'); let q = await at(); assert.equal(q[0], 'Attack'); assert.match(q[2], /set to:Attack.*automatic/);
+  await pressIn('#anims', 'Swing'); assert.match((await at())[2], /set to:Attack.*watching Swing, which is not set/);
+  await use('Punching bag', 'Double', 'addall'); await use('Punching bag', 'Swing', 'addown'); await use('Celebration', 'Pose', 'addall'); await use('Celebration', 'Rotate', 'addall');
+  await pressIn('#acts', 'Sleeping'); assert.equal((await at())[0], 'Sleep');
+  await pressIn('#acts', 'Punching bag'); q = await at(); assert.deepEqual(q.slice(0, 2), ['Swing', 'species']); assert.match(q[2], /set to:Swingyour choice for Pikachu/);
+  await pressIn('#editor', 'All species'); assert.equal((await at())[0], 'Double');
+  await pickMon(9); await until(`__studioPage.S.set.dex===9`); q = await at(); assert.deepEqual(q.slice(0, 2), ['Double', 'global']); assert.match(q[2], /your choice for all species/);
+  await pressIn('#acts', 'Celebration'); q = await at(); assert.equal(q[0], 'Rotate', 'Blastoise has no Pose'); assert.match(q[2], /does not have Pose/);
+  await pressIn('#acts', 'Victory celebration'); q = await at(); assert.equal(q[0], 'Rotate'); assert.match(q[2], /the same as Celebration/);
+  await pickMon(25); await until(`__studioPage.S.set.dex===25`); await pressIn('#acts', 'Celebration'); assert.match((await at())[2], /set to:PoseRotate.*by chance/);
+  await ev(`localStorage.clear()`); await studio();
+  // "automatic: ..." is what the game's own code draws, for every activity (the ball's list also has what two do there)
+  for (const dex of [25, 9, 6, 143, 12, 92, 95]) {
+    await pickMon(dex); await until(`__studioPage.S.set?.dex===${dex}`);
+    const bad = await ev(`(async()=>{const {SceneView,usedNow}=await import('./js/studioscene.js'),{ACTIVITIES,emptyConfig}=await import('./js/anims.js'),set=__studioPage.S.set,by=usedNow(${dex},set).by,out=[],cfg=emptyConfig(),g=document.createElement('canvas').getContext('2d');
+      for(const a of set.list)await set.load(a.name);
+      for(const a of ACTIVITIES){const v=new SceneView(),seen=new Set();for(let i=0;i<130;i++){v.setup({dex:${dex},shiny:false,set,cfg,id:a.id,yard:true,spot:0,dir:0,moves:true});const s=v.draw(g,100);if(s&&!s.resting)seen.add(s.name)}
+        const said=by.get(a.id),real=[...seen].filter((n)=>n!=='Idle');if(!seen.size||real.some((n)=>!said.includes(n))||(!real.length&&said[0]!=='Idle'&&a.id!=='gear.ball'))out.push(a.id+': says '+said+' draws '+[...seen])}
+      return out})()`);
+    assert.deepEqual(bad, [], `#${dex}`);
+  }
+  assert.deepEqual(errors, []);
+});
 test('studio: the test game shows what was sent to it; the real game does not', opt, async () => {
   await studio(); await ev(`localStorage.clear()`); await studio();
   await ev(`(()=>{const d=__studioPage.draft;for(const id of ['idle','walk','look'])d.add('global',0,id,{anim:'Rotate',loop:true});d.add('global',0,'gear.bag',{anim:'Attack'});d.place('global',0,'gear.bag',{dx:10})})()`);
@@ -696,9 +722,9 @@ test('studio on a phone: each list is one closed row that opens, searches and cl
     for (const q of ['#species', '#anims', '#acts', '#sheet']) assert.equal(await seen(q), false, q);
     await openRow(0); assert.equal(await seen('#sheet'), true); assert.deepEqual(await search('onix'), ['95 Onix']); assert.deepEqual(await search('143'), ['143 Snorlax']); await first();
     assert.equal(await seen('#sheet'), false); await until('__studioPage.S.set?.dex===143');
-    await openRow(1); assert.deepEqual(await search('swi'), ['Swing']); await first();
-    await openRow(2); assert.deepEqual(await search('punch'), ['Punching bag']); await first();
-    assert.deepEqual(await rows(), ['143 Snorlax', 'Swing', 'Punching bag']);
+    await openRow(1); assert.deepEqual(await search('punch'), ['Punching bag']); await first(); assert.deepEqual(await rows(), ['143 Snorlax', 'Punching bag', 'Attack']);
+    await openRow(2); assert.deepEqual(await search('swi'), ['Swing']); await first();
+    assert.deepEqual(await rows(), ['143 Snorlax', 'Punching bag', 'Swing']); assert.match(await ev(`document.querySelectorAll('.picker')[2].textContent`), /not set/);
     await ev(`document.getElementById('addown').click()`); assert.equal(await ev(`__studioPage.draft.cfg.species[143]['gear.bag'].anims[0].anim`), 'Swing');
     for (const t of ['Play', 'Assign', 'Save / export']) { await pressIn('#tabs', t); assert.ok(await ev('document.documentElement.scrollWidth<=390'), `${t}: nothing sticks out`); assert.equal(await seen('#files'), t === 'Save / export'); assert.equal(await seen('#editor'), t === 'Assign'); }
     assert.deepEqual(errors, []);

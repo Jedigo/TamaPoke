@@ -835,6 +835,8 @@ until there is an assignment. Presentation only: rewards, costs, times and chanc
 - **Studio:** `studio.html`, linked from the test version. Native preview (nothing added) and "as in the
   game" (the game's own code and equipment art, saying what is added). It opens no game; its
   draft is under `studio:` keys. "Use in the test game" sends a copy to `test.html` only.
+  Choosing an activity or a species shows what is set for it (by hand, or automatic: the names come
+  from the game's own code), and a line above the preview says so while others are watched.
 - **Making it permanent:** Export file, then `node app/tools/apply_anims.mjs anims.json` (checks it,
   writes `app/anims.json`), commit, deploy.
 - **Not covered:** the training minigames, evolution and goodbye scenes keep their animations.

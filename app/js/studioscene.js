@@ -1,7 +1,7 @@
 // The Animation Studio's second view: an activity as the game shows it, with the equipment's
 // own art and the game's own code for what happens there (gearlife.js, fightmove.js, hands.js).
 // Nothing is decided, given or saved here: there is no game, only one Pokemon and a clock.
-import { activity, shiftAt, wayAt, DIRS } from './anims.js';
+import { ACTIVITIES, activity, shiftAt, wayAt, DIRS } from './anims.js';
 import { drawNative } from './native.js';
 import { Hands, whatOf } from './hands.js';
 import { present, profileOf } from './motion.js';
@@ -33,15 +33,19 @@ export function packed(set, side = false) {
   }
   return { loaded: true, acts, has: (id) => !!acts[id] };
 }
+const MORE = { 'gear.doll': ['investigate', 'rest'], 'gear.mat': ['tired'], 'gear.ball': ['socialize'] };  // what else goes on there (gearlife.js)
 // which activities show each animation of this species today, without anything assigned
+// (name -> activities; .by: activity -> names, what it mostly shows first)
 export function usedNow(dex, set) {
-  const m = packed(set), out = new Map(), add = (act, id) => { const n = SHEET[act] && SHEET[act][0]; if (n && set.has(n)) (out.get(n) || out.set(n, new Set()).get(n)).add(id); };
-  for (const a of ['idle', 'walk', 'look', 'investigate', 'greet', 'happy', 'celebrate', 'refuse', 'tired', 'sleep', 'wake', 'eat', 'bath', 'pet', 'social', 'gear.bag', 'gear.dummy', 'gear.mat', 'gear.music', 'trip.warn'].map(activity)) {
-    for (const way of ['down', 'up']) for (const n of [0, 1]) for (const pick of a.meaning === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, a.meaning, t, { now: t, way, n, pick, sure: true }).act, a.id);
+  const m = packed(set), out = new Map(), by = new Map(), hop = profileOf(dex).hop && profileOf(dex).lift > 0;
+  const add = (act, id) => { const n = SHEET[act] && set.has(SHEET[act][0]) ? SHEET[act][0] : 'Idle'; (out.get(n) || out.set(n, new Set()).get(n)).add(id); const l = by.get(id) || by.set(id, []).get(id); if (!l.includes(n)) l.push(n); };
+  const FIGHT_ACT = { 'fight.attack': 6, 'fight.charged': 6, 'fight.windup': 25, 'fight.hurt': 5, 'fight.dodge': hop ? 8 : 0, 'fight.faint': m.has(27) ? 27 : 5 };
+  for (const a of ACTIVITIES) {
+    if (a.id in FIGHT_ACT) { add(FIGHT_ACT[a.id], a.id); continue; }
+    for (const act of [a.meaning, ...(MORE[a.id] || [])]) for (const way of ['down', 'up']) for (const n of a.id === 'gear.ball' ? [1] : [0, 1]) for (const pick of act === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
   }
-  add(0, 'idle'); add(5, 'fight.hurt'); add(6, 'fight.attack'); add(6, 'fight.charged'); add(25, 'fight.windup');
-  if (profileOf(dex).hop && profileOf(dex).lift > 0) add(8, 'fight.dodge');
-  add(27, 'fight.faint');
+  for (const l of by.values()) l.sort((p, q) => (p === 'Idle') - (q === 'Idle'));  // standing in between is not what it is about
+  out.by = by;
   return out;
 }
 
