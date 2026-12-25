@@ -20,6 +20,11 @@
     constructor(...a) { if (a.length) super(...a); else super(now()); }
     static now() { return now(); }
   };
+  // animations being tried out: put there by the Animation Studio's "Use in the test game"
+  window.__studio = {
+    config: () => JSON.parse(real.getItem('studio:try') || 'null'),
+    changed: (fn) => window.addEventListener('storage', (e) => { if (e.key === 'studio:try') fn(); }),
+  };
   window.__testClock = {
     get offset() { return offset; },
     skip(ms) { offset += Math.max(0, ms); real.setItem(CLOCK, String(offset)); },  // never back: the game's clock only goes on

@@ -10,6 +10,8 @@ For testing, add `?speed=60` to the URL (1 game minute per real second) and/or `
 
 **Test version:** `test.html` is the same game with its own save and clock and a panel of buttons (levels, needs, any Pokemon, equipment, expeditions, money, skipping time). It never reads or changes the real game's save. Its files: `js/testboot.js` (separate storage and clock), `js/testtools.js` (what the buttons do), `js/testlab.js` (the page).
 
+**Animation Studio:** `studio.html` (linked from the test version) shows every native animation of every species and assigns them to activities, for all species or one. Export the result and run `node tools/apply_anims.mjs anims.json` to publish it. See DESIGN.md §9f. Its files: `js/studio.js` (page), `js/studioscene.js` (the preview as in the game), `js/studiodata.js` (draft), `js/anims.js` (activities and rules), `js/hands.js` (the game's side), `js/native.js` (sprites).
+
 Game design (what is approved, provisional or proposed): [DESIGN.md](DESIGN.md).
 
 

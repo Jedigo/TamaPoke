@@ -94,14 +94,14 @@ test('a released companion leaves an empty habitat; the last pet of all is follo
 });
 
 test('releasing from the pasture: that one leaves, the companion stays, room and family are free again', () => {
-  const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; })), p = g.pets[1], others = g.pets.filter((q) => q !== p), before = others.map(look);
-  assert.equal(g.nestReady(), false); assert.ok(g.ownedSpecies().some((d) => familyOf(d) === 7));
+  const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; o.reserve.length = 1; })), p = g.pets[1], others = g.pets.filter((q) => q !== p), before = others.map(look), uids = others.map((q) => q.uid);
+  assert.equal(g.pets.length, 4); assert.equal(g.nestReady(), false); assert.ok(g.ownedSpecies().some((d) => familyOf(d) === 7));
   p.release(); assert.equal(g.activeCeremony(), p); assert.equal(g.companionUid, 1);
-  g.update(Date.now()); assert.equal(g.pets.length, 6);  // still saying goodbye
+  g.update(Date.now()); assert.equal(g.pets.length, 4);  // still saying goodbye
   p.ceremonyUntil = Date.now() - 1; g.update(Date.now());
-  assert.deepEqual([g.pets.length, g.companionUid, g.activeCeremony()], [5, 1, null]); assert.deepEqual(others.map(look), before);
+  assert.deepEqual([g.pets.length, g.companionUid, g.activeCeremony()], [3, 1, null]); assert.deepEqual(others.map(look), before);
   assert.ok(!g.ownedSpecies().some((d) => familyOf(d) === 7)); assert.equal(g.nestReady(), true);
-  g.flush(); assert.deepEqual(open().pets.map((q) => q.uid), [1, 3, 4, 5, 6]);
+  g.flush(); assert.deepEqual(open().pets.map((q) => q.uid), uids);
 });
 test('closing the app during a pasture goodbye: it still leaves, and the companion is the same', () => {
   const g = fromV4(v4()); g.pets[2].release(); g.pets[2].ceremonyUntil = Date.now() - 1; g.flush();
@@ -116,7 +116,7 @@ test('releasing one of two relatives keeps the family blocked', () => {
 // ---- eggs
 test('new eggs go to the pasture, even with an empty habitat, and never replace the companion', () => {
   for (const empty of [false, true]) {
-    localStorage.clear(); const g = fromV4(v4((o) => { o.reserve.length = 1; o.player.nestReadyAt = 0; }));
+    localStorage.clear(); const g = fromV4(v4((o) => { o.reserve.length = 0; o.player.nestReadyAt = 0; }));
     if (empty) g.setCompanion(null);
     const was = g.companionUid, egg = g.takeNestEgg();
     assert.ok(g.pasture.includes(egg)); assert.equal(g.companionUid, was);
@@ -126,9 +126,16 @@ test('new eggs go to the pasture, even with an empty habitat, and never replace 
     assert.equal(h.setCompanion(p), ''); assert.equal(h.companion, p);
   }
 });
-test('six is the limit wherever they live', () => {
-  const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; }));
-  g.setCompanion(null); assert.equal(g.nestReady(), false); assert.equal(g.takeNestEgg(), null);
+test('a save from when six was the limit keeps all six; nobody new until fewer than four are left', () => {
+  const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; })), uids = g.pets.map((p) => p.uid);
+  assert.equal(RULES.maxOwned, 4); assert.equal(uids.length, 6); assert.equal(g.roomLeft(), 0); assert.match(g.noRoom(), /you have 6 Pokemon \(the most is 4\)/);
+  const closed = () => { assert.equal(g.nestReady(), false); assert.equal(g.takeNestEgg(), null); };
+  closed(); g.setCompanion(null); closed(); assert.equal(g.pasture.length, 6);
+  assert.deepEqual(away(g, 60).pets.map((p) => p.uid), uids, 'and after closing the app');
+  // switching works as ever with the extra ones there
+  const p = g.pets.find((q) => !q.isEgg()); assert.equal(g.setCompanion(p), ''); assert.equal(g.pasture.length, 5);
+  for (const n of [5, 4]) { g.pets.pop(); assert.equal(g.pets.length, n); g.player.nestReadyAt = 0; closed(); }
+  g.pets.pop(); assert.equal(g.roomLeft(), 1); g.player.nestReadyAt = 0; assert.ok(g.takeNestEgg()); assert.equal(g.roomLeft(), 0); g.player.nestReadyAt = 0; closed();
 });
 test('egg families are checked against the companion and the pasture', () => {
   const g = fromV4(v4()), owned = g.ownedSpecies();

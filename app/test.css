@@ -24,3 +24,4 @@ main { justify-content: flex-start; padding-top: max(10px, env(safe-area-inset-t
   #lab-say { width: 100%; }
   .device { position: sticky; top: 56px; --size: min(50vw, 78vh, 560px); }
 }
+#lab a { color: #f2c14e; font-size: 16px; padding: 10px 0; }

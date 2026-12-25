@@ -14,7 +14,16 @@ import { walk } from './play.js';
 import { route } from './yardlife.js';
 import { GEAR, whyNot, decide, begin, finish, canAct } from './gear.js';
 
+// a blow (or a brace) every so many ms at the pieces that are hit; the piece answers after `hit` ms
+export const BLOWS = { bag: { every: 2300, hit: 350 }, dummy: { every: 2800, hit: 0 } };
 const between = (r, [a, b]) => a + r() * (b - a);
+
+// how far the piece leans `into` ms after the blow started (radians)
+export function tiltOf(id, into, hit = -1) {
+  const u = into - (hit >= 0 ? hit : BLOWS[id].hit);
+  if (id === 'bag') return u > 0 && u < 1150 ? Math.sin((u / 1150) * Math.PI * 3) * 0.12 * (1 - u / 1150) : 0;
+  return u > 0 && u < 900 ? Math.sin((u / 900) * Math.PI * 2) * 0.05 : 0;
+}
 
 export class GearLife {
   constructor(place, rand = Math.random, minuteMs = 60000) {
@@ -108,6 +117,7 @@ export class GearLife {
     const d = GEAR[t.id], speed = RULES.pasture.walkSpeed;
     if (t.path.length) {  // on its way (or running the course)
       if (walk(a, t.path[0], speed * (t.phase === 'do' ? 1.5 : 1), dt)) t.path.shift();
+      if (t.phase === 'do' && a.pose) a.pose.what = `gear.${t.id}`;
       if (t.path.length) return;
       if (t.phase === 'go') {
         t.phase = 'do'; t.t = 0; t.total = between(this.rand, RULES.gear.ms[d.kind]);
@@ -128,7 +138,8 @@ export class GearLife {
       if (t.t >= t.total || !this.someone(t.slot)) { this.tasks.delete(p.uid); a.pose = null; a.until = 0; out.push({ kind: 'watched', p }); }
       return;
     }
-    a.pose = this.poseOf(p.uid, t, a);
+    // what: the activity, for an animation assigned by hand (hands.js); blow: it starts over
+    a.pose = { ...this.poseOf(p.uid, t, a), what: `gear.${t.id}`, blow: BLOWS[t.id] ? Math.floor(t.t / BLOWS[t.id].every) : 0 };
     if (t.t >= t.total) this.done(p, a, t, epoch, out);
   }
   done(p, a, t, epoch, out) {
@@ -181,7 +192,8 @@ export class GearLife {
 
   // how an item itself looks this moment (main.js draws it): the ball rolling between two,
   // the bag swaying from a blow, notes from the box, water splashing
-  look(item, now) {
+  // hit: ms after a blow starts when the piece answers, if set by hand (anims.js place)
+  look(item, now, hit = -1) {
     const users = [...this.tasks.entries()].filter(([, t]) => t.slot === item.slot && t.phase === 'do');
     const o = { busy: users.length > 0 };
     if (!users.length) return o;
@@ -192,8 +204,7 @@ export class GearLife {
         o.ball = { x: a.x + (b.x - a.x) * (0.25 + 0.5 * w), y: item.y + 2, roll: k / 180 };
       } else o.ball = { x: item.x + Math.sin(k / 900) * 12, y: item.y, roll: k / 220 };
     }
-    if (item.id === 'bag') { const into = k % 2300; o.tilt = into > 350 && into < 1500 ? Math.sin(((into - 350) / 1150) * Math.PI * 3) * 0.12 * (1 - (into - 350) / 1150) : 0; }
-    if (item.id === 'dummy') { const into = k % 2800; o.tilt = into < 900 ? Math.sin((into / 900) * Math.PI * 2) * 0.05 : 0; }
+    if (BLOWS[item.id]) o.tilt = tiltOf(item.id, k % BLOWS[item.id].every, hit);
     if (item.id === 'music') o.notes = true;
     if (item.id === 'basin') o.splash = k;
     if (item.id === 'cushion') o.zz = true;

@@ -21,6 +21,8 @@ import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
 import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
 
 const X = () => RULES.explore;
+// what looking at each kind of thing is called (anims.js), for animations assigned by hand
+const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', rustle: 'trip.grass', sight: 'trip.grass' };
 const UP = { bush: 8, path: 14, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
 
 export class Trek {
@@ -120,7 +122,7 @@ export class Trek {
       m.way = Math.abs(a.x - m.x) > Math.abs(a.y - m.y) ? (a.x < m.x ? 'left' : 'right') : a.y < m.y ? 'up' : 'down';
       m.way8 = heading8(a.x - m.x, a.y - m.y, m.way8);  // drawn turned toward it, diagonals too
       const doing = m.act && now < m.act.until;
-      m.pose = { act: doing ? m.act.name : 'stand', t: doing ? now - m.act.t0 : 0, turn: 1, total: doing ? m.act.until - m.act.t0 : 0, toward: Math.sign(a.x - m.x) };
+      m.pose = { act: doing ? m.act.name : 'stand', ...(doing && m.act.name === 'socialize' ? { what: 'trip.friend' } : null), t: doing ? now - m.act.t0 : 0, turn: 1, total: doing ? m.act.until - m.act.t0 : 0, toward: Math.sign(a.x - m.x) };
       return;
     }
     if (m.state === 'walk') {
@@ -152,7 +154,7 @@ export class Trek {
     if (this.state === 'social') {
       this.t += dt;
       const pal = this.mobs.get(this.pal.id);
-      a.pose = { act: 'socialize', t: this.t, turn: 0, total: c.friend.socialMs, toward: pal ? Math.sign(pal.x - a.x) : 0 };
+      a.pose = { act: 'socialize', what: 'trip.friend', t: this.t, turn: 0, total: c.friend.socialMs, toward: pal ? Math.sign(pal.x - a.x) : 0 };
       if (pal && this.t < c.friend.socialMs) return out;
       const e = social(world, this.pal.id, nowEpoch);
       if (e) out.push({ ...e, by: this.pal.by });
@@ -161,7 +163,7 @@ export class Trek {
     }
     if (this.state === 'look') {
       this.t += dt;
-      a.pose = { act: 'investigate', t: this.t };
+      a.pose = { act: 'investigate', what: LOOKS[this.goal.kind], t: this.t };
       if (this.t < c.lookMs) return out;
       const g = this.goal, m = g.kind === 'wild' && this.mobs.get(g.id);
       this.goal = null;

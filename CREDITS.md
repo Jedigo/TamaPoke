@@ -22,6 +22,9 @@ credit is in the original repository's
 [tracker.json](https://github.com/PMDCollab/SpriteCollab/blob/master/tracker.json).
 Huge thanks to that whole community for an enormous amount of work.
 
+The authors of the animation sprites, per Pokédex number, are listed in
+[`app/sprite-credits.txt`](app/sprite-credits.txt), generated and published the same way.
+
 The **emotion portraits** come from the same collection under the same licence
 (CC BY-NC 4.0). Their authors, per Pokédex number, are listed in
 [`app/portrait-credits.txt`](app/portrait-credits.txt), which is generated from the

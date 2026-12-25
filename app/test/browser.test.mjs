@@ -352,10 +352,10 @@ test('explore: a wild Pokemon is met, fought and the HP lasts; a berry heals; fa
   await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
 });
 
-test('explore: playing and a berry make a friend that joins; a beaten one is captured; six is full', opt, async () => {
+test('explore: playing and a berry make a friend that joins; a beaten one is captured; four is full', opt, async () => {
   await seed(v3()); await open(); await okNews();
   const wild = (id, o) => `{id:'${id}',dex:10,lv:3,type:'bug',behavior:'curious',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0,...${JSON.stringify(o || {})}}`;
-  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.bag.pecha=2;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.bag.pecha=2;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,1)];G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');
     Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:[${wild('w1')}],finds:[],next:Date.now()/1000+3600,seq:1});__tp.trek.seen=0})()`);
   await until('__tp.trek.mobs.size===1');
   const n0 = await ev('__tp.game.pets.length'), fr = () => ev(`(__tp.game.world.nodes.entrance.wild.find((x)=>x.id==='w1')||{}).friend`);
@@ -395,13 +395,13 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(233, 415); assert.equal(await ev('__tp.ui.screen'), 'trip');
   // the pasture has them; the habitat still shows "exploring"
   await ev(`__tp.goTo('pasture')`); await sleep(400); assert.equal(await ev('__tp.game.pasture.length'), n0 + 1); await ev(`__tp.goTo('trip')`);
-  // six: no room, nobody is taken and nobody released
-  await ev(`(()=>{const G=__tp.game;while(G.pets.length<6){const e=G.newPet();e.newEgg(G.ownedSpecies(e));e.lastSeenEpoch=Math.floor(Date.now()/1000);G.pets.push(e)}
+  // four: no room, nobody is taken and nobody released
+  await ev(`(()=>{const G=__tp.game;while(G.pets.length<4){const e=G.newPet();e.newEgg(G.ownedSpecies(e));e.lastSeenEpoch=Math.floor(Date.now()/1000);G.pets.push(e)}
     G.world.nodes.entrance.wild=[${wild('w3', { friend: 3 })}];__tp.trek.seen=0;__tp.ui.enc={id:'w3',view:'join'}})()`);
   const uids = await ev('__tp.game.pets.map((p)=>p.uid)');
   await tap(164, 311); assert.deepEqual(await ev('[__tp.game.pets.map((p)=>p.uid),__tp.ui.enc.view,__tp.game.world.nodes.entrance.wild[0].friend]'), [uids, 'join', 3]);
   await ev('__tp.game.flush()'); await open();
-  assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.pets.filter((p)=>p.speciesId===10||p.speciesId===13).map((p)=>p.lv).sort()]'), [6, [2, 3]]);
+  assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.pets.filter((p)=>p.speciesId===10||p.speciesId===13).map((p)=>p.lv).sort()]'), [4, [2, 3]]);
 });
 
 test('explore: the app was closed: one summary on the expedition; a wild friend that came home may join', opt, async () => {
@@ -560,7 +560,7 @@ test('test version: its own save and clock; the real save is never changed, not 
   const press = (label) => ev(`(()=>{const b=[...document.querySelectorAll('#lab button')].find((x)=>x.textContent===${JSON.stringify(label)});if(!b)throw new Error('no button '+${JSON.stringify(label)});b.click();return document.getElementById('lab-say').textContent})()`);
   await go();
   assert.equal(await ev('localStorage.isTest'), true);
-  assert.equal(await ev('__tp.game.pets.length'), 5);
+  assert.equal(await ev('__tp.game.pets.length'), 3);
   // every button works without errors
   const labels = await ev(`[...document.querySelectorAll('#lab button')].map((b)=>b.textContent)`), errs = errors.length;
   for (const l of labels) if (!['Remove', 'Fill with everything', 'New game from the first egg'].includes(l)) { await press(l); await sleep(40); }
@@ -573,7 +573,7 @@ test('test version: its own save and clock; the real save is never changed, not 
   assert.ok(await ev('__tp.game.companion.ageMinutes') - age >= 1400, 'it lived that day');
   assert.ok(await ev('__tp.game.companion.fullness') < 60);
   await go();  // the save and the clock are kept
-  assert.ok(await ev('Date.now()') - t0 >= 864e5); assert.equal(await ev('__tp.game.pets.length'), 5);
+  assert.ok(await ev('Date.now()') - t0 >= 864e5); assert.equal(await ev('__tp.game.pets.length'), 3);
   await press('New game from the first egg'); await press('Tap again to confirm'); await sleep(600); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
   assert.equal(await ev('!!__tp.game.starterPet()'), true);
   await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);
@@ -609,3 +609,80 @@ test('offline: the app starts without a connection and keeps the save', opt, asy
 });
 
 test('no script errors in any of it', opt, () => assert.deepEqual(errors, []));
+
+// ---- the Animation Studio (studio.html)
+const studio = async () => { await send('Page.navigate', { url: `${base}studio.html` }); await sleep(300); await until(`!!window.__studioPage&&!!__studioPage.S.set&&document.querySelectorAll('#anims .item').length>0`); };
+const pressIn = (box, label) => ev(`(()=>{const b=[...document.querySelectorAll('${box} button')].find((x)=>(x.classList.contains('item')?x.firstChild.textContent:x.textContent)===${JSON.stringify(label)});if(!b)throw new Error('no button '+${JSON.stringify(label)});b.click()})()`);
+const setField = (label, value) => ev(`(()=>{const l=[...document.querySelectorAll('#editor label')].find((x)=>x.firstChild.textContent.startsWith(${JSON.stringify(label)})),f=l.querySelector('input,select');f.value=${JSON.stringify(String(value))};f.dispatchEvent(new Event('change'))})()`);
+const pickMon = async (n) => { await ev(`(()=>{const f=document.querySelector('#left input[type=search]');f.value='${n}';f.dispatchEvent(new Event('input'))})()`); await pressIn('#species', await ev(`document.querySelector('#species .item').firstChild.textContent`)); await until('!!__studioPage.S.set'); };
+
+test('studio: every native animation of the seven sample species, drawn exactly as in the sheet', opt, async () => {
+  await studio();
+  for (const dex of [25, 9, 6, 143, 12, 92, 95]) {
+    await pickMon(dex); assert.equal(await ev('__studioPage.S.dex'), dex);
+    const bad = await ev(`(async()=>{const {S,now}=__studioPage,set=S.set,out=[],N=await import('./js/native.js');
+      const names=[...document.querySelectorAll('#anims .item')].map((b)=>b.firstChild.textContent),up=(await (await fetch('mons/native.json')).json())[S.dex];
+      if(names.join()!==Object.keys(up).join())out.push('list '+names);
+      const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true}),d=document.createElement('canvas'),q=d.getContext('2d',{willReadFrequently:true});
+      for(const n of names){await set.load(n);const a=set.anims.get(n),img=set.sheet(n).img;if(img.width<a.w*a.ticks.length||img.height!==a.h*a.dirs)out.push(n+' size');
+        for(const f of [0,a.ticks.length>>1,a.ticks.length-1])for(const r of [0,a.dirs-1]){c.width=d.width=a.w;c.height=d.height=a.h;
+          N.drawNative(g,set,n,r,f,a.w/2,a.h/2+set.ground,1);q.drawImage(img,-f*a.w,-r*a.h);
+          const x=g.getImageData(0,0,a.w,a.h).data,y=q.getImageData(0,0,a.w,a.h).data;if(x.some((v,i)=>v!==y[i])&&Math.floor(set.ground)===set.ground&&a.w%2===0&&a.h%2===0)out.push(n+' '+r+' '+f)}}
+      return out})()`);
+    assert.deepEqual(bad, [], `#${dex}`);
+  }
+  assert.ok((await ev(`document.getElementById('what').textContent`)).startsWith('NATIVE: nothing added'));
+  // shiny, and finding by name
+  await ev(`document.querySelector('#left input[type=checkbox]').click()`); await until('__studioPage.S.set?.shiny===true'); await ev(`document.querySelector('#left input[type=checkbox]').click()`); await until('__studioPage.S.set?.shiny===false');
+  await ev(`(()=>{const f=document.querySelector('#left input[type=search]');f.value='gast';f.dispatchEvent(new Event('input'))})()`); assert.deepEqual(await ev(`[...document.querySelectorAll('#species .item')].map((b)=>b.firstChild.textContent)`), ['92 Gastly']);
+});
+test('studio: playing, stepping, once or in a loop, directions', opt, async () => {
+  await studio(); await pickMon(25); await pressIn('#anims', 'Attack'); await until(`document.querySelectorAll('#strip button').length===10`);
+  const f = () => ev('__studioPage.now().frame');
+  await pressIn('#middle', 'Pause'); await sleep(200); await pressIn('#strip', '1'); assert.equal(await f(), 0);
+  for (let i = 1; i <= 9; i++) { await pressIn('#middle', '+1'); assert.equal(await f(), i); }
+  await pressIn('#middle', '+1'); assert.equal(await f(), 0, 'round again'); await pressIn('#middle', '−1'); assert.equal(await f(), 9);
+  await sleep(300); assert.equal(await f(), 9, 'paused'); await until(`document.getElementById('what').textContent.includes('frame 10 of 10')`, 2000);
+  await ev(`document.getElementById('loop').click()`); await sleep(900); assert.equal(await f(), 9, 'once: it stays at the end'); await pressIn('#middle', '↖'); assert.equal(await ev('__studioPage.S.dir'), 5);
+  await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))`); assert.equal(await f(), 8);
+});
+test('studio: assign for all and for one, missing ones, reload, export, import, resets; no save is touched', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);
+  const saves = () => ev(`JSON.stringify(Object.keys(localStorage).filter((k)=>!k.startsWith('studio:')).sort().map((k)=>[k,localStorage[k]]))`), before = await saves();
+  assert.ok(before.includes('tp.save7'));
+  await studio(); await pickMon(25); await pressIn('#acts', 'Celebration'); await pressIn('#anims', 'Pose');
+  await ev(`document.getElementById('addall').click()`); await pressIn('#anims', 'Shock'); await ev(`document.getElementById('addown').click()`);
+  const cfg = () => ev(`JSON.parse(localStorage['studio:draft'])`);
+  let c = await cfg(); assert.deepEqual([c.global.celebrate.anims[0].anim, c.species[25].celebrate.anims[0].anim], ['Pose', 'Shock']);
+  await setField('Speed', 0.5); await setField('First frame', 3); await setField('Last frame', 8); await setField('Times in a row', 2); await setField('Pause between', 250); await setField('Afterwards', 'stay');
+  assert.deepEqual((await cfg()).species[25].celebrate.anims[0], { anim: 'Shock', dir: -1, speed: 0.5, from: 2, to: 7, reps: 2, pause: 250, loop: false, idle: false, shift: 100 });
+  // Onix has no Pose: said clearly, and it stands
+  await pickMon(95); assert.match(await ev(`document.getElementById('missing').textContent`), /Onix does not have Pose.*its Idle/);
+  await pressIn('#middle', 'As in the game'); await until(`/Idle.*nothing assigned fits/.test(document.getElementById('what').textContent)`, 5000);
+  // equipment with its own art, moved by hand
+  await pickMon(6); await pressIn('#acts', 'Punching bag'); await pressIn('#anims', 'Attack'); await ev(`document.getElementById('addall').click()`);
+  await setField('Away from', 6); await setField('Drawn', 'behind'); assert.deepEqual((await cfg()).global['gear.bag'].place, { dx: 6, dy: 0, way: 'auto', hit: -1, layer: 'behind' });
+  await until(`/your position/.test(document.getElementById('what').textContent)`, 5000); assert.match(await ev(`document.getElementById('files').textContent`), /3 assignments changed/);
+  // a reload keeps it; the file goes out and comes back the same
+  c = await cfg(); await studio(); assert.deepEqual(await ev('__studioPage.draft.cfg'), c); assert.equal(await ev('__studioPage.S.dex'), 6);
+  const file = await ev('__studioPage.draft.export()'); assert.deepEqual(JSON.parse(file), c);
+  await ev(`(()=>{const t=document.getElementById('json');t.value='{"a":1}'})()`); await pressIn('#files', 'Import what is in the box'); assert.match(await ev(`document.getElementById('status').textContent`), /Nothing was changed/); assert.deepEqual(await cfg(), c);
+  await pressIn('#files', 'Restore the published defaults'); await pressIn('#files', 'Press again to confirm'); assert.deepEqual((await cfg()).global, {});
+  await ev(`document.getElementById('json').value=${JSON.stringify(file)}`); await pressIn('#files', 'Import what is in the box'); assert.deepEqual(await cfg(), c);
+  // one activity, one species
+  await pressIn('#acts', 'Punching bag'); await pressIn('#editor', 'Reset this activity'); assert.equal((await cfg()).global['gear.bag'], undefined); await pressIn('#files', 'Undo'); assert.deepEqual(await cfg(), c);
+  await pickMon(25); await pressIn('#files', "Reset Pikachu's own (1)"); await pressIn('#files', 'Press again to confirm'); assert.deepEqual((await cfg()).species, {}); assert.ok((await cfg()).global.celebrate);
+  assert.equal(await saves(), before, 'no save was touched'); assert.deepEqual(errors, []);
+});
+test('studio: the test game shows what was sent to it; the real game does not', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await studio();
+  await ev(`(()=>{const d=__studioPage.draft;for(const id of ['idle','walk','look'])d.add('global',0,id,{anim:'Rotate',loop:true});d.add('global',0,'gear.bag',{anim:'Attack'});d.place('global',0,'gear.bag',{dx:10})})()`);
+  await ev(`__studioPage.draft.tryOut(true)`);
+  await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
+  assert.equal(await ev('__tp.hands.any'), true); await until('[...__tp.hands.sets.values()].some((s)=>s.list)', 8000);
+  const drawn = () => ev(`(()=>{const p=__tp.game.companion,a=__tp.actors.get(p.uid),h=__tp.hands.playing.get(a);return h?h.play.e.anim:''})()`);
+  await ev('__tp.homeGear.clear()'); await until(`(()=>{const h=__tp.hands.playing.get(__tp.actors.get(__tp.game.companion.uid));return !!h&&h.play.e.anim==='Rotate'})()`, 8000); assert.equal(await drawn(), 'Rotate');
+  // everything goes on by itself with it: fights, the pasture, no errors
+  await ev(`__tp.goTo('pasture')`); await sleep(1500); assert.deepEqual(errors, []);
+  await send('Page.navigate', { url: base }); await sleep(300); await until(READY); assert.equal(await ev('__tp.hands.any'), false);
+});

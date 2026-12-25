@@ -709,7 +709,7 @@ test('one that wants to join waits for the answer as long as the expedition is t
 });
 test('joining through friendship: with a yes it is certain; the Pokemon arrives as it was met', () => {
   const g = withWild({ dex: 16, lv: 4, type: 'flying', friend: 3 }), comp = g.companion, reg = g.player.registeredCount();
-  assert.equal(g.roomLeft(), 3);
+  assert.equal(g.roomLeft(), 1);
   const r = g.recruit('w1'), p = r.pet;
   assert.ok(p && !r.error); assert.deepEqual([g.pets.length, g.companion, wildNow(g)], [4, comp, null]);
   assert.deepEqual([p.speciesId, p.lv, p.xp, p.train, p.isEgg(), p.shiny, p.nick], [16, 4, 0, G.noTraining(), false, false, '']);
@@ -730,15 +730,15 @@ test('type: one-type species just have it; two-type species ask the player, what
   assert.deepEqual(b.typeChoices(), ['normal', 'flying']); assert.deepEqual([b.ctype, b.askType, b.needsType()], ['', true, true]);
   assert.equal(b.chooseType('normal'), true); assert.equal(b.ctype, 'normal', 'not bound to what it was in the wild');
 });
-test('six is full: it says so, takes nobody, releases nobody, and the offer stays', () => {
+test('four is full: it says so, takes nobody, releases nobody, and the offer stays', () => {
   const g = withWild({ friend: 3 }), eggs = () => { while (g.pets.length < RULES.maxOwned) { const e = g.newPet(); e.newEgg(g.ownedSpecies(e)); g.pets.push(e); } };
   eggs(); const uids = g.pets.map((p) => p.uid);
-  assert.equal(g.roomLeft(), 0); assert.equal(g.recruit('w1').error, 'No room: you have 6 Pokemon');
+  assert.equal(g.roomLeft(), 0); assert.equal(g.recruit('w1').error, 'No room: you have 4 Pokemon (the most is 4)');
   assert.deepEqual(g.pets.map((p) => p.uid), uids); assert.ok(Wd.wantsToJoin(wildNow(g)), 'it still wants to');
   // after a fight too
   E.node(g.world, 'entrance').wild.push({ ...wildNow(g), id: 'w2', friend: 0 }); const r = g.fightWild('w2');
   assert.equal(r.won, true); assert.deepEqual(g.world.trip.offer, { id: 'w2', dex: 10, lv: 3 });
-  assert.equal(g.recruit('w2').error, 'No room: you have 6 Pokemon'); assert.ok(g.world.trip.offer); assert.equal(g.pets.length, 6);
+  assert.equal(g.recruit('w2').error, 'No room: you have 4 Pokemon (the most is 4)'); assert.ok(g.world.trip.offer); assert.equal(g.pets.length, 4);
 });
 test('beaten in a fight: it may be taken along, certainly, once; "continue" lets it go', () => {
   const g = withWild({ dex: 13, lv: 4, type: 'bug', behavior: 'territorial' });
@@ -854,8 +854,8 @@ test('it went home tired while a wild friend wanted to join: the friend comes al
   let h = withWild({ friend: 3 }); h.companion.energy = 40; h = away(h, 600); h.dropGuest(); assert.equal(h.world.report.guest, null); assert.equal(h.recruitGuest().error, 'It is gone'); assert.equal(h.pets.length, 3);
   const called = withWild({ friend: 3 }); called.endTrip('home'); assert.equal(called.world.report.guest, null, 'the player called it home: the choice was theirs');
   const terr = withWild({ friend: 3, behavior: 'territorial' }); terr.endTrip('tired'); assert.equal(terr.world.report.guest, null);
-  const full = withWild({ friend: 3 }); while (full.pets.length < 6) { const e = full.newPet(); e.newEgg(full.ownedSpecies(e)); full.pets.push(e); }
-  full.endTrip('tired'); assert.equal(full.recruitGuest().error, 'No room: you have 6 Pokemon'); assert.ok(full.world.report.guest, 'it waits until the report is closed');
+  const full = withWild({ friend: 3 }); while (full.pets.length < RULES.maxOwned) { const e = full.newPet(); e.newEgg(full.ownedSpecies(e)); full.pets.push(e); }
+  full.endTrip('tired'); assert.equal(full.recruitGuest().error, 'No room: you have 4 Pokemon (the most is 4)'); assert.ok(full.world.report.guest, 'it waits until the report is closed');
   full.dismissReport(); assert.equal(full.world.report, null);
 });
 test('what happened is told once: the list is cleared when seen, the report when closed', () => {

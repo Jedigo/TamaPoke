@@ -4,7 +4,8 @@ import { g, fillCircle, strokeCircle, fillEllipse, fillRect, fillTri, line } fro
 import { TYPE_COL } from './typeui.js';
 
 // times in ms from the start of an attack: wind-up (charged only), the hit, the end
-export const TIMING = { basic: { start: 0, hit: 300, end: 1100 }, charged: { start: 480, hit: 900, end: 1750 } };
+import { TIMING } from './fightmove.js';
+export { TIMING };
 export const CONTACT = new Set(['impact', 'claw', 'dash', 'stab', 'bite', 'punch', 'dive']);  // the pet itself runs in
 const FX_MS = 420;  // how long the effect stays after the hit
 

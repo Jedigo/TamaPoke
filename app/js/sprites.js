@@ -113,6 +113,11 @@ export function pmdScale(m, maxS) {
   while (s > 2 && idle && idle.h * s > 250) s--;
   return s;
 }
+// the biggest it may be in the habitat, and in the pasture and on expeditions (far)
+export function placeScale(idle, far) {
+  if (!idle) return far ? 2 : 3;
+  return far ? Math.max(1, Math.min(3, Math.round((2 * 76) / idle.h) / 2)) : Math.max(2, Math.min(4, Math.round(110 / idle.h)));
+}
 // drawPmdActM: draws an action anchored by its feet at (cx, groundY).
 // o: { frame: this frame, held still · lift: 0..1, how much of the action's own height
 // off the ground is shown (1 = as drawn, 0 = its lowest pixel stays on the ground) }

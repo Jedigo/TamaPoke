@@ -27,12 +27,12 @@ test('random eggs never repeat a family from habitat, pasture or unhatched eggs'
   const p = new Pet(g.player);
   for (let i = 0; i < 6000; i++) { const d = p.pickEggSpecies(owned); assert.ok(!owned.some((o) => familyOf(o) === familyOf(d))); }
 });
-test('filling every slot from the nest gives six different families', () => {
+test('filling every slot from the nest gives as many different families', () => {
   for (let k = 0; k < 150; k++) {
     localStorage.clear(); const g = new Game(); g.load();
     g.pets[0].chooseStarter(4); g.pets[0].hatch();
-    while (g.ownedCount() < 6) { g.player.nestReadyAt = 0; assert.ok(g.takeNestEgg()); }
-    assert.equal(new Set(g.ownedSpecies().map(familyOf)).size, 6);
+    while (g.ownedCount() < RULES.maxOwned) { g.player.nestReadyAt = 0; assert.ok(g.takeNestEgg()); }
+    assert.equal(new Set(g.ownedSpecies().map(familyOf)).size, RULES.maxOwned);
   }
 });
 test('a species can come back once it is gone, even when discovered or everything is', () => {

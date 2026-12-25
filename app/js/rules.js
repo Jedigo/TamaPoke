@@ -4,12 +4,12 @@
 
 export const RULES = {
   // ---- ownership (APPROVED 2026-12-13): one companion in the habitat, the others in the pasture
-  maxOwned: 6,
+  maxOwned: 4,         // eggs included. Saves from when it was 6 keep everyone they have; nobody new until there is room
 
   // ---- the shared pasture (APPROVED 2026-12-13; first playtest values)
   pasture: {
     drainEveryMin: 6,   // hunger, hygiene and joy each lose 1 this often
-    meals: 72,          // a full feeder: 2 days for six pets
+    meals: 72,          // a full feeder: 2 days for six pets, 3 for four
     eatAt: 40, meal: 40,
     hungerFloor: 30,    // with an empty feeder they find enough food by themselves
     washAt: 40,

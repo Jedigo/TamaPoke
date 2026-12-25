@@ -357,10 +357,13 @@ export class Game {
   // A wild Pokemon joins: one beaten in a fight, or one that became a friend (wild.js). Only
   // when the player said yes; certain if there is room. It goes to the pasture at its level
   // and the companion stays the companion. Nobody is ever released to make room.
-  roomLeft() { return RULES.maxOwned - this.ownedCount(); }
+  // An older save may hold more than the limit (it was six): they all stay, and there is no
+  // room until fewer than maxOwned are left.
+  roomLeft() { return Math.max(0, RULES.maxOwned - this.ownedCount()); }
+  noRoom() { return `No room: you have ${this.ownedCount()} Pokemon (the most is ${RULES.maxOwned})`; }
   recruit(id) {
     if (!joinable(this.world, id)) return { error: 'It is gone' };
-    if (this.roomLeft() < 1) return { error: `No room: you have ${RULES.maxOwned} Pokemon` };
+    if (this.roomLeft() < 1) return { error: this.noRoom() };
     this.updatePasture();  // the pasture's clock is up to date before anybody joins
     const x = takeAlong(this.world, id), p = this.newPet();
     p.joinWild(x.dex, x.lv);
@@ -373,7 +376,7 @@ export class Game {
   recruitGuest() {
     const r = this.world.report, x = r && r.guest;
     if (!x) return { error: 'It is gone' };
-    if (this.roomLeft() < 1) return { error: `No room: you have ${RULES.maxOwned} Pokemon` };
+    if (this.roomLeft() < 1) return { error: this.noRoom() };
     this.updatePasture();
     const p = this.newPet();
     p.joinWild(x.dex, x.lv);

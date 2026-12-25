@@ -55,6 +55,7 @@ async function start() {
     box('Expeditions', btn('Open all areas', () => T.openAreas(game)), btn('Berries on every bush', () => T.growBushes(game)), btn('Call wild Pokemon', () => T.callWild(game)), btn('One wants to join', () => T.makeFriend(game)), btn('Full HP and energy', () => T.healTrip(game))),
     box('Money and progress', btn('+1000 money', () => T.giveMoney(game, 1000)), btn('Money 0', () => T.noMoney(game)), btn('+10 berries', () => T.giveBerries(game)), btn('Full Pokedex', () => T.fillDex(game)), el('label', {}, 'Ladder stage ', stage), btn('Go to stage', () => T.setStage(game, +stage.value))),
     box('Time', skip('+10 minutes', 1 / 6), skip('+1 hour', 1), skip('+8 hours', 8), skip('+1 day', 24), until('Morning', 9), until('Evening', 19), until('Night', 22)),
+    box('Animations', el('a', { href: 'studio.html', textContent: 'Open the Animation Studio' })),
     box('Start over', sure('Fill with everything', () => { const r = T.everything(game); home(); return r; }),
       sure('New game from the first egg', () => { game.reset(); localStorage.clear(); localStorage.setItem('tp.fresh', '1'); location.reload(); return 'Starting over'; })),
   );

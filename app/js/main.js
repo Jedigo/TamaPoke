@@ -13,6 +13,7 @@ import { ATTRS, TRAINED_BY, evolveLevel } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
+import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
 import { MINIGAMES } from './minigames.js';
@@ -21,9 +22,12 @@ import { RULES } from './rules.js';
 import { BUILD } from './version.js';
 import { fighterFromPet, wildFighter, stageInfo, simulate, applyResult, whyCantFight, cooldownLeftS, matchup } from './battle.js';
 import {
-  PMD_CHARGE, PMD_FAINT, PmdMon, Thumbs, drawPmd, pmdScale, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP, PMD_NOD,
+  PMD_CHARGE, PMD_FAINT, PmdMon, Thumbs, drawPmd, pmdScale, placeScale, PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_SLEEP, PMD_EAT, PMD_HURT, PMD_POSE, PMD_ATTACK, PMD_HOP, PMD_NOD,
 } from './sprites.js';
-import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs } from './motion.js';
+import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs, agrees } from './motion.js';
+import { Hands, whatOf } from './hands.js';
+import { drawNative } from './native.js';
+import { DIRS, cleanConfig, shiftAt, wayAt } from './anims.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
@@ -46,7 +50,7 @@ import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf,
 import { count } from './items.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
-import { Expressions, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
+import { Expressions, FEEL, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
 import { Follower, followTrek } from './follow.js';
 import { Scene, CAPTURE, SHAKE_MS, BEFRIEND, GUEST, GUEST_YES, GUEST_NO, captureTap, meetSpots, wayTo, exitPoint } from './joinfx.js';
 
@@ -260,9 +264,7 @@ function neighbors(p, sc) {
 }
 // the pasture is seen from a bit farther away
 function worldScale(m, far = false) {
-  const idle = m && m.acts[PMD_IDLE];
-  if (!idle) return far ? 2 : 3;
-  return far ? Math.max(1, Math.min(3, Math.round((2 * 76) / idle.h) / 2)) : Math.max(2, Math.min(4, Math.round(110 / idle.h)));
+  return placeScale(m && m.acts[PMD_IDLE], far);
 }
 
 // ---- play: toys and social play move the actors themselves (play.js)
@@ -385,6 +387,39 @@ function presOf(dex, m, a, now, rest) {
 // draws it: the action, a frame held still, a hop shown lower than drawn, a small shift
 function drawPres(m, pr, x, y, s) {
   drawPmd(g, m, pr.act, x + (pr.dx || 0), y + (pr.dy || 0) * pmdScale(m, s), pr.t || 0, !!pr.loop, false, s, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
+}
+// ---- animations assigned by hand (anims.js, hands.js): `what` is the activity. With one, its
+// native frames are drawn; without, whatever motion.js chose (pr), as always.
+const hands = new Hands();
+if (window.__studio) {  // the test version: what the Animation Studio was told to try here
+  const tryIt = () => { try { const c = window.__studio.config(); if (c) hands.use(cleanConfig(c)); else hands.load(); } catch { hands.load(); } };
+  tryIt(); window.__studio.changed(tryIt);
+} else hands.load();
+const facing = (way, way8) => Math.max(0, DIRS.indexOf(agrees(way, way8) ? way8 : way));
+// o: as in hands.get
+function drawShown(who, dex, shiny, m, what, pr, x, y, s, now, o) {
+  const h = hands.get(who, dex, shiny, what, now, o);
+  if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, x, y, pmdScale(m, s))) drawPres(m, pr, x, y, s);
+}
+const lowEnergy = (p) => p.energy < FEEL.low && hands.assigned(p.speciesId, 'tired');
+// what a Pokemon of the habitat or the pasture is doing: [activity, the way it faces]
+function doing(p, a, act, now, far) {
+  const way = facing(a.pose ? a.pose.way || a.way : a.way, a.pose ? a.pose.way8 || a.way8 : a.way8);
+  if (p.sleeping) return ['sleep', 0];
+  if (p.eating()) return far ? ['gear.feeder', 0] : ['eat', 0];
+  if (ui.bath && ui.bath.uid === p.uid) return ['bath', 0];
+  if (a.pose) return a.pose.act === 'idle' ? ['idle', 0] : [whatOf(a.pose), way];
+  if (a.react && now < a.react.until && act === PMD_IDLE) return [a.react.kind === 'happy' ? 'pet' : a.react.kind, 0];
+  if (act === PMD_WALKL || act === PMD_WALKR || a.mode === 1) return ['walk', way];
+  if (act === PMD_IDLE && now < (a.faceUntil || 0)) return ['look', way];
+  return [lowEnergy(p) ? 'tired' : 'idle', 0];
+}
+// the piece it is using this moment, if any, and how it was placed at it by hand
+function usedBy(p, far) {
+  if (!hands.any) return null;
+  if (far && p.eating() && yardLife.tasks.get(p.uid)?.kind === 'eat') return { id: 'feeder', x: FEEDER.x, y: FEEDER.y, s: 2 };
+  const t = (far ? yardGear : homeGear).task(p.uid);
+  return t && t.phase === 'do' && !t.path.length ? gearNow[far ? 'yard' : 'home'].find((it) => it.slot === t.slot) || null : null;
 }
 // out on an expedition nothing tells an actor to stand: after walking it keeps looking
 // the way it went for a moment, then turns to the camera
@@ -523,9 +558,17 @@ function renderPlace(now) {  // the habitat or the pasture
 
   // pets + eggs, depth sorted by y
   const list = here().map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
-  for (const it of list) it.act = stepActor(it.p, it.a, it.m, now);
+  for (const it of list) {
+    it.act = stepActor(it.p, it.a, it.m, now);
+    it.x = it.a.x; it.y = it.a.y; it.z = it.y;
+    const at = it.m && usedBy(it.p, far), pl = at && hands.place(it.p.speciesId, `gear.${at.id}`);
+    if (!pl) continue;
+    const [dx, dy] = shiftAt(pl, at, it.x);
+    it.x += dx; it.y += dy; it.z = pl.layer === 'front' ? Math.max(it.y, at.y + 0.5) : pl.layer === 'behind' ? Math.min(it.y, at.y - 0.5) : it.y;
+    if (pl.way !== 'auto') it.way = wayAt(pl.way, at.flip);
+  }
   for (const { a } of list) for (const [x, y] of a.poops) drawMap('POOP', x - 16, y - 24, 1);
-  list.sort((u, v) => u.a.y - v.a.y);
+  list.sort((u, v) => u.z - v.z);
   let guest = !far && ui.join && ui.join.kind === 'guest';  // the friend that followed the companion home
   // equipment (and the feeder), in depth order with the Pokemon; flat things from their far edge,
   // so whoever is on them is drawn over them
@@ -533,13 +576,13 @@ function renderPlace(now) {  // the habitat or the pasture
   const items = [...gearNow[far ? 'yard' : 'home'], ...(far ? [{ id: 'feeder', x: FEEDER.x, y: FEEDER.y, s: 2 }] : [])]
     .map((it) => ({ ...it, z: depth(it) })).sort((u, v) => u.z - v.z);
   let gi = 0;
-  for (const { p, a, m, act } of list) {
-    while (gi < items.length && items[gi].z <= a.y) drawGearItem(items[gi++], now, far);
-    if (guest && ui.join.g.y < a.y) { drawGuest(now); guest = false; }
-    fillEllipse(a.x, a.y, 18, 6, 'rgba(0,0,0,0.22)');
+  for (const { p, a, m, act, x, y, z, way } of list) {
+    while (gi < items.length && items[gi].z <= z) drawGearItem(items[gi++], now, far);
+    if (guest && ui.join.g.y < y) { drawGuest(now); guest = false; }
+    fillEllipse(x, y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
       const pulse = 2 * Math.sin(now / 200);
-      g.beginPath(); g.ellipse(a.x, a.y, 24 + pulse, 9 + pulse / 2, 0, 0, Math.PI * 2);
+      g.beginPath(); g.ellipse(x, y, 24 + pulse, 9 + pulse / 2, 0, 0, Math.PI * 2);
       g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
     }
     if (p.isEgg()) { drawEgg(p, a.x, a.y, now, far ? 1.5 : 2.5); continue; }
@@ -549,13 +592,14 @@ function renderPlace(now) {  // the habitat or the pasture
     const eats = p.eating() && !p.sleeping;
     const dex = p.speciesId, G = profileOf(dex), walking = act === PMD_WALKL || act === PMD_WALKR || act === PMD_WALKU || act === PMD_WALKD;
     const pr = eats ? present(dex, m, 'eat', 0, { now })
-      : a.pose ? presOf(dex, m, a, now)
+      : a.pose ? presOf(dex, m, way ? { ...a, pose: { ...a.pose, way, way8: way } } : a, now)
         : a.react && now < a.react.until && act === PMD_IDLE ? present(dex, m, a.react.kind, now - a.react.t0, { now, way: 'down', n: a.react.n })
           : walking ? { act, t: (now - a.t0) * G.stride, loop: true }
             : a.mode === 2 && act !== PMD_IDLE ? { act, t: now - a.t0, loop: false, lift: act === PMD_HOP ? G.lift : undefined }
               : act === PMD_IDLE && now < (a.faceUntil || 0) ? stand(G, m, a.way, now, a.way8)
                 : { act, t: now - a.t0, loop: true };
-    drawPres(m, pr, a.x, a.y, worldScale(m, far));
+    const [what, dir] = doing(p, a, act, now, far);
+    drawShown(a, dex, p.shiny, m, what, pr, x, y, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
@@ -619,7 +663,8 @@ function renderPlace(now) {  // the habitat or the pasture
 // ---- equipment in the place (DESIGN.md §10): drawn standing on its spot, like the Pokemon
 function drawGearItem(it, now, far) {
   if (it.id === 'feeder') { drawFeeder(it); return; }
-  const look = (far ? yardGear : homeGear).look(it, now), s = it.s;
+  const life = far ? yardGear : homeGear, user = hands.any && [...life.tasks].find(([, t]) => t.slot === it.slot && t.phase === 'do');
+  const pl = user && hands.place(petByUid(user[0])?.speciesId, `gear.${it.id}`), look = life.look(it, now, pl ? pl.hit : -1), s = it.s;
   if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s); return; }  // rolled between them
   drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0, flip: it.flip });
   const [, h] = artSize(it.id);
@@ -1038,7 +1083,8 @@ function drawBath(now) {
       p.clean();
       expr.show(pk(p), 'liked', now);  // clean again: pleased
       const a = actorOf(p), m = monOf(p);
-      if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
+      if (hands.assigned(p.speciesId, 'celebrate')) a.react = { kind: 'celebrate', t0: now, until: now + 1600 };
+      else if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
     }
     return;
   }
@@ -1416,17 +1462,17 @@ function renderBattle(now) {
   let pop = null;
   if (!over && idx >= 0) {
     const ev = evs[idx], a = ev.who, d = 1 - a;
-    const dir = a === 0 ? [1, -0.85] : [-1, 0.85];  // me -> up-right, foe -> down-left
-    const go = te - time.start, run = HIT_AT - time.start;  // contact attacks run in, the others stay put
-    const lunge = go > 0 && go < run ? Math.sin((go / run) * Math.PI) * (CONTACT.has(move.fx) ? (move.kind === 'charged' ? 74 : 46) : 8) : 0;
-    if (go > 0) pose[a] = { act: PMD_ATTACK, dx: dir[0] * lunge, dy: dir[1] * lunge, t: go, loop: false };
-    else if (move.kind === 'charged') pose[a] = { act: PMD_CHARGE, dx: 0, dy: 0, t: te, loop: true };  // it braces itself while the power gathers
+    const dir = TOWARD[a];
+    const go = te - time.start, run = lunge(move.kind, go, CONTACT.has(move.fx));  // contact attacks run in, the others stay put
+    if (go > 0) pose[a] = { what: move.kind === 'charged' ? 'fight.charged' : 'fight.attack', act: PMD_ATTACK, dx: dir[0] * run, dy: dir[1] * run, t: go, loop: false };
+    else if (move.kind === 'charged') pose[a] = { what: 'fight.windup', act: PMD_CHARGE, dx: 0, dy: 0, t: te, loop: true };  // it braces itself while the power gathers
     if (move.kind === 'charged' && !bt[`chg${idx}`]) { bt[`chg${idx}`] = 1; sfx('bt_charge'); }
     if (te >= HIT_AT) {
       const k = te - HIT_AT;
-      const G = profOf(d), side = Math.sin(Math.min(1, k / 300) * Math.PI);
+      const G = profOf(d), side = sidestep(k);
       if (ev.kind === 'dodge') pose[d] = G.hop && G.lift > 0 ? { act: PMD_HOP, dx: -dir[0] * 18 * side, dy: 0, t: k, loop: false, lift: G.lift } : { act: PMD_IDLE, dx: -dir[0] * 14 * side, dy: 0, t: now, loop: true };
-      else pose[d] = { act: PMD_HURT, dx: Math.sin(k * 0.08) * (k < 350 ? 6 : 0), dy: 0, t: k, loop: false, flash: k < 120 };
+      else pose[d] = { act: PMD_HURT, dx: flinch(k), dy: 0, t: k, loop: false, flash: k < 120 };
+      pose[d].what = ev.kind === 'dodge' ? 'fight.dodge' : 'fight.hurt';
       if (!bt[`snd${idx}`]) { bt[`snd${idx}`] = 1; sfx(ev.kind === 'dodge' ? 'tap' : ev.crit ? 'play' : SOUND[move.sfx] || 'bt_hit'); }
       pop = { who: d, text: ev.kind === 'dodge' ? 'MISS' : `${ev.crit ? 'CRIT ' : ''}-${ev.dmg}`, k, crit: ev.crit, eff: ev.kind === 'dodge' ? 'neutral' : ev.eff };
     }
@@ -1434,14 +1480,18 @@ function renderBattle(now) {
   if (over) {
     const k = bt.clock - bt.endAt, w = bt.won ? 0 : 1;
     const mw = w ? mFoe : mMe, cel = mw ? present(dexOf(w), mw, 'celebrate', k, { now, way: 'down' }) : { act: PMD_IDLE, t: now, loop: true };
-    pose[w] = { act: cel.act, dx: cel.dx || 0, dy: 0, t: cel.t, loop: !!cel.loop, lift: cel.lift };
+    pose[w] = { what: 'fight.win', act: cel.act, dx: cel.dx || 0, dy: 0, t: cel.t, loop: !!cel.loop, lift: cel.lift };
     const ml = w ? mMe : mFoe;  // the loser: it faints, if that is one of its own animations; else as before
     pose[1 - w] = ml && ml.has(PMD_FAINT) ? { act: PMD_FAINT, dx: 0, dy: 0, t: k, loop: false } : { act: PMD_HURT, dx: 0, dy: Math.min(20, k / 30), t: 9999, loop: false, fade: Math.floor(k / 140) % 2 === 0 };
+    pose[1 - w].what = 'fight.faint';
   }
   // battle sprites face right: mine as-is, the opponent mirrored to face left
   const draw = (m, pos, at, s, mirror) => {
     if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
     const act = m.has(pos.act) ? pos.act : PMD_IDLE;
+    // assigned by hand: its own frames facing the other one, nothing mirrored
+    const who = mirror ? 1 : 0, h = hands.get((bt.shown ||= [{}, {}])[who], dexOf(who), !who && !!p && p.shiny, pos.what || 'idle', bt.clock, { dir: who ? 6 : 2, again: idx, hold: pos.what === 'fight.faint' });
+    if (h && drawNative(g, h.set, h.anim, h.dir, h.frame, at.x + pos.dx * h.shift, at.y + (pos.what === 'fight.faint' ? 0 : pos.dy * h.shift), pmdScale(m, s), pos.flash ? { tint: PAL.k } : {})) return;
     g.save();
     if (pos.fade) g.globalAlpha = 0.35;
     if (mirror && m.facing === 'right') {
@@ -1540,10 +1590,10 @@ function renderWildResult() {
   const step = lines.length > 3 ? 20 : 24;
   const offer = wildOffer(bt);
   if (offer) {  // beaten: it may come along. No chance involved, only room.
-    const room = game.roomLeft(), max = RULES.maxOwned;
+    const room = game.roomLeft(), max = RULES.maxOwned, have = game.ownedCount();
     lines.length = Math.min(lines.length, 3);
     lines.forEach((l, i) => ctext(l, 192 + i * 19, i ? 1.3 : 1.6, !i && r.gained ? UI.UI_BAR_OK : UI.UI_INK));
-    ctext(room > 0 ? `Take it along? You have ${max - room} of ${max} Pokemon` : `No room for it: you have ${max} of ${max} Pokemon`, 252, 1.2, room > 0 ? GREY : UI.UI_BAR_BAD);
+    ctext(room > 0 ? `Take it along? You have ${have} of ${max} Pokemon` : `No room for it: you have ${have} of ${max} Pokemon`, 252, 1.2, room > 0 ? GREY : UI.UI_BAR_BAD);
     if (room > 0) button(WIN_TAKE, 'CAPTURE', '#3f8a5a', 1.6); else button(WIN_TAKE, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
     button(WIN_GO, 'CONTINUE', UI.UI_TRACK, 1.5, UI.UI_INK);
     return;
@@ -1619,22 +1669,25 @@ function renderCapture(now) {
   const idleH = (m) => (m && m.acts[PMD_IDLE] ? (m.acts[PMD_IDLE].base || m.acts[PMD_IDLE].h) * pmdScale(m, 3) : 60);
   const hover = { x: BT_FOE.x, y: BT_FOE.y - idleH(mFoe) * 0.55 - 14 }, ground = BT_FOE.y - 12;
   // the beaten one: as the fight left it, then a white silhouette drawn into the ball
-  if (mFoe && t < M.flash) {
+  const down = mFoe && t < M.pulled ? hands.get((bt.shown ||= [{}, {}])[1], c.dex, false, 'fight.faint', now, { dir: 6, end: true }) : null;
+  const drawDown = (tint) => !!down && drawNative(g, down.set, down.anim, down.dir, down.frame, BT_FOE.x, BT_FOE.y, pmdScale(mFoe, 3), { tint });
+  if (mFoe && t < M.flash) { if (!drawDown()) {
     g.save(); g.translate(BT_FOE.x, 0); if (mFoe.facing === 'right') g.scale(-1, 1);
     drawPmd(g, mFoe, mFoe.has(PMD_FAINT) ? PMD_FAINT : mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, 0, BT_FOE.y, 9999, false, false, 3);
     g.restore();
-  } else if (mFoe && t < M.pulled) {
+  } } else if (mFoe && t < M.pulled) {
     const k = s.part(now, 'flash', 'pulled'), e = k * k, cy = BT_FOE.y - idleH(mFoe) / 2;
     g.save();
     g.translate(BT_FOE.x + (hover.x - BT_FOE.x) * e, cy + (hover.y - cy) * e); g.scale(1 - e * 0.92, 1 - e * 0.92); g.translate(-BT_FOE.x, -cy);
     g.globalAlpha = 1 - Math.max(0, k - 0.8) * 5;
-    drawWhite(mFoe, mFoe.has(PMD_FAINT) ? PMD_FAINT : mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, BT_FOE.x, BT_FOE.y, 3, mFoe.facing === 'right');
+    if (!drawDown('#ffffff')) drawWhite(mFoe, mFoe.has(PMD_FAINT) ? PMD_FAINT : mFoe.has(PMD_HURT) ? PMD_HURT : PMD_IDLE, BT_FOE.x, BT_FOE.y, 3, mFoe.facing === 'right');
     g.restore();
   }
   // the companion: watches, then celebrates in its own way (motion.js)
   if (mMe) {
     const pr = t >= M.jingle ? present(p.speciesId, mMe, 'celebrate', t - M.jingle, { now, way: 'down' }) : { act: PMD_IDLE, t: now, loop: true };
-    drawPmd(g, mMe, mMe.has(pr.act) ? pr.act : PMD_IDLE, BT_ME.x + (pr.dx || 0), BT_ME.y, pr.t || 0, !!pr.loop, false, 3, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
+    const h = hands.get(c, p.speciesId, p.shiny, t >= M.jingle ? 'trip.capture' : 'idle', now, { dir: 2 });
+    if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, BT_ME.x, BT_ME.y, pmdScale(mMe, 3))) drawPmd(g, mMe, mMe.has(pr.act) ? pr.act : PMD_IDLE, BT_ME.x + (pr.dx || 0), BT_ME.y, pr.t || 0, !!pr.loop, false, 3, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
   }
   // the ball
   if (t >= M.throw) {
@@ -1952,10 +2005,12 @@ function updateTrip(now) {
   for (const e of events) {
     if (e.kind === 'found') {
       toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal'); expr.show(me, 'discover', now);
+      ui.tripTell = { what: 'trip.found', until: now + 1600 };
       ui.gain = { item: e.item, n: e.n, x: trek.a.x, y: trek.a.y, until: now + 1400 };
       p.addJoy(RULES.explore.findJoy);
       game.save();
     } else if (e.kind === 'empty') {
+      ui.tripTell = { what: 'sad', until: now + 1600 };
       if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
       if (e.by === 'player') toast('No berries here yet');
     } else if (e.kind === 'path') {
@@ -2005,11 +2060,17 @@ function tripSize(p) {  // the box of the companion's sprite out there: [width, 
   const m = monOf(p), s = m ? worldScale(m, true) : 2, idle = m && m.acts[PMD_IDLE];
   return idle ? [idle.w * s, (idle.base || idle.h) * s, s] : [44, 48, s];
 }
+// the companion or a wild one out there. what: what it does when nothing tells it to
+function drawOut(who, dex, shiny, m, a, what, now) {
+  const pr = presOf(dex, m, a, now, restOf(dex, m, a, now)), turned = a.pose || now - (a.walked || 0) < 2500;
+  drawShown(who, dex, shiny, m, what || (a.pose ? whatOf(a.pose) : turned ? 'look' : 'idle'), pr, a.x, a.y, worldScale(m, true), now, { dir: turned ? facing(a.pose?.way || a.way, a.pose?.way8 || a.way8) : 0 });
+}
 function drawExplorer(p, a, now) {
   const m = monOf(p);
   fillEllipse(a.x, a.y, 16, 5, 'rgba(0,0,0,0.22)');
   if (!m) { ctext('...', a.y - 30, 2, '#fff', a.x); return; }
-  drawPres(m, presOf(p.speciesId, m, a, now, restOf(p.speciesId, m, a, now)), a.x, a.y, worldScale(m, true));
+  const tell = ui.tripTell && now < ui.tripTell.until && (!a.pose || a.pose.act === 'gesture') && hands.assigned(p.speciesId, ui.tripTell.what) ? ui.tripTell.what : '';  // just after it found something, or nothing
+  drawOut(a, p.speciesId, p.shiny, m, a, tell || (!a.pose && lowEnergy(p) ? 'tired' : ''), now);
   if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);
 }
 // a wild Pokemon in the area: the same sprites, a little smaller than the companion's world
@@ -2022,7 +2083,7 @@ function drawMob(mb, now) {
   if (warns && !mb.warnT0) mb.warnT0 = now; else if (!warns) mb.warnT0 = 0;
   if (warns) mb.pose = { act: 'warn', t: now - mb.warnT0, way: mb.way };  // it braces itself (Charge), then stands its ground
   g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600) * (mb.fade ?? 1);
-  drawPres(m, presOf(mb.dex, m, mb, now, restOf(mb.dex, m, mb, now)), mb.x, mb.y, s);
+  drawOut(mb, mb.dex, false, m, mb, '', now);
   g.restore();
   mb.top = top; mb.wide = idle ? idle.w * s * 0.7 : 30;
   if (expr.of(wk(mb.id), now)) return;  // its bubble is drawn over the lighting (renderTrip)
@@ -2179,13 +2240,13 @@ function drawMeet(now) {
 // "take it along?": after a fight it lost, or when it became a friend. Certain with a yes,
 // if there is room; never without one.
 function drawJoin(x, head, sub, kind = 'wantsJoin') {
-  const b = JOIN, room = game.roomLeft(), max = RULES.maxOwned;
+  const b = JOIN, room = game.roomLeft(), max = RULES.maxOwned, have = game.ownedCount();
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
   fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
   cardFace(x.dex, kind, CX - 40, b.y - 4);
   ctext(head, b.y + 84, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
   ctext(`Lv.${x.lv}   ${sub}`, b.y + 104, 1.2, GREY);
-  ctext(room > 0 ? `You have ${max - room} of ${max} Pokemon` : `No room: you have ${max} of ${max} Pokemon`, b.y + 126, 1.35, room > 0 ? UI.UI_INK : UI.UI_BAR_BAD);
+  ctext(room > 0 ? `You have ${have} of ${max} Pokemon` : `No room: you have ${have} of ${max} Pokemon`, b.y + 126, 1.35, room > 0 ? UI.UI_INK : UI.UI_BAR_BAD);
   if (room > 0) button(JOIN_YES, 'YES, JOIN US', '#3f8a5a', 1.5); else button(JOIN_YES, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
   button(JOIN_NO, 'NOT NOW', UI.UI_TRACK, 1.5, UI.UI_INK);
 }
@@ -2223,8 +2284,8 @@ function stepBefriend(p, now) {
     Object.assign(a, pa); Object.assign(mb, pb);
   } else if (t < B.leave) {  // face to face: each celebrates in its own way, the new friend a moment later
     a.way = a.way8 = mb.x < a.x ? 'left' : 'right'; mb.way = mb.way8 = a.x < mb.x ? 'left' : 'right';
-    a.pose = { act: 'celebrate', t: t - B.together, way: a.way };
-    mb.pose = { act: 'celebrate', t: t - B.together - 300, way: mb.way };
+    a.pose = { act: 'celebrate', what: 'trip.join', t: t - B.together, way: a.way };
+    mb.pose = { act: 'celebrate', what: 'trip.join', t: t - B.together - 300, way: mb.way };
   } else {  // off to the pasture: it walks away toward the edge and fades
     const k = s.part(now, 'leave', 'end'), ex = exitPoint(j.to.b.x, j.to.b.y), d = Math.min(1, 90 / Math.max(1, Math.abs(ex.x - j.to.b.x)));
     mb.way = mb.way8 = ex.x < j.to.b.x ? 'left' : 'right';
@@ -2282,7 +2343,7 @@ function updateGuest(now) {
   a.way = gst.x < a.x ? 'left' : 'right';
   if (j.phase === 'yes' && t < GUEST_YES.leave) {
     gst.way = a.x < gst.x ? 'left' : 'right';
-    a.pose = { act: 'celebrate', t, way: a.way }; gst.pose = { act: 'celebrate', t: t - 300, way: gst.way };
+    a.pose = { act: 'celebrate', what: 'trip.join', t, way: a.way }; gst.pose = { act: 'celebrate', what: 'trip.join', t: t - 300, way: gst.way };
   } else {  // it walks off: toward the pasture after a yes, back the way it came after a no
     const from = j.phase === 'yes' ? GUEST_YES.leave : GUEST_NO.leave, k = s.part(now, from, 'end');
     const dir = j.phase === 'yes' ? 1 : j.at.x < a.x ? -1 : 1;
@@ -2309,7 +2370,7 @@ function drawGuest(now) {
   if (!m) return;
   g.save(); g.globalAlpha = gst.fade;
   fillEllipse(gst.x, gst.y, 18, 6, 'rgba(0,0,0,0.22)');
-  drawPres(m, presOf(j.dex, m, gst, now, stand(profileOf(j.dex), m, gst.way, now)), gst.x, gst.y, worldScale(m));
+  drawShown(gst, j.dex, false, m, whatOf(gst.pose || { act: 'stand' }), presOf(j.dex, m, gst, now, stand(profileOf(j.dex), m, gst.way, now)), gst.x, gst.y, worldScale(m), now, { dir: facing(gst.way) });
   g.restore();
 }
 // a scene is over, or was tapped away: everything as it would be at its end
@@ -2481,9 +2542,9 @@ function renderNest(now) {
   ctext('NEST', 56, 3, UI.UI_INK);
   fillEllipse(CX, 250, 90, 30, '#b48a55');
   fillEllipse(CX, 244, 76, 22, '#8a6a3a');
-  const ready = game.nestReady(), full = game.ownedCount() >= RULES.maxOwned;
+  const ready = game.nestReady(), full = game.roomLeft() < 1;
   if (ready) drawMap('EGG', CX - 48, 140 + Math.sin(now / 300) * 3, 3);
-  if (full) { ctext(`No room: ${RULES.maxOwned}/${RULES.maxOwned} Pokemon`, 296, 1.8, UI.UI_INK); ctext('no space for another egg', 322, 1.5, UI.UI_TRACK); }
+  if (full) { ctext(`No room: ${game.ownedCount()}/${RULES.maxOwned} Pokemon`, 296, 1.8, UI.UI_INK); ctext('no space for another egg', 322, 1.5, UI.UI_TRACK); }
   else if (ready) {
     ctext('A new egg is waiting!', 296, 2, UI.UI_INK);
     fillRound(123, 330, 220, 52, 14, UI.UI_BAR_OK);
@@ -3227,7 +3288,7 @@ function onSwipe(dir) {  // dir +1 = right
 
 let touch = null;
 // petting by stroking works on the plain habitat view, with no menu on top. Not in the
-// pasture: with six pets around, swipes would turn into strokes (there: tap twice)
+// pasture: with several pets around, swipes would turn into strokes (there: tap twice)
 const canStroke = () => !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
   !ui.choiceKind && !ui.confirmUntil && !ui.bath;
 function toLogical(e) {
@@ -3348,7 +3409,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

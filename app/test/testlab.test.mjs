@@ -14,10 +14,10 @@ const open = () => { const g = new Game(); g.load(); return g; };
 const full = () => { const g = open(); T.everything(g); return g; };
 beforeEach(() => localStorage.clear());
 
-test('everything: five Pokemon, a companion, all equipment placed, all areas; the same after a reload', () => {
+test('everything: three Pokemon, a companion, all equipment placed, all areas; the same after a reload', () => {
   full();
   const g = open();
-  assert.equal(g.pets.length, 5); assert.ok(g.companion && !g.starterPet()); assert.equal(g.roomLeft(), 1);
+  assert.equal(g.pets.length, 3); assert.ok(g.companion && !g.starterPet()); assert.equal(g.roomLeft(), 1);
   assert.deepEqual([g.gear.home.every(Boolean), g.gear.yard.every(Boolean)], [true, true]);
   for (const id of G.GEAR_IDS) assert.ok(G.placedCount(g.gear, id) <= G.owned(g.gear, id), id);
   assert.deepEqual([...g.world.areas].sort(), [...AREA_IDS].sort());
@@ -65,7 +65,7 @@ test('expeditions: wild Pokemon come, one wants to join and can', () => {
     T.makeFriend(g);
     const x = wildOf(g.world, area).find((q) => !q.hidden && wantsToJoin(q));
     assert.ok(x && joinable(g.world, x.id), area);
-    if (area === AREA_IDS[0]) { assert.ok(!g.recruit(x.id).error); assert.equal(g.pets.length, 6); }
+    if (area === AREA_IDS[0]) { assert.ok(!g.recruit(x.id).error); assert.equal(g.pets.length, RULES.maxOwned); }
     T.healTrip(g); assert.equal(g.world.trip.hp, g.companion.stat('hp'));
     g.endTrip();
   }

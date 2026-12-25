@@ -1,0 +1,326 @@
+// The Animation Studio (studio.html, DESIGN.md §9f): look at every native animation of every
+// species and choose which ones the game shows for which activity. A developer tool: it opens
+// no game and touches no save. Its draft lives under its own keys (studiodata.js) until it is
+// exported, or tried in the test version.
+import { DEX } from './data.js';
+import { ACTIVITIES, GROUPS, DIRS, activity, emptyConfig, newPlace, resolve, frameOf, strip, newEntry } from './anims.js';
+import { NativeSet, drawNative } from './native.js';
+import { SceneView, IN_GAME, LASTS, usedNow } from './studioscene.js';
+import { Draft, nameOf } from './studiodata.js';
+
+const $ = (id) => document.getElementById(id), W = 466;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k); return e; };
+const press = (b, on) => { b.setAttribute('aria-pressed', !!on); return b; };
+const btn = (text, onclick, o = {}) => el('button', { type: 'button', textContent: text, onclick, ...o });
+const opt = (value, text, chosen) => el('option', { value, textContent: text, selected: String(value) === String(chosen) });
+const tag = (text, cls) => el('span', { className: `tag ${cls}`, textContent: text });
+const ARROW = ['↓', '↘', '→', '↗', '↑', '↖', '←', '↙'], WAY = ['down', 'down right', 'right', 'up right', 'up', 'up left', 'left', 'down left'];
+const title = (dex) => DEX[dex].name.charAt(0) + DEX[dex].name.slice(1).toLowerCase();
+
+const S = {
+  dex: 25, shiny: false, set: null, anim: 'Idle', dir: 0, only: 'all', find: '',
+  view: 'native', play: true, t: 0, speed: 1, loop: true, range: false, size: 0, guides: false,
+  id: 'idle', level: 'global', entry: 0, yard: true, spot: 0, moves: true, tab: 'find',
+};
+let draft, index = {}, scene = new SceneView(), used = new Map(), stage, g, failed = '';
+const sets = new Map();
+const say = (text, bad = false) => { $('status').textContent = text; $('status').className = bad ? 'bad' : ''; };
+const remember = () => { try { localStorage.setItem('studio:view', JSON.stringify(Object.fromEntries(['dex', 'shiny', 'anim', 'dir', 'speed', 'loop', 'id', 'level', 'tab', 'view', 'yard'].map((k) => [k, S[k]])))); } catch { /* only where it was */ } };
+
+// ---------------------------------------------------------------- species
+async function choose(dex, shiny = S.shiny) {
+  Object.assign(S, { dex, shiny, set: null, t: 0, entry: 0 }); failed = '';
+  const key = `${dex}${shiny ? 's' : ''}`;
+  drawAll();
+  let set = sets.get(key);
+  if (!set) {
+    try { set = await NativeSet.fetch(dex, shiny); } catch { if (S.dex === dex && S.shiny === shiny) { failed = `The sprites of ${title(dex)} could not be loaded. Choose it again to retry.`; drawAll(); } return; }
+    sets.set(key, set); if (sets.size > 12) sets.delete(sets.keys().next().value);  // one species at a time, the last few kept
+  }
+  if (S.dex !== dex || S.shiny !== shiny) return;
+  S.set = set; used = usedNow(dex, set);
+  if (!set.has(S.anim)) S.anim = 'Idle';
+  await set.load(S.anim);
+  drawAll();
+}
+function show(anim, o = {}) { Object.assign(S, { anim, t: 0, view: 'native', play: true, range: false, ...o }); drawAll(); }
+function step(by) {
+  const a = S.set && S.set.anims.get(S.anim);
+  if (!a || S.view !== 'native') return;
+  const e = shownEntry(), s = strip(e, a.ticks), n = s.to - s.from + 1, f = ((now().frame - s.from + by) % n + n) % n;
+  goTo(s.from + f);
+}
+function goTo(frame) {
+  const e = shownEntry(), s = strip(e, S.set.ticks(S.anim)), i = Math.max(0, Math.min(s.to, frame) - s.from);
+  S.play = false; S.t = s.ms.slice(0, i).reduce((a, b) => a + b, 0) + 0.01; drawMiddle();
+}
+
+// ---------------------------------------------------------------- the native preview
+const list = (level = S.level) => (draft.get(level, S.dex, S.id)?.anims || []);
+const chosenEntry = () => list()[S.entry] || null;
+// all frames once, or only those of the chosen assignment
+const shownEntry = () => { const e = S.range && chosenEntry(); return newEntry({ anim: S.anim, speed: 1, from: e ? e.from : 0, to: e ? e.to : -1 }); };
+function now() {
+  const e = shownEntry(), ticks = S.set.ticks(S.anim), len = Math.max(1, strip(e, ticks).len), t = S.loop ? S.t % len : Math.min(S.t, len);
+  return { ...frameOf(e, ticks, t), len };
+}
+function autoSize(a) { const m = Math.max(a.w, a.h); return Math.max(2, Math.min(8, Math.floor(430 / m))); }
+function drawStage() {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false;
+  g.fillStyle = '#30343f'; g.fillRect(0, 0, W, W);
+  const word = (t) => { g.fillStyle = '#a7adbb'; g.font = '18px system-ui'; g.textAlign = 'center'; g.fillText(t, W / 2, W / 2); };
+  if (!S.set) { word(failed ? 'Not loaded' : 'Loading...'); return; }
+  const a = S.set.anims.get(S.anim), s = S.size || autoSize(a), f = now().frame;
+  if (S.guides) {
+    g.strokeStyle = '#59607a'; g.lineWidth = 1; g.strokeRect(W / 2 - (a.w * s) / 2, W / 2 - (a.h * s) / 2, a.w * s, a.h * s);
+    g.strokeStyle = '#f2c14e'; g.beginPath(); g.moveTo(40, W / 2 + S.set.ground * s); g.lineTo(W - 40, W / 2 + S.set.ground * s); g.stroke();
+  }
+  // the sheet's own frame, its middle in the middle: nothing is added
+  if (!drawNative(g, S.set, S.anim, S.dir, f, W / 2, W / 2 + S.set.ground * s, s)) word('Loading...');
+}
+function describe() {
+  if (!S.set) return [failed || 'Loading...'];
+  const a = S.set.anims.get(S.anim), n = now(), t = a.ticks[n.frame];
+  return [tag('NATIVE: nothing added', 'raw'), ' ', el('b', { textContent: S.anim }), ` · frame ${n.frame + 1} of ${a.ticks.length} · ${t}/60 s (${Math.round(t * 1000 / 60)} ms) · all ${Math.round(a.ticks.reduce((x, y) => x + y, 0) * 1000 / 60)} ms`];
+}
+const LEVEL = { species: 'its own assignment', global: 'the one for all species', fallback: 'the written fallback', idle: 'nothing assigned fits: its Idle' };
+function describeScene(seen) {
+  if (!S.set) return [failed || 'Loading...'];
+  if (!seen) return ['Loading...'];
+  const why = seen.resting ? 'the wait before it starts again' : seen.by === 'hand' ? LEVEL[seen.level] : "the game's automatic choice";
+  return [tag('AS IN THE GAME', 'game'), ' ', el('b', { textContent: seen.name }), ` · frame ${seen.frame + 1} · ${why}`, seen.added.length ? ` · added: ${seen.added.join(', ')}` : ' · nothing added'];
+}
+let last = 0, words = '';
+function tick(at) {
+  const dt = Math.min(250, at - (last || at)); last = at;
+  if (S.play && S.set) S.t += dt * S.speed;
+  let line;
+  try {
+    if (S.view === 'native') { drawStage(); line = describe(); } else {
+      if (!S.set) { drawStage(); line = describe(); } else {
+        scene.setup({ dex: S.dex, shiny: S.shiny, set: S.set, cfg: draft.cfg, id: S.id, yard: S.yard, spot: S.spot, dir: S.dir, moves: S.moves });
+        line = describeScene(scene.draw(g, S.play ? dt * S.speed : 0));
+      }
+    }
+  } catch (e) { line = [el('span', { className: 'bad', textContent: `This could not be drawn: ${e.message}` })]; }
+  const text = line.map((x) => (x.textContent !== undefined ? x.textContent : x)).join('');
+  if (text !== words) { words = text; $('what')?.replaceChildren(...line); mark(); }
+  requestAnimationFrame(tick);
+}
+// the frame shown, in the strip
+function mark() {
+  if (!S.set || !$('strip')) return;
+  const f = S.view === 'native' ? now().frame : -1;
+  [...$('strip').children].forEach((b, i) => press(b, i === f));
+}
+
+// ---------------------------------------------------------------- left: species and animations
+const pick = (sel, keep) => { const box = $(sel), top = box ? box.scrollTop : 0; keep(); if ($(sel)) $(sel).scrollTop = top; };
+function fillSpecies() {
+  const q = S.find.trim().toLowerCase(), own = draft.cfg.species;
+  const hits = DEX.slice(1, 152).map((d, i) => i + 1).filter((n) => !q || (/^\d+$/.test(q) ? String(n).startsWith(String(+q)) : DEX[n].name.toLowerCase().includes(q)));
+  $('species').replaceChildren(...(hits.length ? hits.map((n) => {
+    const b = el('button', { type: 'button', className: 'item', onclick: () => choose(n) }, el('span', { textContent: `${n} ${title(n)}` }), own[n] && tag(`${Object.keys(own[n]).length} own`, 'mod'));
+    b.setAttribute('aria-selected', n === S.dex); return b;
+  }) : [el('p', { className: 'note', textContent: '  No species by that name or number' })]));
+}
+function shownAnims() { return S.set.list.filter((a) => S.only === 'all' || (S.only === 'used') === used.has(a.name)); }
+function drawLeft() {
+  const find = el('input', { type: 'search', placeholder: 'Name or number', value: S.find, className: 'grow', ariaLabel: 'Find a species', oninput: (e) => { S.find = e.target.value; fillSpecies(); }, onkeydown: (e) => { if (e.key === 'Enter') $('species').querySelector('button')?.click(); } });
+  const typing = document.activeElement?.type === 'search';
+  pick('species', () => pick('anims', () => {
+    const anims = !S.set ? [el('p', { className: 'note', textContent: failed || 'Loading...' })] : shownAnims().map((a) => {
+      const u = used.get(a.name), b = el('button', { type: 'button', className: 'item', onclick: () => show(a.name), title: u ? `The game shows it now for: ${[...u].map(nameOf).join(', ')}` : IN_GAME.has(a.name) ? 'The game has it but does not show it for this species' : 'New: the game did not have this one' },
+        el('span', { textContent: a.name }), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
+      b.setAttribute('aria-selected', a.name === S.anim); return b;
+    });
+    $('left').replaceChildren(
+      el('div', { className: 'row' }, find, el('label', {}, el('input', { type: 'checkbox', checked: S.shiny, onchange: (e) => choose(S.dex, e.target.checked) }), 'Shiny')),
+      el('div', { id: 'species', className: 'list' }),
+      el('div', { className: 'row' }, el('h2', { className: 'grow', textContent: S.set ? `${title(S.dex)}: ${S.set.list.length} animations` : title(S.dex) }),
+        el('select', { ariaLabel: 'Which animations', onchange: (e) => { S.only = e.target.value; drawLeft(); } }, opt('all', 'All', S.only), opt('used', 'In use now', S.only), opt('unused', 'Unused', S.only))),
+      el('div', { id: 'anims', className: 'list' }, anims));
+    fillSpecies();
+    if (typing) { const f = $('left').querySelector('input[type=search]'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }));
+}
+
+// ---------------------------------------------------------------- middle: the preview and its controls
+function skip(by) { const all = shownAnims(), i = all.findIndex((a) => a.name === S.anim); if (all.length) show(all[(i + by + all.length) % all.length].name); }
+function drawMiddle() {
+  const native = S.view === 'native', a = S.set && S.set.anims.get(S.anim), act = activity(S.id), e = chosenEntry();
+  const fits = e && e.anim === S.anim && (e.from > 0 || e.to >= 0);
+  const top = el('div', { className: 'row' }, press(btn('Native animation', () => { S.view = 'native'; drawMiddle(); drawRight(); }), native), press(btn('As in the game', () => { S.view = 'game'; S.play = true; scene.key = ''; drawMiddle(); drawRight(); }), !native));
+  const controls = el('div', { className: 'row' },
+    btn('⏮', () => skip(-1), { className: 'big', ariaLabel: 'Previous animation', disabled: !native || !a }),
+    btn('−1', () => step(-1), { className: 'big', ariaLabel: 'One frame back', disabled: !native || !a }),
+    btn(S.play ? 'Pause' : 'Play', () => { if (!S.play && native && !S.loop && now().done) S.t = 0; S.play = !S.play; drawMiddle(); }, { className: 'big grow', id: 'playpause' }),
+    btn('+1', () => step(1), { className: 'big', ariaLabel: 'One frame forward', disabled: !native || !a }),
+    btn('⏭', () => skip(1), { className: 'big', ariaLabel: 'Next animation', disabled: !native || !a }),
+    btn('Restart', () => { S.t = 0; S.play = true; scene.key = ''; drawMiddle(); }, { className: 'big' }));
+  const dirs = el('div', { className: 'row play', role: 'group', ariaLabel: 'Direction' }, ARROW.map((x, i) => press(btn(x, () => { S.dir = i; drawMiddle(); }, { ariaLabel: `Facing ${WAY[i]}`, className: 'big', disabled: native ? !a || (i > 0 && i >= a.dirs) : !!act.gear || !!act.battle || act.id === 'walk' }), i === (native && a && S.dir >= a.dirs ? 0 : S.dir))));
+  const more = el('div', { className: 'row play' },
+    el('label', {}, 'Speed', el('select', { id: 'speed', onchange: (x) => { S.speed = +x.target.value; } }, [0.1, 0.25, 0.5, 0.71, 1, 1.5, 2, 3].map((v) => opt(v, v === 1 ? '1 (native)' : v === 0.71 ? "0.71 (the game's pace)" : String(v), S.speed)))),
+    native && el('label', {}, el('input', { type: 'checkbox', id: 'loop', checked: S.loop, onchange: (x) => { S.loop = x.target.checked; S.t = 0; S.play = true; drawMiddle(); } }), 'Loop'),
+    native && el('label', {}, 'Size', el('select', { onchange: (x) => { S.size = +x.target.value; } }, opt(0, 'Fit', S.size), [2, 3, 4, 5, 6, 8].map((v) => opt(v, `${v}x`, S.size)))),
+    native && el('label', {}, el('input', { type: 'checkbox', checked: S.guides, onchange: (x) => { S.guides = x.target.checked; } }), 'Frame and ground'),
+    native && fits && el('label', {}, el('input', { type: 'checkbox', checked: S.range, onchange: (x) => { S.range = x.target.checked; S.t = 0; drawMiddle(); } }), 'Only the assigned frames'),
+    !native && act.gear && act.gear !== 'feeder' && el('label', {}, el('input', { type: 'checkbox', checked: S.yard, onchange: (x) => { S.yard = x.target.checked; } }), 'Pasture size'),
+    !native && (act.gear || act.battle) && btn(act.battle ? 'Other side' : 'Another spot', () => { S.spot++; }),
+    !native && (act.battle || (act.gear && act.gear !== 'feeder')) && el('label', {}, el('input', { type: 'checkbox', checked: S.moves, onchange: (x) => { S.moves = x.target.checked; } }), act.battle ? "The game's movement" : 'The piece moves'));
+  const stripBox = el('div', { id: 'strip', className: 'play' });
+  const info = el('p', { className: 'note play' });
+  if (native && a) {
+    info.textContent = `Source: ${a.src} (PMD SpriteCollab, CC BY-NC 4.0)${a.of ? `, a copy of ${a.of}` : ''}${a.hit !== null ? ` · its blow lands on frame ${a.hit + 1}` : ''} · now in the game: ${used.has(a.name) ? [...used.get(a.name)].map(nameOf).join(', ') : 'not used'}`;
+    const draw = () => { if (!stripBox.isConnected || !S.set) return; const s = e && e.anim === S.anim ? strip(e, a.ticks) : null, row = S.set.row(S.anim, S.dir), img = S.set.sheet(S.anim)?.img; if (!img) return;
+      stripBox.replaceChildren(...a.ticks.map((t, i) => { const c = el('canvas', { width: a.w, height: a.h }); c.getContext('2d').drawImage(img, i * a.w, row * a.h, a.w, a.h, 0, 0, a.w, a.h); return el('button', { type: 'button', className: s && i >= s.from && i <= s.to ? 'in' : '', ariaLabel: `Frame ${i + 1}`, onclick: () => goTo(i) }, c, `${i + 1}`); })); mark(); };
+    S.set.load(S.anim).then(draw);
+  } else if (!native) {
+    const ms = LASTS[S.id];
+    info.textContent = `${act.name}: ${act.where ? `${act.where}. ` : ''}${ms ? `The game shows it for about ${(ms / 1000).toFixed(1)} s; a longer animation is cut there.` : act.gear ? 'It goes on for the whole session.' : 'It goes on for as long as it lasts.'} Choosing here never changes that time.`;
+  }
+  const add = S.set && el('div', { className: 'row use' }, el('span', { className: 'note', textContent: `Use ${S.anim} for ${act.name}:` }),
+    btn('All species', () => addShown('global'), { id: 'addall' }), btn(`Only ${title(S.dex)}`, () => addShown('species'), { id: 'addown' }));
+  const box = $('stagebox') || el('div', { id: 'stagebox' }, stage);
+  $('middle').replaceChildren(top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
+  words = '';
+}
+function addShown(level) {
+  if (list(level).some((e) => e.anim === S.anim) && level === S.level) { say(`${S.anim} is already there`); return; }
+  // as it was just watched: its speed. Things that go on for long go on looping.
+  draft.add(level, S.dex, S.id, { anim: S.anim, speed: S.speed, loop: !LASTS[S.id] && !['gear.bag', 'gear.dummy'].includes(S.id) });
+  S.level = level; S.entry = list().length - 1;
+  say(`${S.anim} added to ${nameOf(S.id)} for ${level === 'global' ? 'all species' : title(S.dex)}`);
+  changed();
+}
+
+// ---------------------------------------------------------------- right: activities
+const has = (n) => (S.set ? S.set.has(n) : !!index[S.dex]?.[n]);
+const support = (anim) => Object.values(index).filter((t) => t[anim]).length;
+function statusOf(id) {  // what this species shows for it
+  const r = resolve(draft.cfg, S.dex, id, has);
+  if (!r) return { text: `automatic${S.set ? autoNames(id) : ''}`, cls: 'raw' };
+  const names = r.entries.map((e) => e.anim).join(' / ');
+  if (r.level === 'idle') return { text: `${r.missing[0]?.anim || 'It'} missing: Idle`, cls: 'bad' };
+  return { text: `${r.level === 'species' ? 'own' : r.level === 'global' ? 'all' : r.from !== id ? `like ${nameOf(r.from)}` : 'fallback'}: ${names}`, cls: 'game', missing: r.missing };
+}
+function autoNames(id) { const n = [...used].filter(([, ids]) => ids.has(id)).map(([k]) => k).filter((k) => k !== 'Idle' || id === 'idle'); return n.length ? `: ${n.slice(0, 2).join(' / ')}${n.length > 2 ? '...' : ''}` : ''; }
+const isNew = (id) => draft.modified('global', 0, id) || draft.modified('species', S.dex, id);
+function drawRight() {
+  const act = activity(S.id), items = GROUPS.flatMap((gr) => [el('h3', { textContent: gr }), ...ACTIVITIES.filter((a) => a.group === gr).map((a) => {
+    const st = statusOf(a.id), b = el('button', { type: 'button', className: 'item', onclick: () => { Object.assign(S, { id: a.id, entry: 0, spot: 0, level: draft.get('species', S.dex, a.id) ? 'species' : S.level }); drawAll(); } }, el('span', { textContent: a.name }), tag(st.text, st.cls), isNew(a.id) && tag('changed', 'mod'));
+    b.setAttribute('aria-selected', a.id === S.id); return b;
+  })]);
+  pick('acts', () => {
+    $('right').replaceChildren(el('h2', { textContent: `Activities, as ${title(S.dex)} shows them` }), el('div', { id: 'acts', className: 'list', style: 'max-height:36vh;padding:0 8px' }, items), editor(act), files());
+  });
+}
+function editor(act) {
+  const own = S.level === 'species', as = draft.get(S.level, S.dex, S.id), entries = as?.anims || [], who = own ? title(S.dex) : 'all species';
+  S.entry = Math.max(0, Math.min(S.entry, entries.length - 1));
+  const set = (o) => { draft.set(S.level, S.dex, S.id, S.entry, o); changed(); }, edit = (fn) => { draft.edit(S.level, S.dex, S.id, fn); changed(); };
+  const r = resolve(draft.cfg, S.dex, S.id, has), miss = r ? r.missing : [];
+  const box = el('div', { className: 'box', id: 'editor' }, el('h2', { textContent: act.name }), act.where && el('p', { className: 'note', textContent: act.where }),
+    act.like && el('p', { className: 'note', textContent: `Not set: it does the same as ${nameOf(act.like)}.` }),
+    el('div', { className: 'row' }, press(btn('All species', () => { S.level = 'global'; S.entry = 0; drawAll(); }), !own), press(btn(`Only ${title(S.dex)}`, () => { S.level = 'species'; S.entry = 0; drawAll(); }), own), draft.modified(S.level, S.dex, S.id) && tag('changed', 'mod')),
+    miss.length > 0 && el('p', { className: 'note bad', id: 'missing', textContent: `${title(S.dex)} does not have ${[...new Set(miss.map((m) => m.anim))].join(', ')}. It shows ${r.level === 'idle' ? 'its Idle' : r.entries.map((e) => e.anim).join(' / ')} instead${r.level === 'idle' ? '; you can write down a fallback, or give it its own' : ''}.` }));
+  if (!entries.length) box.append(el('p', { className: 'note', textContent: `Nothing assigned for ${who}. Choose an animation in the list, watch it, then press "Use".` }));
+  box.append(...entries.map((e, i) => {
+    const n = support(e.anim);
+    return el('div', { className: 'row', style: 'margin-top:6px' }, press(btn(`${e.anim}${has(e.anim) ? '' : ' (not in this species)'}`, () => { S.entry = i; if (has(e.anim)) show(e.anim); else drawAll(); }, { className: 'grow' }), i === S.entry), !own && el('small', { className: 'note', textContent: `${n} of 151` }), btn('Remove', () => { draft.remove(S.level, S.dex, S.id, i); changed(); }));
+  }));
+  if (entries.length > 1) box.append(el('div', { className: 'row', style: 'margin-top:8px' }, el('label', {}, 'Which one', el('select', { onchange: (x) => edit((a) => { a.pick = x.target.value; }) }, opt('random', 'By chance, each time', as.pick), opt('first', 'Always the first it has', as.pick)))));
+  const e = entries[S.entry];
+  if (e) box.append(entryForm(e, set, act));
+  if (!own || as?.fallback) box.append(fallbacks(as, edit, own));
+  if (act.gear && act.id !== 'gear.course') box.append(placing(act, as));
+  box.append(el('div', { className: 'row', style: 'margin-top:10px' }, btn('Reset this activity', () => { draft.resetActivity(S.level, S.dex, S.id); say(`${act.name}: back to the published one for ${who}`); changed(); }, { disabled: !draft.modified(S.level, S.dex, S.id) })));
+  return box;
+}
+function number(label, value, o, set) { return el('label', {}, label, el('input', { type: 'number', inputMode: 'decimal', value, ...o, onchange: (x) => { if (x.target.value !== '' && Number.isFinite(+x.target.value)) set(+x.target.value); else drawRight(); } })); }
+function entryForm(e, set, act) {
+  const a = S.set && S.set.anims.get(e.anim), n = a ? a.ticks.length : 0, shown = S.set && S.view === 'native' && S.anim === e.anim;
+  return el('div', {}, el('h3', { textContent: `How ${e.anim} plays` }),
+    el('div', { className: 'grid' },
+      number('Speed (1 = native)', e.speed, { min: 0.1, max: 4, step: 0.05 }, (v) => set({ speed: v })),
+      el('label', {}, 'Direction', el('select', { onchange: (x) => set({ dir: +x.target.value }) }, opt(-1, 'The way it faces', e.dir), DIRS.map((_, i) => opt(i, `Always ${WAY[i]}`, e.dir)))),
+      number(`First frame${n ? ` (1-${n})` : ''}`, e.from + 1, { min: 1, max: n || 99 }, (v) => set({ from: Math.max(0, v - 1), ...(e.to >= 0 && e.to < v - 1 ? { to: v - 1 } : {}) })),
+      number('Last frame', e.to < 0 ? n || '' : e.to + 1, { min: 1, max: n || 99 }, (v) => set({ to: n && v >= n ? -1 : Math.max(e.from, v - 1) })),
+      number('Times in a row', e.reps, { min: 1, max: 99 }, (v) => set({ reps: v })),
+      number('Pause between (ms)', e.pause, { min: 0, max: 10000, step: 50 }, (v) => set({ pause: v })),
+      el('label', {}, 'Afterwards', el('select', { onchange: (x) => set({ loop: x.target.value === 'loop', idle: x.target.value !== 'stay' }) }, opt('idle', 'Back to Idle', e.loop ? 'loop' : e.idle ? 'idle' : 'stay'), opt('stay', 'Stay on the last frame', e.loop ? 'loop' : e.idle ? 'idle' : 'stay'), opt('loop', 'Start again (loop)', e.loop ? 'loop' : e.idle ? 'idle' : 'stay'))),
+      act.battle && ['fight.attack', 'fight.charged', 'fight.hurt', 'fight.dodge'].includes(act.id) && number("The game's own movement (%)", e.shift, { min: 0, max: 100, step: 10 }, (v) => set({ shift: v }))),
+    shown && el('div', { className: 'row', style: 'margin-top:8px' }, btn('First = shown frame', () => { const f = now().frame; set({ from: f, ...(e.to >= 0 && e.to < f ? { to: f } : {}) }); }), btn('Last = shown frame', () => { const f = now().frame; set({ to: f === n - 1 ? -1 : f, ...(e.from > f ? { from: f } : {}) }); })),
+    act.battle && el('p', { className: 'note', textContent: 'The game moves both about in a fight (running in, flinching). At 0% only the native animation moves.' }));
+}
+function fallbacks(as, edit, own) {
+  const fb = as?.fallback || [], names = [...new Set(Object.values(index).flatMap((t) => Object.keys(t)))].sort();
+  return el('div', {}, el('h3', { textContent: own ? 'If it has none of these' : 'For species that have none of these' }),
+    el('div', { className: 'row' }, fb.map((n, i) => btn(`${n} ✕`, () => edit((a) => a.fallback.splice(i, 1)), { ariaLabel: `Remove the fallback ${n}` })),
+      el('select', { ariaLabel: 'Add a fallback', onchange: (x) => { if (x.target.value) edit((a) => { a.fallback = [...(a.fallback || []), x.target.value]; }); } }, opt('', fb.length ? 'then...' : 'Idle (add another first)', ''), names.filter((n) => !fb.includes(n)).map((n) => opt(n, `${n} (${support(n)})`, '')))));
+}
+function placing(act, as) {
+  const p = { ...newPlace(), ...as?.place }, set = (o) => { draft.place(S.level, S.dex, S.id, o); S.view = 'game'; changed(); }, e = resolve(draft.cfg, S.dex, S.id, has)?.entries[0], a = S.set && e && S.set.anims.get(e.anim);
+  const hits = ['gear.bag', 'gear.dummy'].includes(act.id), land = hits && a && a.hit !== null && a.hit >= strip(e, a.ticks).from ? Math.round(strip({ ...e, to: Math.max(e.from, a.hit) }, a.ticks).len - (a.ticks[a.hit] * 1000 / 60) / e.speed) : -1;
+  return el('div', {}, el('h3', { textContent: 'At the equipment (sprite pixels)' }), el('div', { className: 'grid' },
+    number('Away from the piece', p.dx, { min: -60, max: 60 }, (v) => set({ dx: v })), number('Lower (+) or higher (−)', p.dy, { min: -60, max: 60 }, (v) => set({ dy: v })),
+    el('label', {}, 'Facing', el('select', { onchange: (x) => set({ way: x.target.value }) }, opt('auto', 'As the game has it', p.way), DIRS.map((d, i) => opt(d, WAY[i], p.way)))),
+    el('label', {}, 'Drawn', el('select', { onchange: (x) => set({ layer: x.target.value }) }, opt('auto', 'By how near it is', p.layer), opt('front', 'In front of the piece', p.layer), opt('behind', 'Behind the piece', p.layer))),
+    hits && number('The piece answers after (ms, −1: as now)', p.hit, { min: -1, max: 1100, step: 10 }, (v) => set({ hit: v }))),
+  land >= 0 && land <= 1100 && btn(`Answer when ${e.anim} lands its blow (${land} ms)`, () => set({ hit: land }), { style: 'margin-top:8px' }),
+  hits && el('p', { className: 'note', textContent: `Every ${act.id === 'gear.bag' ? '2.3' : '2.8'} s the animation starts again (unless it loops).` }));
+}
+
+// ---------------------------------------------------------------- the file
+let copied = '';
+function files() {
+  const all = draft.changes(), trying = draft.trying(), mine = Object.keys(draft.cfg.species[S.dex] || {}).length;
+  const sure = (label, fn, o = {}) => { const b = btn(label, () => { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Press again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000); } else fn(); }, o); return b; };
+  const paste = el('textarea', { id: 'json', ariaLabel: 'Configuration as JSON', placeholder: 'Paste a configuration here to import it', value: copied });
+  const load = (text) => { try { const p = draft.import(text); say(p.length ? `Imported. Left out: ${p.slice(0, 3).join('; ')}${p.length > 3 ? '...' : ''}` : 'Imported'); copied = ''; changed(); } catch (e) { say(`${e.message}. Nothing was changed.`, true); } };
+  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (x) => { const f = x.target.files[0]; if (f) load(await f.text()); } });
+  return el('div', { className: 'box', id: 'files' }, el('h2', { textContent: 'Configuration' }),
+    el('p', { className: 'note', textContent: `${all.length ? `${all.length} assignment${all.length > 1 ? 's' : ''} changed from the published game` : 'The same as the published game'}. The draft is kept in this browser; the real game does not see it.` }),
+    draft.problem && el('p', { className: 'note bad', textContent: draft.problem }),
+    all.length > 0 && el('details', {}, el('summary', { textContent: 'What changed' }), el('div', {}, all.map((c) => btn(`${nameOf(c.id)}: ${c.dex ? title(c.dex) : 'all species'}`, () => { Object.assign(S, { id: c.id, level: c.level, entry: 0 }); if (c.dex && c.dex !== S.dex) choose(c.dex); else drawAll(); }, { style: 'margin:3px 4px 0 0' })))),
+    el('div', { className: 'row', style: 'margin-top:8px' }, btn('Undo', () => { draft.undo(); changed(); }, { disabled: !draft.undos.length }),
+      btn('Export file', () => { const a = el('a', { href: URL.createObjectURL(new Blob([draft.export()], { type: 'application/json' })), download: 'anims.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); say('anims.json was downloaded'); }),
+      btn('Copy', async () => { copied = draft.export(); try { await navigator.clipboard.writeText(copied); say('Copied'); } catch { say('Copy it from the box below'); } drawRight(); }), btn('Import file', () => file.click()), file),
+    paste, el('div', { className: 'row' }, btn('Import what is in the box', () => load(paste.value))),
+    el('h3', { textContent: 'Try it in the test game' }),
+    el('div', { className: 'row' }, btn(trying === 'older' ? 'Send the latest' : 'Use in the test game', () => { draft.tryOut(true); say('The test game uses this now'); drawRight(); }, { disabled: trying === 'this', id: 'try' }), trying && btn('Stop', () => { draft.tryOut(false); say('The test game is back to the published one'); drawRight(); })),
+    el('p', { className: 'note', textContent: trying === 'this' ? 'The test game plays with this configuration.' : trying ? 'The test game plays with an older copy.' : 'The test game plays with the published configuration.' }),
+    el('h3', { textContent: 'Start over' }),
+    el('div', { className: 'row' }, sure(`Reset ${title(S.dex)}'s own (${mine})`, () => { draft.resetSpecies(S.dex); changed(); }), sure('Restore the published defaults', () => { draft.restore(); say('Restored. Undo brings the draft back.'); changed(); })));
+}
+
+// ----------------------------------------------------------------
+function changed() { scene.cfg = null; if (draft.problem) say(draft.problem, true); drawAll(); }
+function drawTabs() {
+  const T = [['find', 'Find'], ['play', 'Play'], ['assign', 'Assign']];
+  document.body.dataset.tab = S.tab;
+  $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { S.tab = id; drawTabs(); remember(); scrollTo(0, 0); reveal('species', 'acts'); }), S.tab === id)));
+  $('left').hidden = S.tab !== 'find'; $('right').hidden = S.tab !== 'assign';
+}
+function drawAll() { drawTabs(); drawLeft(); drawMiddle(); drawRight(); remember(); }
+function reveal(...ids) { for (const id of ids) { const b = $(id), it = b?.querySelector('[aria-selected=true]'); if (it) b.scrollTop = Math.max(0, it.offsetTop - b.offsetTop - b.clientHeight / 3); } }
+
+async function start() {
+  stage = el('canvas', { id: 'stage', width: W, height: W }); g = stage.getContext('2d');
+  stage.setAttribute('aria-label', 'Animation preview');
+  const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u} is missing`); return r.json(); };
+  let published = emptyConfig(), note = '';
+  try { published = await json('anims.json'); draft = new Draft(localStorage, published); } catch (e) { draft = new Draft(localStorage); note = `The published configuration could not be read (${e.message})`; }
+  try { index = await json('mons/native.json'); } catch { note = 'The list of all species could not be read'; }
+  try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); } catch { /* starts at Pikachu */ }
+  say(note || draft.problem || 'Drafts stay in this browser. The real game is not touched.', !!(note || draft.problem));
+  requestAnimationFrame(tick);
+  window.__studioPage = { S, draft, scene, choose, now };
+  await choose(S.dex, S.shiny);
+  reveal('species', 'anims', 'acts');
+}
+document.addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(e.target.tagName) && !(e.target.tagName === 'BUTTON' && e.key.startsWith('Arrow'))) return;
+  if (e.key === ' ') { e.preventDefault(); $('playpause')?.click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+});
+start().catch((e) => say(`The studio could not start: ${e.message}`, true));

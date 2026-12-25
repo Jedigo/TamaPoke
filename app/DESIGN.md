@@ -45,9 +45,10 @@ stat cards, evolution and the nest. The game rules come from the TamaPoke firmwa
 Why: three active pets felt like a checklist. The aim is to enjoy raising one Pokémon while the
 rest live together with almost no work. Replaces the old habitat of 3 + frozen reserve of 3.
 
-- **Owned:** up to six, eggs included (`RULES.maxOwned`).
+- **Owned:** up to four, eggs included (`RULES.maxOwned`; six until 2026-12-25). A save with more
+  keeps everyone; eggs, captures and friends that want to join wait until fewer than four are left.
 - **Habitat:** one companion, or nobody. Care, training, battles and evolving are about the companion.
-- **Pasture:** everyone else, up to all six. Switching is free and instant and changes nothing
+- **Pasture:** everyone else, up to all four. Switching is free and instant and changes nothing
   about the pets. Sideways swipes (or the button next to Apps) go between the two.
 - Tap a pasture pet: name, STATS, MAKE COMPANION. Tap it again to pet it; stroking is for the
   habitat only, because it would get in the way of swiping.
@@ -65,7 +66,7 @@ the sprite also bob down to it. 2.5 s; another snack starts it again.
 
 ### Shared care (first playtest values in `RULES.pasture`; code `js/pasture.js`)
 - Hunger, hygiene and joy drop 1 every 6 minutes. Energy, sleep and age as everywhere.
-- Feeder: 72 meals, about 2 days for six. They eat at 40 hunger; a meal gives 40. One tap on it
+- Feeder: 72 meals, about 3 days for four. They eat at 40 hunger; a meal gives 40. One tap on it
   fills it, free. The heap of food shows how much is left.
 - Empty feeder: they nibble around; hunger never goes below 30. No alert.
 - They wash in the pond at 40 hygiene. No mess, no care mistakes, no XP, no training points.
@@ -537,7 +538,7 @@ Two ways for a wild Pokemon to join, with the same result. No balls, no chances,
   needs at 80/80/80/100, in the pasture. The companion stays the companion. It is entered in
   the Pokedex. A one-type species has its type; a two-type species asks the player (the usual
   chooser, "later" allowed), whatever type it fought with as a wild Pokemon.
-- **Room:** 6 owned as before, eggs included. Full: "No room: you have 6 of 6 Pokemon". Nobody
+- **Room:** 4 owned (§1), eggs included. Full: "No room: you have 4 of 4 Pokemon". Nobody
   is released and nothing else stores Pokemon.
 - **Families (PROPOSED default, to be play-tested):** a wild Pokemon may be taken along even if
   its family is already owned. Eggs keep avoiding every family owned, captured ones included.
@@ -814,6 +815,29 @@ moves the same way. Code: `js/motion.js`.
   (`node tools/motion.mjs`). Before, for every species: about 52 hop bouts, 123 jumps, 68 s
   in the air. Now: Blastoise 0 / 0 / 0 s; Snorlax 0 jumps (2 stretches); Charizard 7 wing
   spreads rising 5 px; Pikachu 6 jumps, 3.7 s. Walking 45% and standing 55% as before.
+
+### 9f. Animations assigned by hand, and the Animation Studio (user brief 2026-12-25; built)
+The player's own eye decides which animation fits; the choices of `motion.js` are what is shown
+until there is an assignment. Presentation only: rewards, costs, times and chances never look at it.
+- **Assets:** `tools/pack_native.py` packs all that SpriteCollab has for a species (every
+  animation, direction, frame and the native times) into `mons/nNNN.bin` and `nsNNN.bin` (31 MB
+  for all, about 100 KB per species, loaded one at a time). `ANIMATIONS.md` is the audit: 65
+  animations, 39 of them new here. All frames of a species share one middle, so one ground line
+  (from Idle) fits them all and jumps and lunges stay as drawn. `js/native.js` loads and draws them.
+- **Registry:** `ACTIVITIES` in `js/anims.js`. A new activity is one line there, plus its name
+  where the game shows it (a pose's `what`).
+- **Who decides:** 1. the species' own assignment; 2. the one for all species, if it has that
+  animation; 3. the written fallback (animations listed by hand, then the activity it is `like`:
+  Petting like Happiness, the expedition celebrations like Celebration...); 4. its native Idle.
+  Hop, or anything else nobody chose, is never put in place. No assignment at all: as before.
+- **Configuration:** `anims.json` (empty as published: the game looks as before). `js/hands.js`
+  plays it in the game; a species' native file is fetched only if an assignment needs it.
+- **Studio:** `studio.html`, linked from the test version. Native preview (nothing added) and "as in the
+  game" (the game's own code and equipment art, saying what is added). It opens no game; its
+  draft is under `studio:` keys. "Use in the test game" sends a copy to `test.html` only.
+- **Making it permanent:** Export file, then `node app/tools/apply_anims.mjs anims.json` (checks it,
+  writes `app/anims.json`), commit, deploy.
+- **Not covered:** the training minigames, evolution and goodbye scenes keep their animations.
 
 ## 10. Habitat items, economy and passive training V1 (APPROVED 2026-12-14; built; all numbers PROVISIONAL, in `js/rules.js` `economy` and `gear`)
 

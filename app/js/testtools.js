@@ -169,7 +169,7 @@ export function healTrip(game) {
 }
 
 // ---- a whole game with something of everything, and room for one more
-const TEAM = [[5, 36], [25, 22], [143, 30], [95, 25], [92, 24]];  // small, big, long and floating ones
+const TEAM = [[5, 36], [25, 22], [95, 25]];  // small, lively and long; room for one more
 export function everything(game) {
   game.world = newWorld(); game.pets = []; game.companionUid = 0; game.bag = {};
   Object.assign(game.player, { news: null, combat: 1, nestReadyAt: 0, scene: -1 });
@@ -181,5 +181,5 @@ export function everything(game) {
   giveBerries(game); openAreas(game); placeSet(game, 'home'); placeSet(game, 'yard'); readyForGear(game);
   game.yard.food = RULES.pasture.meals;
   game.flush();
-  return 'Ready: five Pokemon, all equipment, all areas';
+  return 'Ready: three Pokemon, all equipment, all areas';
 }

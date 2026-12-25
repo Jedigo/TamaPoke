@@ -1,0 +1,74 @@
+// What the Animation Studio remembers: the draft configuration, how it differs from the
+// published one (anims.json), undo, export and import. Its own keys in the browser
+// ("studio:..."), never a game's save. No page here, so it can be tested.
+import { ACTIVITIES, activity, cleanConfig, cleanAssignment, emptyConfig, newEntry, newPlace, same } from './anims.js';
+
+const DRAFT = 'studio:draft', TRY = 'studio:try';
+const copy = (o) => JSON.parse(JSON.stringify(o));
+export class Draft {
+  constructor(store, published = emptyConfig()) {
+    this.store = store; this.published = cleanConfig(published); this.undos = [];
+    this.cfg = copy(this.published); this.problem = '';
+    const saved = store.getItem(DRAFT);
+    if (saved) try { this.cfg = cleanConfig(JSON.parse(saved)); } catch { this.problem = 'The saved draft could not be read'; }
+  }
+  save() {
+    try { this.store.setItem(DRAFT, JSON.stringify(this.cfg)); this.problem = ''; } catch { this.problem = 'This browser did not save the draft: export it before you leave'; }
+  }
+  // every change goes through here: fn changes the configuration, which is then tidied and saved
+  change(fn) {
+    const was = JSON.stringify(this.cfg);
+    fn(this.cfg);
+    this.cfg = cleanConfig(this.cfg);
+    if (JSON.stringify(this.cfg) !== was) { this.undos.push(was); if (this.undos.length > 100) this.undos.shift(); this.save(); }
+  }
+  undo() { if (!this.undos.length) return false; this.cfg = cleanConfig(JSON.parse(this.undos.pop())); this.save(); return true; }
+
+  table(level, dex, cfg = this.cfg) { return level === 'species' ? cfg.species[dex] || {} : cfg.global; }
+  get(level, dex, id) { return this.table(level, dex)[id] || null; }
+  // fn gets the assignment (a new empty one if there is none) and changes it
+  edit(level, dex, id, fn) {
+    this.change((c) => {
+      const t = level === 'species' ? (c.species[dex] ||= {}) : c.global, a = t[id] || { anims: [], pick: 'random' };
+      fn(a);
+      if (cleanAssignment(a)) t[id] = a; else delete t[id];
+    });
+  }
+  add(level, dex, id, entry) { this.edit(level, dex, id, (a) => a.anims.push(newEntry(entry))); }
+  set(level, dex, id, i, o) { this.edit(level, dex, id, (a) => { if (a.anims[i]) Object.assign(a.anims[i], o); }); }
+  remove(level, dex, id, i) { this.edit(level, dex, id, (a) => a.anims.splice(i, 1)); }
+  place(level, dex, id, o) { this.edit(level, dex, id, (a) => { a.place = { ...newPlace(), ...a.place, ...o }; }); }
+
+  // different from what is published
+  modified(level, dex, id) { return !same(this.table(level, dex)[id], this.table(level, dex, this.published)[id]); }
+  changes() {
+    const out = [], dexes = new Set([...Object.keys(this.cfg.species), ...Object.keys(this.published.species)]);
+    for (const { id } of ACTIVITIES) if (this.modified('global', 0, id)) out.push({ level: 'global', dex: 0, id });
+    for (const d of [...dexes].map(Number).sort((a, b) => a - b)) for (const { id } of ACTIVITIES) if (this.modified('species', d, id)) out.push({ level: 'species', dex: d, id });
+    return out;
+  }
+  // back to what is published
+  resetActivity(level, dex, id) {
+    this.change((c) => {
+      const was = this.table(level, dex, this.published)[id], t = level === 'species' ? (c.species[dex] ||= {}) : c.global;
+      if (was) t[id] = copy(was); else delete t[id];
+    });
+  }
+  resetSpecies(dex) { this.change((c) => { if (this.published.species[dex]) c.species[dex] = copy(this.published.species[dex]); else delete c.species[dex]; }); }
+  restore() { this.change((c) => { c.global = copy(this.published.global); c.species = copy(this.published.species); }); }
+
+  export() { return `${JSON.stringify(this.cfg, null, 1)}\n`; }
+  // returns what could not be used; throws (and changes nothing) if it isn't a configuration
+  import(text) {
+    const problems = [];
+    let o;
+    try { o = JSON.parse(text); } catch { throw new Error('This file is not JSON'); }
+    const cfg = cleanConfig(o, problems);
+    this.change((c) => { c.global = cfg.global; c.species = cfg.species; });
+    return problems;
+  }
+  // the test version plays with a copy, taken only when asked
+  tryOut(on) { if (on) this.store.setItem(TRY, JSON.stringify(this.cfg)); else this.store.removeItem(TRY); }
+  trying() { const t = this.store.getItem(TRY); return !t ? '' : t === JSON.stringify(this.cfg) ? 'this' : 'older'; }
+}
+export const nameOf = (id) => activity(id)?.name || id;
