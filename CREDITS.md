@@ -13,6 +13,7 @@ This project is not affiliated with or endorsed by any of those companies.
 |---|---|---|
 | **All sprites** (idle, walk, sleep, eat, hurt, attack…) | [PMD Sprite Collaboration (PMDCollab/SpriteCollab)](https://github.com/PMDCollab/SpriteCollab) | Mystery-Dungeon-style animated sprites used everywhere: main screen, stat card, minigame, and the Pokédex grid + detail view |
 | **Emotion portraits** (40×40, up to 16 emotions per species, normal and shiny) | [PMD Sprite Collaboration (PMDCollab/SpriteCollab)](https://github.com/PMDCollab/SpriteCollab), `portrait/` | Web app: what a Pokémon feels, shown in a small bubble and on the cards of wild Pokémon. Unchanged pixel art, repacked by `tools/pack_portraits.py` |
+| **Habitat equipment and berry feeder** (`app/gear/`, `app/tools/gear_src/`) | Original artwork made for TamaPoke, with AI assistance | Web app: the equipment, the shop and the pasture's feeder |
 | **Gen 1 base stats** | [PokéAPI](https://pokeapi.co) | Real ATK/DEF/SPD/HP for each species |
 
 The **SpriteCollab** sprites are the work of its community of artists under their

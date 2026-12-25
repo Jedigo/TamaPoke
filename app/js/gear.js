@@ -15,58 +15,80 @@ import { RULES } from './rules.js';
 import { addTraining, trainingFull, STATS } from './growth.js';
 
 // kind: fun | train | rest | wash. anim: how it is played out on screen (gearlife.js).
-// spots: where Pokemon stand to use it, [dx, dy, facing] from its centre. solid: radius that
-// can't be walked through (0 = walked over: a mat, a cushion, low hurdles). joy/energy/hygiene:
-// what one session gives. stat: what it trains (the existing four trainings).
+// spots: where Pokemon stand to use it, [dx, dy, facing] from the point where it stands (in the
+// habitat's size; placeSpots). solid: circles [dx, dy, r] that can't be walked through; tall
+// things have one more behind them, where a Pokemon would be hidden. Without it, it is walked
+// over (flat: drawn under whoever is on it: a mat, a cushion, the course).
+// joy/energy/hygiene: what one session gives. stat: what it trains (the existing four trainings).
 export const GEAR = {
   ball: {
-    name: 'TOY BALL', kind: 'fun', price: 50, cap: 2, joy: 12, anim: 'ball', solid: 0,
+    name: 'TOY BALL', kind: 'fun', price: 50, cap: 2, joy: 12, anim: 'ball',
     desc: ['A bouncy ball to nudge', 'around. Two can play.'],
     spots: [[-40, 6, 'right'], [40, 6, 'left']],
   },
   doll: {
-    name: 'POKE DOLL', kind: 'fun', price: 75, cap: 1, joy: 15, anim: 'doll', solid: 10,
+    name: 'POKE DOLL', kind: 'fun', price: 75, cap: 1, joy: 15, anim: 'doll', solid: [[0, -4, 10], [0, -22, 8]],
     desc: ['A soft doll to play with', 'or sit beside.'],
-    spots: [[-34, 6, 'right']],
+    spots: [[-48, 4, 'right']],
   },
   music: {
-    name: 'MUSIC BOX', kind: 'fun', price: 125, cap: 3, joy: 10, anim: 'music', solid: 12,
+    name: 'MUSIC BOX', kind: 'fun', price: 125, cap: 3, joy: 10, anim: 'music', solid: [[0, -4, 14], [0, -28, 12]],
     desc: ['Plays a little tune.', 'Up to three listen.'],
-    spots: [[-42, 8, 'right'], [42, 8, 'left'], [0, 36, 'up']],
+    spots: [[-52, 6, 'right'], [52, 6, 'left'], [0, 38, 'up']],
   },
   bag: {
-    name: 'PUNCHING BAG', kind: 'train', stat: 'atk', price: 150, cap: 1, anim: 'punch', solid: 12,
+    name: 'PUNCHING BAG', kind: 'train', stat: 'atk', price: 150, cap: 1, anim: 'punch', solid: [[-14, -4, 14], [12, -6, 10], [0, -30, 14]],
     desc: ['Attack training', '(Sp. Atk too).'],
-    spots: [[-36, 6, 'right']],
+    spots: [[54, 2, 'left']],
   },
   dummy: {
-    name: 'TRAINING DUMMY', kind: 'train', stat: 'def', price: 150, cap: 1, anim: 'guard', solid: 12,
+    name: 'TRAINING DUMMY', kind: 'train', stat: 'def', price: 150, cap: 1, anim: 'guard', solid: [[0, -4, 14], [0, -30, 14]],
     desc: ['Defense training', '(Sp. Def too).'],
-    spots: [[36, 6, 'left']],
+    spots: [[52, 4, 'left']],
   },
   course: {
-    name: 'OBSTACLE COURSE', kind: 'train', stat: 'spe', price: 150, cap: 1, anim: 'course', solid: 0,
+    name: 'OBSTACLE COURSE', kind: 'train', stat: 'spe', price: 150, cap: 1, anim: 'course', flat: true,
     desc: ['Speed training: low', 'hurdles to cross.'],
-    spots: [[-62, 8, 'right']],
-    route: [[-30, 2], [0, 8], [30, 0], [62, 8], [30, 14], [0, 18], [-30, 12], [-62, 8]],  // around and back
+    spots: [[-54, 2, 'right']],
+    route: [[-24, -12], [-8, -28], [10, -44], [26, -56], [10, -44], [-8, -28], [-24, -12], [-54, 2]],  // up the boards and back
   },
   mat: {
-    name: 'EXERCISE MAT', kind: 'train', stat: 'hp', price: 150, cap: 1, anim: 'mat', solid: 0,
+    name: 'EXERCISE MAT', kind: 'train', stat: 'hp', price: 150, cap: 1, anim: 'mat', flat: true,
     desc: ['HP training: stretches', 'and exercises.'],
-    spots: [[0, 2, 'down']],
+    spots: [[0, -14, 'down']],
   },
   cushion: {
-    name: 'RESTING CUSHION', kind: 'rest', price: 100, cap: 2, anim: 'rest', solid: 0,
+    name: 'RESTING CUSHION', kind: 'rest', price: 100, cap: 2, anim: 'rest', flat: true,
     desc: ['A soft spot to rest.', 'Restores some energy.'],
-    spots: [[-14, 0, 'right'], [14, 0, 'left']],
+    spots: [[-18, -24, 'right'], [18, -22, 'left']],
   },
   basin: {
-    name: 'WATER BASIN', kind: 'wash', price: 100, cap: 1, anim: 'wash', solid: 12,
+    name: 'WATER BASIN', kind: 'wash', price: 100, cap: 1, anim: 'wash', solid: [[0, -14, 22]],
     desc: ['Fresh water to wash in.', 'Cleans a little.'],
-    spots: [[-36, 6, 'right']],
+    spots: [[-60, 2, 'right']],
   },
 };
 export const GEAR_IDS = Object.keys(GEAR);
+// Where Pokemon stand to use a piece at (x, y), drawn at scale s (3 = the habitat's size):
+// the walkable ones. The piece is turned around if more Pokemon can use it that way, or if that
+// side is clearly easier to walk to (from points all over the scene, in a straight line).
+const FROM = Array.from({ length: 81 }, (_, i) => [73 + (i % 9) * 40, 73 + Math.floor(i / 9) * 40]);
+const TURN = { left: 'right', right: 'left' };
+export function placeSpots(id, x, y, s, walkable, clearPath = () => true) {
+  // the pasture's pieces are smaller, big Pokemon less so: a step further from the side
+  const side = (dx) => (dx * s) / 3 + (GEAR[id].flat ? 0 : Math.sign(dx) * (3 - s) * 6);
+  const from = FROM.filter(([u, v]) => walkable(u, v));
+  let best = null;
+  for (const flip of [false, true]) {
+    const spots = GEAR[id].spots.map(([dx, dy, face]) => ({ x: x + side(flip ? -dx : dx), y: y + (dy * s) / 3, face: (flip && TURN[face]) || face }))
+      .filter((q) => walkable(q.x, q.y));
+    const room = Math.min(...spots.map((q) => from.filter(([u, v]) => clearPath(u, v, q.x, q.y)).length));
+    if (!spots.length) continue;
+    if (!best || spots.length > best.spots.length || (spots.length === best.spots.length && room > best.room * 1.25)) best = { flip, spots, room };
+  }
+  return { flip: !!best && best.flip, spots: best ? best.spots : [] };
+}
+export const solidsOf = (it) => (GEAR[it.id].solid || []).map(([dx, dy, r]) => [it.x + ((it.flip ? -dx : dx) * it.s) / 3, it.y + (dy * it.s) / 3, (r * it.s) / 3]);
 export const KINDS = ['fun', 'rest', 'wash', 'train'];
 const whole = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const C = () => RULES.gear;

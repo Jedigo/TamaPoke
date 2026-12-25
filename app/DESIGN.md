@@ -841,16 +841,22 @@ moves the same way. Code: `js/motion.js`.
 | Resting Cushion | comfort | energy +15 | 2 | ₽100 |
 | Water Basin | comfort | hygiene +40 | 1 | ₽100 |
 
-Definitions are data in `js/gear.js`. The art (`js/gearart.js`) is original pixel art drawn in
-code, PROVISIONAL: to be replaced with PMD-style sprites.
+Definitions are data in `js/gear.js`. The art is drawn sprites (`gear/*.png`, 2026-12-25), made
+from `tools/gear_src/` by `tools/gear_sprites.py`: 3 screen px per pixel in the habitat, 2 in the
+pasture, like the Pokemon. They have their own ground shadow. The older art drawn in code
+(`js/gearart.js`) is the stand-in when an image can't be loaded.
 
 ### 10b. Placing (ITEMS app)
 - Fixed spots: 3 in the habitat (each scene has its own, all walkable), 5 in the pasture (clear
   of the feeder and the pond). The ITEMS app opens arranging for the place on screen: spots show
   only then. Empty spot: pick from what is owned. Taken: REPLACE or REMOVE. Removed things go
   back to storage. Moving is free; a copy is only in one spot at a time.
-- Solid things (doll, music box, bag, dummy, basin) can't be walked through; things are drawn in
-  depth order with the Pokemon. The feeder and the pond stay as they were.
+- Solid things (doll, music box, bag, dummy, basin) can't be walked through, nor can the ground
+  just behind the tall ones, where a Pokemon would be hidden; things are drawn in depth order with
+  the Pokemon. Mat, cushion and course are walked over and drawn under whoever is on them.
+- A piece is turned around by itself when its other side is easier to walk to, so it can be used
+  in every spot of every scene. A Pokemon boxed in by a new piece steps aside.
+- The feeder is a berry bowl in 7 pictures, full to empty: the berries go down with the meals.
 - Tapping a thing (not arranging) suggests it: the companion in the habitat; in the pasture the
   selected Pokemon, else the nearest that may. No confirmation. A refusal shows a face and a
   short factual line (e.g. "Too tired", "Passive training is off").
@@ -865,8 +871,8 @@ code, PROVISIONAL: to be replaced with PMD-style sprites.
   nothing given and nothing kept reserved.
 - What it looks like: the ball rolls between two who take turns (or is nudged alone); the doll
   is looked at, played with, rested beside; up to three listen to the music box (notes, a soft
-  tune if sound is on); the bag sways after spaced attacks; the dummy is braced against; the
-  course is run twice at 1.5x; the mat with exercise gestures; the cushion with sleep or sitting
+  tune if sound is on); the bag (hit from the side it hangs on; only the bag moves) sways after spaced attacks; the dummy is braced against; the
+  course is run up and back, twice, at 1.5x; the mat with exercise gestures; the cushion with sleep or sitting
   (energy only: it doesn't replace sleep); the basin with splashes. In the pasture an idle
   Pokemon sometimes comes to watch a training session (nothing given for it).
 - The cushion only when energy is 50 or less, the basin when hygiene is 60 or less.
@@ -932,4 +938,4 @@ The earlier economy-first plan is superseded.
 14. Extra upstream animations and 8-direction walking (research 2026-12-14): import any?
 15. Economy numbers (§10): prices, rewards, the ₽250 start, berry prices.
 16. Passive training (§10d-e): ~25% and ~10% of interactive; the 5-hour wait; no XP for it.
-17. Equipment art: replace the provisional drawn-in-code pieces with PMD-style sprites.
+17. Equipment art: ✅ drawn sprites (built and published 2026-12-25).

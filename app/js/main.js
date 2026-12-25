@@ -26,12 +26,12 @@ import {
 import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs } from './motion.js';
 import { YardLife } from './yardlife.js';
 import {
-  SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawFeeder, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree,
+  SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
   gearSlots, setSolids,
 } from './scenes.js';
-import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear } from './gear.js';
+import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
 import { GearLife } from './gearlife.js';
-import { drawArt, drawArtIn, artSize } from './gearart.js';
+import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './gearart.js';
 import { price, sellPrice, canSell } from './economy.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
@@ -280,12 +280,19 @@ let playLast = 0, playScene = -1;
 const epochNow = () => Math.floor(Date.now() / 1000);
 // ---- equipment standing in the places (DESIGN.md §10b): where each placed piece is this frame,
 // and where Pokemon can stand to use it. Solid pieces are obstacles for walking.
-const gearNow = { home: [], yard: [] };
+const gearNow = { home: [], yard: [] }, gearPlaced = { home: null, yard: null };
 function gearItems(where) {
   const sc = where === 'yard' ? PASTURE : currentScene(), s = where === 'yard' ? 2 : 3, slots = gearSlots(sc);
   const list = placedGear(game.gear, where).filter((q) => slots[q.slot]).map(({ id, slot }) => ({ id, slot, x: slots[slot][0], y: slots[slot][1], s }));
-  setSolids(sc, list.filter((it) => GEAR[it.id].solid).map((it) => [it.x, it.y, (GEAR[it.id].solid * s) / 3]));
-  for (const it of list) it.spots = GEAR[it.id].spots.map(([dx, dy, face]) => ({ x: it.x + (dx * s) / 3, y: it.y + (dy * s) / 3, face })).filter((q) => walkable(sc, q.x, q.y));
+  const key = `${sc}:${list.map((it) => `${it.slot}${it.id}`)}`, was = gearPlaced[where];
+  if (was && was.key === key) list.forEach((it, i) => Object.assign(it, was.at[i]));  // worked out once per arrangement
+  else {
+    const put = () => setSolids(sc, list.flatMap(solidsOf)), at = [];
+    put();
+    for (const it of list) { at.push(placeSpots(it.id, it.x, it.y, s, (x, y) => walkable(sc, x, y), (...q) => clearPath(sc, ...q))); Object.assign(it, at[at.length - 1]); put(); }
+    gearPlaced[where] = { key, at };
+  }
+  setSolids(sc, list.flatMap(solidsOf));
   return (gearNow[where] = list);
 }
 // leaving a place: whatever its Pokemon were doing with the equipment just ends (nothing given)
@@ -513,7 +520,6 @@ function renderPlace(now) {  // the habitat or the pasture
   const far = ui.home === 'pasture', sc = far ? PASTURE : currentScene();
   g.drawImage(sceneCanvas(sc), 0, 0);
   sceneAnim(sc, g, now);
-  if (far) drawFeeder(g, game.yard.food / RULES.pasture.meals);
 
   // pets + eggs, depth sorted by y
   const list = here().map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
@@ -521,10 +527,14 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { a } of list) for (const [x, y] of a.poops) drawMap('POOP', x - 16, y - 24, 1);
   list.sort((u, v) => u.a.y - v.a.y);
   let guest = !far && ui.join && ui.join.kind === 'guest';  // the friend that followed the companion home
-  const items = [...gearNow[far ? 'yard' : 'home']].sort((u, v) => u.y - v.y);  // equipment, in depth order with the Pokemon
+  // equipment (and the feeder), in depth order with the Pokemon; flat things from their far edge,
+  // so whoever is on them is drawn over them
+  const depth = (it) => (it.id !== 'feeder' && GEAR[it.id].flat ? it.y - artSize(it.id)[1] * it.s : it.y);
+  const items = [...gearNow[far ? 'yard' : 'home'], ...(far ? [{ id: 'feeder', x: FEEDER.x, y: FEEDER.y, s: 2 }] : [])]
+    .map((it) => ({ ...it, z: depth(it) })).sort((u, v) => u.z - v.z);
   let gi = 0;
   for (const { p, a, m, act } of list) {
-    while (gi < items.length && items[gi].y <= a.y) drawGearItem(items[gi++], now, far);
+    while (gi < items.length && items[gi].z <= a.y) drawGearItem(items[gi++], now, far);
     if (guest && ui.join.g.y < a.y) { drawGuest(now); guest = false; }
     fillEllipse(a.x, a.y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
@@ -608,16 +618,25 @@ function renderPlace(now) {  // the habitat or the pasture
 
 // ---- equipment in the place (DESIGN.md §10): drawn standing on its spot, like the Pokemon
 function drawGearItem(it, now, far) {
+  if (it.id === 'feeder') { drawFeeder(it); return; }
   const look = (far ? yardGear : homeGear).look(it, now), s = it.s;
   if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s); return; }  // rolled between them
-  drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0 });
+  drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0, flip: it.flip });
   const [, h] = artSize(it.id);
   if (look.notes) for (let i = 0; i < 3; i++) {  // a little tune: notes drift up
     const k = (now / 1600 + i / 3) % 1, x = it.x + Math.sin(now / 500 + i * 2) * 10 + (i - 1) * 8, y = it.y - h * s - 4 - k * 40;
     g.globalAlpha = 1 - k; fillCircle(x, y, 3, UI.UI_INK); line(x + 2.5, y, x + 2.5, y - 10, UI.UI_INK, 1.5); line(x + 2.5, y - 10, x + 7, y - 7, UI.UI_INK, 1.5); g.globalAlpha = 1;
   }
-  if (look.splash !== undefined) drawSplash({ x: it.x, y: it.y - 6 }, { kind: 'wash' }, now);
+  if (look.splash !== undefined) drawSplash({ x: it.x, y: it.y - 9 * s }, { kind: 'wash' }, now);
   if (look.zz) { const k = (now / 1400) % 1; g.globalAlpha = 1 - k; text('z', it.x + 10 + k * 8, it.y - h * s - 10 - k * 18, 1.4, '#fff'); g.globalAlpha = 1; }
+}
+// The communal feeder: its berries go down as they are eaten (empty only when none are left).
+// Its stand-in is a plain bowl with a bar.
+function drawFeeder({ x, y, s }) {
+  const share = game.yard.food / RULES.pasture.meals;
+  if (spriteState('feeder') !== 'no') { drawArt(g, 'feeder', x, y, s, { level: Math.min(FEEDER_LEVELS - 1, Math.ceil(share * (FEEDER_LEVELS - 1))) }); return; }
+  fillEllipse(x, y - 4, 28, 8, 'rgba(0,0,0,0.22)'); fillEllipse(x, y - 14, 28, 14, '#7d5833'); fillEllipse(x, y - 18, 24, 9, '#4a3320');
+  if (share > 0) fillEllipse(x, y - 18, 22 * Math.sqrt(share), 8 * Math.sqrt(share), '#e8503a');
 }
 // the piece of equipment drawn at (x, y), if any (the topmost)
 function gearAt(where, x, y) {
@@ -753,7 +772,7 @@ function makeRoom(where) {
   const items = gearItems(where), sc = where === 'yard' ? PASTURE : currentScene();
   for (const p of where === 'yard' ? game.pasture : [game.companion].filter(Boolean)) {
     const a = actors.get(p.uid);
-    if (!a || walkable(sc, a.x, a.y)) continue;
+    if (!a || (walkable(sc, a.x, a.y) && !boxedIn(sc, a.x, a.y))) continue;
     const [nx, ny] = openSpot(sc, neighbors(p, sc), RULES.pasture.minGap);
     Object.assign(a, { x: nx, y: ny, tx: nx, ty: ny, mode: 0, until: 0 });
   }
@@ -762,7 +781,7 @@ function makeRoom(where) {
 
 // parts of the screen a bubble must not cover: the clock and what is under it
 const HUD_HOME = [{ x: CX - 74, y: 14, w: 148, h: 56 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
-const HUD_PASTURE = [...HUD_HOME, { x: FEEDER.x - FEEDER.w / 2 - 4, y: FEEDER.y - FEEDER.h / 2 - 4, w: FEEDER.w + 8, h: FEEDER.h + 8 }];
+const HUD_PASTURE = [...HUD_HOME, { x: FEEDER.x - FEEDER.w / 2 - 4, y: FEEDER.y - FEEDER.h - 4, w: FEEDER.w + 8, h: FEEDER.h + 8 }];
 const HUD_TRIP = [{ x: CX - 74, y: 14, w: 148, h: 32 }, { x: CX - 108, y: 44, w: 216, h: 48 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
 
 // ---- dock (nothing selected)
@@ -3072,7 +3091,7 @@ function pastureTap(x, y) {
     if (inBox(VISIT.choose, x, y)) { makeCompanion(p); return; }
   }
   if (!p && dockTap(x, y)) return;
-  if (Math.abs(x - FEEDER.x) <= FEEDER.w / 2 + 6 && Math.abs(y - FEEDER.y) <= FEEDER.h / 2 + 8) {
+  if (Math.abs(x - FEEDER.x) <= FEEDER.w / 2 + 6 && y >= FEEDER.y - FEEDER.h - 8 && y <= FEEDER.y + 8) {
     const n = game.refillFeeder();
     toast(n ? 'The feeder is full again!' : 'The feeder is already full');
     sfx(n ? 'eat' : 'tap');

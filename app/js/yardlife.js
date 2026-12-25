@@ -9,7 +9,7 @@ import { hungry, dirty, eatMeal, wash } from './pasture.js';
 
 const EAT_MS = 2500, WASH_MS = 3200, DRINK_MS = 2600;
 
-// straight there, or around things through one spot on the way
+// straight there, or around things through one spot on the way (more if one isn't enough)
 export function route(a, [x, y], field) {
   const free = field.wayIsFree || (() => true);  // around the others too, if there is a way
   if (field.clearPath(a.x, a.y, x, y) && free(a, x, y)) return [{ x, y }];
@@ -17,9 +17,38 @@ export function route(a, [x, y], field) {
   for (let i = 0; i < 60; i++) {
     const [mx, my] = field.randomSpot(), m = { x: mx, y: my };
     const d = Math.hypot(mx - a.x, my - a.y) + Math.hypot(mx - x, my - y) + (free(a, mx, my) && free(m, x, y) ? 0 : 250);
-    if (d < len && field.clearPath(a.x, a.y, mx, my) && field.clearPath(mx, my, x, y)) { best = [{ x: mx, y: my }, { x, y }]; len = d; }
+    if (d < len && field.clearPath(a.x, a.y, mx, my) && field.clearPath(mx, my, x, y)) { best = [m, { x, y }]; len = d; }
   }
+  if (!best && !field.clearPath(a.x, a.y, x, y)) return around(a, x, y, field);
   return field.clearPath(a.x, a.y, x, y) && len > 400 ? [{ x, y }] : best;
+}
+
+// The long way around, when one turn isn't enough: a search over a grid of points, then only the
+// turns that are needed. null if there is no way.
+const STEP = 8;
+function around(a, x, y, field) {
+  const start = { x: a.x, y: a.y, from: null }, queue = [start], seen = new Set(['0,0']);
+  start.i = start.j = 0;
+  for (let n = 0; n < queue.length && n < 4000; n++) {
+    const q = queue[n];
+    if (Math.hypot(q.x - x, q.y - y) <= STEP * 1.5 && field.clearPath(q.x, q.y, x, y)) {
+      const way = [{ x, y }];
+      for (let k = q; k.from; k = k.from) way.unshift({ x: k.x, y: k.y });
+      const out = [];
+      for (let at = start, i = 0; i < way.length;) {  // as far as it can see, each time
+        let j = way.length - 1;
+        while (j > i && !field.clearPath(at.x, at.y, way[j].x, way[j].y)) j--;
+        out.push(way[j]); at = way[j]; i = j + 1;
+      }
+      return out;
+    }
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const i = q.i + u, j = q.j + v, key = `${i},${j}`, px = a.x + i * STEP, py = a.y + j * STEP;
+      if (seen.has(key) || !field.walkable(px, py) || !field.clearPath(q.x, q.y, px, py)) continue;
+      seen.add(key); queue.push({ x: px, y: py, i, j, from: q });
+    }
+  }
+  return null;
 }
 
 export class YardLife {

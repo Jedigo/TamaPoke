@@ -12,8 +12,10 @@ const { Game } = await import('../js/game.js');
 const { migrateV3, migrateV6 } = await import('../js/migrate.js');
 const { addItem, count } = await import('../js/items.js');
 const { trainingTotal } = await import('../js/growth.js');
-const { ART_IDS, artGrid } = await import('../js/gearart.js');
-const { gearSlots, SCENES, PASTURE, walkable } = await import('../js/scenes.js');
+const { ART_IDS, SPRITE_IDS, artGrid } = await import('../js/gearart.js');
+const { gearSlots, SCENES, PASTURE, walkable, clearPath, randomSpot, setSolids } = await import('../js/scenes.js');
+const { route } = await import('../js/yardlife.js');
+const { existsSync, readFileSync } = await import('node:fs');
 
 const NOW = () => Math.floor(Date.now() / 1000), C = RULES.gear;
 beforeEach(() => localStorage.clear());
@@ -99,6 +101,42 @@ test('every habitat has 3 slots and the pasture 5, all walkable and apart', () =
     const s = gearSlots(i);
     assert.equal(s.length, i === PASTURE ? 5 : 3, `scene ${i}`);
     for (let a = 0; a < s.length; a++) for (let b = a + 1; b < s.length; b++) assert.ok(Math.hypot(s[a][0] - s[b][0], s[a][1] - s[b][1]) >= 80);
+  }
+});
+test('every piece can be walked to and used in every spot of every scene, among tall ones too', () => {
+  for (const sc of [...SCENES.keys(), PASTURE]) {
+    const s = sc === PASTURE ? 2 : 3, slots = gearSlots(sc), field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
+    for (const others of [null, 'bag']) for (let k = 0; k < slots.length; k++) for (const id of G.GEAR_IDS) {
+      const list = slots.map(([x, y], j) => ({ id: j === k ? id : others, x, y, s, slot: j })).filter((it) => it.id);
+      const put = () => setSolids(sc, list.flatMap(G.solidsOf));
+      put(); for (const it of list) { Object.assign(it, G.placeSpots(it.id, it.x, it.y, s, field.walkable, field.clearPath)); put(); }
+      const it = list.find((q) => q.slot === k), name = `scene ${sc} spot ${k} ${id} (others: ${others})`;
+      assert.ok(it.spots.length, `${name}: room to stand`);
+      let ok = 0;
+      for (let i = 0; i < 12; i++) { const [x, y] = randomSpot(sc); if (it.spots.some((q) => route({ x, y }, [q.x, q.y], field))) ok++; }
+      assert.ok(ok >= 11, `${name}: reached from ${ok} of 12 places`);
+    }
+    setSolids(sc, []);
+  }
+});
+test('no Pokemon is put in a pocket between equipment and rocks it could not leave', () => {
+  const sc = 1, list = gearSlots(sc).map(([x, y]) => ({ id: 'bag', x, y, s: 3 }));
+  setSolids(sc, list.flatMap(G.solidsOf));
+  for (let i = 0; i < 400; i++) { const [x, y] = randomSpot(sc); assert.ok(route({ x, y }, [200, 230], { walkable: (u, v) => walkable(sc, u, v), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) }), `${x},${y}`); }
+  setSolids(sc, []);
+});
+test('the punching bag is hit from the side the bag hangs on, also when the piece is turned around', () => {
+  const at = G.placeSpots('bag', 200, 250, 3, () => true);
+  assert.deepEqual([at.flip, at.spots[0].x > 200, at.spots[0].face], [false, true, 'left']);
+  const turned = G.placeSpots('bag', 200, 250, 3, (x) => x < 220);
+  assert.deepEqual([turned.flip, turned.spots[0].x < 200, turned.spots[0].face], [true, true, 'right']);
+});
+test('every sprite of the equipment and the feeder is there, and kept for offline', () => {
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.deepEqual(G.GEAR_IDS.filter((id) => !SPRITE_IDS.includes(id)), []);
+  for (const f of [...SPRITE_IDS, 'bag_swing']) {
+    assert.ok(existsSync(new URL(`../gear/${f}.png`, import.meta.url)), f);
+    assert.ok(sw.includes(`'gear/${f}.png'`), `${f} offline`);
   }
 });
 test('Game: buying, placing and selling are written at once', () => {

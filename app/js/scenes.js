@@ -298,13 +298,13 @@ export const SCENES = [
 
 // ---- the shared pasture: not one of the habitat's scenes. Open grass with a feeder and a
 // pond; `feeder` and `pond` are the places where pets stand to use them.
-export const FEEDER = { x: 122, y: 196, w: 62, h: 26 };
+export const FEEDER = { x: 122, y: 214, w: 56, h: 46 };  // y: where it stands on the ground
 const POND = { x: 346, y: 142, r: 46 };
 export const PASTURE_SPOTS = { feeder: [[92, 244], [152, 242], [176, 190]], pond: [[284, 128], [294, 184], [348, 212]] };
 const PASTURE_SCENE = {
   name: 'Pasture',
   top: 124, bottom: 372,  // not behind the clock and the fence, nor under the buttons
-  obstacles: [[POND.x, POND.y, 48], [FEEDER.x, FEEDER.y, 26]],
+  obstacles: [[POND.x, POND.y, 48], [FEEDER.x, FEEDER.y - 18, 26]],
   draw(g, r) {
     g.fillStyle = '#8ccb72'; g.fillRect(0, 0, W, W);
     speckle(g, r, 900, ['#82c168', '#97d57e', '#7dbb63'], 4);
@@ -322,7 +322,7 @@ const PASTURE_SCENE = {
     const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
     for (let i = 0; i < 18; i++) { const cx = 40 + r() * 380, cy = 240 + r() * 190; for (let k = 0; k < 3; k++) flower(g, cx + r() * 18, cy + r() * 14, pet[i % 4]); }
     bush(g, 404, 330, 18, '#4a944d', '#5cab5c'); bush(g, 62, 340, 16, '#4a944d', '#5cab5c');
-    ellipse(g, FEEDER.x, FEEDER.y + 12, 42, 14, '#c9b27c');  // worn ground around the feeder
+    ellipse(g, FEEDER.x, FEEDER.y - 6, 42, 14, '#c9b27c');  // worn ground around the feeder
   },
   anim(g, t) {
     for (let i = 0; i < 4; i++) {  // sparkles on the water
@@ -335,21 +335,6 @@ const PASTURE_SCENE = {
     }
   },
 };
-// a wooden trough; the heap of berries shows how much is left (share 0..1)
-export function drawFeeder(g, share) {
-  const { x, y, w, h } = FEEDER, l = x - w / 2, t = y - h / 2;
-  ellipse(g, x + 2, y + h / 2, w / 2 + 2, 7, 'rgba(0,0,0,0.22)');
-  g.fillStyle = '#6b4a2a'; g.fillRect(l + 5, y, 5, h / 2 + 5); g.fillRect(l + w - 10, y, 5, h / 2 + 5);
-  g.fillStyle = '#4a3320'; g.fillRect(l, t, w, h - 6);
-  const cols = ['#e8503a', '#4f93c4', '#58b868', '#e8503a', '#f2c14e'], n = Math.ceil(share * 24);
-  for (let i = 0; i < n; i++) {  // fills in three rows, bottom to top
-    const row = Math.floor(i / 9), k = i % 9;
-    circle(g, l + 7 + k * 6 + row * 3, t + 13 - row * 6, 4.5, 'rgba(0,0,0,0.25)'); circle(g, l + 7 + k * 6 + row * 3, t + 12 - row * 6, 4, cols[(i * 7) % 5]);
-  }
-  g.fillStyle = '#a5794a'; g.fillRect(l - 3, y - 1, w + 6, 10); g.fillStyle = '#c39a66'; g.fillRect(l - 3, y - 1, w + 6, 3);
-  g.fillStyle = '#7d5833'; g.fillRect(l - 4, t + 2, 5, h - 4); g.fillRect(l + w - 1, t + 2, 5, h - 4);
-}
-
 export const PASTURE = SCENES.length;  // its number in the functions below
 const ALL = [...SCENES, PASTURE_SCENE];
 export const sceneAnim = (idx, g, t) => ALL[idx].anim(g, t);
@@ -431,10 +416,15 @@ export function clearPath(sceneIdx, x0, y0, x1, y1) {
   for (let i = 1; i <= n; i++) if (!walkable(sceneIdx, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false;
   return true;
 }
+// a little pocket between things, with no way out: no straight walk of any length from here
+export function boxedIn(sceneIdx, x, y) {
+  for (let i = 0; i < 16; i++) if (clearPath(sceneIdx, x, y, x + Math.cos((i * Math.PI) / 8) * 75, y + Math.sin((i * Math.PI) / 8) * 75)) return false;
+  return true;
+}
 export function randomSpot(sceneIdx, rand = Math.random) {
   for (let i = 0; i < 200; i++) {
     const x = 50 + rand() * 366, y = 70 + rand() * 330;
-    if (walkable(sceneIdx, x, y)) return [x, y];
+    if (walkable(sceneIdx, x, y) && !boxedIn(sceneIdx, x, y)) return [x, y];
   }
   return [CX, CY + 40];
 }

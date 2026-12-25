@@ -7,7 +7,7 @@
 // once, at the end -> the spot is free again. Anything that stops it (the thing is taken away,
 // it falls asleep, the screen changes) just ends it: nothing is given and nothing stays reserved.
 //
-// items (from main.js, for the place on screen): [{ slot, id, x, y, s, spots: [{x, y, face}] }]
+// items (from main.js, for the place on screen): [{ slot, id, x, y, s, flip, spots: [{x, y, face}] }]
 //   s: drawing scale (3 habitat, 2 pasture); spots: the walkable places to stand, in screen px.
 import { RULES } from './rules.js';
 import { walk } from './play.js';
@@ -103,6 +103,7 @@ export class GearLife {
     }
   }
 
+  course(item) { return GEAR[item.id].route.map(([x, y]) => ({ x: item.x + ((item.flip ? -x : x) * item.s) / 3, y: item.y + (y * item.s) / 3 })); }
   step(p, a, t, item, dt, epoch, out) {
     const d = GEAR[t.id], speed = RULES.pasture.walkSpeed;
     if (t.path.length) {  // on its way (or running the course)
@@ -112,10 +113,10 @@ export class GearLife {
         t.phase = 'do'; t.t = 0; t.total = between(this.rand, RULES.gear.ms[d.kind]);
         const s = item.spots[t.spot]; a.way = a.way8 = s.face;
         out.push({ kind: 'arrive', p, id: t.id, with: this.partner(p.uid, t.slot) });
-        if (d.anim === 'course') t.path = d.route.map(([x, y]) => ({ x: item.x + (x * item.s) / 3, y: item.y + (y * item.s) / 3 }));
+        if (d.anim === 'course') t.path = this.course(item);
       } else if (t.phase === 'do' && d.anim === 'course') {  // a lap done: another, or finished
-        if (++t.laps < 2) { t.path = d.route.map(([x, y]) => ({ x: item.x + (x * item.s) / 3, y: item.y + (y * item.s) / 3 })); return; }
-        a.way = a.way8 = 'right';
+        if (++t.laps < 2) { t.path = this.course(item); return; }
+        a.way = a.way8 = item.spots[t.spot].face;
         return this.done(p, a, t, epoch, out);
       }
       if (t.phase === 'watch') { a.way = a.way8 = t.face; t.t = 0; }

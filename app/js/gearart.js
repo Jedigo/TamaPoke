@@ -1,5 +1,7 @@
-// Pixel art for the equipment and the money icon (DESIGN.md §10). PROVISIONAL: original
-// programmatic art, made for this game (no outside assets), easy to replace by drawn sprites.
+// Pixel art for the equipment, the feeder and the money icon (DESIGN.md §10). The equipment and
+// the feeder are drawn sprites (app/gear/*.png, made by tools/gear_sprites.py) with their own
+// shadow on the ground. The money icon, and a stand-in for each sprite that can't be loaded,
+// are drawn in code as follows.
 //
 // Each object is drawn pixel by pixel on a small grid (artGrid, pure: tests read it), gets a
 // dark outline and light from the top-left, and is drawn scaled with nearest-neighbour
@@ -130,7 +132,31 @@ export function artGrid(id) {
   if (!grids.has(id)) grids.set(id, ART[id] ? ART[id]() : outline(grid(4, 4)));
   return grids.get(id);
 }
-export const artSize = (id) => { const G = artGrid(id); return [G.w, G.h]; };
+
+// ---- the drawn sprites. at: the pixel that stands on the ground point. A sprite that is still
+// loading isn't drawn; one that can't be loaded is replaced by its stand-in above.
+export const FEEDER_LEVELS = 7;  // the feeder's pictures side by side, empty to full
+const SPRITES = {
+  ball: { size: [14, 15], at: [7, 13] }, doll: { size: [22, 22], at: [11, 20] }, music: { size: [24, 26], at: [12, 24] },
+  bag: { size: [24, 31], at: [12, 28], swing: [18, 6] },  // swing: where the moving layer hangs from
+  dummy: { size: [25, 30], at: [12, 28] }, course: { size: [34, 27], at: [17, 25] }, mat: { size: [31, 17], at: [15, 15] },
+  cushion: { size: [31, 23], at: [15, 21] }, basin: { size: [29, 22], at: [14, 20] },
+  feeder: { size: [28, 23], at: [14, 21] },
+};
+export const SPRITE_IDS = Object.keys(SPRITES);
+const images = new Map();  // file -> { img, state: 'wait' | 'ok' | 'no' }
+if (typeof Image !== 'undefined') for (const f of [...SPRITE_IDS, 'bag_swing']) {
+  const e = { img: new Image(), state: 'wait' };
+  e.img.onload = () => { e.state = 'ok'; }; e.img.onerror = () => { e.state = 'no'; };
+  e.img.src = `gear/${f}.png`;
+  images.set(f, e);
+}
+// 'ok': draw the sprite, 'wait': not yet, 'no': the stand-in
+export function spriteState(id) {
+  const all = [images.get(id), ...(SPRITES[id]?.swing ? [images.get(`${id}_swing`)] : [])];
+  return all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
+}
+export const artSize = (id) => { if (SPRITES[id] && spriteState(id) !== 'no') return SPRITES[id].size; const G = artGrid(id); return [G.w, G.h]; };
 
 const canvases = new Map();
 function canvasOf(id) {
@@ -142,19 +168,35 @@ function canvasOf(id) {
   canvases.set(id, c);
   return c;
 }
-// draws it standing on (x, y), s screen px per pixel. o: { dx, tilt (radians, about the base),
-// shadow }
+// draws it standing on (x, y), s screen px per pixel. o: { tilt (radians: what can move on it),
+// flip (mirrored), shadow (the stand-ins'), level (the feeder's picture) }
 export function drawArt(g, id, x, y, s, o = {}) {
-  const c = canvasOf(id), w = c.width * s, h = c.height * s;
-  if (o.shadow !== false) { g.beginPath(); g.ellipse(x, y - s, w * 0.46, Math.max(3, s * 2), 0, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.22)'; g.fill(); }
+  const state = SPRITES[id] ? spriteState(id) : 'no';
+  if (state === 'wait') return;
   g.save();
-  g.translate(Math.round(x + (o.dx || 0)), Math.round(y));
-  if (o.tilt) g.rotate(o.tilt);
-  g.drawImage(c, -Math.round(w / 2), -h, w, h);
+  g.translate(Math.round(x), Math.round(y));
+  if (o.flip) g.scale(-1, 1);
+  if (state === 'ok') {
+    const { size: [w, h], at: [ax, ay], swing } = SPRITES[id];
+    if (o.tilt && !swing) g.rotate(o.tilt);
+    g.drawImage(images.get(id).img, (o.level || 0) * w, 0, w, h, -ax * s, -ay * s, w * s, h * s);
+    if (swing) {  // the bag hangs from its beam: only it moves
+      const [px, py] = swing;
+      g.translate((px - ax) * s, (py - ay) * s);
+      if (o.tilt) g.rotate(o.tilt);
+      g.drawImage(images.get(`${id}_swing`).img, -px * s, -py * s, w * s, h * s);
+    }
+  } else {
+    const c = canvasOf(id), w = c.width * s, h = c.height * s;
+    if (o.shadow !== false) { g.beginPath(); g.ellipse(0, -s, w * 0.46, Math.max(3, s * 2), 0, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.22)'; g.fill(); }
+    if (o.tilt) g.rotate(o.tilt);
+    g.drawImage(c, -Math.round(w / 2), -h, w, h);
+  }
   g.restore();
 }
-// the same, fitted into a box (shop, lists): the biggest whole scale that fits
+// the same, in the middle of a box (shop, lists): the biggest scale that fits, in half steps
 export function drawArtIn(g, id, x, y, bw, bh, max = 4) {
-  const [w, h] = artSize(id), s = Math.max(1, Math.min(max, Math.floor(Math.min(bw / w, bh / h))));
-  drawArt(g, id, x + bw / 2, y + bh - (bh - h * s) / 2, s, { shadow: false });
+  const [w, h] = artSize(id), s = Math.max(1, Math.min(max, Math.floor(Math.min(bw / w, bh / h) * 2) / 2));
+  const [ax, ay] = SPRITES[id] && spriteState(id) !== 'no' ? SPRITES[id].at : [w / 2, h];
+  drawArt(g, id, x + bw / 2 + (ax - w / 2) * s, y + bh / 2 + (ay - h / 2) * s, s, { shadow: false });
 }
