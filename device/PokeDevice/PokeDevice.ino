@@ -67,6 +67,7 @@ static void writeSave() {  // hands it over; if the last one is still being writ
   if (!xSemaphoreTake(saveDone, 0)) return; saveText = std::to_string((long long)time(nullptr)) + "\n"; for (auto &k : kept) { saveText += k.first + " " + std::to_string(k.second.size()) + "\n"; saveText += k.second; saveText += "\n"; } unsaved = false; savedAt = millis(); xSemaphoreGive(saveGo);
 }
 static void saveWait() { xSemaphoreTake(saveDone, pdMS_TO_TICKS(8000)); xSemaphoreGive(saveDone); }
+void platRestart() { saveWait(); writeSave(); saveWait(); ESP.restart(); }
 static time_t readSave() {
   if (!LittleFS.exists("/pokeweb.sav")) return 0; File f = LittleFS.open("/pokeweb.sav"); time_t t = strtoll(f.readStringUntil('\n').c_str(), nullptr, 10);
   while (f.available()) { String h = f.readStringUntil('\n'); int sp = h.lastIndexOf(' '); if (sp < 1) break; size_t n = h.substring(sp + 1).toInt(); if (n > 400000) break; std::string v(n, 0); if (f.read((uint8_t *)&v[0], n) != n) break; f.read(); kept[h.substring(0, sp).c_str()] = v; }

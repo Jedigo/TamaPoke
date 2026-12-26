@@ -4,6 +4,7 @@
 
 export const RULES = {
   // ---- ownership (APPROVED 2026-12-13): one companion in the habitat, the others in the pasture
+  nestHours: 12,       // from one free egg to the next; the first one comes this long after the starter was chosen
   maxOwned: 4,         // eggs included. Saves from when it was 6 keep everyone they have; nobody new until there is room
 
   // ---- the shared pasture (APPROVED 2026-12-13; first playtest values)

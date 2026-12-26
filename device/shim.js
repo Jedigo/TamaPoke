@@ -4,7 +4,7 @@
 {
   const dev = globalThis.__dev, G = globalThis;
   G.window = G;
-  G.location = { search: '', protocol: 'device:', reload() { dev.log('reload'); } };
+  G.location = { search: '', protocol: 'device:', reload() { dev.restart(); } };
   G.navigator = {};
   G.devicePixelRatio = 1;
   G.console = { log: (...a) => dev.log(a.join(' ')), error: (...a) => dev.log(a.join(' ')), warn: (...a) => dev.log(a.join(' ')) };

@@ -11,6 +11,7 @@ int platRoom(bool one) { return getenv("TIGHT") ? one ? 400 : 900 : 4000; }  // 
 void platLog(const char *s) { std::cout << "LOG " << s << "\n"; }
 bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i(mons + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
 void platSave(const std::string &) {}
+void platRestart() { platLog("restart"); }
 static int64_t us() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 void platTone(float hz, double at, float ms, float vol, bool soft) { printf("TONE %.0f Hz at %.0f for %.0f, %.3f%s\n", hz, at - now_, ms, vol, soft ? " soft" : ""); }
 static uint16_t *other;  // two pictures in turn, as on the board; PLAIN paints everything at once, without comparing

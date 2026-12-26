@@ -62,3 +62,11 @@ test('ladder: a hatchling can start, and difficulty has no walls or gaps', () =>
   for (let n = 1; n <= 24; n++) assert.ok(win(n, 3) > 0.45, `stage ${n} with 3 more levels: ${win(n, 3)}`);
   for (let n = 1; n < 30; n++) assert.ok(battle.stageLevel(n + 1) >= battle.stageLevel(n));
 });
+test('a new game: Pikachu can be the starter, and the nest has nothing until 12 hours later', () => {
+  localStorage.clear(); const g = new Game(); g.load(); const p = g.starterPet(), now = Date.now;
+  assert.equal(g.nestReady(), false);
+  p.chooseStarter(25); p.hatch();
+  assert.equal(p.speciesId, 25); assert.equal(g.nestReady(), false); assert.equal(g.takeNestEgg(), null);
+  assert.ok(Math.abs(g.nestWaitS() - 12 * 3600) < 5);
+  try { const at = now() + 12 * 3600e3 + 5000; Date.now = () => at; assert.equal(g.nestReady(), true); assert.ok(g.takeNestEgg()); assert.ok(g.nestWaitS() > 11 * 3600); } finally { Date.now = now; }
+});

@@ -1400,16 +1400,17 @@ function renderCeremony(p, now) {
 }
 
 // ---------------------------------------------------------------- starter pick (first run)
+const STARTERS = [1, 4, 7, 25], starterRow = (i) => ({ x: 70, y: 100 + i * 74, w: 326, h: 66 });
 function renderStarterSelect() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext(STR.CHOOSE_STARTER, 62, 2, UI.UI_INK);
-  [1, 4, 7].forEach((d, i) => {
-    const ry = 110 + i * 78, de = DEX[d];
-    fillRound(70, ry, 326, 70, 14, lerpCol(de.accent, '#ffffff', 6, 8));
-    strokeRound(70, ry, 326, 70, 14, de.accent);
+  ctext(STR.CHOOSE_STARTER, 56, 2, UI.UI_INK);
+  STARTERS.forEach((d, i) => {
+    const { x, y: ry, w, h } = starterRow(i), de = DEX[d];
+    fillRound(x, ry, w, h, 14, lerpCol(de.accent, '#ffffff', 6, 8));
+    strokeRound(x, ry, w, h, 14, de.accent);
     const t = thumbs.get(d);
-    if (t) drawThumb(t, 76, ry - 5, 2, false);
-    text(de.name, 168, ry + 22, 3, UI.UI_INK);
+    if (t) drawThumb(t, 76, ry - 7, 2, false);
+    text(de.name, 168, ry + 20, 3, UI.UI_INK);
   });
 }
 
@@ -3470,10 +3471,8 @@ function onTap(x, y) {
   ui.lastTouch = millis();
   const st = game.starterPet();
   if (st) {
-    for (let i = 0; i < 3; i++) {
-      const ry = 110 + i * 78;
-      if (x >= 70 && x <= 396 && y >= ry && y <= ry + 70) { st.chooseStarter([1, 4, 7][i]); openCare(st); sfx('tap'); break; }
-    }
+    const i = STARTERS.findIndex((_, k) => inBox(starterRow(k), x, y));
+    if (i >= 0) { st.chooseStarter(STARTERS[i]); openCare(st); sfx('tap'); }
     return;
   }
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }

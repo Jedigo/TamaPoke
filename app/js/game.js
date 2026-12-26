@@ -27,7 +27,6 @@ const V3_SAVE_KEY = 'tp.world';  // v2/v3 save: the same
 const OLD_SAVE_KEY = 'tp.pet';  // single-pet save from the first web port
 const SAVE_VERSION = 7;
 const MAX_AWAY_MIN = 14 * 24 * 60;
-const NEST_COOLDOWN_S = 12 * 3600;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
 // one-time messages wait in a line: `news` goes behind whatever is still waiting
 function chain(waiting, news) {
@@ -441,7 +440,7 @@ export class Game {
     egg.newEgg(this.ownedSpecies(egg));
     egg.lastSeenEpoch = nowEpoch();
     this.pets.push(egg);
-    this.player.nestReadyAt = nowEpoch() + NEST_COOLDOWN_S;
+    this.player.nestReadyAt = nowEpoch() + RULES.nestHours * 3600;
     this.save();
     return egg;
   }

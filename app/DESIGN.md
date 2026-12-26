@@ -58,6 +58,8 @@ rest live together with almost no work. Replaces the old habitat of 3 + frozen r
 - Nest eggs always go to the pasture and hatch there with the usual rules. They never replace
   the companion. Exception: the starter egg of a new game, and the egg given when no pet is left
   at all, are in the habitat.
+- Starters: Bulbasaur, Charmander, Squirtle or Pikachu. The nest's first free egg comes 12 hours
+  after the starter was chosen, not at once (user request 2026-12-26; `RULES.nestHours`).
 
 ### Eating must be visible (user request 2026-12-13)
 123 of the 151 species have no eating sprite. So for everyone, in the habitat and at the feeder,

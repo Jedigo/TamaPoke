@@ -675,7 +675,7 @@ export class Pet {
   declineEvolve() { this.evoDeclinedLv = this.level(); this.save(); }
   declineFarewell() { this.farDeclinedAge = this.ageMinutes + 1440; this.save(); }
   awaitingStarter() { return this.starterPick; }
-  chooseStarter(dex) { this.eggTarget = dex; this.starterPick = false; this.save(); }
+  chooseStarter(dex) { this.eggTarget = dex; this.starterPick = false; this.pl.nestReadyAt = nowEpoch() + RULES.nestHours * 3600; this.save(); }  // time with the first one before a second egg
   isRegistered(dex) { return this.pl.isRegistered(dex); }
   isShinyRegistered(dex) { return this.pl.isShinyRegistered(dex); }
   registeredCount() { return this.pl.registeredCount(); }

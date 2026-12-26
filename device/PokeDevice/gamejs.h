@@ -18,6 +18,7 @@ double platMs();
 void platLog(const char *s);
 bool platRead(const char *name, uint8_t **buf, size_t *len);  // *buf from BIG_ALLOC
 int platRoom(bool one);  // free memory for pictures, KB: all, or the biggest piece
+void platRestart();
 void platSave(const std::string &text);  // the save changed
 void platTone(float hz, double at, float ms, float vol, bool soft);
 
@@ -190,7 +191,7 @@ static bool startGame() {
   fn(proto, "measureText", cMeasure, 1); { const char *N[] = { "shapeRect", "shapeRound", "shapeCircle", "shapeEllipse" }; for (int i = 0; i < 4; i++) JS_SetPropertyStr(cx, proto, N[i], JS_NewCFunctionMagic(cx, cShape, N[i], 0, JS_CFUNC_generic_magic, i)); } fn(proto, "shapeWidth", cWidth, 2); fn(proto, "getTransform", cMatrix, 0); fn(proto, "resize", cResize, 2); fn(proto, "createImageData", cNewData, 2); fn(proto, "getImageData", cGetData, 4); fn(proto, "createRadialGradient", cRadial, 6); JS_SetClassProto(cx, ctxClass, proto);
   JSValue gp = JS_NewObject(cx); fn(gp, "addColorStop", gStop, 2); JS_SetClassProto(cx, gradClass, gp);
   globalObj = JS_GetGlobalObject(cx); JSValue d = JS_NewObject(cx);
-  fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 4); fn(d, "frame", dFrame, 5); fn(d, "palette", dPalette, 2); fn(d, "low", dLow, 4); fn(d, "box", dBox, 5); fn(d, "picture", dPicture, 1); fn(d, "tone", dTone, 5); fn(d, "room", [](JSContext *c, JSValueConst, int n, JSValueConst *a) -> JSValue { return JS_NewInt32(c, platRoom(n && JS_ToBool(c, a[0]))); }, 1);
+  fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 4); fn(d, "frame", dFrame, 5); fn(d, "palette", dPalette, 2); fn(d, "low", dLow, 4); fn(d, "box", dBox, 5); fn(d, "picture", dPicture, 1); fn(d, "tone", dTone, 5); fn(d, "restart", [](JSContext *, JSValueConst, int, JSValueConst *) -> JSValue { platRestart(); return JS_UNDEFINED; }, 0); fn(d, "room", [](JSContext *c, JSValueConst, int n, JSValueConst *a) -> JSValue { return JS_NewInt32(c, platRoom(n && JS_ToBool(c, a[0]))); }, 1);
   JS_SetPropertyStr(cx, globalObj, "__dev", d);
   const PackFile *s = packed("shim.js"); JSValue v = JS_Eval(cx, (const char *)s->data, s->len, "shim.js", JS_EVAL_TYPE_GLOBAL); if (JS_IsException(v)) { fail("shim"); return false; } JS_FreeValue(cx, v);
   if (!module("js/main.js") || !module("js/_bench.js")) return false; call("__warm()"); if (rec) rec->forget(); if (screenSurf) memset(screenSurf->px, 0, (size_t)screenSurf->w * screenSurf->h * 2);
