@@ -29,6 +29,9 @@ import { Hands, whatOf } from './hands.js';
 import { drawNative } from './native.js';
 import { DIRS, shiftAt, wayAt } from './anims.js';
 import { followDraft } from './studiodata.js';
+import { Bath } from './bath.js';
+import { BATH_DONE, bathBody, drawBathScreen, drawBig, smudged } from './bathui.js';
+import { SPECIES_TYPES } from './types.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
@@ -73,6 +76,7 @@ const ui = {
   screen: 'world',        // world (the habitat) | pasture | trip | apps | scenes | nest | gallery | card | settings...
   home: 'world',          // the place to go back to from the other screens: world | pasture | trip (the expedition)
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
+  puffs: [],              // where a pile was just cleared away
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
@@ -251,8 +255,9 @@ function actorOf(p) {
   // poop piles live next to their owner (the pasture has none)
   const piles = sc === PASTURE ? 0 : p.poops;
   while (a.poops.length < piles) {
-    const [x, y] = randomSpot(sc);
-    a.poops.push([x, y]);
+    let q = randomSpot(sc);  // clear of the equipment, the Pokemon, the other pile and the buttons
+    for (let i = 0; i < 30 && (gearNow.home.some((it) => Math.hypot(q[0] - it.x, q[1] - it.y + 14) < 58) || Math.hypot(q[0] - a.x, q[1] - a.y) < 50 || a.poops.some((o) => Math.hypot(q[0] - o[0], q[1] - o[1]) < 44) || q[1] > 350); i++) q = randomSpot(sc);
+    a.poops.push(q);
   }
   if (a.poops.length > piles) a.poops.length = piles;
   return a;
@@ -278,7 +283,7 @@ const PASTURE_FIELD = {
   walkable: (x, y) => walkable(PASTURE, x, y), clearPath: (...q) => clearPath(PASTURE, ...q), randomSpot: () => randomSpot(PASTURE), ...PASTURE_SPOTS,
   wayIsFree: (from, x, y) => wayIsFree(from, x, y, [...actors.values()].filter((o) => o.scene === PASTURE && Math.hypot(o.x - from.x, o.y - from.y) > 1), 44),
 };
-const watching = (place) => ui.screen === place && !ui.train && !game.starterPet() && !game.player.news && !game.activeCeremony();
+const watching = (place) => ui.screen === place && !ui.train && !ui.bath && !game.starterPet() && !game.player.news && !game.activeCeremony();
 let playLast = 0, playScene = -1;
 const epochNow = () => Math.floor(Date.now() / 1000);
 // ---- equipment standing in the places (DESIGN.md §10b): where each placed piece is this frame,
@@ -386,8 +391,8 @@ function presOf(dex, m, a, now, rest) {
   return present(dex, m, a.pose.act, a.pose.t || 0, { ...a.pose, now, way: a.pose.way || a.way, way8: a.pose.way8 || a.way8 });
 }
 // draws it: the action, a frame held still, a hop shown lower than drawn, a small shift
-function drawPres(m, pr, x, y, s) {
-  drawPmd(g, m, pr.act, x + (pr.dx || 0), y + (pr.dy || 0) * pmdScale(m, s), pr.t || 0, !!pr.loop, false, s, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
+function drawPres(m, pr, x, y, s, on = g) {
+  drawPmd(on, m, pr.act, x + (pr.dx || 0), y + (pr.dy || 0) * pmdScale(m, s), pr.t || 0, !!pr.loop, false, s, pr.frame !== undefined || pr.lift !== undefined ? pr : undefined);
 }
 // ---- animations assigned by hand (anims.js, hands.js): `what` is the activity. With one, its
 // native frames are drawn; without, whatever motion.js chose (pr), as always.
@@ -397,9 +402,11 @@ followDraft(window.__studio || localStorage, !window.__studio, (cfg) => { if (cf
 const facing = (way, way8) => Math.max(0, DIRS.indexOf(agrees(way, way8) ? way8 : way));
 // o: as in hands.get
 function drawShown(who, dex, shiny, m, what, pr, x, y, s, now, o) {
-  const h = hands.get(who, dex, shiny, what, now, o);
-  if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, x, y, pmdScale(m, s))) drawPres(m, pr, x, y, s);
+  const h = hands.get(who, dex, shiny, what, now, o), n = o.dirt || 0, on = (k) => (n ? smudged(m, x, y, k, n) : g);
+  if (!h || !drawNative(on(pmdScale(m, s)), h.set, h.anim, h.dir, h.frame, x, y, pmdScale(m, s))) drawPres(m, pr, x, y, s, on(pmdScale(m, s)));
 }
+// 0..4 levels of dirt, up to six smudges
+const smudgesOf = (p) => [0, 1, 3, 4, 6][RULES.dirt.smudges.filter((v) => p.hygiene < v).length];
 const lowEnergy = (p) => p.energy < FEEL.low && hands.assigned(p.speciesId, 'tired');
 // asleep on the cushion: from its feet to the middle of its body, which lies on the middle of the cushion
 const lieAt = (m, s) => { const mid = m.acts[PMD_SLEEP]?.mid, k = pmdScale(m, s); return mid ? [-mid[0] * k, mid[1] * k] : [0, 0]; };
@@ -408,7 +415,6 @@ function doing(p, a, act, now, far) {
   const way = facing(a.pose ? a.pose.way || a.way : a.way, a.pose ? a.pose.way8 || a.way8 : a.way8);
   if (p.sleeping) return ['sleep', 0];
   if (p.eating()) return far ? ['gear.feeder', 0] : ['eat', 0];
-  if (ui.bath && ui.bath.uid === p.uid) return ['bath', 0];
   if (a.pose) return a.pose.act === 'idle' ? ['idle', 0] : [whatOf(a.pose), way];
   if (a.react && now < a.react.until && act === PMD_IDLE) return [a.react.kind === 'happy' ? 'pet' : a.react.kind, 0];
   if (act === PMD_WALKL || act === PMD_WALKR || a.mode === 1) return ['walk', way];
@@ -447,7 +453,7 @@ function behNext(p, a, m, now) {
 }
 
 function stepActor(p, a, m, now) {
-  if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now);  // what it feels, now and then (the habitat and the pasture alike)
+  if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now, inPasture(p) ? {} : { dirtyAt: RULES.dirt.shows });  // what it feels, now and then (the habitat and the pasture alike)
   if (p.isEgg() || !m) return PMD_IDLE;
   if (a.slept && !p.sleeping) a.react = { kind: 'wake', t0: now, until: now + 1400 };  // it gets up (its own Wake, if it has one)
   a.slept = p.sleeping;
@@ -611,11 +617,12 @@ function renderPlace(now) {  // the habitat or the pasture
     const [what, dir] = doing(p, a, act, now, far);
     const leap = what === 'gear.course' ? hands.jump(dex, p.shiny, a.pose.jump, now) : null;
     if (deep) { g.save(); g.beginPath(); g.rect(0, 0, W, y + 1); g.clip(); }
-    if (!leap || !drawNative(g, leap.set, leap.anim, dir, leap.frame, x, y, pmdScale(m, worldScale(m, far)))) drawShown(a, dex, p.shiny, m, what, pr, x, y + down, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
+    if (!leap || !drawNative(g, leap.set, leap.anim, dir, leap.frame, x, y, pmdScale(m, worldScale(m, far)))) drawShown(a, dex, p.shiny, m, what, pr, x, y + down, worldScale(m, far), now, { dirt: smudgesOf(p), dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
     if (deep) { g.restore(); fillEllipse(x, y + 1, 17, 3.5, 'rgba(150,210,240,0.75)'); }  // the water closes around it
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
+    if (!far && p.hygiene < RULES.dirt.shows && !p.sleeping) drawFlies(x, y, (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far), now);
     if (a.pose?.what === 'gear.basin') drawSplash({ x, y }, { kind: 'wash' }, now + 450);  // it gets the bubbles too
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
@@ -625,7 +632,7 @@ function renderPlace(now) {  // the habitat or the pasture
   if (ui.arrange) drawSlots(far ? 'yard' : 'home', now);
 
   drawLighting(g, now, sceneHour(), false);
-  if (ui.bath) drawBath(now);
+  if (!far) drawPuffs(now);
 
   // labels over the lighting so they stay readable
   for (const { p, a, m } of list) {
@@ -1080,40 +1087,77 @@ function drawOverlays(p) {
   }
 }
 
-// ---- bath: bubbles over the selected pet, then it's clean
+// ---- the bath: close up, scrub and rinse by hand (bath.js, bathui.js)
 function startBath(p) {
   if (p.isEgg() || p.sleeping || p.ceremony || ui.bath) return;
-  const a = actorOf(p);
-  ui.bath = {
-    uid: p.uid, until: millis() + 3000,
-    bubbles: Array.from({ length: 12 }, () => ({ x: a.x - 40 + rand(80), y: a.y - rand(80), r: 6 + rand(12), ph: rand(64) })),
-  };
+  const m = monOf(p);
+  if (!m || !m.has(PMD_IDLE)) { toast('One moment...'); return; }  // its sprite is still loading
+  homeGear.cancel(p.uid);
+  const now = millis();
+  ui.bath = Object.assign(new Bath(p.uid, p.hygiene, bathBody(m), now), { opened: now, dex: p.speciesId });
 }
-function drawBath(now) {
-  const b = ui.bath, p = petByUid(b.uid);
-  if (!p || !timeLeft(b.until)) {
-    ui.bath = null;
-    if (p) {
-      p.clean();
-      expr.show(pk(p), 'liked', now);  // clean again: pleased
-      const a = actorOf(p), m = monOf(p);
-      if (hands.assigned(p.speciesId, 'celebrate')) a.react = { kind: 'celebrate', t0: now, until: now + 1600 };
-      else if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
-    }
-    return;
+function endBath() {  // finished, or stopped: as clean as it got
+  const b = ui.bath, p = petByUid(b.uid), now = millis(), share = b.share();
+  ui.bath = null; touch = null;
+  if (!p) return;
+  p.bathe(share);
+  if (share < 1) return;
+  expr.show(pk(p), 'liked', now);  // clean again: pleased
+  const a = actorOf(p), m = monOf(p);
+  if (hands.assigned(p.speciesId, 'celebrate')) a.react = { kind: 'celebrate', t0: now, until: now + 1600 };
+  else if (m && m.has(PMD_POSE)) { a.mode = 2; a.act = PMD_POSE; a.t0 = now; a.until = now + m.acts[PMD_POSE].total * 2; }
+}
+// most like it; water Pokemon love it, fire, rock and ground ones put up with it
+const bathMood = (dex) => { const t = SPECIES_TYPES[dex]; return t.includes('water') ? 'Joyous' : t.some((x) => ['fire', 'rock', 'ground'].includes(x)) ? 'Worried' : 'Happy'; };
+function renderBath(now) {
+  const b = ui.bath, p = petByUid(b.uid), m = p && monOf(p);
+  if (!m || p.sleeping || p.ceremony || p.speciesId !== b.dex) { endBath(); renderPlace(now); return; }
+  const f = b.finger, news = b.tick(now);
+  if (news === 'rinse') sfx('ex_pos'); else if (news === 'done') sfx('heart');
+  if (news === 'end') { endBath(); renderPlace(now); return; }
+  if (b.phase === 'rinse' && f && now - (b.sang || 0) > 260) { b.sang = now; sfx('bath_water'); }
+  drawBathScreen(b, m, now, {
+    mood: bathMood(p.speciesId),
+    face: (x, y, want) => {
+      const r = resolveFace(p.speciesId, p.shiny, want);
+      if (!r.face || !getFace(p.speciesId, p.shiny)) return;
+      fillRound(x - 5, y - 5, 50, 50, 8, '#fff'); strokeRound(x - 5, y - 5, 50, 50, 8, UI.UI_INK, 2); drawFace(p.speciesId, p.shiny, r.face, x, y, 1);
+    },
+    show: (x, y, s, t) => {  // it shakes the water off, then it is pleased
+      const h = t < 900 ? hands.get(b, p.speciesId, p.shiny, 'bath', now, { dir: 0 }) : null;
+      if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, x, y, s)) drawBig(m, t < 900 ? present(p.speciesId, m, 'wash', t, { now: t }) : present(p.speciesId, m, 'happy', t - 900, { now: t, way: 'down', n: 0 }), x, y, s);
+    },
+  });
+}
+function bathMove(x, y) {
+  const b = ui.bath, now = millis();
+  if (!b.move(x, y)) return;
+  b.rubbedAt = now;
+  if (now - (b.sang || 0) > 190) { b.sang = now; sfx('bath_rub'); }
+}
+
+// ---- droppings: tap one and it is gone
+const pileAt = (x, y) => { const p = game.companion; return p && !p.away ? actorOf(p).poops.findIndex(([px, py]) => Math.hypot(x - px, y - (py - 11)) <= 24) : -1; };
+function scoopPile(i) {
+  const p = game.companion, [x, y] = actorOf(p).poops.splice(i, 1)[0];
+  p.scoop(); sfx('scoop');
+  ui.puffs.push({ x, y, t0: millis() });
+}
+function drawPuffs(now) {  // a little cloud and a sparkle where it was
+  ui.puffs = ui.puffs.filter((q) => now - q.t0 < 600);
+  for (const { x, y, t0 } of ui.puffs) {
+    const k = (now - t0) / 600;
+    g.globalAlpha = 1 - k;
+    for (let i = 0; i < 6; i++) fillCircle(x + Math.cos(i * 1.05) * k * 24, y - 11 + Math.sin(i * 1.05) * k * 16, 7 * (1 - k * 0.6), '#fff');
+    fillRect(x - 1.5, y - 26 - k * 14, 3, 13, UI.UI_BAR_WARN); fillRect(x - 6.5, y - 21 - k * 14, 13, 3, UI.UI_BAR_WARN);
+    g.globalAlpha = 1;
   }
-  const left = b.until - now;
-  if (left > 700) {
-    for (const u of b.bubbles) {
-      const bx = u.x + Math.sin(now / 220 + u.ph) * 5, by = u.y - (3000 - left) / 100;
-      fillCircle(bx, by, u.r, '#fff'); strokeCircle(bx, by, u.r, PAL.b, 1);
-      fillCircle(bx - u.r / 3, by - u.r / 3, u.r / 4, UI.UI_BG_DAY);
-    }
-  } else {
-    for (let i = 0; i < 8; i++) {
-      const u = b.bubbles[i], col = i % 2 ? UI.UI_BAR_WARN : '#fff';
-      fillRect(u.x - 6, u.y - 20, 13, 3, col); fillRect(u.x - 1, u.y - 25, 3, 13, col);
-    }
+}
+// in need of a bath: a few flies about it
+function drawFlies(x, y, h, now) {
+  for (let i = 0; i < 3; i++) {
+    const t = now / (520 + i * 90) + i * 2.1, u = x + Math.cos(t) * (22 + i * 5), v = y - h * (0.55 + 0.2 * i) + Math.sin(t * 1.7) * 9;
+    fillCircle(u, v, 2.2, '#2a2433'); const w = Math.floor(now / 60 + i) % 2 ? 2.4 : 1; g.globalAlpha = 0.75; fillCircle(u - 2, v - w, 1.6, '#fff'); fillCircle(u + 2, v - w, 1.6, '#fff'); g.globalAlpha = 1;
   }
 }
 
@@ -3117,6 +3161,7 @@ function render(now) {
   if (game.starterPet()) renderStarterSelect();
   else if (game.player.news) renderNews();
   else if (ui.train) renderTraining(now);
+  else if (ui.bath) renderBath(now);
   else if (cer) renderCeremony(cer, now);
   else if (ui.screen === 'apps') renderApps();
   else if (ui.screen === 'bag') renderBag();
@@ -3214,6 +3259,8 @@ function worldTap(x, y) {
     if (!p.isEgg() && !deciding(p) && inBox(TO_PASTURE, x, y)) { sendToPasture(p); return; }
   }
   if (!p && dockTap(x, y)) return;
+  const pile = pileAt(x, y);
+  if (pile >= 0) { scoopPile(pile); return; }
   const item = !petAt(x, y) && !(!p && !game.companion && inBox(CHOOSE, x, y)) && gearAt('home', x, y);
   if (item) { suggestGear('home', item); return; }  // a piece of equipment: the companion may go and use it
   if (!p && !game.companion) { if (inBox(CHOOSE, x, y)) { sfx('tap'); goTo('pasture'); } return; }
@@ -3271,6 +3318,7 @@ function onTap(x, y) {
 }
 
 function onSwipeV(dir) {  // dir +1 = down
+  if (ui.bath) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
@@ -3282,6 +3330,7 @@ function onSwipeV(dir) {  // dir +1 = down
 }
 
 function onSwipe(dir) {  // dir +1 = right
+  if (ui.bath) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'mart') { martPage(dir > 0 ? -1 : 1); return; }
@@ -3314,12 +3363,17 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = toLogical(e);
   ui.actTaps++;
+  if (ui.bath) {
+    if (ui.bath.phase !== 'done' && inBox(BATH_DONE, x, y)) { sfx('tap'); endBath(); } else ui.bath.press(x, y);
+    ui.lastTouch = millis(); touch = null; return;
+  }
   touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
   const s = ui.screen === 'world' ? selected() : null, onMenu = s && (careButtonAt(s, x, y) >= 0 || inDecide(s, x, y) || inBox(TO_PASTURE, x, y));
   if (ui.screen === 'world' && canStroke() && !onMenu) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
   if (ui.train) { trainingPress(x, y); touch = null; }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (ui.bath) { ui.lastTouch = millis(); if (ui.bath.finger) for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) bathMove(...toLogical(q)); return; }
   if (!touch) return;
   const [x, y] = toLogical(e);
   if (touch.pet) {  // stroking a pet: no swipes or taps from this touch
@@ -3334,6 +3388,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerup', () => {
   audio.unlock();
+  if (ui.bath) ui.bath.lift();
   if (!touch) return;
   const dx = touch.x - touch.x0, dy = touch.y - touch.y0, dt = millis() - touch.t0;
   if (!touch.held && !touch.stroked) {
@@ -3343,7 +3398,8 @@ canvas.addEventListener('pointerup', () => {
   }
   touch = null;
 });
-canvas.addEventListener('pointercancel', () => { touch = null; });
+canvas.addEventListener('pointercancel', () => { touch = null; if (ui.bath) ui.bath.lift(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ui.bath) endBath(); });  // what was done counts
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // holding down: the release button of the stat card, or the selected companion itself

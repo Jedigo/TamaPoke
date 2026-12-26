@@ -48,7 +48,7 @@ async function start() {
       btn('Level +1', () => T.setLevel(game, chosen(), (chosen()?.lv || 0) + 1)), btn('Level +10', () => T.setLevel(game, chosen(), (chosen()?.lv || 0) + 10)), btn('Level 50', () => T.setLevel(game, chosen(), 50)),
       btn('Ready to evolve', () => T.readyToEvolve(game, chosen())), btn('Choose type again', () => T.askType(game, chosen())),
       btn('Training full', () => T.setTraining(game, chosen(), true)), btn('Training 0', () => T.setTraining(game, chosen(), false)), sure('Remove', () => T.removePokemon(game, chosen()))),
-    box('Its needs', need('All full', 'good'), need('All low', 'low'), need('Hungry', 'hungry'), need('Bored', 'bored'), need('Tired', 'tired'), need('Dirty', 'dirty'), need('Heavy', 'heavy'), need('Asleep', 'asleep')),
+    box('Its needs', need('All full', 'good'), need('All low', 'low'), need('Hungry', 'hungry'), need('Bored', 'bored'), need('Tired', 'tired'), need('Dirty', 'dirty'), need('Droppings', 'piles'), need('Heavy', 'heavy'), need('Asleep', 'asleep')),
     box('Add a Pokemon', dex, el('label', {}, 'Level ', lv), el('label', {}, shiny, ' shiny'), btn('Add', () => T.addPokemon(game, +dex.value, +lv.value, shiny.checked)), btn('Egg in the nest', () => T.addEgg(game))),
     box('Equipment', btn('Everyone ready to use it', () => T.readyForGear(game)), btn('Next habitat set', () => { home(); return T.placeSet(game, 'home'); }), btn('Next pasture set', () => { home('pasture'); return T.placeSet(game, 'yard'); }),
       btn('Own 3 of each', () => T.giveGear(game)), btn('Feeder full', () => T.feeder(game, 1)), btn('Feeder half', () => T.feeder(game, 0.5)), btn('Feeder empty', () => T.feeder(game, 0))),

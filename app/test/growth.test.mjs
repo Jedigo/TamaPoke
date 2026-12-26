@@ -36,7 +36,7 @@ test('age does not change the level, live or offline', () => {
 });
 test('routine care, petting and toys give no XP and no training', () => {
   const p = pet({ lv: 7, xp: 3 });
-  p.feedBerry(0); p.feedCandy(); p.clean(); p.caress(); p.addJoy(50); p.finishToy(); p.toggleLight(); p.toggleLight();
+  p.feedBerry(0); p.feedCandy(); p.bathe(); p.poops = 1; p.scoop(); p.caress(); p.addJoy(50); p.finishToy(); p.toggleLight(); p.toggleLight();
   for (let i = 0; i < 1500; i++) { p.fullness = p.joy = p.energy = p.hygiene = 100; p.tick(); }  // a day of perfect care
   assert.deepEqual([p.lv, p.xp, p.trainingUsed()], [7, 3, 0]);
 });

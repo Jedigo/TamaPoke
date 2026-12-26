@@ -26,6 +26,14 @@ export const RULES = {
     offlineFloor: { fullness: 30, joy: 35, hygiene: 45 },
   },
 
+  // ---- getting dirty, the bath, droppings (APPROVED 2026-12-26): one or two baths a day
+  dirt: { everyMin: 15, asleepEveryMin: 45, shows: 50, smudges: [60, 50, 40, 30] },  // hygiene loses 1 this often (the companion); below `shows` it asks for a bath; the more it lacks, the more smudges on its body
+  bath: {
+    spots: [3, 8], brush: 36, rubPx: 85,   // patches of dirt; how far the sponge reaches; px of rubbing for a patch
+    foam: 44, shower: 40, rinseMs: 420, doneMs: 1900, joy: 5,
+  },
+  poop: { afterMin: [40, 90], max: 2, joyEveryMin: 4, cleanJoy: 3 },  // minutes awake after a meal; a pile costs 1 joy this often
+
   // ---- approved: no mandatory endings
   // The firmware's automatic/prompted endings are switched off. Retirement will
   // replace them once its rules are approved.

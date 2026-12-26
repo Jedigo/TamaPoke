@@ -49,6 +49,19 @@ async function swipe(x0, y0, x1, y1) {
   const at = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await at('mousePressed', x0, y0); for (let i = 1; i <= 6; i++) await at('mouseMoved', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6); await at('mouseReleased', x1, y1); await sleep(150);
 }
+// the bath: rub every patch, then hold the shower over the foam
+async function rub(points) {
+  const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466;
+  const at = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await at('mousePressed', ...points[0]); for (const q of points) await at('mouseMoved', ...q); await at('mouseReleased', ...points[points.length - 1]);
+}
+async function scrubAll() {
+  for (let i = 0; i < 6 && await ev(`__tp.ui.bath.phase==='scrub'`); i++) {
+    for (const [x, y] of await ev('__tp.ui.bath.spots.filter(q=>q.dirt>0).map(q=>[q.x,q.y])')) await rub([[x - 25, y], [x + 25, y], [x - 25, y], [x + 25, y], [x - 25, y]]);
+    await sleep(120);
+  }
+}
+async function rinseAll() { for (let i = 0; i < 12 && await ev(`!!__tp.ui.bath&&__tp.ui.bath.phase==='rinse'`); i++) await rub(Array.from({ length: 28 }, (_, j) => [100 + j * 10, 120])); }
 const BUILD = `import('./js/version.js').then((m)=>m.BUILD)`;
 
 before(async () => {
@@ -142,7 +155,15 @@ test('care buttons: they open around a pet, work and go away', opt, async () => 
   assert.deepEqual(await ev(`[__tp.playground.toys.has(${uid}),__tp.ui.sel]`), [true, 0]);
   await ev(`__tp.playground.clear();${still}`); await openIt(); await press(3);
   assert.equal(await ev('!!__tp.ui.bath'), true);
+  await sleep(3500); assert.deepEqual(await ev('[!!__tp.ui.bath,__tp.game.pets[0].hygiene<=40]'), [true, true], 'it waits for the player');
+  await swipe(60, 200, 400, 200); assert.equal(await ev('__tp.ui.screen'), 'world', 'rubbing is no swipe');
+  await tap(233, 429); assert.equal(await ev('!!__tp.ui.bath'), false, 'stopped early');
+  await ev(`__tp.game.pets[0].hygiene=40;${still}`); await openIt(); await press(3); await scrubAll();
+  assert.equal(await ev('__tp.ui.bath.phase'), 'rinse'); await rinseAll();
   await until('!__tp.ui.bath'); assert.equal(await ev('__tp.game.pets[0].hygiene>=99'), true);
+  await ev(`(()=>{const p=__tp.game.pets[0];p.poops=2;p.joy=50;__tp.actors.get(p.uid).x=250})()`); await sleep(200);
+  const [px, py] = await ev(`__tp.actors.get(${uid}).poops[0]`); await tap(px, py - 10);
+  assert.deepEqual(await ev('[__tp.game.pets[0].poops,__tp.game.pets[0].joy>50,__tp.ui.sel]'), [1, true, 0], 'one tap, one pile'); await ev('__tp.game.pets[0].poops=0');
   await ev(still); await openIt(); await tap(233, 440); assert.equal(await ev('__tp.ui.sel'), 0, 'the ground closes them');
   await ev(still); await openIt(); await sleep(6000); await tap(...body); await sleep(6000);
   assert.equal(await ev('__tp.ui.sel'), uid, 'using it restarts the 10 seconds');

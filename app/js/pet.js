@@ -87,7 +87,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
-  'pt', 'ptFrac', 'gearCd'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
+  'pt', 'ptFrac', 'gearCd', 'mealWait'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -102,7 +102,7 @@ export class Pet {
     this.uid = 0;
     this.finished = false;  // ceremony over: the Game removes it
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
-    this.poops = 0; this.weight = 0;
+    this.poops = 0; this.mealWait = 0; this.weight = 0;
     this.resetGrowth();
     this.legacy = null;  // what the pet had before the v4 save upgrade (kept, not used)
     this.berryKnown = false; this.shiny = false;
@@ -168,7 +168,7 @@ export class Pet {
     this.eggShiny = random(shinyBase) === 0;
     this.eggTaps = 0;
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
-    this.poops = 0; this.ageMinutes = 0; this.careMistakes = 0; this.mistakeCooldown = 0;
+    this.poops = 0; this.mealWait = 0; this.ageMinutes = 0; this.careMistakes = 0; this.mistakeCooldown = 0;
     this.sleeping = false; this.lightHold = 0; this.tiredMin = 0;
     this.save();
   }
@@ -203,13 +203,14 @@ export class Pet {
         this.fullness = dropTo(this.fullness, 1, F.fullness);
         this.joy = dropTo(this.joy, 1, F.joy);
       }
-      if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+      if (this.ageMinutes % RULES.dirt.asleepEveryMin === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
       this.autoSleep();
       return false;
     }
     this.fullness = dropTo(this.fullness, RULES.needs.hungerPerMin, F.fullness);
     if (this.ageMinutes % E.drainEveryMin === 0) this.energy = dropTo(this.energy, E.drain, E.offlineFloor);
-    this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+    if (this.ageMinutes % RULES.dirt.everyMin === 0) this.hygiene = dropTo(this.hygiene, 1, F.hygiene);
+    if (!this.away) this.digest();
     this.joy = dropTo(this.joy, 1, F.joy);
     this.autoSleep();
     return true;
@@ -224,13 +225,11 @@ export class Pet {
     let mins = Math.floor((epoch - seen) / 60);
     if (mins < 2 || this.ceremony !== CER_NONE || this.starterPick) { this.save(); return; }
     if (mins > 14 * 24 * 60) mins = 14 * 24 * 60;
-    let awake = 0;
     this.engaged = false;
     for (let i = 0; i < mins; i++) {
-      if (this.quietMinute()) awake++;
+      this.quietMinute();
       if (this.onMinute) this.onMinute(this, seen + (i + 1) * 60, false);
     }
-    this.poops = Math.max(this.poops, Math.min(3, this.poops + Math.floor(awake / 240)));
     console.log(`offline: ${mins} min applied (lv.${this.level()})`);
     this.save();
   }
@@ -278,7 +277,7 @@ export class Pet {
         this.fullness = dropTo(this.fullness, 1, 30);
         this.joy = dropTo(this.joy, 1, 35);
       }
-      if (this.ageMinutes % 3 === 0) this.hygiene = dropTo(this.hygiene, 1, 45);
+      if (this.ageMinutes % RULES.dirt.asleepEveryMin === 0) this.hygiene = dropTo(this.hygiene, 1, 45);
       this.autoSleep();
       this.checkMedals();
       this.save();
@@ -286,13 +285,14 @@ export class Pet {
     }
     this.fullness = clamp100(this.fullness - RULES.needs.hungerPerMin);
     if (this.ageMinutes % E.drainEveryMin === 0) this.energy = clamp100(this.energy - E.drain - (this.overweight() ? E.overweightDrain : 0));
-    if (this.fullness > 40 && this.poops < 3 && random(100) < 15) this.poops++;
-    this.hygiene = clamp100(this.hygiene - 1 - 4 * this.poops);
+    this.digest();
+    if (this.ageMinutes % RULES.dirt.everyMin === 0) this.hygiene = clamp100(this.hygiene - 1);
     if (this.weight > 0 && this.ageMinutes % 3 === 0) this.weight--;
 
     let dJoy = -1;
     if (this.fullness < 30) dJoy -= 2;
     if (this.hygiene < 30) dJoy -= 2;
+    if (this.poops && this.ageMinutes % RULES.poop.joyEveryMin === 0) dJoy--;
     this.joy = clamp100(this.joy + dJoy);
 
     if (this.mistakeCooldown > 0) this.mistakeCooldown--;
@@ -584,6 +584,7 @@ export class Pet {
       this.fullness = clamp100(this.fullness + 25);
     }
     this.eatUntil = millis() + EAT_ANIM_MS;
+    this.ate();
     this.registerCare();
     this.save();
   }
@@ -594,6 +595,7 @@ export class Pet {
     this.joy = clamp100(this.joy + 12);
     this.weight = clamp100(this.weight + 12);
     this.eatUntil = millis() + EAT_ANIM_MS;
+    this.ate();
     this.registerCare();
     this.save();
   }
@@ -619,11 +621,23 @@ export class Pet {
     this.save();
   }
 
-  clean() {
-    if (this.ceremony !== CER_NONE) return;
-    this.poops = 0;
-    this.hygiene = 100;
-    this.addBond(1);
+  // a while after a meal it leaves a pile (one per meal waiting, never while exploring)
+  ate() { const [a, b] = RULES.poop.afterMin; if (!this.mealWait) this.mealWait = a + random(b - a + 1); }
+  digest() { if (this.mealWait > 0 && --this.mealWait === 0) this.poops = Math.min(RULES.poop.max, this.poops + 1); }
+  // the player clears one pile away
+  scoop() {
+    if (this.poops < 1) return false;
+    this.poops--;
+    this.addJoy(this.isEgg() ? 0 : RULES.poop.cleanJoy);
+    this.registerCare();
+    return true;
+  }
+  // a bath, or part of one (share 0..1, bath.js). Piles on the ground are not part of it.
+  bathe(share = 1) {
+    if (this.ceremony !== CER_NONE || this.isEgg() || share < 0.05) return;
+    const was = this.hygiene;
+    this.hygiene = share >= 1 ? 100 : clamp100(Math.round(was + (100 - was) * share));
+    if (share >= 1) { if (was < 90) this.addJoy(RULES.bath.joy); this.addBond(1); }
     this.registerCare();
     this.save();
   }
@@ -685,6 +699,7 @@ export class Pet {
   toJSON() { const o = {}; for (const k of PET_FIELDS) o[k] = this[k]; return o; }
   load(o) {
     for (const k of PET_FIELDS) if (k in o) this[k] = o[k];
+    this.poops = Math.min(RULES.poop.max, this.poops || 0);  // it was 3 at most before 2026-12-26
     this.pt = cleanPrefs(o.pt); this.ptFrac = cleanFrac(o.ptFrac); this.gearCd = cleanCooldowns(o.gearCd);
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
     this.settleType();  // saves from before types, and never a type the species doesn't have

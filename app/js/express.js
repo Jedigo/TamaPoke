@@ -63,10 +63,10 @@ export function lookOf(dex, shiny, kind, faceOk = true) {
   return { face: r.face, sym: says ? e.sym : e.sym || e.alone, style: e.style, how: r.how };
 }
 
-// the unmet needs of a pet, the worst first, then that it could evolve
-export function needsOf(p) {
+// the unmet needs of a pet, the worst first, then that it could evolve. dirtyAt: when it asks for a bath
+export function needsOf(p, dirtyAt = FEEL.low) {
   const n = [['hungry', p.fullness], ['dirty', p.hygiene], ['tired', p.energy], ['bored', p.joy]]
-    .filter(([, v]) => v < FEEL.low).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    .filter(([k, v]) => v < (k === 'dirty' ? dirtyAt : FEEL.low)).sort((a, b) => a[1] - b[1]).map(([k]) => k);
   if (p.wantEvolveButton && p.wantEvolveButton()) n.push('evolve');
   return n;
 }
@@ -120,7 +120,7 @@ export class Expressions {
     if (now < f.check || now < f.next) return null;
     f.check = now + FEEL.check;
     if (p.isEgg() || p.sleeping) return null;
-    const needs = needsOf(p);
+    const needs = needsOf(p, o.dirtyAt);
     let kind = needs.find((k) => this.ready(who, k, now));
     if (!kind && !needs.length && Math.min(p.fullness, p.hygiene, p.energy, p.joy) >= FEEL.contentAbove && now >= f.happy) {
       kind = this.rand() < 0.7 ? 'content' : 'investigate';

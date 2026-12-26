@@ -33,6 +33,8 @@ const SOFT = {
   ex_cur: [[740, 40], [0, 25], [932, 60]],    // curious, noticing
   ex_neg: [[494, 70], [415, 120]],            // let down
   ex_join: [[784, 70], [988, 70], [1175, 90], [0, 30], [1319, 70], [1568, 160]],  // a friend joins: no ball, softer than a capture
+  bath_rub: [[620, 22], [0, 18], [700, 22]], bath_water: [[1180, 25], [980, 25], [1260, 30]],  // the sponge, the shower
+  scoop: [[520, 40], [0, 20], [880, 60]],
   gear_music: [[1047, 110], [1319, 110], [1568, 110], [1319, 110], [1175, 220]],  // the music box starts, once per listener
 };
 

@@ -72,7 +72,7 @@ const NEEDS = {
   good: { fullness: 100, joy: 100, energy: 100, hygiene: 100, poops: 0, weight: 0, sleeping: false },
   low: { fullness: 15, joy: 15, energy: 20, hygiene: 15, sleeping: false },
   hungry: { fullness: 15, sleeping: false }, bored: { joy: 20, sleeping: false }, tired: { energy: 28, sleeping: false },
-  dirty: { hygiene: 25, poops: 3, sleeping: false }, heavy: { weight: 80 }, asleep: { sleeping: true, energy: 30 },
+  dirty: { hygiene: 25, sleeping: false }, piles: { poops: 2, sleeping: false }, heavy: { weight: 80 }, asleep: { sleeping: true, energy: 30 },
 };
 export function setNeeds(game, p, kind) {
   const e = only(p); if (e) return e;

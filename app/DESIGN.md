@@ -297,6 +297,22 @@ Code: `js/radial.js` (placement), `drawCare` / `careTap` in `js/main.js`.
 - Evolve and goodbye prompts sit at the bottom of the screen while the buttons are open.
 - SEND TO PASTURE sits at the bottom of the screen while they are open.
 
+## 5h. Bath and droppings (APPROVED 2026-12-26, implemented)
+Code: `js/bath.js` (logic), `js/bathui.js` (drawing), numbers in `RULES.dirt`, `RULES.bath`, `RULES.poop`.
+
+- The bath button opens a close-up: the Pokemon in a tub, as big as fits, with patches of dirt.
+  Scrub with a finger (foam where you rub), hold the shower over the foam, it shakes itself, done.
+- No timer, no failing. STOP, or leaving the app: as clean as what was done.
+- Water types love it, fire, rock and ground ones look worried, the rest are happy. The
+  dirtier, the more patches (3 to 8, fewer on small ones).
+- A finished bath: hygiene 100, bond 1, joy 5 (not if it was clean already, 90 or more).
+- Hygiene of the companion: 1 every 15 minutes awake, 45 asleep, the same with the app closed:
+  one or two baths a day. Smudges show on its body below 60, more at 50, 40 and 30; below 50
+  flies, and it asks for a bath. The pasture is as before: the pond, by themselves.
+- Droppings: 40 to 90 minutes awake after a meal, one pile; two at most; none on an expedition or
+  in the pasture. A pile costs 1 joy every 4 minutes and nothing else (before: it made the
+  Pokemon dirty, 15% each minute). Tap it: gone, joy 3. The bath does not clear piles.
+
 ## 5g. Energy (APPROVED 2026-12-13, implemented)
 
 Numbers: `RULES.energy`. Energy is mostly for battles (15, needs 20) and training (10).
