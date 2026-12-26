@@ -1026,16 +1026,17 @@ Playtest: a five-year-old could do most of it, but there is much small text. One
 **the first look is pictures and big buttons, the numbers are one tap deeper.** Signs are in `js/signs.js`.
 
 - Apps: six big tiles (explore, cafe, pasture, battle, mart, bag) and MORE for the other eight.
-- What the companion needs most stands over its head as a big picture until it gets it (food, bubbles, moon,
-  toy, star = can evolve). A tap on it goes straight to the snacks, the bath, sleep, the toy or the question.
+- What the companion needs most stands over its head until it gets it: its framed face with a big sign on
+  the corner (food, bubbles, moon, toy, star = can evolve); beside it when there is no room above. A tap on it goes straight to the snacks, the bath, sleep, the toy or the question.
 - YES is a green check, NO a red cross, BACK an arrow, everywhere. Where the answer destroys something,
   green is the safe one.
 - Stat card: page 1 is the Pokemon and four bars. The old first page (streak, bond, weight, berry, age,
   name, release) is the last page. RELEASE: held for 3 s there, then a question; holding the companion
   itself does nothing any more.
 - RESET GAME opens a question; only a 3 second hold erases.
-- Before a fight: EASY / FAIR / HARD with stars (16 tries of the real simulation), the best attack of each
-  side with an arrow (up strong, down weak). "..." shows all attacks and numbers as before.
+- Before a fight: both stand in the arena facing each other, with the sprites of the fight, and one sign:
+  EASY / FAIR / HARD with stars (16 tries of the real simulation). "..." shows attacks, numbers and energy.
+  Lists and cards use the framed portraits, not enlarged thumbnails.
 - During and after a fight: STRONG! / WEAK, thicker HP bars, a bar for XP, signs with numbers.
 - Mart rows: picture, name, price; the rest is in the closer look.
 - A drink for one of the player's own: it is seen close up, takes three sips, the energy bar fills, then it

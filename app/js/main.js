@@ -649,11 +649,12 @@ function renderPlace(now) {  // the habitat or the pasture
     if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the clock, its name tag and its buttons
       const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];
       if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
+      const says = expr.of(pk(p), now);
+      if (!far && (!says || EXPR[says.kind].need) && drawNeed(p, a.x, top, now, bw)) continue;
       if (drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: bw }, now, blocked)) continue;
     }
     if (p.uid === ui.sel) continue;  // its name tag is there
     if (p.overweight()) { const wx = a.x - 22, wy = a.y + 6; fillCircle(wx, wy, 10, 'rgba(42,42,54,0.8)'); drawWeight(wx, wy); }
-    if (!far && drawNeed(p, a.x, top, now)) continue;
     if (alert) { fillCircle(a.x, top - 12, 10, p.wantEvolveButton() ? UI.UI_BAR_BAD : UI.UI_BAR_WARN); ctext('!', top - 19, 1.7, '#fff', a.x); }
   }
 
@@ -1030,20 +1031,28 @@ function drawCare(p, now) {
   strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 13, evo ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(now * 0.006)})` : 'rgba(255,255,255,0.4)');
   ctext(label, b.y + b.h / 2 - 4.25 * n, n, evo ? '#fff' : run ? C(0xc8, 0xd2, 0xe0) : UI.UI_INK);
 }
-// what the companion needs most, as a big picture over its head until it gets it. A tap on it goes straight there
-const NEED = { hungry: ['berry'], dirty: ['bubbles'], tired: ['moon'], bored: ['ball'], evolve: ['star'] };
+// what the companion needs most: its framed face, as in every other bubble, with the thing it needs big on the
+// corner. It stays until it is helped; a tap on it goes straight there
+const NEED = { hungry: 'berry', dirty: 'bubbles', tired: 'moon', bored: 'ball', evolve: 'star' };
 let needAt = null;  // { uid, kind, x, y } while it is on the screen
-function drawNeed(p, x, top, now) {
+function drawNeed(p, x, top, now, w = 60) {
   if (p !== game.companion || p.isEgg() || p.sleeping || p.away || p.ceremony || p.eating() || ui.sel || ui.arrange || playground.toys.has(p.uid)) return false;
   const kind = needsOf(p, RULES.dirt.shows)[0]; if (!kind) return false;
-  const r = 27, y = Math.max(104, top - r - 12) + Math.sin(now / 300) * 2.5, u = Math.max(CX - 150, Math.min(CX + 150, x));
-  fillCircle(u, y + r + 6, 4, '#fff'); fillCircle(u, y + 2, r, 'rgba(0,0,0,0.22)'); fillCircle(u, y, r, '#fff'); strokeCircle(u, y, r, kind === 'evolve' ? '#ffc93c' : BAD, 3);
-  sign(NEED[kind][0], u, y, 16);
-  needAt = { uid: p.uid, kind, x: u, y };
+  const beside = top - 66 < 76;  // no room over its head: next to it, on the side with more room
+  const y = Math.round((beside ? Math.max(82, top - 8) : top - 66) + Math.sin(now / 300) * 2), u = Math.round(beside ? x + (x < CX ? 1 : -1) * (w / 2 + 38) : Math.max(CX - 140, Math.min(CX + 120, x))), pulse = Math.sin(now / 300);
+  const lk = lookOf(p.speciesId, p.shiny, kind, !!getFace(p.speciesId, p.shiny)), ink = 'rgba(42,42,54,0.9)', col = kind === 'evolve' ? '#ffc93c' : BAD;
+  if (lk.face) {
+    if (!beside) { fillCircle(u, y + 55, 3.6, '#fff'); strokeCircle(u, y + 55, 3.6, ink, 1.3); }
+    fillRound(u - 25, y, 50, 50, 11, '#fff'); strokeRound(u - 25, y, 50, 50, 11, ink, 1.6);
+    g.save(); g.beginPath(); g.roundRect(u - 21, y + 4, 42, 42, 8); g.clip(); drawFace(p.speciesId, p.shiny, lk.face, u - 20, y + 5, 1); g.restore();
+  }
+  const [a, b, q] = lk.face ? [u + 27, y + 6, 18 + pulse] : [u, y + 25, 25 + pulse];
+  fillCircle(a, b, q, '#fff'); strokeCircle(a, b, q, col, 3); sign(NEED[kind], a, b, q * 0.62);
+  needAt = { uid: p.uid, kind, x: u + 8, y: y + 25 };
   return true;
 }
 function needTap(x, y) {
-  const q = needAt, p = q && game.companion; if (!p || p.uid !== q.uid || Math.hypot(x - q.x, y - q.y) > 36) return false;
+  const q = needAt, p = q && game.companion; if (!p || p.uid !== q.uid || Math.hypot(x - q.x, y - q.y) > 44) return false;
   sfx('tap');
   if (q.kind === 'hungry') { openCare(p); ui.feeding = true; } else if (q.kind === 'dirty') startBath(p); else if (q.kind === 'tired') { if (!p.sleeping) p.toggleLight(); } else if (q.kind === 'bored') giveToy(p);
   else { openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000; }
@@ -1824,14 +1833,13 @@ function renderBattle(now) {
     strokeRound(x, y, 170, h, 10, UI.UI_INK, 1.5);
     typeIcon(f.type, x + 17, y + 13, 8);
     text(`${f.shiny ? '*' : ''}${f.name.slice(0, 10)}`, x + 30, y + 6, Math.min(1.7, 170 / textW(f.name.slice(0, 10), 1.7)), UI.UI_INK);
-    text(`${f.level}`, x + 160 - textW(`${f.level}`, 1.4), y + 7, 1.4, GREY);
     if (tag) text(tag, x + 10, y - 16, 1.3, UI.UI_BAR_WARN);
-    const share = cur / f.maxHp, bw = 150;
-    fillRound(x + 10, y + 23, bw, 14, 5, UI.UI_TRACK);
-    if (share > 0) fillRound(x + 10, y + 23, bw * share, 14, Math.min(5, (bw * share) / 2), share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD);
+    const share = cur / f.maxHp, bw = 130;
+    sign('heart', x + 17, y + 31, 7); fillRound(x + 30, y + 23, bw, 14, 5, UI.UI_TRACK);
+    if (share > 0) fillRound(x + 30, y + 23, bw * share, 14, Math.min(5, (bw * share) / 2), share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD);
     if (!meter) return;  // the charge meter: from the level that has a charged attack
-    fillRound(x + 10, y + 41, bw, 7, 3, UI.UI_TRACK);
-    if (full > 0) fillRound(x + 10, y + 41, Math.max(4, (bw * full) / 100), 7, 3, full >= 100 && Math.floor(now / 120) % 2 ? '#fff27a' : '#7a5cf0');
+    sign('star', x + 17, y + 45, 6, '#7a5cf0'); fillRound(x + 30, y + 41, bw, 7, 3, UI.UI_TRACK);
+    if (full > 0) fillRound(x + 30, y + 41, Math.max(4, (bw * full) / 100), 7, 3, full >= 100 && Math.floor(now / 120) % 2 ? '#fff27a' : '#7a5cf0');
   };
   box(bt.foe, hp[1], charge[1], 70, 84, bt.foe.stage.boss ? 'BOSS' : '');
   box(bt.me, hp[0], charge[0], 207, 356, '');
@@ -1902,9 +1910,9 @@ function renderWildResult() {
   if (bt.fainted) ctext(`${name} goes home to rest`, y, 1.4, UI.UI_INK);
   drawGain(r, p, bt.fainted ? y + 24 : y);
   if (offer) {  // beaten: it may come along. No chance involved, only room.
-    const room = game.roomLeft(), max = RULES.maxOwned, have = game.ownedCount(), t = thumbs.get(offer.dex);
+    const room = game.roomLeft(), max = RULES.maxOwned, have = game.ownedCount();
     if (r.learned.length) ctext(`NEW: ${r.learned.join(', ')}`, 156, 1.25, '#7a5cf0');
-    if (t) drawThumb(t, 88, 208, 2, false, 66);
+    faceIn(offer.dex, false, 98, 218);
     ctext(room > 0 ? 'TAKE IT ALONG?' : 'NO ROOM', 220, 1.8, room > 0 ? UI.UI_INK : BAD, CX + 26);
     homes(have, max, CX + 26, 252);
     if (room > 0) yesButton(WIN_TAKE, 'CAPTURE'); else button(WIN_TAKE, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
@@ -2066,16 +2074,18 @@ function renderBattlePick(now) {
   const b = RULES.battle, foe = wildFighter(bt.stage), p = game.companion;
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   const best = Math.min(game.player.challengeStage, b.stages), cleared = bt.stage < game.player.challengeStage;
-  ctext(`STAGE ${bt.stage}/${b.stages}${foe.stage.boss ? ' BOSS' : ''}`, 26, 1.8, foe.stage.boss ? UI.UI_BAR_WARN : UI.UI_INK);
-  if (cleared) sign('check', CX, 52, 8, GOOD);
-  if (bt.stage > 1) fillTri(112, 40, 136, 24, 136, 56, UI.UI_INK);
-  if (bt.stage < best) fillTri(354, 40, 330, 24, 330, 56, UI.UI_INK);
+  const stageHead = () => {
+    const s = `STAGE ${bt.stage}${foe.stage.boss ? ' BOSS' : ''}`, w = textW(s, 2) + (cleared ? 62 : 34);
+    fillRound(CX - w / 2, 18, w, 34, 17, 'rgba(255,255,255,0.94)'); ctext(s, 26, 2, foe.stage.boss ? '#c2701a' : UI.UI_INK, CX - (cleared ? 12 : 0)); if (cleared) sign('check', CX + w / 2 - 20, 35, 9, GOOD);
+    for (const [on, x, k] of [[bt.stage > 1, 122, -1], [bt.stage < best, 344, 1]]) if (on) { fillCircle(x, 42, 17, 'rgba(255,255,255,0.94)'); fillTri(x + k * 9, 42, x - k * 5, 33, x - k * 5, 51, UI.UI_INK); }
+  };
+  stageHead();
   if (!p || p.isEgg()) { ctext('No companion to fight', 200, 1.7, UI.UI_INK); button(BT_SWAP, 'SWAP', '#6f7cb8'); return; }
   const why = whyCantFight(p), me = fighterFromPet(p);
-  drawMatch(p, me, foe);
+  drawMatch(p, me, foe, sceneCanvas(currentScene()));
+  if (!ui.vsMore) stageHead();
   const status = why === 'Resting' ? `Rest ${Math.ceil(cooldownLeftS(p) / 60)}m` : why;
   if (ui.vsMore) ctext(`ENERGY ${p.energy}   a fight uses ${b.cost.energy}`, 336, 1.35, p.energy < b.minEnergy ? UI.UI_BAR_BAD : UI.UI_INK);
-  else meter('bolt', 150, 342, 160, p.energy, 16, p.energy < b.minEnergy ? BAD : '#eda21b');
   button(BT_SWAP, 'SWAP', '#6f7cb8');
   if (!p.ctype) button(BT_FIGHT, 'CHOOSE TYPE', UI.UI_BAR_WARN, 1.6, UI.UI_INK);
   else button(BT_FIGHT, status ? status.toUpperCase() : 'FIGHT!', status ? UI.UI_TRACK : UI.UI_BAR_OK, status ? 1.5 : 2.1, status ? GREY : '#fff');
@@ -2083,7 +2093,7 @@ function renderBattlePick(now) {
 }
 // both fighters and how each one's attacks work on the other: the ladder and wild fights
 // first the simple view: who, and how it will probably go. "..." shows every attack and number
-const VS_MORE = { x: 352, y: 214, w: 50, h: 50 };
+const VS_MORE = { x: 356, y: 270, w: 50, h: 50 };
 const odds = new Map();  // how a fight will probably go: a few tries of the real thing (battle.js), worked out once per matchup
 function easeOf(me, foe) {
   const k = [me.name, me.level, me.type, me.hp, me.atk, me.def, me.spa, me.spd, me.spe, foe.dex, foe.level, foe.hp].join();
@@ -2094,35 +2104,48 @@ function easeOf(me, foe) {
   }
   return odds.get(k);
 }
-function drawMatch(p, me, foe) {
+const standing = [{}, {}];
+function drawMatch(p, me, foe, bg) {
   if (ui.vsMore) return drawVersus(p, me, foe);
-  const side = (f, dex, cx, type) => {
-    const t = thumbs.get(dex), label = f.name.slice(0, 11);
-    if (t) drawThumb(t, cx - 52, 58, t.w * 3 > 136 || t.h * 3 > 124 ? 2 : 3, false, 104);
-    ctext(label, 164, Math.min(1.8, (1.8 * 150) / textW(label, 1.8)), UI.UI_INK, cx);
-    const lv = `Lv ${f.level}`, w = textW(lv, 1.5) + (type ? 30 : 0), x = cx - w / 2;
-    if (type) typeIcon(type, x + 11, 194, 11);
-    text(lv, x + (type ? 30 : 0), 188, 1.5, GREY);
+  const now = millis(), GROUND = 218;
+  g.drawImage(bg, 0, 0, W, W); fillRect(0, 0, W, W, 'rgba(20,20,40,0.18)');
+  const side = (f, dex, shiny, cx, who) => {
+    const m = getMon(dex, shiny, 'b'), idle = m && m.acts[PMD_IDLE];
+    fillEllipse(cx, GROUND, 52, 13, 'rgba(0,0,0,0.28)');
+    if (!m) ctext('...', GROUND - 50, 2, '#fff', cx);
+    else {  // the sprites of the fight, whole pixels, looking at each other
+      let z = pmdScale(m, 3); while (z > 2 && idle.w * z > 200) z--;
+      const h = hands.get(standing[who], dex, shiny, 'idle', now, { dir: who ? 6 : 2 });
+      if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, cx, GROUND, z)) {
+        g.save(); if (who && m.facing === 'right') { g.translate(cx, 0); g.scale(-1, 1); drawPmd(g, m, PMD_IDLE, 0, GROUND, now, true, false, z); } else drawPmd(g, m, PMD_IDLE, cx, GROUND, now, true, false, z); g.restore();
+      }
+    }
+    const label = f.name.slice(0, 11), n = Math.min(1.7, (1.7 * 118) / textW(label, 1.7)), w = textW(label, n) + 44;
+    fillRound(cx - w / 2, 234, w, 26, 13, 'rgba(255,255,255,0.94)');
+    if (f.type) typeIcon(f.type, cx - w / 2 + 14, 247, 9);
+    text(label, cx - w / 2 + 30, 247 - 4.25 * n, n, UI.UI_INK);
   };
-  side(me, p.speciesId, 146, p.ctype); side(foe, foe.dex, 320, foe.type);
-  ctext('VS', 104, 2.4, GREY);
-  if (!p.ctype) { ctext('CHOOSE ITS TYPE FIRST', 250, 1.6, UI.UI_INK); return; }
-  easeSign(easeOf(me, foe), CX - 12, 216);
-  const b = VS_MORE; fillCircle(b.x + 25, b.y + 25, 20, '#e4dccb'); sign('dots', b.x + 25, b.y + 25, 13, UI.UI_INK);
-  // its best attack on the other one, and the other's best on it: up is strong, down is weak
-  const m = matchup(me, foe), top = (l) => [...l].sort((q, z) => z.mult - q.mult)[0], mine = top(m.mine), its = top(m.theirs);
-  for (const [o, x, name, onMe] of [[mine, 96, 'sword', false], [its, 248, 'shield', true]]) if (o) { fillRound(x, 274, 122, 44, 22, '#fff'); sign(name, x + 26, 296, 14); typeIcon(o.move.type, x + 61, 296, 13); strength(o.kind, x + 97, 296, 15, onMe); }
+  side(me, p.speciesId, p.shiny, 140, 0); side(foe, foe.dex, false, 326, 1);
+  if (!p.ctype) { fillRound(83, 276, 300, 44, 22, 'rgba(255,255,255,0.94)'); ctext('CHOOSE ITS TYPE FIRST', 291, 1.6, UI.UI_INK); return; }
+  easeSign(easeOf(me, foe), CX - 12, 270, 230, 50, 2.4);
+  const b = VS_MORE; fillCircle(b.x + 25, b.y + 25, 20, '#f2efe1'); sign('dots', b.x + 25, b.y + 25, 13, UI.UI_INK);
+}
+// a framed portrait; a thumbnail while there is none
+function faceIn(dex, shiny, x, y, s = 1) {
+  const lk = resolveFace(dex, shiny, 'Normal'), d = 40 * s;
+  fillRound(x - 3, y - 3, d + 6, d + 6, 8, '#fff'); strokeRound(x - 3, y - 3, d + 6, d + 6, 8, UI.UI_INK, 1.6);
+  if (getFace(dex, shiny) && lk.face && drawFace(dex, shiny, lk.face, x, y, s)) return;
+  const t = thumbs.get(dex); if (t) drawThumb(t, x, y, s, false, d);
 }
 // the simple view and the numbers change places. True if the tap was for that
 function matchTap(p, x, y) {
-  if (ui.vsMore ? y > 166 && y < 330 : p.ctype && inBox({ x: VS_MORE.x - 6, y: VS_MORE.y - 6, w: 62, h: 62 }, x, y)) { ui.vsMore = !ui.vsMore; sfx('tap'); return true; }
+  if (ui.vsMore ? y > 166 && y < 352 : p.ctype && inBox({ x: VS_MORE.x - 6, y: VS_MORE.y - 6, w: 62, h: 62 }, x, y)) { ui.vsMore = !ui.vsMore; sfx('tap'); return true; }
   return false;
 }
 function drawVersus(p, me, foe) {
   const m = matchup(me, foe);
   const side = (f, dex, cx, type) => {
-    const t = thumbs.get(dex);
-    if (t) drawThumb(t, cx - 36, 54, 2, false, 72);
+    faceIn(dex, f === me && p.shiny, cx - 30, 58, 1.5);
     const label = `${f.name.slice(0, 11)} Lv.${f.level}`;
     ctext(label, 128, Math.min(1.35, (1.35 * 148) / textW(label, 1.35)), UI.UI_INK, cx);
     if (type) typeChip(type, cx - 44, 143, 88, 19);
@@ -2152,9 +2175,9 @@ function renderSwap() {
   ctext('WHO FIGHTS?', 36, 2.4, UI.UI_INK);
   const foe = wildFighter(ui.bt.stage), list = swapList();
   list.forEach((p, i) => {
-    const r = swapRow(i), t = thumbs.get(p.speciesId), ease = EASE[easeOf(fighterFromPet(p), foe)];
+    const r = swapRow(i), ease = EASE[easeOf(fighterFromPet(p), foe)];
     fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
-    if (t) drawThumb(t, r.x + 4, r.y, 1.4, false, 50);
+    faceIn(p.speciesId, p.shiny, r.x + 8, r.y + 5);
     text(`${petName(p).slice(0, 11)} Lv.${p.level()}`, r.x + 60, r.y + 8, 1.45, UI.UI_INK);
     if (p.ctype) typeChip(p.ctype, r.x + 60, r.y + 26); else text('type not chosen', r.x + 60, r.y + 29, 1.2, UI.UI_BAR_BAD);
     if (p.sleeping) text('Zz', r.x + 262, r.y + 6, 1.6, GREY);
@@ -2752,9 +2775,10 @@ function drawWildVs(x, p) {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext('WILD POKEMON', 26, 1.8, UI.UI_INK);
   if (ui.vsMore) ctext(`${AREAS[game.world.trip.area].name}: it starts with full HP`, 45, 1.2, GREY);
-  drawMatch(p, me, foe);
+  drawMatch(p, me, foe, areaCanvas(game.world.trip.area));
+  if (!ui.vsMore) { fillRound(CX - 62, 20, 124, 32, 16, 'rgba(255,255,255,0.94)'); ctext('WILD', 27, 2, '#3f8a5a'); }
   const share = me.hp / me.maxHp;
-  if (!ui.vsMore) { text('HP', 104, 336, 1.5, UI.UI_INK); fillRound(130, 334, 88, 16, 8, UI.UI_TRACK); fillRound(130, 334, Math.max(16, 88 * share), 16, 8, share > 0.5 ? UI.UI_BAR_OK : share > 0.25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD); meter('bolt', 252, 342, 88, p.energy, 16, p.energy < b.minEnergy ? BAD : '#eda21b'); }
+  if (!ui.vsMore) { fillRound(CX - 104, 326, 208, 28, 14, 'rgba(255,255,255,0.94)'); meter('heart', CX - 86, 340, 160, share * 100, 15); }
   else ctext(`HP ${me.hp}/${me.maxHp}   ENERGY ${p.energy} (a fight uses ${b.cost.energy})`, 336, 1.25, share <= 0.25 || p.energy < b.minEnergy ? UI.UI_BAR_BAD : UI.UI_INK);
   signButton(BT_SWAP, 'back', 'BACK', '#e4dccb', UI.UI_INK);
   if (!p.ctype) button(BT_FIGHT, 'CHOOSE TYPE', UI.UI_BAR_WARN, 1.6, UI.UI_INK);
