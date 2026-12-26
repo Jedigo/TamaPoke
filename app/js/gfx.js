@@ -3,7 +3,15 @@ import { PAL, MAPS } from './data.js';
 
 export const W = 466, CX = 233, CY = 233;
 export const canvas = document.getElementById('screen');
-export const g = canvas.getContext('2d');
+export let g = canvas.getContext('2d');
+// everything fn draws goes into a picture of w x h (its top left corner at x, y) instead of on the screen: for
+// what doesn't change, so it isn't drawn piece by piece every frame. As sharp as the screen, at most 3 times
+export function pictureOf(x, y, w, h, fn) {
+  const k = Math.max(1, Math.min(3, Math.ceil((canvas.width || W) / W - 0.05))), c = document.createElement('canvas'), screen = g;
+  c.width = w * k; c.height = h * k; g = c.getContext('2d'); g.scale(k, k); g.translate(-x, -y);
+  try { fn(g); } finally { g = screen; }
+  return c;
+}
 export const INK_K = PAL.k;
 
 export function resize() {

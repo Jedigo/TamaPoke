@@ -25,10 +25,14 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
         assert b.count(was.encode()) == 1, name + ' changed: ' + was
         b = b.replace(was.encode(), now.encode())
     return b
-def picture(path):  # a PNG as RGB565 and alpha
+def picture(path):  # a PNG: how see-through as (how many, alpha) pairs, then the RGB565 of every pixel that shows
     from PIL import Image
     im = Image.open(path).convert('RGBA'); px = list(im.getdata())
-    return struct.pack('<HH', *im.size) + b''.join(struct.pack('<H', (r >> 3) << 11 | (g >> 2) << 5 | b >> 3) for r, g, b, a in px) + bytes(p[3] for p in px)
+    runs = bytearray()
+    for *_, a in px:
+        if runs and runs[-1] == a and runs[-2] < 255: runs[-2] += 1
+        else: runs += bytes((1, a))
+    return struct.pack('<HH', *im.size) + bytes(runs) + b''.join(struct.pack('<H', (r >> 3) << 11 | (g >> 2) << 5 | b >> 3) for r, g, b, a in px if a)
 bc = sys.argv[3] if len(sys.argv) > 3 else ''  # folder with compiled files (host 'compile')
 blob = b''; rows = []
 todo = [(n, patch(n, open(p, 'rb').read())) for n, p in files]

@@ -1,7 +1,7 @@
 // Draws the cafe (DESIGN.md §12): the room, the drinks, and making one close up (brew.js).
 // Only drawing: what happens is in cafe.js, brew.js and main.js. The drinks and signs are pictures
 // (icons.js); the rest is drawn in code.
-import { g, W, CX, CY, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext } from './gfx.js';
+import { g, pictureOf, W, CX, CY, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext } from './gfx.js';
 import { ITEMS } from './items.js';
 import { RECIPES } from './cafe.js';
 import { STEPS, CUP } from './brew.js';
@@ -73,17 +73,11 @@ function plant(x, y, s = 1) {
 const roomCache = {};
 function room(when) {
   if (roomCache[when]) return roomCache[when];
-  const c = document.createElement('canvas'), k = 2; c.width = c.height = W * k;
-  const q = c.getContext('2d'); q.scale(k, k);
+  const c = pictureOf(0, 0, W, W, (q) => {  // all that never moves
   const R = (x, y, w, h, col) => { q.fillStyle = col; q.fillRect(x, y, w, h); };
   R(0, 0, W, 172, '#ecd3ad'); for (let x = 0; x < W; x += 24) R(x, 0, 12, 172, '#f1dcbb');
   R(0, 118, W, 54, '#b98457'); for (let x = 0; x < W; x += 20) R(x, 121, 2, 48, '#a06d42'); R(0, 116, W, 5, '#d2a071'); R(0, 168, W, 5, '#7d4f2c');
   for (let y = 173, r = 0; y < W; y += 21, r++) for (let x = -(r % 3) * 40; x < W; x += 118) { R(x, y, 118, 21, ['#d5a672', '#cd9c67', '#dbae7c'][Math.floor(hash(x, y) * 3)]); R(x, y, 118, 1.5, '#b98853'); R(x, y, 1.5, 21, '#b98853'); if (hash(y, x) > 0.5) R(x + 20 + hash(x, y) * 60, y + 9, 22, 1.5, '#c09059'); }
-  return (roomCache[when] = c);
-}
-export function drawRoom(now, hour) {
-  const when = period(hour);
-  g.drawImage(room(when), 0, 0, W, W);
   windowAt(116, 82, 36, 34, when); windowAt(352, 84, 40, 36, when);
   // the door the customers use, with its bell and mat
   fillRound(50, 90, 50, 84, 6, WOOD_D); fillRound(55, 95, 40, 79, 4, '#5f9a86'); fillRect(62, 103, 26, 28, SKY[when][1]); fillRect(74, 103, 2, 28, '#4c7f6e'); fillCircle(88, 140, 3, '#ffd34d');
@@ -93,9 +87,20 @@ export function drawRoom(now, hour) {
   // a rug in the middle
   fillEllipse(CX, 262, 74, 26, '#a94f45'); fillEllipse(CX, 262, 66, 21, '#cf7a5f'); fillEllipse(CX, 262, 50, 14, '#dd9777');
   plant(412, 214, 1.05); plant(60, 326, 1.1); plant(404, 330, 1.1);
+  });
+  return (roomCache[when] = c);
 }
+const put = (c, x, y, w, h) => { const s = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(c, x, y, w, h); g.imageSmoothingEnabled = s; };
+export function drawRoom(now, hour) { put(room(period(hour)), 0, 0, W, W); }
 // the counter hides the feet of whoever stands behind it
+const BAR = [124, 90, 220, 112];
+let bar = null;
 export function drawCounter(now, busy) {
+  put(bar ||= pictureOf(...BAR, counter), ...BAR);
+  const { x, y } = MACHINE;
+  if (busy) for (let i = 0; i < 3; i++) { const k = (now / 1300 + i / 3) % 1; g.globalAlpha = 0.6 * (1 - k); fillCircle(x + 20 + i * 10 + Math.sin(now / 300 + i) * 2, y - 4 - k * 20, 3 + k * 4, '#fff'); g.globalAlpha = 1; }
+}
+function counter() {
   fillEllipse(CX, 192, 104, 7, 'rgba(60,30,15,0.25)');
   fillRound(134, 150, 198, 40, 5, WOOD_D); fillRect(138, 156, 190, 30, WOOD); for (let x = 142; x < 326; x += 23) { fillRound(x, 160, 18, 23, 2, WOOD_D); fillRound(x + 2, 162, 14, 19, 2, WOOD_L); }
   fillRound(128, 142, 210, 12, 4, '#efe2cf'); fillRect(130, 151, 206, 3, '#cbb698');
@@ -104,7 +109,6 @@ export function drawCounter(now, busy) {
   fillRect(x + 8, y + 24, m.w - 16, 22, '#4a4f5e'); fillRect(x + 6, y + 44, m.w - 12, 4, '#dfe4ec'); fillRound(x + 14, y + 22, 12, 6, 2, '#dfe4ec'); fillRound(x + 36, y + 22, 12, 6, 2, '#dfe4ec');
   fillCircle(x + 12, y + 13, 3, '#fff3b0'); fillCircle(x + 22, y + 13, 3, '#8fe08f'); fillRound(x + 40, y + 9, 14, 7, 2, '#fff');
   fillRound(x + 15, y + 36, 10, 8, 2, '#fff'); fillRound(x + 37, y + 36, 10, 8, 2, '#fff');
-  if (busy) for (let i = 0; i < 3; i++) { const k = (now / 1300 + i / 3) % 1; g.globalAlpha = 0.6 * (1 - k); fillCircle(x + 20 + i * 10 + Math.sin(now / 300 + i) * 2, y - 4 - k * 20, 3 + k * 4, '#fff'); g.globalAlpha = 1; }
   fillRound(140, 128, 16, 14, 2, '#f7cf9a'); fillCircle(145, 128, 5, '#d9924a'); fillCircle(152, 127, 5, '#c97f3a');  // something baked
 }
 export function drawTable(t, cup, now) {
@@ -123,7 +127,7 @@ export function drawCafeLight(hour, lamps) {
 }
 // what a customer would like: a bubble over its head
 export function drawWish(id, x, y, now) {
-  const b = Math.sin(now / 420) * 1.5; y = Math.max(76, y) + b;
+  y = Math.round(Math.max(76, y) + Math.sin(now / 420) * 1.5); x = Math.round(x);  // whole pixels: most frames it is where it was, and the device needn't paint it again
   fillRound(x - 23, y - 46, 46, 44, 13, '#fff'); strokeRound(x - 23, y - 46, 46, 44, 13, INK, 1.8); fillTri(x - 6, y - 3.5, x + 6, y - 3.5, x, y + 6, '#fff'); line(x - 6, y - 2.5, x, y + 6, INK, 1.6); line(x + 6, y - 2.5, x, y + 6, INK, 1.6);
   drawDrink(id, x - 1, y - 11, RECIPES[id].milk || RECIPES[id].berry ? 1.05 : 1.3);
 }
