@@ -979,7 +979,7 @@ nothing on. Running it again changes nothing.
 9. ESP32 device integration: **the game runs on the 1.75C since 2026-12-26**, with sound and the side buttons. Later: Wi-Fi (sets its clock, updates without the cable, loads graphics that don't fit; from GitHub, a home computer only if needed)
 10. Later: more Pokemon, first generation 2 (100). First check how complete the free sprites are; each needs stats, attacks, evolutions, places and animations, and 151 is built in in several places
 10b. Later (needs a second device; the user has none ready): two devices near each other, directly by radio (ESP-NOW), a Friends screen: visits and gifts first, then battles, trades last (must never lose or copy a Pokemon). First test: does the radio fit in the fast memory
-10c. Under discussion: PC storage, as in the original games, instead of releasing
+10c. Later (the user wants it, the details below are proposals, not decided): PC storage, as in the original games, instead of releasing. Team stays 4; 30 places as pages of framed faces; they rest there (no needs, no training); a catch with a full team goes to the PC; swapping only at home; eggs stay with the team; release only inside the PC with the 3 second hold; an app tile
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
 The earlier economy-first plan is superseded.
