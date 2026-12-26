@@ -389,15 +389,18 @@ test('obstacle course: two jumps up and two back each lap, the bar in the middle
   for (const s of [2, 3]) for (const flip of [false, true]) {
     const it = { id: 'course', slot: 0, x: 200, y: 300, s, flip, spots: [{ x: 200 + (flip ? 18 : -18) * s, y: 300, face: 'right' }] };
     const life = new GearLife('home', seq(0.5)), a = { x: it.spots[0].x, y: 300, way: 'right', way8: 'right', pose: null }, path = life.course(it);
-    const t = { id: 'course', slot: 0, spot: 0, path, phase: 'do', t: 0, laps: 0 }, jumps = []; let was = -1;
+    const t = { id: 'course', slot: 0, spot: 0, path, phase: 'do', t: 0, laps: 0 }, jumps = [], runs = []; let was = -1;
     for (let i = 0; i < 4000 && !t.laps; i++) {
       life.step({ uid: 1 }, a, t, it, 10, 0, []);
-      const u = a.pose.jump;
-      if (u >= 0 && was < 0) jumps.push([]);
+      const u = a.pose.jump, kind = u >= 0 ? 'jump' : 'walk', r = runs.at(-1);
+      if (r && r[0] === kind && r[1] === a.way8 && !(u >= 0 && u < was)) r[2] += 10; else runs.push([kind, a.way8, 10]);
+      if (u >= 0 && (was < 0 || u < was - 0.5)) { jumps.push([]); was = -1; }
       if (u >= 0) { assert.ok(was < 0 || u > was, 'only forward'); jumps.at(-1).push(u); }
       was = u;
     }
     assert.equal(jumps.length, 4, `${s} ${flip}`);
+    for (const [i, [kind, way, ms]] of runs.entries()) assert.ok(ms >= (kind === 'jump' ? 300 : 90) || (runs[i - 1]?.[0] === 'walk' && runs[i + 1]?.[1] === way), `no flash: ${runs.join(' | ')}`);
+    assert.equal(runs.filter((r) => r[0] === 'jump').length, 4, 'it does not turn in the air');
     for (const j of jumps) assert.ok(j[0] < 0.1 && j.at(-1) > 0.9, 'a whole jump');
   }
   assert.equal(jumpAt({ id: 'mat', x: 0, y: 0, s: 3 }, { x: 0, y: 0 }, { x: 9, y: 0 }), -1);

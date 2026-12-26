@@ -16,7 +16,8 @@ import { GEAR, whyNot, decide, begin, finish, canAct } from './gear.js';
 
 // a blow (or a brace) every so many ms at the pieces that are hit; the piece answers after `hit` ms
 export const BLOWS = { bag: { every: 2300, hit: 350 }, dummy: { every: 2800, hit: 0 } };
-const LEAP = 16;  // it is in the air this far before and after a bar (px at scale 3)
+const LEAP = 18.5;  // a jump begins and ends this far from its bar (px at scale 3): half way to the other one, so the
+                    // second follows at once, without a flash of walking in between
 // running the course: how far into its jump over a bar it is (0..1), or -1 with its feet on the boards
 export function jumpAt(item, a, to) {
   const k = item.s / 3, dx = to.x - a.x, dy = to.y - a.y, len = Math.hypot(dx, dy);

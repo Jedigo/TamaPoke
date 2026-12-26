@@ -50,7 +50,7 @@ export const GEAR = {
     name: 'OBSTACLE COURSE', kind: 'train', stat: 'spe', price: 150, cap: 1, anim: 'course', flat: true,
     desc: ['Speed training: low', 'hurdles to cross.'],
     spots: [[-54, 2, 'right']],
-    route: [[-24, -12], [-8, -28], [10, -44], [26, -56], [10, -44], [-8, -28], [-24, -12], [-54, 2]],  // up the boards and back
+    route: [[-31, -6], [-8, -28], [10, -44], [34, -62], [10, -44], [-8, -28], [-31, -6], [-54, 2]],  // up the boards and back; it turns before and after a jump, never in the air
     hurdles: [[-17, -20], [10, -44]],  // where that way crosses the two bars
   },
   mat: {

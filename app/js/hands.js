@@ -31,6 +31,7 @@ export class Hands {
   // null: something was chosen by hand for the course itself (that is shown), or it isn't here yet
   jump(dex, shiny, u, now) {
     const set = this.set(dex, shiny, now);  // asked for before the first bar, so it is there in time
+    if (set && set.has('Hop')) set.sheet('Hop');  // the picture too
     if (!(u >= 0) || !set || !set.has('Hop') || (this.any && resolve(this.cfg, dex, 'gear.course', set.has)?.from === 'gear.course')) return null;
     const ticks = set.ticks('Hop'); let at = u * ticks.reduce((n, t) => n + t, 0), frame = 0;
     while (frame < ticks.length - 1 && at >= ticks[frame]) at -= ticks[frame++];
