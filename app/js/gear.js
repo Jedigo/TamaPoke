@@ -51,6 +51,7 @@ export const GEAR = {
     desc: ['Speed training: low', 'hurdles to cross.'],
     spots: [[-54, 2, 'right']],
     route: [[-24, -12], [-8, -28], [10, -44], [26, -56], [10, -44], [-8, -28], [-24, -12], [-54, 2]],  // up the boards and back
+    hurdles: [[-17, -20], [10, -44]],  // where that way crosses the two bars
   },
   mat: {
     name: 'EXERCISE MAT', kind: 'train', stat: 'hp', price: 150, cap: 1, anim: 'mat', flat: true,

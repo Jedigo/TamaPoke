@@ -16,6 +16,16 @@ import { GEAR, whyNot, decide, begin, finish, canAct } from './gear.js';
 
 // a blow (or a brace) every so many ms at the pieces that are hit; the piece answers after `hit` ms
 export const BLOWS = { bag: { every: 2300, hit: 350 }, dummy: { every: 2800, hit: 0 } };
+const LEAP = 16;  // it is in the air this far before and after a bar (px at scale 3)
+// running the course: how far into its jump over a bar it is (0..1), or -1 with its feet on the boards
+export function jumpAt(item, a, to) {
+  const k = item.s / 3, dx = to.x - a.x, dy = to.y - a.y, len = Math.hypot(dx, dy);
+  for (const [hx, hy] of len ? GEAR[item.id].hurdles || [] : []) {
+    const x = item.x + (item.flip ? -hx : hx) * k - a.x, y = item.y + hy * k - a.y, d = Math.hypot(x, y) / (LEAP * k);
+    if (d < 1) return (1 - (x * dx + y * dy >= 0 ? d : -d)) / 2;
+  }
+  return -1;
+}
 const between = (r, [a, b]) => a + r() * (b - a);
 
 // how far the piece leans `into` ms after the blow started (radians)
@@ -117,7 +127,7 @@ export class GearLife {
     const d = GEAR[t.id], speed = RULES.pasture.walkSpeed;
     if (t.path.length) {  // on its way (or running the course)
       if (walk(a, t.path[0], speed * (t.phase === 'do' ? 1.5 : 1), dt)) t.path.shift();
-      if (t.phase === 'do' && a.pose) a.pose.what = `gear.${t.id}`;
+      if (t.phase === 'do' && a.pose) { a.pose.what = `gear.${t.id}`; a.pose.jump = item && t.path.length ? jumpAt(item, a, t.path[0]) : -1; }
       if (t.path.length) return;
       if (t.phase === 'go') {
         t.phase = 'do'; t.t = 0; t.total = between(this.rand, RULES.gear.ms[d.kind]);

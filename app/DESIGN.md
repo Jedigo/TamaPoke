@@ -213,7 +213,8 @@ won; wild fights are in the forest area that fits best, 80% won. With only the f
 - **Power Strike (Attack): implemented.** Six strikes; a marker sweeps over a bar, 7% faster
   each time. Yellow = perfect (3), green = good (2), else 0. Score: 40% Good, 75% Excellent.
   About 10-15 s. The exercise pauses while the app is in the background. X = stop, no reward.
-- **Obstacle Course (Speed): implemented.** Ten hurdles scroll in, getting faster; tap to jump.
+- **Obstacle Course (Speed): implemented.** Ten hurdles scroll in, getting faster; tap to jump (the native Hop,
+  at the height the game works with).
   Two shapes (tall fence, long log) and a short landing pause, so jumps must be timed.
   60% cleared Good, 85% Excellent.
 - **Guard Practice (Defense): implemented.** Twelve balls from the left, top or right; tap that
@@ -906,7 +907,8 @@ pasture, like the Pokemon. They have their own ground shadow. The older art draw
 - What it looks like: the ball rolls between two who take turns (or is nudged alone); the doll
   is looked at, played with, rested beside; up to three listen to the music box (notes, a soft
   tune if sound is on); the bag (hit from the side it hangs on; only the bag moves) sways after spaced attacks; the dummy is braced against; the
-  course is run up and back, twice, at 1.5x; the mat with exercise gestures; the cushion with sleep or sitting
+  course is run up and back, twice, at 1.5x, with the native Hop over both bars, whatever the species'
+  profile says about hopping (user, 2026-12-25; an animation chosen for the course itself wins); the mat with exercise gestures; the cushion with sleep or sitting
   (energy only: it doesn't replace sleep); the basin with splashes. In the pasture an idle
   Pokemon sometimes comes to watch a training session (nothing given for it).
 - The cushion only when energy is 50 or less, the basin when hygiene is 60 or less.

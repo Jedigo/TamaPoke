@@ -2,7 +2,7 @@
 // { game (minigames.js), mon (right-facing sprite), front (habitat sprite), now }.
 import { UI } from './data.js';
 import { W, CX, g, C, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, ctext } from './gfx.js';
-import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT } from './sprites.js';
+import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT, PMD_HOP, frameAt } from './sprites.js';
 
 const FLOOR = 290;
 function punchingBag(x, swing) {
@@ -80,7 +80,10 @@ export function drawObstacleCourse(s) {
   }
   const up = gm.height, sh = 30 - up / 6, hurt = gm.stumble > 0;
   fillEllipse(RUN_X, RUN_Y, sh, 7, 'rgba(0,0,0,0.28)');
-  if (s.mon) {
+  const hop = up > 0 && !hurt && s.mon ? s.mon.acts[PMD_HOP] : null;
+  if (hop) {  // its own jump; how high it is at each moment is the game's, so what you see is what clears the bar
+    drawPmd(g, s.mon, PMD_HOP, RUN_X, RUN_Y - up, 0, false, false, 2, { frame: frameAt(hop, (gm.jump / c.jumpMs) * hop.total, false), lift: 0 });
+  } else if (s.mon) {
     const act = hurt && s.mon.has(PMD_HURT) ? PMD_HURT : s.mon.has(PMD_WALKR) ? PMD_WALKR : PMD_IDLE;
     const bob = gm.state === 'run' && !up && !hurt ? Math.abs(Math.sin(gm.run / 22)) * 5 : 0;
     // the battle set may have no walk: then the habitat sprite walks right

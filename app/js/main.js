@@ -598,7 +598,8 @@ function renderPlace(now) {  // the habitat or the pasture
               : act === PMD_IDLE && now < (a.faceUntil || 0) ? stand(G, m, a.way, now, a.way8)
                 : { act, t: now - a.t0, loop: true };
     const [what, dir] = doing(p, a, act, now, far);
-    drawShown(a, dex, p.shiny, m, what, pr, x, y, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
+    const leap = what === 'gear.course' ? hands.jump(dex, p.shiny, a.pose.jump, now) : null;
+    if (!leap || !drawNative(g, leap.set, leap.anim, dir, leap.frame, x, y, pmdScale(m, worldScale(m, far)))) drawShown(a, dex, p.shiny, m, what, pr, x, y, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);

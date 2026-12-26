@@ -43,6 +43,7 @@ export function usedNow(dex, set) {
   const FIGHT_ACT = { 'fight.attack': 6, 'fight.charged': 6, 'fight.windup': 25, 'fight.hurt': 5, 'fight.dodge': hop ? 8 : 0, 'fight.faint': m.has(27) ? 27 : 5 };
   for (const a of ACTIVITIES) {
     if (a.id in FIGHT_ACT) { add(FIGHT_ACT[a.id], a.id); continue; }
+    if (a.id === 'gear.course') add(8, a.id);  // over the bars
     for (const act of [a.meaning, ...(MORE[a.id] || [])]) for (const way of ['down', 'up']) for (const n of a.id === 'gear.ball' ? [1] : [0, 1]) for (const pick of act === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
   }
   for (const l of by.values()) l.sort((p, q) => (p === 'Idle') - (q === 'Idle'));  // standing in between is not what it is about
@@ -139,7 +140,8 @@ export class SceneView {
     if (under) piece();
     g.beginPath(); g.ellipse(x, y, 18, 6, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.22)'; g.fill();
     const what = on ? (it ? o.id : whatOf(pose)) : 'idle';
-    const seen = this.sprite(g, x, y, placeScale({ h: o.set.idleH }, far), what, { dir: Math.max(0, DIRS.indexOf(way)), again: pose.blow }, () => {
+    const size = placeScale({ h: o.set.idleH }, far), leap = o.id === 'gear.course' ? this.hands.jump(o.dex, o.shiny, pose.jump, this.t) : null;
+    const seen = leap && drawNative(g, leap.set, leap.anim, Math.max(0, DIRS.indexOf(way)), leap.frame, x, y, pmdScale({ acts: [{ h: o.set.idleH }] }, size)) ? { by: 'auto', name: leap.anim, frame: leap.frame } : this.sprite(g, x, y, size, what, { dir: Math.max(0, DIRS.indexOf(way)), again: pose.blow }, () => {
       const m = packed(o.set), dir = { ...pose, way, way8: way, now: this.t };
       return it && it.id === 'feeder' ? present(o.dex, m, 'eat', this.t, { now: this.t }) : pose.act === 'idle' ? { act: 0, t: this.t, loop: true } : present(o.dex, m, pose.act, pose.t || 0, dir);
     }, added);

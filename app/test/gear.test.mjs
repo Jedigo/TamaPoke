@@ -6,7 +6,7 @@ import { v3 } from './saves.mjs';
 const { RULES } = await import('../js/rules.js');
 const E = await import('../js/economy.js');
 const G = await import('../js/gear.js');
-const { GearLife } = await import('../js/gearlife.js');
+const { GearLife, jumpAt } = await import('../js/gearlife.js');
 const { Pet, Player } = await import('../js/pet.js');
 const { Game } = await import('../js/game.js');
 const { migrateV3, migrateV6 } = await import('../js/migrate.js');
@@ -383,4 +383,22 @@ test('online and offline follow the same rule: the same minutes give about the s
   for (let m = 0; m < 24 * 60; m++, t += 60) { G.gearMinute([a], g, 'home', t); a.energy = 90; a.fullness = 90; }
   const sessions = Math.round((a.train.hp + a.ptFrac.hp) / C.train.home);
   assert.ok(sessions >= 3 && sessions <= Math.ceil(1440 / C.cooldownMin.train), `${sessions}`);  // never more often than the wait allows
+});
+
+test('obstacle course: two jumps up and two back each lap, the bar in the middle of each; mirrored and small ones too', () => {
+  for (const s of [2, 3]) for (const flip of [false, true]) {
+    const it = { id: 'course', slot: 0, x: 200, y: 300, s, flip, spots: [{ x: 200 + (flip ? 18 : -18) * s, y: 300, face: 'right' }] };
+    const life = new GearLife('home', seq(0.5)), a = { x: it.spots[0].x, y: 300, way: 'right', way8: 'right', pose: null }, path = life.course(it);
+    const t = { id: 'course', slot: 0, spot: 0, path, phase: 'do', t: 0, laps: 0 }, jumps = []; let was = -1;
+    for (let i = 0; i < 4000 && !t.laps; i++) {
+      life.step({ uid: 1 }, a, t, it, 10, 0, []);
+      const u = a.pose.jump;
+      if (u >= 0 && was < 0) jumps.push([]);
+      if (u >= 0) { assert.ok(was < 0 || u > was, 'only forward'); jumps.at(-1).push(u); }
+      was = u;
+    }
+    assert.equal(jumps.length, 4, `${s} ${flip}`);
+    for (const j of jumps) assert.ok(j[0] < 0.1 && j.at(-1) > 0.9, 'a whole jump');
+  }
+  assert.equal(jumpAt({ id: 'mat', x: 0, y: 0, s: 3 }, { x: 0, y: 0 }, { x: 9, y: 0 }), -1);
 });

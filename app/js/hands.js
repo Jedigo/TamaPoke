@@ -27,6 +27,15 @@ export class Hands {
   }
   place(dex, what) { return this.any ? placeOf(this.cfg, dex, what) : null; }
   assigned(dex, what) { return this.any && !!resolve(this.cfg, dex, what, () => true); }
+  // the jump over a bar of the obstacle course, its own Hop as drawn, u (0..1) of the way through.
+  // null: something was chosen by hand for the course itself (that is shown), or it isn't here yet
+  jump(dex, shiny, u, now) {
+    const set = this.set(dex, shiny, now);  // asked for before the first bar, so it is there in time
+    if (!(u >= 0) || !set || !set.has('Hop') || (this.any && resolve(this.cfg, dex, 'gear.course', set.has)?.from === 'gear.course')) return null;
+    const ticks = set.ticks('Hop'); let at = u * ticks.reduce((n, t) => n + t, 0), frame = 0;
+    while (frame < ticks.length - 1 && at >= ticks[frame]) at -= ticks[frame++];
+    return { set, anim: 'Hop', frame };
+  }
   set(dex, shiny, now) {
     const key = `${dex}${shiny ? 's' : ''}`, s = this.sets.get(key);
     if (s instanceof NativeSet || (s && s.anims)) return s;
