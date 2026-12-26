@@ -107,23 +107,25 @@ export function path(g, pts, w, c, edge) {
 }
 
 // ---- scenes ----
+// Water, trees and the rest stand along the edge; the middle is open ground for the Pokemon and
+// their equipment, whose three places (HOME_ANCHORS) are then the same in every scene.
 export const SCENES = [
   {
     name: 'Meadow', biome: 0,
-    obstacles: [[330, 300, 46], [95, 170, 30], [350, 120, 34], [120, 350, 24]],
+    obstacles: [[388, 134, 46], [78, 112, 32], [426, 330, 30], [58, 336, 22]],
     draw(g, r) {
       g.fillStyle = '#7cc46a'; g.fillRect(0, 0, W, W);
       speckle(g, r, 900, ['#73bb61', '#86cd73', '#6fb35e'], 4);
-      path(g, [[-20, 200], [120, 230], [230, 210], [330, 240], [490, 215]], 34, '#d8c08a', '#c4a870');
-      pond(g, 330, 300, 42, r);
-      ellipse(g, 318, 292, 8, 6, '#4f9a5a'); ellipse(g, 345, 312, 6, 5, '#4f9a5a');
-      for (let i = 0; i < 60; i++) tuft(g, 30 + r() * 400, 30 + r() * 400, '#5ea24f');
+      path(g, [[-20, 196], [100, 226], [230, 214], [340, 232], [490, 222]], 30, '#d8c08a', '#c4a870');
+      pond(g, 388, 134, 40, r);
+      ellipse(g, 376, 126, 8, 6, '#4f9a5a'); ellipse(g, 402, 146, 6, 5, '#4f9a5a');
+      for (let i = 0; i < 60; i++) { const x = 30 + r() * 400, y = 30 + r() * 400; if (Math.hypot(x - 388, y - 134) > 62) tuft(g, x, y, '#5ea24f'); }
       const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
-      for (let i = 0; i < 26; i++) { const cx = 40 + r() * 380, cy = 40 + r() * 380; for (let k = 0; k < 4; k++) flower(g, cx + r() * 18, cy + r() * 14, pet[i % 4]); }
-      tree(g, 95, 170, 30, '#3f8a46', '#4fa155', '#6cbd6a');
-      tree(g, 350, 120, 34, '#3f8a46', '#4fa155', '#6cbd6a');
-      bush(g, 120, 350, 22, '#4a944d', '#5cab5c');
-      rock(g, 190, 120, 10); rock(g, 260, 380, 8);
+      for (let i = 0; i < 26; i++) { const cx = 40 + r() * 380, cy = 40 + r() * 380, l = r(), m = r(); if (Math.hypot(cx - 388, cy - 134) > 74) for (let k = 0; k < 4; k++) flower(g, cx + ((l * 7 + k * 0.37) % 1) * 18, cy + ((m * 5 + k * 0.61) % 1) * 14, pet[i % 4]); }
+      tree(g, 78, 112, 32, '#3f8a46', '#4fa155', '#6cbd6a');
+      tree(g, 426, 330, 34, '#3f8a46', '#4fa155', '#6cbd6a');
+      bush(g, 58, 336, 22, '#4a944d', '#5cab5c');
+      rock(g, 128, 82, 10); rock(g, 330, 82, 8);
     },
     anim(g, t) {  // butterflies
       for (let i = 0; i < 3; i++) {
@@ -134,44 +136,44 @@ export const SCENES = [
   },
   {
     name: 'Beach', biome: 1,
-    obstacles: [[60, 60, 175], [330, 340, 26], [380, 270, 22]],
+    obstacles: [[20, 20, 188], [424, 318, 24], [418, 176, 20]],
     draw(g, r) {
       g.fillStyle = '#ecd9a4'; g.fillRect(0, 0, W, W);
       speckle(g, r, 900, ['#e3cd94', '#f3e2b4', '#dcc286'], 3);
-      g.fillStyle = '#4fa3d6'; g.beginPath(); g.arc(60, 60, 205, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#7cc4ea'; g.beginPath(); g.arc(60, 60, 190, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#4f93c4'; g.beginPath(); g.arc(60, 60, 140, 0, Math.PI * 2); g.fill();
-      for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = 215 + r() * 160; const x = 60 + Math.cos(a) * d, y = 60 + Math.sin(a) * d; ellipse(g, x, y, 4, 3, ['#ffb3a0', '#fff', '#f8d990'][i % 3]); }
-      palm(g, 330, 340, 30); palm(g, 380, 270, 24);
+      g.fillStyle = '#4fa3d6'; g.beginPath(); g.arc(20, 20, 197, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#7cc4ea'; g.beginPath(); g.arc(20, 20, 182, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#4f93c4'; g.beginPath(); g.arc(20, 20, 132, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = 208 + r() * 190; const x = 20 + Math.cos(a) * d, y = 20 + Math.sin(a) * d; ellipse(g, x, y, 4, 3, ['#ffb3a0', '#fff', '#f8d990'][i % 3]); }
+      palm(g, 424, 318, 30); palm(g, 418, 176, 24);
       // beach towel + ball
-      g.fillStyle = '#e8503a'; g.fillRect(250, 380, 40, 60);
-      g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) g.fillRect(250, 386 + k * 15, 40, 6);
-      circle(g, 190, 330, 8, '#fff'); circle(g, 190, 330, 8, 'rgba(232,80,58,0.0)');
-      g.fillStyle = '#e8503a'; g.beginPath(); g.arc(190, 330, 8, 0, Math.PI); g.fill();
+      g.fillStyle = '#e8503a'; g.fillRect(40, 288, 32, 50);
+      g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) g.fillRect(40, 293 + k * 12, 32, 5);
+      circle(g, 350, 92, 8, '#fff');
+      g.fillStyle = '#e8503a'; g.beginPath(); g.arc(350, 92, 8, 0, Math.PI); g.fill();
     },
     anim(g, t) {  // foam line breathing on the shore
-      const d = 207 + Math.sin(t / 700) * 5;
+      const d = 199 + Math.sin(t / 700) * 5;
       g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4;
-      g.beginPath(); g.arc(60, 60, d, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(20, 20, d, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 2;
-      g.beginPath(); g.arc(60, 60, d - 14 + Math.sin(t / 500) * 3, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(20, 20, d - 14 + Math.sin(t / 500) * 3, 0, Math.PI * 2); g.stroke();
       for (let i = 0; i < 6; i++) {
         const a = 0.3 + i * 0.22, dd = 100 + ((t / 30 + i * 40) % 80);
-        g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(60 + Math.cos(a) * dd, 60 + Math.sin(a) * dd, 10, 2);
+        g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(20 + Math.cos(a) * dd, 20 + Math.sin(a) * dd, 10, 2);
       }
     },
   },
   {
     name: 'Forest', biome: 2,
-    obstacles: [[70, 120, 50], [380, 110, 52], [60, 330, 48], [395, 340, 50], [233, 40, 50], [233, 440, 40], [300, 230, 14]],
+    obstacles: [[70, 120, 50], [380, 110, 52], [42, 338, 46], [404, 344, 48], [233, 40, 50], [233, 440, 40], [84, 226, 14]],
     draw(g, r) {
       g.fillStyle = '#5a9a5a'; g.fillRect(0, 0, W, W);
       speckle(g, r, 900, ['#528f52', '#63a763', '#4c854c', '#6f8f4a'], 4);
       circle(g, CX, CY, 130, 'rgba(255,240,160,0.12)');  // sunlit clearing
       for (let i = 0; i < 40; i++) tuft(g, 120 + r() * 230, 120 + r() * 230, '#4c854c');
       for (let i = 0; i < 8; i++) { const x = 150 + r() * 170, y = 150 + r() * 170; circle(g, x, y, 4, '#e8503a'); g.fillStyle = '#fff'; g.fillRect(x - 1, y - 2, 2, 2); }
-      g.save(); g.translate(300, 230); g.rotate(0.5); g.fillStyle = '#8a6a3a'; g.fillRect(-26, -9, 52, 18); g.fillStyle = '#b08a55'; circle(g, 26, 0, 9, '#c9a56a'); g.restore();
-      for (const [x, y, rr] of [[70, 120, 52], [380, 110, 54], [60, 330, 50], [395, 340, 52], [233, 30, 56], [233, 450, 46], [150, 40, 40], [320, 30, 40], [20, 230, 46], [450, 230, 46], [140, 440, 40], [330, 450, 40]])
+      g.save(); g.translate(82, 226); g.rotate(-1.2); g.fillStyle = '#8a6a3a'; g.fillRect(-26, -9, 52, 18); g.fillStyle = '#b08a55'; circle(g, 26, 0, 9, '#c9a56a'); g.restore();
+      for (const [x, y, rr] of [[70, 120, 52], [380, 110, 54], [42, 338, 50], [404, 344, 50], [233, 30, 56], [233, 450, 46], [150, 40, 40], [320, 30, 40], [20, 230, 46], [450, 230, 46], [140, 440, 40], [330, 450, 40]])
         tree(g, x, y, rr, '#2f6b3f', '#3d8450', '#57a066');
     },
     anim(g, t) {  // drifting light motes
@@ -183,20 +185,20 @@ export const SCENES = [
   },
   {
     name: 'Snowfield', biome: 5,
-    obstacles: [[320, 160, 52], [100, 130, 30], [380, 330, 30], [90, 330, 28], [233, 60, 26]],
+    obstacles: [[388, 134, 46], [66, 142, 30], [422, 330, 28], [56, 324, 28], [120, 82, 24], [420, 244, 14]],
     draw(g, r) {
       g.fillStyle = '#eef4fa'; g.fillRect(0, 0, W, W);
       speckle(g, r, 700, ['#dfe9f3', '#f8fbff', '#d6e2ee'], 4);
-      blob(g, 320, 160, 52, '#bfdcef', r); blob(g, 320, 160, 40, '#a9d0ea', r, 5);
-      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(295, 150); g.lineTo(330, 140); g.moveTo(305, 175); g.lineTo(345, 168); g.stroke();
-      for (const [x, y, rr] of [[100, 130, 30], [380, 330, 30], [90, 330, 28], [233, 60, 26], [420, 200, 22], [40, 230, 22]]) {
+      blob(g, 388, 134, 44, '#bfdcef', r); blob(g, 388, 134, 34, '#a9d0ea', r, 5);
+      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(366, 126); g.lineTo(398, 116); g.moveTo(374, 150); g.lineTo(410, 143); g.stroke();
+      for (const [x, y, rr] of [[66, 142, 30], [422, 330, 30], [56, 324, 28], [120, 82, 24], [338, 70, 20], [30, 234, 22]]) {
         pine(g, x, y, rr);
         circle(g, x - rr * 0.2, y - rr * 0.25, rr * 0.25, 'rgba(255,255,255,0.8)');
       }
       for (let i = 0; i < 12; i++) { g.fillStyle = '#d0dcea'; g.fillRect(150 + i * 14, 300 + Math.sin(i) * 10, 4, 6); }  // footprints
       // snowman from above
-      circle(g, 190, 230, 18, '#fff'); circle(g, 190, 230, 18, 'rgba(0,0,0,0)'); circle(g, 194, 226, 11, '#f8fbff');
-      g.fillStyle = '#f08a3a'; g.fillRect(200, 225, 8, 3);
+      ellipse(g, 423, 249, 18, 15, 'rgba(90,120,150,0.25)'); circle(g, 420, 244, 18, '#fff'); circle(g, 416, 240, 11, '#e6eef7');
+      g.fillStyle = '#f08a3a'; g.fillRect(402, 239, 8, 3);
     },
     anim(g, t) {
       for (let i = 0; i < 40; i++) {
@@ -207,14 +209,14 @@ export const SCENES = [
   },
   {
     name: 'Volcano', biome: 3,
-    obstacles: [[400, 80, 80], [80, 400, 46], [370, 380, 26], [90, 120, 30]],
+    obstacles: [[400, 80, 80], [80, 400, 46], [404, 350, 26], [74, 134, 30]],
     draw(g, r) {
       g.fillStyle = '#5a4640'; g.fillRect(0, 0, W, W);
       speckle(g, r, 1000, ['#4f3d38', '#66514a', '#3f312d', '#6e5a50'], 4);
       path(g, [[490, 120], [400, 80], [300, 40], [240, -20]], 26, '#ff8a2a', '#c2410c');
       circle(g, 400, 80, 70, '#3a2c28'); circle(g, 400, 80, 48, '#c2410c'); circle(g, 400, 80, 36, '#ff8a2a'); circle(g, 395, 75, 18, '#ffd166');
       blob(g, 80, 400, 46, '#3f312d', r);
-      rock(g, 370, 380, 22, '#6a5a55'); rock(g, 90, 120, 26, '#6a5a55'); rock(g, 260, 380, 12, '#6a5a55'); rock(g, 140, 220, 10, '#6a5a55');
+      rock(g, 404, 350, 22, '#6a5a55'); rock(g, 74, 134, 26, '#6a5a55'); rock(g, 112, 92, 12, '#6a5a55'); rock(g, 44, 236, 10, '#6a5a55');
       for (let i = 0; i < 20; i++) { g.fillStyle = '#c96a3a'; g.fillRect(120 + r() * 240, 140 + r() * 240, 3, 3); }
     },
     anim(g, t) {
@@ -228,63 +230,64 @@ export const SCENES = [
   },
   {
     name: 'Oasis', biome: 4,
-    obstacles: [[240, 230, 60], [175, 175, 24], [310, 290, 24], [90, 120, 18], [380, 360, 18], [360, 120, 16]],
+    obstacles: [[86, 140, 56], [150, 84, 20], [50, 212, 22], [412, 326, 18], [396, 132, 16], [54, 336, 14]],
     draw(g, r) {
       g.fillStyle = '#e6c27a'; g.fillRect(0, 0, W, W);
       g.strokeStyle = 'rgba(190,140,70,0.35)'; g.lineWidth = 3;
       for (let i = 0; i < 18; i++) { g.beginPath(); const y = i * 28 + 10; g.moveTo(-10, y); for (let x = 0; x <= W + 20; x += 40) g.quadraticCurveTo(x + 20, y + 8 * Math.sin(i + x), x + 40, y); g.stroke(); }
-      circle(g, 240, 230, 92, '#a8c46a'); speckle(g, r, 200, ['#97b55a', '#b6d17a'], 3, (x, y) => (x - 240) ** 2 + (y - 230) ** 2 < 85 ** 2);
-      pond(g, 240, 230, 52, r, '#4fb0c8', '#3a8fae', '#cfe08a');
-      palm(g, 175, 175, 30); palm(g, 310, 290, 30); palm(g, 300, 160, 22);
-      cactus(g, 90, 120, 16); cactus(g, 380, 360, 16); cactus(g, 360, 120, 14); cactus(g, 100, 370, 12);
-      rock(g, 140, 300, 9, '#c8a46a'); rock(g, 400, 230, 11, '#c8a46a');
+      circle(g, 80, 140, 92, '#a8c46a'); speckle(g, r, 700, ['#97b55a', '#b6d17a'], 3, (x, y) => (x - 80) ** 2 + (y - 140) ** 2 < 85 ** 2);
+      pond(g, 86, 140, 46, r, '#4fb0c8', '#3a8fae', '#cfe08a');
+      palm(g, 150, 84, 28); palm(g, 50, 212, 30); palm(g, 30, 116, 22);
+      cactus(g, 412, 326, 16); cactus(g, 396, 132, 16); cactus(g, 54, 336, 13);
+      rock(g, 344, 82, 9, '#c8a46a'); rock(g, 432, 234, 11, '#c8a46a');
     },
     anim(g, t) {
       for (let i = 0; i < 5; i++) {  // water sparkle
-        const a = t / 1500 + i * 1.3, x = 240 + Math.cos(a) * 30, y = 230 + Math.sin(a * 1.3) * 22;
+        const a = t / 1500 + i * 1.3, x = 86 + Math.cos(a) * 28, y = 140 + Math.sin(a * 1.3) * 20;
         g.fillStyle = `rgba(255,255,255,${0.4 + 0.4 * Math.sin(t / 200 + i)})`; g.fillRect(x, y, 4, 2);
       }
     },
   },
   {
     name: 'Garden', biome: 0,
-    obstacles: [[CX, CY, 44], [110, 110, 34], [356, 110, 34], [110, 356, 34], [356, 356, 34]],
+    obstacles: [[52, CY, 44], [104, 100, 34], [362, 100, 34], [92, 374, 34], [374, 374, 34]],
     draw(g, r) {
       g.fillStyle = '#86c46e'; g.fillRect(0, 0, W, W);
       speckle(g, r, 600, ['#7cbb64', '#92cf7a'], 4);
-      // stone cross paths
-      g.fillStyle = '#d9d2c3'; g.fillRect(0, CY - 26, W, 52); g.fillRect(CX - 26, 0, 52, W);
+      // stone paths: across from the fountain, and one down
+      g.fillStyle = '#d9d2c3'; g.fillRect(0, CY - 26, W, 52); g.fillRect(CX - 26, CY, 52, W);
       g.strokeStyle = '#bdb5a4'; g.lineWidth = 2;
       for (let x = 0; x < W; x += 26) { g.strokeRect(x, CY - 26, 26, 26); g.strokeRect(x + 13, CY, 26, 26); }
-      for (let y = 0; y < W; y += 26) { g.strokeRect(CX - 26, y, 26, 26); g.strokeRect(CX, y + 13, 26, 26); }
+      for (let y = CY + 26; y < W; y += 26) { g.strokeRect(CX - 26, y, 26, 26); g.strokeRect(CX, y + 13, 26, 26); }
       // flower beds
-      const beds = [[110, 110], [356, 110], [110, 356], [356, 356]], cols = ['#ff8fb0', '#ffd45e', '#b48cff', '#ff7a5c'];
+      const beds = [[104, 100], [362, 100], [92, 374], [374, 374]], cols = ['#ff8fb0', '#ffd45e', '#b48cff', '#ff7a5c'];
       beds.forEach(([x, y], i) => {
         circle(g, x, y, 38, '#8a6a4a'); circle(g, x, y, 34, '#6e5238');
         const k = rng(i * 99 + 7); for (let j = 0; j < 30; j++) { const a = k() * Math.PI * 2, d = k() * 28; flower(g, x + Math.cos(a) * d, y + Math.sin(a) * d, cols[i]); }
       });
       // fountain
-      circle(g, CX, CY, 48, '#bdb5a4'); circle(g, CX, CY, 40, '#7cc4ea'); circle(g, CX, CY, 12, '#d9d2c3');
+      circle(g, 52, CY, 48, '#bdb5a4'); circle(g, 52, CY, 40, '#7cc4ea'); circle(g, 52, CY, 12, '#d9d2c3');
     },
     anim(g, t) {
       for (let k = 0; k < 3; k++) {
         const rr = 14 + ((t / 40 + k * 9) % 26);
-        g.strokeStyle = `rgba(255,255,255,${0.7 - rr / 45})`; g.lineWidth = 2; g.beginPath(); g.arc(CX, CY, rr, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = `rgba(255,255,255,${0.7 - rr / 45})`; g.lineWidth = 2; g.beginPath(); g.arc(52, CY, rr, 0, Math.PI * 2); g.stroke();
       }
     },
   },
   {
     name: 'Autumn', biome: 2,
-    obstacles: [[100, 120, 44], [360, 110, 46], [370, 360, 40], [110, 350, 26]],
+    obstacles: [[72, 124, 42], [400, 122, 44], [418, 338, 36], [331, 86, 20], [52, 330, 20]],
     draw(g, r) {
       g.fillStyle = '#b8a35a'; g.fillRect(0, 0, W, W);
       speckle(g, r, 900, ['#c9a24f', '#a9944f', '#d98b3a', '#c2683a', '#e0b85a'], 5);
-      path(g, [[CX, -20], [200, 120], [260, 240], [210, 360], [240, 490]], 30, '#a88a62', '#8f7350');
-      tree(g, 100, 120, 44, '#b4532a', '#d9772f', '#f0a347');
-      tree(g, 360, 110, 46, '#9a3f2a', '#c95a2f', '#e98a4a');
-      tree(g, 370, 360, 40, '#b88a2a', '#dcae3a', '#f3d06a');
+      path(g, [[-20, 246], [110, 222], [240, 236], [350, 216], [490, 244]], 28, '#a88a62', '#8f7350');
+      tree(g, 72, 124, 42, '#b4532a', '#d9772f', '#f0a347');
+      tree(g, 400, 122, 44, '#9a3f2a', '#c95a2f', '#e98a4a');
+      tree(g, 418, 338, 38, '#b88a2a', '#dcae3a', '#f3d06a');
       // bench
-      g.fillStyle = '#7a5a3a'; g.fillRect(90, 330, 50, 34); g.fillStyle = '#9a7a52'; for (let k = 0; k < 4; k++) g.fillRect(90, 332 + k * 8, 50, 5);
+      g.fillStyle = '#7a5a3a'; g.fillRect(308, 66, 46, 32); g.fillStyle = '#9a7a52'; for (let k = 0; k < 4; k++) g.fillRect(308, 68 + k * 8, 46, 5);
+      bush(g, 52, 330, 20, '#a5622c', '#c9853a');
       for (let i = 0; i < 30; i++) { g.fillStyle = ['#d9772f', '#e0b85a', '#c2483a'][i % 3]; g.fillRect(r() * W, r() * W, 5, 3); }
     },
     anim(g, t) {
@@ -298,36 +301,45 @@ export const SCENES = [
 
 // ---- the shared pasture: not one of the habitat's scenes. Open grass with a feeder and a
 // pond; `feeder` and `pond` are the places where pets stand to use them.
-export const FEEDER = { x: 122, y: 214, w: 56, h: 46 };  // y: where it stands on the ground
-const POND = { x: 346, y: 142, r: 46 };
-export const PASTURE_SPOTS = { feeder: [[92, 244], [152, 242], [176, 190]], pond: [[284, 128], [294, 184], [348, 212]] };
+export const FEEDER = { x: 100, y: 176, w: 56, h: 46 };  // y: where it stands on the ground
+const POND = { x: 346, y: 158, rx: 72, ry: 44 };
+// pond: where they stand to drink, and from where they wade in; water: where they wash, in front of each
+export const PASTURE_SPOTS = { feeder: [[72, 206], [132, 206], [160, 162]], pond: [[294, 214], [346, 222], [396, 211]], water: [[306, 166], [348, 180], [388, 164]] };
+// how deep it is at a place in the pasture: 0 on land .. 1 (up to the belly)
+export function depthAt(x, y) {
+  const e = ((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2;
+  return Math.max(0, Math.min(1, (1 - e) / 0.45));
+}
 const PASTURE_SCENE = {
   name: 'Pasture',
   top: 124, bottom: 372,  // not behind the clock and the fence, nor under the buttons
-  obstacles: [[POND.x, POND.y, 48], [FEEDER.x, FEEDER.y - 18, 26]],
+  obstacles: [[POND.x - 34, POND.y, 34], [POND.x, POND.y, 40], [POND.x + 34, POND.y, 34], [FEEDER.x, FEEDER.y - 18, 26]],
   draw(g, r) {
     g.fillStyle = '#8ccb72'; g.fillRect(0, 0, W, W);
     speckle(g, r, 900, ['#82c168', '#97d57e', '#7dbb63'], 4);
     for (const [x, y, rx, ry] of [[160, 330, 120, 60], [300, 290, 110, 70], [200, 130, 90, 45]]) ellipse(g, x, y, rx, ry, 'rgba(255,250,190,0.13)');
-    path(g, [[-20, 300], [90, 262], [150, 250], [250, 232], [300, 190]], 20, '#d3c08c', '#bfa871');
+    path(g, [[-20, 262], [70, 236], [170, 240], [270, 240], [340, 206]], 20, '#d3c08c', '#bfa871');
     // rail fence along the far side, trees behind it
-    for (const [x, y, rr] of [[70, 84, 34], [120, 46, 32], [180, 20, 34], [250, 10, 34], [320, 22, 32], [392, 58, 32], [20, 150, 32], [448, 120, 30]]) tree(g, x, y, rr, '#3f8a46', '#4fa155', '#6cbd6a');
-    const posts = []; for (let a = 200; a <= 340; a += 11) posts.push([CX + Math.cos((a * Math.PI) / 180) * 190, CY + Math.sin((a * Math.PI) / 180) * 190]);
+    for (const [x, y, rr] of [[56, 72, 34], [110, 32, 32], [176, 8, 34], [250, 0, 34], [326, 10, 32], [398, 44, 34], [8, 142, 32], [456, 106, 32]]) tree(g, x, y, rr, '#3f8a46', '#4fa155', '#6cbd6a');
+    const posts = []; for (let a = 188; a <= 352; a += 10.25) posts.push([CX + Math.cos((a * Math.PI) / 180) * 212, CY + Math.sin((a * Math.PI) / 180) * 206]);
     for (const off of [-7, 0]) { g.strokeStyle = '#a5794a'; g.lineWidth = 4; g.beginPath(); posts.forEach(([x, y], i) => (i ? g.lineTo(x, y + off) : g.moveTo(x, y + off))); g.stroke(); }
     for (const [x, y] of posts) { g.fillStyle = '#7d5833'; g.fillRect(x - 3, y - 12, 6, 17); g.fillStyle = '#b98c5a'; g.fillRect(x - 3, y - 12, 6, 3); }
-    pond(g, POND.x, POND.y, POND.r - 8, r);
-    ellipse(g, 366, 122, 8, 6, '#4f9a5a'); ellipse(g, 330, 160, 6, 5, '#4f9a5a');
-    for (const [x, y] of [[392, 176], [398, 160], [304, 106]]) rock(g, x, y, 8);
-    for (let i = 0; i < 70; i++) tuft(g, 30 + r() * 400, 60 + r() * 380, '#69ad55');
+    // wide enough for three, with a flat sandy side where they go in
+    const { x: px, y: py, rx, ry } = POND;
+    ellipse(g, px, py + 3, rx + 9, ry + 9, '#b9d98a'); ellipse(g, px, py + 8, rx + 1, ry + 6, '#dcc88f');
+    ellipse(g, px, py, rx, ry, '#7cc0e4'); ellipse(g, px, py - 1, rx - 7, ry - 6, '#5aa6d6'); ellipse(g, px + 2, py - 6, rx - 26, ry - 20, '#4a96cb');
+    ellipse(g, 392, 132, 8, 5, '#4f9a5a'); ellipse(g, 300, 136, 7, 4, '#4f9a5a'); flower(g, 391, 130, '#ffb3d1');
+    for (const [x, y] of [[288, 118], [406, 122], [424, 146]]) rock(g, x, y, 8);
+    for (let i = 0; i < 70; i++) { const x = 30 + r() * 400, y = 60 + r() * 380; if (((x - px) / (rx + 14)) ** 2 + ((y - py) / (ry + 16)) ** 2 > 1) tuft(g, x, y, '#69ad55'); }
     const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
     for (let i = 0; i < 18; i++) { const cx = 40 + r() * 380, cy = 240 + r() * 190; for (let k = 0; k < 3; k++) flower(g, cx + r() * 18, cy + r() * 14, pet[i % 4]); }
-    bush(g, 404, 330, 18, '#4a944d', '#5cab5c'); bush(g, 62, 340, 16, '#4a944d', '#5cab5c');
+    bush(g, 424, 324, 18, '#4a944d', '#5cab5c'); bush(g, 44, 326, 16, '#4a944d', '#5cab5c');
     ellipse(g, FEEDER.x, FEEDER.y - 6, 42, 14, '#c9b27c');  // worn ground around the feeder
   },
   anim(g, t) {
     for (let i = 0; i < 4; i++) {  // sparkles on the water
       const a = t / 1600 + i * 1.6;
-      g.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t / 220 + i)})`; g.fillRect(POND.x + Math.cos(a) * 22, POND.y + Math.sin(a * 1.3) * 16, 4, 2);
+      g.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t / 220 + i)})`; g.fillRect(POND.x + Math.cos(a) * 46, POND.y - 6 + Math.sin(a * 1.3) * 24, 4, 2);
     }
     for (let i = 0; i < 2; i++) {
       const x = 220 + Math.sin(t / 2300 + i * 2) * 140, y = 300 + Math.sin(t / 1800 + i * 3) * 80, f = Math.sin(t / 90 + i) > 0 ? 4 : 2;
@@ -387,7 +399,7 @@ export function walkable(sceneIdx, x, y) {
 // anchor points: open ground all around (room to stand beside it), apart from each other,
 // clear of the clock and the buttons, and in the pasture clear of the feeder and the pond.
 const HOME_ANCHORS = [[128, 296], [338, 286], [236, 170]];
-const YARD_ANCHORS = [[230, 180], [102, 306], [204, 330], [306, 318], [390, 252]];
+const YARD_ANCHORS = [[218, 186], [96, 276], [190, 312], [288, 314], [378, 282]];
 const slotCache = new Map();
 export function gearSlots(sceneIdx) {
   if (slotCache.has(sceneIdx)) return slotCache.get(sceneIdx);

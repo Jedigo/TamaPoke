@@ -69,7 +69,8 @@ the sprite also bob down to it. 2.5 s; another snack starts it again.
 - Feeder: 72 meals, about 3 days for four. They eat at 40 hunger; a meal gives 40. One tap on it
   fills it, free. The heap of food shows how much is left.
 - Empty feeder: they nibble around; hunger never goes below 30. No alert.
-- They wash in the pond at 40 hygiene. No mess, no care mistakes, no XP, no training points.
+- They wash in the pond at 40 hygiene: they wade in, stand up to the belly in the water and come out
+  again (user, 2026-12-26); to drink they stay on the shore. No mess, no care mistakes, no XP, no training points.
 - Joy does not go below 40, on screen or away (PROVISIONAL: the approved rule is for offline).
   A pet that arrives with less recovers 1 every 6 minutes if it has company (PROVISIONAL).
 - The same rule runs minute by minute with the app open or closed. On screen they walk to the

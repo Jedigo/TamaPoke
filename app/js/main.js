@@ -31,7 +31,7 @@ import { DIRS, shiftAt, wayAt } from './anims.js';
 import { followDraft } from './studiodata.js';
 import { YardLife } from './yardlife.js';
 import {
-  SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
+  SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
   gearSlots, setSolids,
 } from './scenes.js';
 import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
@@ -519,6 +519,13 @@ function drawHearts(p, a, now) {  // three hearts floating up
   }
 }
 
+function drawRipples(x, y, deep, now) {  // rings going out from whoever stands in the water
+  for (let i = 0; i < 2; i++) {
+    const k = (now / 1500 + i / 2) % 1;
+    g.beginPath(); g.ellipse(x, y, 16 + k * 16, 5 + k * 6, 0, 0, Math.PI * 2);
+    g.strokeStyle = `rgba(235,248,255,${(1 - k) * 0.75 * deep})`; g.lineWidth = 1.5; g.stroke();
+  }
+}
 function drawSplash(a, t, now) {  // at the pond: bubbles to wash, a few drops to drink
   const n = t.kind === 'wash' ? 7 : 2;
   for (let i = 0; i < n; i++) {
@@ -578,7 +585,8 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { p, a, m, act, x, y, z, way } of list) {
     while (gi < items.length && items[gi].z <= z) drawGearItem(items[gi++], now, far);
     if (guest && ui.join.g.y < y) { drawGuest(now); guest = false; }
-    fillEllipse(x, y, 18, 6, 'rgba(0,0,0,0.22)');
+    const deep = far && yardLife.wet(p.uid) ? depthAt(x, y) : 0, down = Math.round(deep * 15);  // in the pond: that much of it is under water
+    if (deep) drawRipples(x, y, deep, now); else fillEllipse(x, y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
       const pulse = 2 * Math.sin(now / 200);
       g.beginPath(); g.ellipse(x, y, 24 + pulse, 9 + pulse / 2, 0, 0, Math.PI * 2);
@@ -599,7 +607,9 @@ function renderPlace(now) {  // the habitat or the pasture
                 : { act, t: now - a.t0, loop: true };
     const [what, dir] = doing(p, a, act, now, far);
     const leap = what === 'gear.course' ? hands.jump(dex, p.shiny, a.pose.jump, now) : null;
-    if (!leap || !drawNative(g, leap.set, leap.anim, dir, leap.frame, x, y, pmdScale(m, worldScale(m, far)))) drawShown(a, dex, p.shiny, m, what, pr, x, y, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
+    if (deep) { g.save(); g.beginPath(); g.rect(0, 0, W, y + 1); g.clip(); }
+    if (!leap || !drawNative(g, leap.set, leap.anim, dir, leap.frame, x, y, pmdScale(m, worldScale(m, far)))) drawShown(a, dex, p.shiny, m, what, pr, x, y + down, worldScale(m, far), now, { dir: way ? facing(way) : dir, again: a.pose ? a.pose.blow : what === 'pet' || what === 'refuse' ? a.react?.t0 : undefined });
+    if (deep) { g.restore(); fillEllipse(x, y + 1, 17, 3.5, 'rgba(150,210,240,0.75)'); }  // the water closes around it
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
@@ -817,7 +827,7 @@ function makeRoom(where) {
   const items = gearItems(where), sc = where === 'yard' ? PASTURE : currentScene();
   for (const p of where === 'yard' ? game.pasture : [game.companion].filter(Boolean)) {
     const a = actors.get(p.uid);
-    if (!a || (walkable(sc, a.x, a.y) && !boxedIn(sc, a.x, a.y))) continue;
+    if (!a || (where === 'yard' && yardLife.wet(p.uid)) || (walkable(sc, a.x, a.y) && !boxedIn(sc, a.x, a.y))) continue;
     const [nx, ny] = openSpot(sc, neighbors(p, sc), RULES.pasture.minGap);
     Object.assign(a, { x: nx, y: ny, tx: nx, ty: ny, mode: 0, until: 0 });
   }

@@ -198,7 +198,7 @@ test('stat card in the pasture: care page, and releasing with a 3 second hold an
 });
 test('pasture: the feeder fills with a tap and pets walk to it and to the pond', opt, async () => {
   await ev(`(()=>{const {game,ui}=__tp;__tp.goTo('pasture');game.yard.food=10;game.pets.forEach((p)=>{p.sleeping=false;p.energy=90;p.fullness=80;p.hygiene=80})})()`);
-  await sleep(300); await tap(122, 190); assert.equal(await ev('__tp.game.yard.food'), 72);
+  await sleep(300); await tap(100, 152); assert.equal(await ev('__tp.game.yard.food'), 72);
   await ev(`(()=>{const [a,b]=__tp.game.pasture.filter(p=>!p.isEgg());for(const p of [a,b])Object.assign(__tp.actors.get(p.uid),{x:240,y:300});a.fullness=35;b.hygiene=35;window.__a=a;window.__b=b})()`);  // both start in the middle, away from both
   await sleep(400); assert.deepEqual(await ev('[__a.fullness,__b.hygiene,__tp.yardLife.busy(__a.uid),__tp.yardLife.busy(__b.uid)]'), [35, 35, true, true], 'they have to walk there');
   await until('__a.fullness>=74&&__b.hygiene===100', 30000); assert.equal(await ev('__tp.game.yard.food'), 71);

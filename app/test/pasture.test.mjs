@@ -12,7 +12,7 @@ const { YardLife } = await import('../js/yardlife.js');
 const { Playground } = await import('../js/play.js');
 const { familyOf } = await import('../js/growth.js');
 const { whyCantFight, applyResult } = await import('../js/battle.js');
-const { walkable, clearPath, randomSpot, openSpot, PASTURE, PASTURE_SPOTS } = await import('../js/scenes.js');
+const { walkable, clearPath, randomSpot, openSpot, PASTURE, PASTURE_SPOTS, depthAt, gearSlots, SCENES } = await import('../js/scenes.js');
 const { rng } = await import('../js/battle.js');
 
 const C = RULES.pasture, now = () => Math.floor(Date.now() / 1000);
@@ -239,4 +239,29 @@ test('six pets play together now and then, gaining joy but no XP', () => {
 });
 test('new arrivals settle apart from the others', () => {
   for (let k = 0; k < 200; k++) { const a = [...place([1, 2, 3, 4, 5, 6].map((i) => pet(i))).values()]; a.forEach((p, i) => a.forEach((q, j) => { if (j < i) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= 50); })); }
+});
+
+test('to wash they wade into the pond and come out the same way, walking all the time; interrupted, they are back on land', () => {
+  PASTURE_SPOTS.water.forEach(([x, y], i) => { assert.ok(depthAt(x, y) > 0.8, 'in the water'); assert.equal(depthAt(...PASTURE_SPOTS.pond[i]), 0, 'on land'); assert.ok(!walkable(PASTURE, x, y)); });
+  for (let k = 0; k < 30; k++) {
+    const p = pet(1, { hygiene: 30 }), actors = place([p]), a = actors.get(1), life = new YardLife(r), yard = { food: 0 }; let deepest = 0, washed = -1, was = { ...a };
+    for (let t = 0; t < 60000 && (!t || life.busy(1)); t += 16) {
+      life.update([p], actors, field, yard, 1e6, 16);
+      const d = depthAt(a.x, a.y); deepest = Math.max(deepest, d);
+      assert.ok(Math.hypot(a.x - was.x, a.y - was.y) < 3, 'no jumps'); was = { x: a.x, y: a.y };
+      if (life.busy(1) && !life.washing(1)) assert.notEqual(a.pose?.act, 'idle', 'no standing still on the way');
+      if (d > 0) assert.ok(life.wet(1)); if (life.washing(1)) assert.ok(d > 0.8, 'it washes in the water');
+      if (washed < 0 && p.hygiene === 100) washed = d;
+    }
+    assert.ok(deepest > 0.8 && washed > 0.8); assert.ok(!life.busy(1) && walkable(PASTURE, a.x, a.y), 'out again');
+  }
+  for (const stop of [(l, p) => { p.sleeping = true; }, (l) => l.clear(), (l, p, pets) => { pets.length = 0; }]) {
+    const p = pet(1, { hygiene: 30 }), pets = [p], actors = place([p]), a = actors.get(1), life = new YardLife(r);
+    for (let t = 0; t < 60000 && !life.washing(1); t += 16) life.update(pets, actors, field, { food: 0 }, 1e6, 16);
+    stop(life, p, pets); life.update(pets, actors, field, { food: 0 }, 1e6, 16);
+    assert.ok(walkable(PASTURE, a.x, a.y));
+  }
+});
+test('the middle of every scene is open: equipment stands in the same three places everywhere', () => {
+  for (let i = 0; i < SCENES.length; i++) assert.deepEqual(gearSlots(i), [[128, 296], [338, 286], [236, 170]], SCENES[i].name);
 });
