@@ -976,7 +976,9 @@ nothing on. Running it again changes nothing.
 6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
 7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). **The cafe: V1 built 2026-12-26** (§12). Later: fishing, biomes, treasure, upgrades
 8. Catching, collection and legacy progression
-9. ESP32 device integration
+9. ESP32 device integration: **the game runs on the 1.75C since 2026-12-26**, with sound and the side buttons. Later: Wi-Fi (sets its clock, updates without the cable, loads graphics that don't fit; from GitHub, a home computer only if needed)
+10. Later: more Pokemon, first generation 2 (100). First check how complete the free sprites are; each needs stats, attacks, evolutions, places and animations, and 151 is built in in several places
+11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
 The earlier economy-first plan is superseded.
 
