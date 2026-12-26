@@ -2,7 +2,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$HERE")"; S="$HERE/PokeDevice"; T=~/.local/share/esp
 export PATH="$T/bin:$PATH"; OUT="$T/out-device"; mkdir -p "$S/engine" "$OUT/build"
-cp -u "$T"/dl/quickjs-0.19.0/src/* "$S/engine/"
+cp -u "$T"/dl/quickjs-0.19.0/src/* "$ROOT/bootbutton.h" "$S/engine/"
 bash "$HERE/host.sh" fast; $T/venv/bin/python "$HERE/pack.py" "$ROOT" "$S" $T/host/js
 echo "#define BUILD_TIME $(date -u -d "$(date +"%F %T")" +%s)LL" > "$S/buildtime.h"
 P="$ROOT/boards/175c/partitions.csv"

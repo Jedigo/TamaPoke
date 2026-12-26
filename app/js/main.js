@@ -3818,7 +3818,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

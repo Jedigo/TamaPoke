@@ -2,6 +2,7 @@
 import { addPokemon } from './testtools.js';
 import { sceneCanvas, PASTURE } from './scenes.js';
 import { drawRoom } from './cafeui.js';
+import { audio, sfx } from './audio.js';
 const T = window.__tp;
 globalThis.__setup = () => {
   const { game } = T, st = game.starterPet();
@@ -41,3 +42,15 @@ globalThis.__bath = (dex) => {
   }, 30);
   return `bath ${p.speciesId}`;
 };
+
+// ---- the two buttons on the side (PokeDevice/buttons.h)
+const busy = () => { const { game } = T; return !!(game.starterPet() || game.activeCeremony() || T.ui.join || game.pets.some((p) => p.evolving())); };  // these play to their end
+const hide = (h) => { document.hidden = h; document.dispatch('visibilitychange', {}); };  // as when the web page goes away: a bath counts as far as it got, all is saved
+globalThis.__home = () => {
+  const { ui } = T; if (busy()) return 'busy';
+  hide(true); hide(false);
+  Object.assign(ui, { train: null, bt: null, type: null, confirmUntil: 0, choiceKind: 0, resetAsk: false, bagAsk: '', feeding: false }); if (ui.mart) ui.mart.ask = '';
+  T.goTo('world'); sfx('tap'); return 'home';
+};
+globalThis.__sound = () => { audio.setEnabled(!audio.enabled); T.toast(audio.enabled ? 'Sound on' : 'Sound off'); sfx('tap'); return audio.enabled ? 'sound on' : 'sound off'; };
+globalThis.__away = (h) => { hide(h); return h ? 'away' : 'back'; };

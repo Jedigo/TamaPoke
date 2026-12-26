@@ -15,6 +15,7 @@
 #define HOT(n) __attribute__((section(".iram1.ras_" #n)))
 #include "gamejs.h"
 #include "sound.h"
+#include "buttons.h"
 #include "buildtime.h"
 
 // ---- the screen (pins: ../../pin_config.h, 1.75C)
@@ -87,7 +88,25 @@ static void readTouch() {
   if (on) { tx = x; ty = y; } down = on;
 }
 
-// ---- words from the computer, over USB: TIME <seconds, local> | STAT | SHOT | OPS | JS <code> | SAVE
+// ---- the side buttons. Screen off: the game stands still, saved; when it comes back it catches up, as after a closed web page
+static bool off = false; static int waking = 0;
+static void screenOff() {
+  if (down) { touchAt("pointerup", tx, ty); down = false; } call("__away(true)"); saveWait(); writeSave(); saveWait();
+  soundPower(false); xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(0); panel->displayOff(); xSemaphoreGive(sent); off = true; Serial.println("SCREEN off");
+}
+static void screenOn() {
+  xSemaphoreTake(sent, portMAX_DELAY); panel->displayOn(); panel->setBrightness(0); xSemaphoreGive(sent);
+  off = dim = false; touchIrq = false; lastTouch = millis(); waking = 3; rec->forget(); soundPower(true); call("__away(false)"); Serial.println("SCREEN on");
+}
+static void buttons() {
+  Press p; while (xQueueReceive(pressQ, &p, 0)) {
+    if (p == P_SCREEN) { if (off) screenOn(); else screenOff(); }
+    else if (p == P_HELD) { if (!off) { saveWait(); writeSave(); saveWait(); } Serial.println("HELD saved"); }
+    else if (!off) { lastTouch = millis(); bright(true); Serial.printf("BUTTON %s\n", call(p == P_HOME ? "__home()" : "__sound()").c_str()); }
+  }
+}
+
+// ---- words from the computer, over USB: PRESS <0 screen, 1 held, 2 home, 3 sound> | TIME <seconds, local> | STAT | SHOT | OPS | JS <code> | SAVE
 static uint32_t frames = 0; static int64_t busy = 0, statT = 0, worst = 0, paintT = 0; static uint32_t paintN = 0, cmdN = 0;
 static void stat() {
   int64_t t = esp_timer_get_time(); if (frames) Serial.printf("STAT %.1f frames/s, game %.1f ms (worst %.1f), painting %.1f ms (%u of %u things), sending %.1f ms | psram free %u KB, inner %u KB, stack spare %u\n", frames * 1e6 / (t - statT), busy / 1000.0 / frames, worst / 1000.0, paintT / 1000.0 / frames, paintN / frames, cmdN / frames, sendUs / 1000.0, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, uxTaskGetStackHighWaterMark(nullptr));
@@ -105,7 +124,7 @@ static void listen() {
   while (Serial.available()) {
     char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
     if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
-    else if (w == "STAT") stat(); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
+    else if (w.startsWith("PRESS ")) press((Press)(w[6] - '0')); else if (w == "STAT") stat(); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
     else if (w == "WIPE") { saveWait(); xSemaphoreTake(saveDone, 0); LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
     else if (w == "OPS") { opClock = opClock ? nullptr : (int64_t(*)())esp_timer_get_time; if (!opClock && frames) for (int i = 0; i < NOPS; i++) if (opN[i]) Serial.printf("OP %-12s %5.1f a frame %7.2f ms\n", OPS[i], (float)opN[i] / frames, opT[i] / 1000.0 / frames); memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); if (opClock) stat(); }
     else if (w == "SHOT") { xSemaphoreTake(sent, portMAX_DELAY); Serial.println("SHOT"); const uint8_t *p = (const uint8_t *)showing; size_t n = W * W * 2, at = 0; uint32_t t0 = millis(); while (at < n && millis() - t0 < 10000) { size_t k = Serial.write(p + at, std::min<size_t>(2048, n - at)); at += k; if (!k) delay(1); } Serial.println(); xSemaphoreGive(sent); }
@@ -123,10 +142,12 @@ static void game(void *) {
   if (!startGame()) { stopHere("could not start"); for (;;) vTaskDelay(1000); }
   Serial.printf("GAME READY in %lld ms\n", (esp_timer_get_time() - t0) / 1000); statT = esp_timer_get_time(); lastTouch = millis();
   for (;;) {
+    buttons(); if (off) { listen(); vTaskDelay(pdMS_TO_TICKS(20)); continue; }
     int64_t t = esp_timer_get_time(); listen(); if (pcTimer) prof(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
     if (!good) { xSemaphoreTake(sent, portMAX_DELAY); stopHere("too many errors"); for (;;) vTaskDelay(1000); }
     t = esp_timer_get_time(); bool any = rec->finish(screenSurf); if (any && rec->spy) { rec->spy = nullptr; for (int y = 0; y < 30; y++) Serial.printf("TILES %08x\n", rec->now.r[y]); } t = esp_timer_get_time() - t; paintT += t; paintN += rec->painted; cmdN += rec->cmds;
-    if (any) { xSemaphoreTake(sent, portMAX_DELAY); changed = rec->now; std::swap(showing, screenSurf->px); xSemaphoreGive(go); }  // the last picture may still be on its way while the next is painted: they are two
+    if (any) { xSemaphoreTake(sent, portMAX_DELAY); changed = rec->now; if (waking) changed.all(); std::swap(showing, screenSurf->px); xSemaphoreGive(go); }  // the last picture may still be on its way while the next is painted: they are two
+    if (waking && !--waking) { xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(180); xSemaphoreGive(sent); }  // lit once the picture is there
     { static int64_t next = 0; int64_t n = esp_timer_get_time(); if (next > n) vTaskDelay(std::max<int64_t>(1, (next - n) / 1000)); else vTaskDelay(1); next = std::max(n, next) + 16000; }  // 60 a second is plenty
     if (unsaved && millis() - savedAt > (down ? 15000 : 5000)) writeSave();  // a finger on the screen puts it off, but not for ever
    }
@@ -140,7 +161,7 @@ void setup() {
   title("TAMAPOKE", 0xFEA0); say("starting...");
   Wire.begin(15, 14); Wire.setClock(400000); Wire.setTimeOut(50); Wire.setTimeout(20); touch.setPins(2, 11); bool t = false; for (int i = 0; i < 3 && !t; i++) { t = touch.begin(Wire, 0x5A, 15, 14); if (!t) delay(150); }
   if (!t) Serial.println("ERR touch"); touch.reset(); touch.setMaxCoordinates(W, W); touch.setMirrorXY(true, true); pinMode(11, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(11), onTouch, FALLING);
-  soundBegin();
+  soundBegin(); buttonsBegin();
   if (!LittleFS.begin(false, "/littlefs", 10, "storage")) { stopHere("no files"); return; }
   zf = LittleFS.open("/z.pak"); char h[8]; if (!zf || zf.read((uint8_t *)h, 8) != 8 || memcmp(h, "ZPK1", 4)) { stopHere("no pictures"); return; } memcpy(&zn, h + 4, 4); zr = (ZRow *)BIG_ALLOC(zn * sizeof(ZRow)); zf.read((uint8_t *)zr, zn * sizeof(ZRow));
   time_t was = readSave(); timeval tv = { std::max<time_t>(was, BUILD_TIME), 0 }; settimeofday(&tv, nullptr);
