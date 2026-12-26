@@ -111,3 +111,12 @@ test('presentation only: the module knows nothing of rewards, costs or saving', 
   for (const f of ['anims', 'hands', 'native']) assert.doesNotMatch(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), /localStorage|RULES|from '\.\/(rules|gear|game|pet)\.js'/, f);
   assert.ok(existsSync(new URL('../sprite-credits.txt', import.meta.url)));
 });
+
+test('the edited idle of Blastoise: eight directions, normal and shiny, on the same ground, no original replaced', () => {
+  for (const s of ['', 's']) {
+    const set = pack(9, s), a = set.anims.get('CalmIdle'), idle = set.anims.get('Idle');
+    assert.equal(a.edit, 'Idle'); assert.equal(a.dirs, 8); assert.equal(a.ticks.length, 14); assert.equal(idle.ticks.length, 8);
+    assert.equal((a.h - idle.h) % 2, 0, 'the same middle'); assert.equal(set.list.at(-1).name, 'CalmIdle');
+  }
+  assert.equal(pack(25).list.some((a) => a.edit), false);
+});

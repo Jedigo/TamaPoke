@@ -199,7 +199,7 @@ test('stat card in the pasture: care page, and releasing with a 3 second hold an
 test('pasture: the feeder fills with a tap and pets walk to it and to the pond', opt, async () => {
   await ev(`(()=>{const {game,ui}=__tp;__tp.goTo('pasture');game.yard.food=10;game.pets.forEach((p)=>{p.sleeping=false;p.energy=90;p.fullness=80;p.hygiene=80})})()`);
   await sleep(300); await tap(122, 190); assert.equal(await ev('__tp.game.yard.food'), 72);
-  await ev(`(()=>{const [a,b]=__tp.game.pasture.filter(p=>!p.isEgg());a.fullness=35;b.hygiene=35;window.__a=a;window.__b=b})()`);
+  await ev(`(()=>{const [a,b]=__tp.game.pasture.filter(p=>!p.isEgg());for(const p of [a,b])Object.assign(__tp.actors.get(p.uid),{x:240,y:300});a.fullness=35;b.hygiene=35;window.__a=a;window.__b=b})()`);  // both start in the middle, away from both
   await sleep(400); assert.deepEqual(await ev('[__a.fullness,__b.hygiene,__tp.yardLife.busy(__a.uid),__tp.yardLife.busy(__b.uid)]'), [35, 35, true, true], 'they have to walk there');
   await until('__a.fullness>=74&&__b.hygiene===100', 30000); assert.equal(await ev('__tp.game.yard.food'), 71);
 });
@@ -700,10 +700,9 @@ test('studio: choosing an activity or a species shows what is set for it', opt, 
   }
   assert.deepEqual(errors, []);
 });
-test('studio: the test game shows what was sent to it; the real game does not', opt, async () => {
+test('studio: saves by itself; the test game always shows it, the real game once switched on', opt, async () => {
   await studio(); await ev(`localStorage.clear()`); await studio();
   await ev(`(()=>{const d=__studioPage.draft;for(const id of ['idle','walk','look'])d.add('global',0,id,{anim:'Rotate',loop:true});d.add('global',0,'gear.bag',{anim:'Attack'});d.place('global',0,'gear.bag',{dx:10})})()`);
-  await ev(`__studioPage.draft.tryOut(true)`);
   await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
   assert.equal(await ev('__tp.hands.any'), true); await until('[...__tp.hands.sets.values()].some((s)=>s.list)', 8000);
   const drawn = () => ev(`(()=>{const p=__tp.game.companion,a=__tp.actors.get(p.uid),h=__tp.hands.playing.get(a);return h?h.play.e.anim:''})()`);
@@ -711,6 +710,18 @@ test('studio: the test game shows what was sent to it; the real game does not', 
   // everything goes on by itself with it: fights, the pasture, no errors
   await ev(`__tp.goTo('pasture')`); await sleep(1500); assert.deepEqual(errors, []);
   await send('Page.navigate', { url: base }); await sleep(300); await until(READY); assert.equal(await ev('__tp.hands.any'), false);
+  // switched on once in the studio: from then on every change is there, without sending anything
+  await studio(); await ev(`document.getElementById('live').click()`); await until(`document.getElementById('saved').textContent.includes('Saved')`); assert.equal(await ev(`localStorage['studio:live']`), '1');
+  await send('Page.navigate', { url: base }); await sleep(300); await until(READY); assert.equal(await ev('__tp.hands.any'), true); assert.equal(await ev(`__tp.hands.cfg.global.idle.anims[0].anim`), 'Rotate');
+  // changed in another tab while the game is open
+  await ev(`(()=>{const c=JSON.parse(localStorage['studio:draft']);c.global.idle.anims[0].anim='Hop';localStorage['studio:draft']=JSON.stringify(c);window.dispatchEvent(new Event('focus'))})()`); assert.equal(await ev(`__tp.hands.cfg.global.idle.anims[0].anim`), 'Hop');
+  await ev(`localStorage['studio:draft']='broken';window.dispatchEvent(new Event('focus'))`); await sleep(300); assert.equal(await ev('__tp.hands.any'), false, 'not readable: the published ones');
+  await ev(`localStorage.removeItem('studio:draft');localStorage.removeItem('studio:live')`); assert.deepEqual(errors, []);
+});
+test('studio: the edited idle of Blastoise is there, marked as edited, and plays in the game', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await studio(); await pickMon(9); await until(`__studioPage.S.set?.dex===9`); await pressIn('#acts', 'Idle'); assert.equal(await ev('__studioPage.S.anim'), 'Idle', 'nothing is assigned by itself');
+  await pressIn('#anims', 'CalmIdle'); await until(`/EDITED for this game.*CalmIdle/.test(document.getElementById('what').textContent)`); await ev(`document.getElementById('addown').click()`);
+  await pressIn('#middle', 'As in the game'); await until(`/AS IN THE GAME CalmIdle/.test(document.getElementById('what').textContent)`); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });
 
 test('studio on a phone: each list is one closed row that opens, searches and closes again', opt, async () => {

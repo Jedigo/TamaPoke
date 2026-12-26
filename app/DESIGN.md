@@ -834,10 +834,14 @@ until there is an assignment. Presentation only: rewards, costs, times and chanc
   plays it in the game; a species' native file is fetched only if an assignment needs it.
 - **Studio:** `studio.html`, linked from the test version. Native preview (nothing added) and "as in the
   game" (the game's own code and equipment art, saying what is added). It opens no game; its
-  draft is under `studio:` keys. "Use in the test game" sends a copy to `test.html` only.
+  draft is under `studio:` keys. Every
+  change is saved by itself; `test.html` always plays with the draft, the real game in the same browser once
+  "Use my choices in my real game" is ticked (`followDraft` in `js/studiodata.js`; user request 2026-12-25).
   Choosing an activity or a species shows what is set for it (by hand, or automatic: the names come
   from the game's own code), and a line above the preview says so while others are watched.
-- **Making it permanent:** Export file, then `node app/tools/apply_anims.mjs anims.json` (checks it,
+- **Edited animations:** `tools/custom_anims.py` makes extra ones from original frames (first: `CalmIdle` for
+  Blastoise, whose own Idle is nearly its Charge). Marked "edited", assigned by nobody but the player.
+- **Making it permanent (for everybody, every device):** Export file, then `node app/tools/apply_anims.mjs anims.json` (checks it,
   writes `app/anims.json`), commit, deploy.
 - **Not covered:** the training minigames, evolution and goodbye scenes keep their animations.
 

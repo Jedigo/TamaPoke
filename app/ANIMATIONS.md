@@ -73,3 +73,5 @@ per species: see them in the Animation Studio (`studio.html`).
 | Slap | 1 (#124) | 8 | no |
 | Swell | 1 (#110) | 8 | no |
 | Uppercut | 1 (#107) | 8 | no |
+
+Made for this app by editing original frames (`tools/custom_anims.py`): #009 CalmIdle (from Idle).

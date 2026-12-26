@@ -1,7 +1,7 @@
 // The Animation Studio (studio.html, DESIGN.md §9f): look at every native animation of every
 // species and choose which ones the game shows for which activity. A developer tool: it opens
 // no game and touches no save. Its draft lives under its own keys (studiodata.js) until it is
-// exported, or tried in the test version.
+// exported. The test version plays with it; the real game too, once that is switched on here.
 import { DEX } from './data.js';
 import { ACTIVITIES, GROUPS, DIRS, activity, emptyConfig, newPlace, resolve, frameOf, strip, newEntry } from './anims.js';
 import { NativeSet, drawNative } from './native.js';
@@ -95,7 +95,7 @@ function drawStage() {
 function describe() {
   if (!S.set) return [failed || 'Loading...'];
   const a = S.set.anims.get(S.anim), n = now(), t = a.ticks[n.frame];
-  return [tag('NATIVE: nothing added', 'raw'), ' ', el('b', { textContent: S.anim }), ` · frame ${n.frame + 1} of ${a.ticks.length} · ${t}/60 s (${Math.round(t * 1000 / 60)} ms) · all ${Math.round(a.ticks.reduce((x, y) => x + y, 0) * 1000 / 60)} ms`];
+  return [a.edit ? tag('EDITED for this game', 'mod') : tag('NATIVE: nothing added', 'raw'), ' ', el('b', { textContent: S.anim }), ` · frame ${n.frame + 1} of ${a.ticks.length} · ${t}/60 s (${Math.round(t * 1000 / 60)} ms) · all ${Math.round(a.ticks.reduce((x, y) => x + y, 0) * 1000 / 60)} ms`];
 }
 const LEVEL = { species: 'its own assignment', global: 'the one for all species', fallback: 'the written fallback', idle: 'nothing assigned fits: its Idle' };
 function describeScene(seen) {
@@ -144,7 +144,7 @@ function animItems() {
   const set = S.set ? current().names : [];
   return !S.set ? [el('p', { className: 'note', textContent: failed || 'Loading...' })] : shownAnims().map((a) => {
     const u = used.get(a.name), b = el('button', { type: 'button', className: 'item', onclick: () => show(a.name), title: u ? `The game shows it now for: ${[...u].map(nameOf).join(', ')}` : IN_GAME.has(a.name) ? 'The game has it but does not show it for this species' : 'New: the game did not have this one' },
-      el('span', { textContent: a.name }), set.includes(a.name) && tag('set', 'mod'), el('small', { textContent: `${a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
+      el('span', { textContent: a.name }), set.includes(a.name) && tag('set', 'mod'), el('small', { textContent: `${a.edit ? 'edited · ' : a.of ? `same as ${a.of} · ` : ''}${a.ticks.length} fr · ${a.dirs} dir` }), u ? tag('in use', 'game') : tag('unused', 'raw'));
     b.setAttribute('aria-selected', a.name === S.anim); return b;
   });
 }
@@ -200,7 +200,7 @@ function drawMiddle() {
   const stripBox = el('div', { id: 'strip', className: 'play' });
   const info = el('p', { className: 'note play' });
   if (native && a) {
-    info.textContent = `Source: ${a.src} (PMD SpriteCollab, CC BY-NC 4.0)${a.of ? `, a copy of ${a.of}` : ''}${a.hit !== null ? ` · its blow lands on frame ${a.hit + 1}` : ''} · now in the game: ${used.has(a.name) ? [...used.get(a.name)].map(nameOf).join(', ') : 'not used'}`;
+    info.textContent = `Source: ${a.src} (PMD SpriteCollab, CC BY-NC 4.0)${a.edit ? ', edited for this game' : ''}${a.of ? `, a copy of ${a.of}` : ''}${a.hit !== null ? ` · its blow lands on frame ${a.hit + 1}` : ''} · now in the game: ${used.has(a.name) ? [...used.get(a.name)].map(nameOf).join(', ') : 'not used'}`;
     const draw = () => { if (!stripBox.isConnected || !S.set) return; const s = e && e.anim === S.anim ? strip(e, a.ticks) : null, row = S.set.row(S.anim, S.dir), img = S.set.sheet(S.anim)?.img; if (!img) return;
       stripBox.replaceChildren(...a.ticks.map((t, i) => { const c = el('canvas', { width: a.w, height: a.h }); c.getContext('2d').drawImage(img, i * a.w, row * a.h, a.w, a.h, 0, 0, a.w, a.h); return el('button', { type: 'button', className: s && i >= s.from && i <= s.to ? 'in' : '', ariaLabel: `Frame ${i + 1}`, onclick: () => goTo(i) }, c, `${i + 1}`); })); mark(); };
     S.set.load(S.anim).then(draw);
@@ -304,28 +304,28 @@ function placing(act, as) {
 // ---------------------------------------------------------------- the file
 let copied = '';
 function files() {
-  const all = draft.changes(), trying = draft.trying(), mine = Object.keys(draft.cfg.species[S.dex] || {}).length;
+  const all = draft.changes(), mine = Object.keys(draft.cfg.species[S.dex] || {}).length;
   const sure = (label, fn, o = {}) => { const b = btn(label, () => { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Press again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000); } else fn(); }, o); return b; };
   const paste = el('textarea', { id: 'json', ariaLabel: 'Configuration as JSON', placeholder: 'Paste a configuration here to import it', value: copied });
   const load = (text) => { try { const p = draft.import(text); say(p.length ? `Imported. Left out: ${p.slice(0, 3).join('; ')}${p.length > 3 ? '...' : ''}` : 'Imported'); copied = ''; changed(); } catch (e) { say(`${e.message}. Nothing was changed.`, true); } };
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (x) => { const f = x.target.files[0]; if (f) load(await f.text()); } });
   return el('div', { className: 'box', id: 'files' }, el('h2', { textContent: 'Configuration' }),
-    el('p', { className: 'note', textContent: `${all.length ? `${all.length} assignment${all.length > 1 ? 's' : ''} changed from the published game` : 'The same as the published game'}. The draft is kept in this browser; the real game does not see it.` }),
+    el('p', { className: 'note', textContent: `Every change is saved in this browser by itself, for all species together. ${all.length ? `${all.length} assignment${all.length > 1 ? 's' : ''} changed from the published game` : 'So far it is the same as the published game'}.` }),
+    el('label', { className: 'live' }, el('input', { type: 'checkbox', id: 'live', checked: draft.live, onchange: (x) => { draft.live = x.target.checked; say(draft.live ? 'Your real game shows your choices now' : 'Your real game is back to the published animations'); drawRight(); } }), 'Use my choices in my real game'),
+    el('p', { className: 'note', textContent: `${draft.live ? 'Your real game in this browser shows every change you make here.' : 'Your real game shows the published animations.'} The test game always shows your choices. Only looks change, never your save.` }),
     draft.problem && el('p', { className: 'note bad', textContent: draft.problem }),
     all.length > 0 && el('details', {}, el('summary', { textContent: 'What changed' }), el('div', {}, all.map((c) => btn(`${nameOf(c.id)}: ${c.dex ? title(c.dex) : 'all species'}`, () => { S.id = c.id; if (c.dex && c.dex !== S.dex) choose(c.dex, S.shiny, c.level); else { showSet(c.level); drawAll(); } }, { style: 'margin:3px 4px 0 0' })))),
+    el('h3', { textContent: 'Undo and backup' }),
     el('div', { className: 'row', style: 'margin-top:8px' }, btn('Undo', () => { draft.undo(); changed(); }, { disabled: !draft.undos.length }),
       btn('Export file', () => { const a = el('a', { href: URL.createObjectURL(new Blob([draft.export()], { type: 'application/json' })), download: 'anims.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); say('anims.json was downloaded'); }),
       btn('Copy', async () => { copied = draft.export(); try { await navigator.clipboard.writeText(copied); say('Copied'); } catch { say('Copy it from the box below'); } drawRight(); }), btn('Import file', () => file.click()), file),
     paste, el('div', { className: 'row' }, btn('Import what is in the box', () => load(paste.value))),
-    el('h3', { textContent: 'Try it in the test game' }),
-    el('div', { className: 'row' }, btn(trying === 'older' ? 'Send the latest' : 'Use in the test game', () => { draft.tryOut(true); say('The test game uses this now'); drawRight(); }, { disabled: trying === 'this', id: 'try' }), trying && btn('Stop', () => { draft.tryOut(false); say('The test game is back to the published one'); drawRight(); })),
-    el('p', { className: 'note', textContent: trying === 'this' ? 'The test game plays with this configuration.' : trying ? 'The test game plays with an older copy.' : 'The test game plays with the published configuration.' }),
     el('h3', { textContent: 'Start over' }),
     el('div', { className: 'row' }, sure(`Reset ${title(S.dex)}'s own (${mine})`, () => { draft.resetSpecies(S.dex); changed(); }), sure('Restore the published defaults', () => { draft.restore(); say('Restored. Undo brings the draft back.'); changed(); })));
 }
 
 // ----------------------------------------------------------------
-function changed() { scene.cfg = null; if (draft.problem) say(draft.problem, true); drawAll(); }
+function changed() { scene.cfg = null; if (draft.problem) say(draft.problem, true); else { $('saved').textContent = ''; setTimeout(() => { $('saved').textContent = '✓ Saved'; }, 120); } drawAll(); }
 function drawTabs() {
   const T = [['play', 'Play'], ['assign', 'Assign'], ['file', 'Save / export']];
   if (!T.some(([id]) => id === S.tab)) S.tab = 'play';
@@ -365,9 +365,10 @@ async function start() {
   try { published = await json('anims.json'); draft = new Draft(localStorage, published); } catch (e) { draft = new Draft(localStorage); note = `The published configuration could not be read (${e.message})`; }
   try { index = await json('mons/native.json'); } catch { note = 'The list of all species could not be read'; }
   try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); } catch { /* starts at Pikachu */ }
-  say(note || draft.problem || 'Drafts stay in this browser. The real game is not touched.', !!(note || draft.problem));
+  say(note || draft.problem || draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.', !!(note || draft.problem));
   requestAnimationFrame(tick);
   window.__studioPage = { S, draft, scene, choose, now };
+  try { navigator.storage?.persist?.(); } catch { /* the browser may tidy up some day: there is the backup */ }
   await choose(S.dex, S.shiny);
   reveal('species', 'anims', 'acts');
 }

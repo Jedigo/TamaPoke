@@ -27,7 +27,8 @@ import {
 import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs, agrees } from './motion.js';
 import { Hands, whatOf } from './hands.js';
 import { drawNative } from './native.js';
-import { DIRS, cleanConfig, shiftAt, wayAt } from './anims.js';
+import { DIRS, shiftAt, wayAt } from './anims.js';
+import { followDraft } from './studiodata.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
@@ -391,10 +392,8 @@ function drawPres(m, pr, x, y, s) {
 // ---- animations assigned by hand (anims.js, hands.js): `what` is the activity. With one, its
 // native frames are drawn; without, whatever motion.js chose (pr), as always.
 const hands = new Hands();
-if (window.__studio) {  // the test version: what the Animation Studio was told to try here
-  const tryIt = () => { try { const c = window.__studio.config(); if (c) hands.use(cleanConfig(c)); else hands.load(); } catch { hands.load(); } };
-  tryIt(); window.__studio.changed(tryIt);
-} else hands.load();
+// what was chosen in the Animation Studio in this browser (the real game: only if switched on there), else anims.json
+followDraft(window.__studio || localStorage, !window.__studio, (cfg) => { if (cfg) hands.use(cfg); else hands.load(); });
 const facing = (way, way8) => Math.max(0, DIRS.indexOf(agrees(way, way8) ? way8 : way));
 // o: as in hands.get
 function drawShown(who, dex, shiny, m, what, pr, x, y, s, now, o) {

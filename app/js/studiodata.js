@@ -1,9 +1,9 @@
 // What the Animation Studio remembers: the draft configuration, how it differs from the
 // published one (anims.json), undo, export and import. Its own keys in the browser
-// ("studio:..."), never a game's save. No page here, so it can be tested.
+// ("studio:..."), never a game's save: the games in the same browser read it from there (followDraft). No page here, so it can be tested.
 import { ACTIVITIES, activity, cleanConfig, cleanAssignment, emptyConfig, newEntry, newPlace, same } from './anims.js';
 
-const DRAFT = 'studio:draft', TRY = 'studio:try';
+const DRAFT = 'studio:draft', LIVE = 'studio:live';
 const copy = (o) => JSON.parse(JSON.stringify(o));
 export class Draft {
   constructor(store, published = emptyConfig()) {
@@ -67,8 +67,17 @@ export class Draft {
     this.change((c) => { c.global = cfg.global; c.species = cfg.species; });
     return problems;
   }
-  // the test version plays with a copy, taken only when asked
-  tryOut(on) { if (on) this.store.setItem(TRY, JSON.stringify(this.cfg)); else this.store.removeItem(TRY); }
-  trying() { const t = this.store.getItem(TRY); return !t ? '' : t === JSON.stringify(this.cfg) ? 'this' : 'older'; }
+  // the test version always plays with the draft; the real game only once this is switched on
+  get live() { return this.store.getItem(LIVE) === '1'; }
+  set live(on) { try { if (on) this.store.setItem(LIVE, '1'); else this.store.removeItem(LIVE); } catch { this.problem = 'This browser could not save that'; } }
+}
+// What a game in this browser should play with: the text of the draft, or null (the published one)
+export const draftFor = (store, real) => (!real || store.getItem(LIVE) === '1' ? store.getItem(DRAFT) : null);
+// and again whenever it may have changed: at once from another tab, else when the game is looked at again
+export function followDraft(store, real, use) {
+  let was;
+  const look = () => { let t = null; try { t = draftFor(store, real); } catch { /* the published one */ } if (t !== was) { was = t; let c = null; try { c = t && cleanConfig(JSON.parse(t)); } catch { /* not readable: the published one */ } use(c); } };
+  look();
+  window.addEventListener('storage', look); window.addEventListener('focus', look); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
 }
 export const nameOf = (id) => activity(id)?.name || id;

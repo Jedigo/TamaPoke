@@ -4,6 +4,7 @@ Licence: Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0)
 Unchanged pixel art, repacked for this app. Authors per Pokedex number, as listed
 in the upstream credits files (CHUNSOFT = the original Mystery Dungeon games;
 a number is the Discord id of an author who gave no name).
+Edited for this app from those frames: #009 CalmIdle (from Idle).
 
 001: CHUNSOFT
 002: CHUNSOFT
