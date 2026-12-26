@@ -4,6 +4,7 @@ import { g, W, CX, CY, fillRect, fillRound, strokeRound, fillCircle, strokeCircl
 import { ITEMS } from './items.js';
 import { RECIPES } from './cafe.js';
 import { STEPS, CUP } from './brew.js';
+import { signButton, GOOD } from './signs.js';
 
 const INK = '#3a2a24', WOOD = '#a56d3f', WOOD_D = '#84532d', WOOD_L = '#c58c58', CREAM = '#fff6e4', GREY = '#6c6a72';
 const hash = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return n - Math.floor(n); };
@@ -201,14 +202,14 @@ export function drawBrew(b, now) {
   if (b.said && now - b.saidAt < 1100) { const k = (now - b.saidAt) / 1100; g.globalAlpha = 1 - k * k; const s = b.said; fillRound(CX - 74, 84 - k * 6, 148, 30, 14, s === 'PERFECT!' ? '#3fae62' : s === 'GOOD' ? '#e8912d' : '#8a93a5'); ctext(s, 91 - k * 6, 1.8, '#fff'); g.globalAlpha = 1; }
   if (!b.finger && b.phase === 'shot') hand(210, 280 + Math.sin(now / 260) * 5);
   if (!b.finger && b.phase === 'milk') hand(178, 290 + Math.sin(now / 330) * 26);
-  fillRound(STOP.x, STOP.y, STOP.w, STOP.h, 14, CREAM); ctext('STOP', STOP.y + 9, 1.5, INK);
+  signButton(STOP, 'cross', 'STOP', CREAM, INK);
 }
 
 // ---- the cards
 export const CARD = (i) => ({ x: 85 + (i % 3) * 101, y: 118 + Math.floor(i / 3) * 124, w: 94, h: 116 });
 export const BACK = { x: CX - 60, y: 378, w: 120, h: 34 };
 export const panel = () => { fillRect(0, 0, W, W, '#8a5a38'); for (let y = 0; y < W; y += 26) fillRect(0, y, W, 2, '#7a4d2e'); };
-export function backButton(label) { fillRound(BACK.x, BACK.y, BACK.w, BACK.h, 14, CREAM); ctext(label, BACK.y + 10, 1.5, INK); }
+export function backButton(label) { signButton(BACK, label === 'BACK' ? 'back' : 'check', label, label === 'BACK' ? CREAM : GOOD, label === 'BACK' ? INK : '#fff'); }
 // o: { known, mark: 'WANTED' | 'FAVORITE' | '', off: why it can't be made, stars, pay: at least this much, have }
 export function drawCard(id, i, o) {
   const r = CARD(i), k = RECIPES[id], berry = k.berry && ITEMS[k.berry];

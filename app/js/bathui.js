@@ -1,6 +1,7 @@
 // Draws the bath (bath.js): the Pokemon close up in a tub. Its dirt is drawn in its own pixels.
 import { g, W, CX, CY, fillRect, fillRound, ctext, line } from './gfx.js';
 import { PAL } from './data.js';
+import { signButton } from './signs.js';
 import { frameAt, PMD_IDLE } from './sprites.js';
 
 export const BATH_DONE = { x: CX - 56, y: 412, w: 112, h: 34 };
@@ -154,7 +155,7 @@ export function drawBathScreen(b, m, now, o) {
   const hint = !f && (phase === 'scrub' ? b.moved < 60 || now - (b.rubbedAt || 0) > 5000 : true), k = Math.sin(now / 320);
   const x = f ? f.x : CX + k * 55, y = f ? f.y : (body.top + 330) / 2;
   if (f || hint) { g.globalAlpha = f ? 1 : 0.75; if (phase === 'scrub') sponge(x, y); else { const top = f ? y - 40 : Math.max(118, body.top - 6); shower(x, top, now, Math.max(30, 345 - top)); } g.globalAlpha = 1; }
-  fillRound(BATH_DONE.x, BATH_DONE.y, BATH_DONE.w, BATH_DONE.h, 15, 'rgba(255,253,244,0.95)'); ctext('STOP', BATH_DONE.y + 10, 1.6, '#2a2a36');
+  signButton(BATH_DONE, 'cross', 'STOP', 'rgba(255,253,244,0.95)', '#2a2a36');
 }
 // one frame of one of its animations, big, standing on (x, y)
 export function drawBig(m, pr, x, y, s) {

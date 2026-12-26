@@ -43,7 +43,11 @@ async function tap(x, y) {
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
 }
 const okNews = async () => { for (let i = 0; i < 5; i++) await tap(233, 386); };  // growth, pasture, top level 50, the Poke Mart, types and attacks
-const app = (id) => ev(`__tp.appSpot('${id}')`);  // where an app's tile is
+const app = (id) => ev(`(__tp.ui.appsPage=__tp.appPage('${id}'),__tp.appSpot('${id}'))`);  // where an app's tile is
+async function holdAt(x, y, ms) {
+  const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await sleep(ms); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
+}
 async function swipe(x0, y0, x1, y1) {
   const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466;
   const at = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -105,8 +109,8 @@ test('reset: the old game is not written back while the page reloads', opt, asyn
   await okNews();
   await ev(`window.__old=1;__tp.ui.screen='settings'`);
   await tap(233, 294);
-  assert.equal(await ev('__tp.game.ownedCount()'), 6);  // one tap only arms it
-  await tap(233, 294);
+  assert.equal(await ev('__tp.game.ownedCount()'), 6);  // a tap only asks
+  await holdAt(233, 243, 3300);
   await until(`!window.__old&&${READY}`);
   assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.game.pets[0].isEgg(),__tp.game.player.streak]'), [1, true, 0]);
   await open();  // and it stays that way
@@ -204,14 +208,11 @@ test('stat card in the pasture: care page, and releasing with a 3 second hold an
   const uid = await ev('__tp.game.pasture[1].uid'), count = () => ev('[__tp.game.ownedCount(),__tp.game.companionUid]');
   const card = () => ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=0})()`);
   await card(); await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(200);
+  const about = async () => { await card(); await ev('__tp.ui.cardPage=8'); }, hold = (ms) => holdAt(233, 353, ms);
   for (const uidAny of [uid, 1]) { await ev(`__tp.ui.cardUid=${uidAny}`); await sleep(150); assert.equal(await ev('__tp.ui.screen'), 'card'); }
-  await card(); await tap(233, 353); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.confirmUntil]'), ['card', 0], 'a tap is not enough');
-  const hold = async (ms) => {
-    const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), p = { x: l + w / 2, y: t + (353 * w) / 466, button: 'left', clickCount: 1 };
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await sleep(ms); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
-  };
+  await card(); await hold(3300); assert.equal(await ev('__tp.ui.confirmUntil'), 0, 'not on the first page'); await about(); await tap(233, 353); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.confirmUntil]'), ['card', 0], 'a tap is not enough');
   await hold(1500); assert.equal(await ev('__tp.ui.confirmUntil'), 0, 'too short');
-  await card(); await hold(3300); assert.ok(await ev('__tp.ui.confirmUntil>0'));
+  await about(); await hold(3300); assert.ok(await ev('__tp.ui.confirmUntil>0'));
   await tap(298, 260); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.ui.screen]'), [0, 'card']); assert.deepEqual(await count(), [6, 1], 'NO keeps it');
   await hold(3300); await tap(168, 260); assert.equal(await ev('__tp.game.activeCeremony().uid'), uid);
   await ev('__tp.game.activeCeremony().ceremonyUntil=Date.now()-1'); await sleep(300);
@@ -281,6 +282,24 @@ test('the bag: every app tile is on the round screen, the bag lists what is in i
   await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
   assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save7')).v`), 7);
 });
+test('care buttons without words: what it needs is a picture over its head, and a tap on it helps', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const need = async (what) => { await ev(`(()=>{const T=__tp,p=T.game.companion,a=T.actors.get(p.uid);T.goTo('world');T.playground.clear();Object.assign(p,{sleeping:false,fullness:90,joy:90,energy:90,hygiene:100,eatUntil:0},${what});Object.assign(a,{x:233,y:290,mode:0,until:Date.now()+60000})})()`); await sleep(250); return ev('__tp.needAt()'); };
+  assert.equal(await need('{}'), null, 'content: nothing');
+  let q = await need('{fullness:10}'); assert.equal(q.kind, 'hungry'); await tap(q.x, q.y); assert.deepEqual(await ev('[__tp.ui.sel>0,__tp.ui.feeding]'), [true, true]);
+  q = await need('{hygiene:30}'); assert.equal(q.kind, 'dirty'); await tap(q.x, q.y); assert.equal(await ev('!!__tp.ui.bath'), true); await tap(233, 429);
+  q = await need('{joy:10}'); assert.equal(q.kind, 'bored'); await tap(q.x, q.y); assert.equal(await ev('__tp.playground.toys.size'), 1);
+  q = await need('{energy:10}'); assert.equal(q.kind, 'tired'); await tap(q.x, q.y); assert.equal(await ev('__tp.game.companion.sleeping'), true);
+  assert.equal(await ev('__tp.needAt()'), null, 'asleep: nothing to do');
+});
+test('reset is out of reach of quick taps: RESET GAME asks, and only a 3 second hold erases', opt, async () => {
+  await seed(v3()); await open(); await okNews(); const n = await ev('__tp.game.ownedCount()');
+  await ev(`__tp.ui.screen='settings'`); await sleep(150); for (let i = 0; i < 4; i++) await tap(233, 294);
+  assert.equal(await ev('__tp.game.ownedCount()'), n); await ev('__tp.ui.resetAsk=true'); await sleep(100);
+  for (let i = 0; i < 3; i++) await tap(233, 243); await holdAt(233, 243, 1500); assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.ui.resetAsk]'), [n, true]);
+  await tap(233, 310); assert.equal(await ev('__tp.ui.resetAsk'), false);
+  await tap(233, 294); await holdAt(233, 243, 3400); await sleep(500); await until(`!!window.__tp&&!!__tp.game.starterPet()`);
+});
 test('cafe: a drink made by hand for a customer pays; a berry makes a new recipe; one for the companion gives energy', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const T=__tp,G=T.game,p=G.companion,n=Date.now()/1000|0;Object.assign(p,{sleeping:false,energy:50});Object.assign(G.cafe,{next:n+9999,came:3,guests:[{id:901,seat:0,dex:1,want:'espresso',at:n-900},{id:902,seat:2,dex:133,want:'latte',at:n-900}]});G.bag={oran:1}})()`);
@@ -302,6 +321,7 @@ test('cafe: a drink made by hand for a customer pays; a berry makes a new recipe
   // the machine: who for; the companion
   await tap(293, 125); assert.equal(await C('step'), 'who'); await tap(200, 125); assert.equal(await C('step'), 'menu'); await tap(132, 170); await make(); assert.equal(await C('step'), 'done');
   assert.deepEqual(await ev('[__tp.game.companion.energy>=64,__tp.game.companion.drinks]'), [true, 1]); await sleep(600); await tap(233, 395);
+  assert.equal(await C('step'), 'enjoy', 'it drinks it'); await until('__tp.ui.cafe===null', 9000);
   await swipe(400, 330, 90, 330); assert.equal(await ev('__tp.ui.screen'), 'world');
 });
 test('explore: setting out, pointing at a bush, the empty habitat, and coming home', opt, async () => {
@@ -510,7 +530,7 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   const white = `(()=>{const c=document.getElementById('screen'),k=c.width/466,d=c.getContext('2d').getImageData(200*k|0,140*k|0,66*k|0,70*k|0).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>245&&d[i+1]>245&&d[i+2]>245)n++;return n})()`;
   await ev(`(()=>{const e=__tp.expr;e.clear();e.cool.clear();e.show(${me},'hungry',Date.now(),{ms:30000})})()`);  // long enough to look at
   await sleep(400); const withBubble = await ev(white);
-  await ev('__tp.expr.clear()'); await sleep(250); assert.ok(withBubble - await ev(white) > 150, 'a bubble is drawn');
+  await ev('__tp.game.companion.fullness=80;__tp.expr.clear()'); await sleep(250); assert.ok(withBubble - await ev(white) > 150, 'a bubble is drawn'); await ev('__tp.game.companion.fullness=10;__tp.expr.clear()');
   await ev(`__tp.expr.show(${me},'hungry',Date.now(),{cool:0})`);  // petting answers at once, also while it shows a need
   assert.equal(await ev(`(()=>{const e=__tp.expr,p=__tp.game.companion;let n=0;for(let t=Date.now();t<Date.now()+50000;t+=500)if(e.feel('p'+p.uid,p,t))n++;return n})()`), 0, 'the same need does not come back within a minute');
   // petting: tap it (its buttons open), tap it again
@@ -521,6 +541,7 @@ test('expressions: the companion thinks of food and shows a face when petted, in
   const wild = (id, o) => `{id:'${id}',dex:16,lv:3,type:'flying',behavior:'friendly',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0,...${JSON.stringify(o || {})}}`;
   await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;__tp.ui.sel=0;G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');Object.assign(__tp.RULES.explore.auto,{gather:0,path:0,rustle:0,social:0});
     Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:[${wild('w1')},${wild('w2', { dex: 13, behavior: 'territorial' })}],finds:[],next:Date.now()/1000+3600,seq:2});__tp.trek.seen=0;__tp.trek.nextIdea=Date.now()+9e6})()`);
+  await ev(`__tp.expr.cool.set('ww2:territorial',Infinity)`);  // if they come near it, it would warn them just now
   await until('__tp.trek.mobs.size===2');
   assert.equal(await ev(`__tp.trek.play('w1',Date.now())`), true);
   await until(`!!${shown(me)}&&!!${shown(`'ww1'`)}`, 4000);
