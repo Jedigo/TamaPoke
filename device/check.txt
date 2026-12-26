@@ -1,0 +1,56 @@
+tick 3
+js __setup()+(Math.random=(()=>{let a=1;return()=>(a=(a*16807)%2147483647)/2147483647})(),'')
+go world
+tick 20
+shot SHOTS/world1.ppm
+tap 180 290
+tick 6
+shot SHOTS/world2.ppm
+tick 41
+shot SHOTS/world3.ppm
+swipe 330 200 100 205
+tick 10
+shot SHOTS/swipe.ppm
+js (()=>{Date.prototype.getHours=()=>21;return 1})()
+tick 30
+shot SHOTS/night-pasture1.ppm
+tick 33
+shot SHOTS/night-pasture2.ppm
+go world
+tick 30
+shot SHOTS/night1.ppm
+tick 77
+shot SHOTS/night2.ppm
+go cafe
+tick 90
+shot SHOTS/night-cafe.ppm
+js (()=>{Date.prototype.getHours=()=>13;return 1})()
+tick 5
+shot SHOTS/cafe.ppm
+go world
+tick 9
+shot SHOTS/day.ppm
+go pasture
+tick 40
+shot SHOTS/pasture.ppm
+go gallery
+tick 9
+shot SHOTS/gallery.ppm
+go settings
+tick 9
+shot SHOTS/settings.ppm
+go scenes
+tick 9
+shot SHOTS/scenes.ppm
+go bag
+tick 9
+shot SHOTS/bag.ppm
+go apps
+tick 5
+shot SHOTS/apps.ppm
+go mart
+tick 9
+shot SHOTS/mart.ppm
+go card
+tick 9
+shot SHOTS/card.ppm

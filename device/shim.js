@@ -23,7 +23,7 @@
     constructor(w = 300, h = 150) { this._w = w; this._h = h; this._c = null; }
     get width() { return this._w; } set width(v) { this._w = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
     get height() { return this._h; } set height(v) { this._h = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
-    getContext() { return this._c || (this._c = dev.ctx(this, this._w, this._h)); }
+    getContext() { return this._c || (this._c = dev.ctx(this, this._w, this._h, this === screen)); }
     getBoundingClientRect() { return { left: 0, top: 0, width: 466, height: 466 }; }
     setPointerCapture() {} releasePointerCapture() {}
   }
@@ -31,15 +31,30 @@
   G.HTMLCanvasElement = Canvas;
   const byId = { screen };
   G.document = target({ hidden: false, body: dummy(), createElement: (t) => (t === 'canvas' ? new Canvas() : dummy()), getElementById: (id) => (byId[id] ||= dummy()), querySelector: () => dummy() });
-  G.Image = class { constructor() { this.width = this.height = 0; } set src(v) { this._s = v; setTimeout(() => this.onerror && this.onerror(new Error('no pictures yet')), 0); } get src() { return this._s; } };
+  G.Image = class { constructor() { this.width = this.height = 0; this._c = null; } set src(v) { this._s = v; setTimeout(() => { this._c = dev.picture(v); if (this._c) this.onload?.(); else this.onerror?.(new Error('no such picture')); }, 0); } get src() { return this._s; } };
+  // big backgrounds take 0.4 MB each: only the last two are kept (pack.py puts these calls into the game's files)
+  const bigs = [];
+  G.__big = (all, key, c) => { bigs.push([all, key]); while (bigs.length > 2) { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; } return c; };
+  const small = new Map();  // the Scenes menu: little copies
+  G.__small = (i, make) => { let c = small.get(i); if (!c) { c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
+  // the sprite reader's slow loops, done by the firmware (pack.py puts these calls into sprites.js)
+  G.__frame = (idx, off, w, h, pal, sil) => {
+    const c = new Canvas(w, h), k = sil ? 'psil' : 'pcol'; pal[k] ||= dev.palette(Uint16Array.from(pal, ([r, q, b]) => ((r & 0xF8) << 8) | ((q & 0xFC) << 3) | (b >> 3)), !!sil);
+    c._c = dev.frame(idx, off, w, h, pal[k]); c.bytes = idx; return c;  // bytes: kept as long as the frame is
+  };
   G.Blob = class { constructor(p) { this.parts = p; } };
   G.createImageBitmap = () => Promise.reject(new Error('no pictures yet'));
 
   // ---- files
   G.fetch = (url) => { const b = dev.read(String(url)); return Promise.resolve({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) }); };
 
+  // ---- sound: none yet. Everything can be called and gives something that can be called
+  const mute = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : mute()), apply: () => mute(), construct: () => mute(), set: () => true });
+  G.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = mute(); return new Proxy(this, { get: (t, k) => (k in t ? t[k] : mute()), set: () => true }); } };
+
   // ---- time
-  let id = 0, frames = []; const timers = new Map();
+  Date.prototype.toLocaleTimeString = function () { const h = this.getHours(), m = this.getMinutes(); return `${String(h % 12 || 12).padStart(2, '0')}:${m < 10 ? '0' : ''}${m} ${h < 12 ? 'AM' : 'PM'}`; };
+  let id = 0, bad = 0, frames = []; const timers = new Map();
   G.setTimeout = (f, ms = 0) => { timers.set(++id, { f, at: dev.ms() + ms }); return id; };
   G.setInterval = (f, ms) => { timers.set(++id, { f, at: dev.ms() + ms, every: Math.max(1, ms) }); return id; };
   G.clearTimeout = G.clearInterval = (i) => { timers.delete(i); };
@@ -48,7 +63,7 @@
     const now = dev.ms();
     if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); t.f(); }
     const f = frames; frames = [];
-    for (const x of f) x(now);
+    for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game
   };
   G.__touch = (k, x, y) => screen.dispatch(k, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: k === 'pointerup' ? 0 : 1, preventDefault() {}, stopPropagation() {} });
 }

@@ -1,141 +1,125 @@
-// TamaPoke web game on the Waveshare ESP32-S3-Touch-AMOLED-1.75C: SPEED TEST 1.
-// Runs the real game code (app/js) in QuickJS; drawing calls are counted, not painted.
+// The TamaPoke web game on the Waveshare ESP32-S3-Touch-AMOLED-1.75C. The game itself is app/js, unchanged;
+// gamejs.h runs it and raster.h paints it. Here: screen, touch, files, clock, save, and what happens when it goes wrong.
 #include <Arduino.h>
 #include <LittleFS.h>
-#include <esp_heap_caps.h>
-#include <esp_timer.h>
-#include <esp_random.h>
-#include <sys/time.h>
-#include <map>
-#include <string>
-extern "C" {
-#include "engine/quickjs.h"
-}
+#include <Wire.h>
 #include <Arduino_GFX_Library.h>
-#include "pack.h"   // the game's files, inside the program: made by build.sh
+#include "TouchDrvCSTXXX.hpp"
+#include <esp_heap_caps.h>
+#include <esp_random.h>
+#include <esp_timer.h>
+#include <miniz.h>
+#include <sys/time.h>
+#define BIG_ALLOC(n) heap_caps_malloc((n), MALLOC_CAP_SPIRAM)
+#define BIG_FREE(p) heap_caps_free(p)
+#define HOT(n) __attribute__((section(".iram1.ras_" #n)))
+#include "gamejs.h"
+#include "buildtime.h"
 
-// ---- the screen, on before anything else, so the device never looks dead (pins: ../../pin_config.h, 1.75C)
+// ---- the screen (pins: ../../pin_config.h, 1.75C)
+static const int W = 466;
 static Arduino_DataBus *bus = new Arduino_ESP32QSPI(12, 38, 4, 5, 6, 7);
-static Arduino_CO5300 *panel = new Arduino_CO5300(bus, 1, 0, 466, 466, 6, 0, 0, 0);
+static Arduino_CO5300 *panel = new Arduino_CO5300(bus, 1, 0, W, W, 6, 0, 0, 0);
 static int lineY = 150;
-static void title(const char *t, uint16_t col) { panel->fillScreen(0x0000); panel->setTextColor(col); panel->setTextSize(3); panel->setCursor(233 - (int)strlen(t) * 9, 95); panel->print(t); lineY = 150; }
+static void title(const char *t, uint16_t col) { panel->fillScreen(0); panel->setTextColor(col); panel->setTextSize(3); panel->setCursor(233 - (int)strlen(t) * 9, 110); panel->print(t); lineY = 165; }
 static void say(const char *t) { panel->setTextColor(0xFFFF); panel->setTextSize(2); panel->setCursor(233 - (int)strlen(t) * 6, lineY); panel->print(t); lineY += 26; }
+static void stopHere(const char *why) { title("GAME STOPPED", 0xFD20); say("Something went wrong."); say("Hold the power button 4 s,"); say("then turn it on again."); say(""); say(why); Serial.printf("STOPPED %s\n", why); }
 
-static JSRuntime *rt; static JSContext *cx;
-static size_t used = 0, peak = 0;
-static uint32_t nCalls = 0;
+// ---- the other processor sends finished pictures to the screen while the next one is painted
+static uint16_t *showing; static Track tracks[2]; static int cur = 0; static uint8_t rowsOn[W];  // rowsOn: rows that differ from what the screen shows
+static SemaphoreHandle_t go, sent; static uint32_t sendUs = 0;
+static void sender(void *) { for (;;) { xSemaphoreTake(go, portMAX_DELAY); int64_t t = esp_timer_get_time(); for (int y = 0; y < W; ) { if (!rowsOn[y]) { y++; continue; } int e = y; while (e < W && rowsOn[e]) e++; panel->draw16bitRGBBitmap(0, y, showing + y * W, W, e - y); y = e; } sendUs = esp_timer_get_time() - t; xSemaphoreGive(sent); } }
 
-// ---- memory: small things in the fast inner memory while there is room, the rest in PSRAM
-static size_t INNER_KEEP = 60 * 1024; static size_t SMALL = 0;
-static void note(void *p, int sign) { size_t n = heap_caps_get_allocated_size(p); if (sign > 0) { used += n; if (used > peak) peak = used; } else used -= n; }
-static void *mAlloc(void *, size_t n) {
-  void *p = nullptr;
-  if (n <= SMALL && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > INNER_KEEP) p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  if (!p) p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM); if (p) note(p, 1); return p; }
-static void *mCalloc(void *o, size_t c, size_t n) { void *p = mAlloc(o, c * n); if (p) memset(p, 0, c * n); return p; }
-static void mFree(void *, void *p) { if (p) { note(p, -1); heap_caps_free(p); } }
-static void *mRealloc(void *o, void *p, size_t n) { if (!p) return mAlloc(o, n); if (!n) { mFree(o, p); return nullptr; } note(p, -1); void *q = heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); note(q ? q : p, 1); return q; }
-static size_t mSize(const void *p) { return p ? heap_caps_get_allocated_size((void *)p) : 0; }
-static const JSMallocFunctions MF = { mCalloc, mAlloc, mFree, mRealloc, mSize };
-
-static const PackFile *packed(const char *n) { for (int i = 0; i < PACK_N; i++) if (!strcmp(PACK[i].name, n)) return &PACK[i]; return nullptr; }
-static void fail(const char *where) {
-  JSValue e = JS_GetException(cx); const char *s = JS_ToCString(cx, e); JSValue st = JS_GetPropertyStr(cx, e, "stack"); const char *t = JS_ToCString(cx, st);
-  Serial.printf("ERR %s: %s\n%s\n", where, s ? s : "?", t ? t : ""); JS_FreeCString(cx, s); JS_FreeCString(cx, t); JS_FreeValue(cx, st); JS_FreeValue(cx, e);
-}
-static char *normName(JSContext *c, const char *base, const char *name, void *) {
-  if (name[0] == '.' && name[1] == '/') name += 2;
-  std::string s = std::string("js/") + name; return js_strdup(c, s.c_str());
-}
-static JSModuleDef *loadMod(JSContext *c, const char *name, void *) {
-  const PackFile *f = packed(name); if (!f) { JS_ThrowReferenceError(c, "no module %s", name); return nullptr; }
-  JSValue v = JS_Eval(c, (const char *)f->data, f->len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
-  if (JS_IsException(v)) return nullptr;
-  JSModuleDef *m = (JSModuleDef *)JS_VALUE_GET_PTR(v); JS_FreeValue(c, v); return m;
-}
-
-// ---- __dev
-static std::map<std::string, std::string> kept;
-static JSValue dRead(JSContext *c, JSValueConst, int, JSValueConst *a) {
-  const char *n = JS_ToCString(c, a[0]); const PackFile *f = packed(n); JSValue r = JS_NULL;
-  if (f) r = JS_NewArrayBufferCopy(c, f->data, f->len);
-  else { std::string p = std::string("/") + n; if (LittleFS.exists(p.c_str())) { File h = LittleFS.open(p.c_str()); size_t len = h.size(); uint8_t *b = (uint8_t *)heap_caps_malloc(len, MALLOC_CAP_SPIRAM); if (b) { h.read(b, len); r = JS_NewArrayBufferCopy(c, b, len); free(b); } h.close(); } }
-  JS_FreeCString(c, n); return r; }
-static JSValue dMs(JSContext *c, JSValueConst, int, JSValueConst *) { return JS_NewFloat64(c, esp_timer_get_time() / 1000.0); }
-static JSValue dLog(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *s = JS_ToCString(c, a[0]); Serial.printf("LOG %s\n", s); JS_FreeCString(c, s); return JS_UNDEFINED; }
-static JSValue dLoad(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *k = JS_ToCString(c, a[0]); auto i = kept.find(k); JS_FreeCString(c, k); return i == kept.end() ? JS_NULL : JS_NewStringLen(c, i->second.data(), i->second.size()); }
-static JSValue dStore(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *k = JS_ToCString(c, a[0]), *v = JS_ToCString(c, a[1]); kept[k] = v; JS_FreeCString(c, k); JS_FreeCString(c, v); return JS_UNDEFINED; }
-static JSValue dDrop(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *k = JS_ToCString(c, a[0]); kept.erase(k); JS_FreeCString(c, k); return JS_UNDEFINED; }
-
-// ---- the 2D context: takes every call and its numbers, paints nothing
-static JSValue proto;
-static JSValue cNop(JSContext *c, JSValueConst, int n, JSValueConst *a) { nCalls++; double d; for (int i = 0; i < n; i++) if (JS_IsNumber(a[i])) JS_ToFloat64(c, &d, a[i]); return JS_UNDEFINED; }
-static JSValue cMeasure(JSContext *c, JSValueConst, int, JSValueConst *a) { size_t n; const char *s = JS_ToCStringLen(c, &n, a[0]); JS_FreeCString(c, s); JSValue o = JS_NewObject(c); JS_SetPropertyStr(c, o, "width", JS_NewInt32(c, n * 8)); return o; }
-static JSValue cSet(JSContext *c, JSValueConst, JSValueConst v, int) { nCalls++; if (JS_IsString(v)) { const char *s = JS_ToCString(c, v); JS_FreeCString(c, s); } return JS_UNDEFINED; }
-static JSValue cGet(JSContext *c, JSValueConst, int) { return JS_NewInt32(c, 1); }
-static JSValue cImage(JSContext *c, JSValueConst, int, JSValueConst *a) { int32_t w, h; JS_ToInt32(c, &w, a[0]); JS_ToInt32(c, &h, a[1]); JSValue o = JS_NewObject(c), g = JS_GetGlobalObject(c), k = JS_GetPropertyStr(c, g, "Uint8ClampedArray"), n = JS_NewInt32(c, w * h * 4); JS_SetPropertyStr(c, o, "data", JS_CallConstructor(c, k, 1, &n)); JS_FreeValue(c, k); JS_FreeValue(c, g); return o; }
-static JSValue dCtx(JSContext *c, JSValueConst, int, JSValueConst *) { return JS_NewObjectProto(c, proto); }
-static void fn(JSValue o, const char *n, JSCFunction *f, int len) { JS_SetPropertyStr(cx, o, n, JS_NewCFunction(cx, f, n, len)); }
-
-static void jobs() { JSContext *c; int r; while ((r = JS_ExecutePendingJob(rt, &c)) > 0) {} if (r < 0) fail("job"); }
-static std::string call(const char *code) { JSValue v = JS_Eval(cx, code, strlen(code), "<fw>", JS_EVAL_TYPE_GLOBAL); if (JS_IsException(v)) { fail(code); return ""; } const char *s = JS_ToCString(cx, v); std::string r = s ? s : ""; JS_FreeCString(cx, s); JS_FreeValue(cx, v); jobs(); return r; }
-static void mem(const char *t) { Serial.printf("MEM %-10s js %u KB (peak %u) | inner free %u KB | psram free %u KB\n", t, used / 1024, peak / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024); }
-static bool module(const char *n) { const PackFile *f = packed(n); int64_t t = esp_timer_get_time(); JSValue v = JS_Eval(cx, (const char *)f->data, f->len, n, JS_EVAL_TYPE_MODULE); if (JS_IsException(v)) { fail(n); return false; } JS_FreeValue(cx, v); jobs(); Serial.printf("LOADED %s in %lld ms\n", n, (esp_timer_get_time() - t) / 1000); return true; }
-
-static void run(size_t small) {
-  SMALL = small; used = peak = 0; kept.clear(); Serial.printf("\n==== small things (<= %u bytes) in the inner memory\n", small);
-  JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.malloc_functions = &MF;
-  op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { esp_fill_random(b, n); return 0; };
-  op.monotonic_clock = [](void *) -> int64_t { return esp_timer_get_time() * 1000; };
-  op.realtime_clock = [](void *) -> int64_t { timeval t; gettimeofday(&t, nullptr); return t.tv_sec * 1000000000LL + t.tv_usec * 1000LL; };
-  rt = JS_NewRuntime3(&op); if (!rt) { Serial.println("ERR no engine"); return; } JS_SetMaxStackSize(rt, 40 * 1024); JS_SetGCThreshold(rt, 1500 * 1024); cx = JS_NewContext(rt);
-  JS_SetModuleLoaderFunc(rt, normName, loadMod, nullptr);
-  proto = JS_NewObject(cx);
-  for (const char *n : { "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "quadraticCurveTo", "bezierCurveTo", "arc", "ellipse", "rect", "roundRect", "fill", "stroke", "clip", "fillRect", "strokeRect", "clearRect", "drawImage", "fillText", "strokeText", "translate", "rotate", "scale", "setTransform", "setLineDash", "putImageData" }) fn(proto, n, cNop, 0);
-  fn(proto, "measureText", cMeasure, 1); fn(proto, "createImageData", cImage, 2);
-  for (const char *n : { "fillStyle", "strokeStyle", "lineWidth", "font", "globalAlpha", "textBaseline", "textAlign", "imageSmoothingEnabled", "lineCap", "lineJoin", "globalCompositeOperation", "lineDashOffset" }) {
-    JSAtom k = JS_NewAtom(cx, n); JS_DefinePropertyGetSet(cx, proto, k, JS_NewCFunction2(cx, (JSCFunction *)(void *)cGet, n, 0, JS_CFUNC_getter_magic, 0), JS_NewCFunction2(cx, (JSCFunction *)(void *)cSet, n, 1, JS_CFUNC_setter_magic, 0), JS_PROP_CONFIGURABLE); JS_FreeAtom(cx, k); }
-  JSValue g = JS_GetGlobalObject(cx), d = JS_NewObject(cx);
-  fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 3);
-  JS_SetPropertyStr(cx, g, "__dev", d);
-  mem("engine");
-  const PackFile *s = packed("shim.js"); JSValue v = JS_Eval(cx, (const char *)s->data, s->len, "shim.js", JS_EVAL_TYPE_GLOBAL); if (JS_IsException(v)) { fail("shim"); return; } JS_FreeValue(cx, v);
-  if (!module("js/main.js") || !module("js/_bench.js")) return;
-  mem("loaded"); call("__tick()"); Serial.println(call("__setup()").c_str());
-  JSValue tick = JS_GetPropertyStr(cx, g, "__tick");
-  for (const char *p : { "world", "pasture", "cafe", "apps", "mart" }) {
-    call((std::string("__go('") + p + "')").c_str());
-    int64_t first = 0, sum = 0, most = 0; uint32_t calls = 0; const int WARM = 25, N = 60;
-    for (int i = 0; i < WARM + N; i++) {
-      nCalls = 0; int64_t t = esp_timer_get_time(); JSValue r = JS_Call(cx, tick, g, 0, nullptr); if (JS_IsException(r)) { fail(p); break; } JS_FreeValue(cx, r); jobs(); t = esp_timer_get_time() - t;
-      if (!i) first = t; if (i >= WARM) { sum += t; calls += nCalls; if (t > most) most = t; } vTaskDelay(1);
-    }
-    { char b[40]; snprintf(b, sizeof b, "%s %.0f ms", p, sum / 1000.0 / N); say(b); }
-    Serial.printf("FRAME %-8s avg %.1f ms  worst %.1f ms  first %.0f ms  drawing calls %u\n", p, sum / 1000.0 / N, most / 1000.0, first / 1000.0, calls / N);
+// ---- files: z.pak on the flash drive, made by ../spritepack.py
+struct ZRow { char name[12]; uint32_t at, z, n; };
+static ZRow *zr = nullptr; static uint32_t zn = 0; static File zf;
+double platMs() { return esp_timer_get_time() / 1000.0; }
+void platLog(const char *s) { Serial.println(s); }
+bool platRead(const char *name, uint8_t **b, size_t *len) {
+  const char *n = strrchr(name, '/'); n = n ? n + 1 : name; int lo = 0, hi = (int)zn - 1;
+  while (lo <= hi) {
+    int m = (lo + hi) / 2, c = strncmp(zr[m].name, n, 12); if (c < 0) { lo = m + 1; continue; } if (c > 0) { hi = m - 1; continue; }
+    uint8_t *z = (uint8_t *)BIG_ALLOC(zr[m].z), *o = (uint8_t *)BIG_ALLOC(zr[m].n + 1); bool good = z && o && zf.seek(zr[m].at) && zf.read(z, zr[m].z) == zr[m].z && tinfl_decompress_mem_to_mem(o, zr[m].n, z, zr[m].z, 0) == zr[m].n;
+    if (z) BIG_FREE(z); if (!good) { if (o) BIG_FREE(o); Serial.printf("ERR file %s\n", n); return false; } *b = o; *len = zr[m].n; return true;
   }
-  mem("after"); JS_FreeValue(cx, tick);
-  // left as it is: the next run starts from a restart (see setup)
+  return false;
 }
-// After a crash: say so on the screen and stay there. Never run the test again by itself.
+// ---- the save: written at most every 20 s (the flash wears), with the clock's time, as there is no clock chip
+static bool unsaved = false; static uint32_t savedAt = 0;
+void platSave(const std::string &) { unsaved = true; }
+static void writeSave() {
+  File f = LittleFS.open("/pokeweb.new", "w"); if (!f) { Serial.println("ERR save"); return; } f.printf("%lld\n", (long long)time(nullptr)); bool good = true;
+  for (auto &k : kept) { f.printf("%s %u\n", k.first.c_str(), k.second.size()); good &= f.write((const uint8_t *)k.second.data(), k.second.size()) == k.second.size(); f.print("\n"); }
+  f.close(); if (good) LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); unsaved = false; savedAt = millis();
+}
+static time_t readSave() {
+  if (!LittleFS.exists("/pokeweb.sav")) return 0; File f = LittleFS.open("/pokeweb.sav"); time_t t = strtoll(f.readStringUntil('\n').c_str(), nullptr, 10);
+  while (f.available()) { String h = f.readStringUntil('\n'); int sp = h.lastIndexOf(' '); if (sp < 1) break; size_t n = h.substring(sp + 1).toInt(); if (n > 400000) break; std::string v(n, 0); if (f.read((uint8_t *)&v[0], n) != n) break; f.read(); kept[h.substring(0, sp).c_str()] = v; }
+  f.close(); return t;
+}
+
+// ---- touch
+static TouchDrvCST92xx touch; static volatile bool touchIrq = false; static bool down = false; static int tx, ty; static uint32_t lastTouch = 0; static bool dim = false;
+static void IRAM_ATTR onTouch() { touchIrq = true; }
+static void bright(bool full) { if (dim == !full) return; dim = !full; xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(full ? 180 : 25); xSemaphoreGive(sent); }
+static void readTouch() {
+  if (!touchIrq && !down) { if (millis() - lastTouch > 120000) bright(false); return; } touchIrq = false;
+  Wire.beginTransmission(0x5A); if (Wire.endTransmission() != 0) return;  // wakes it: without this a read can hang (../../TamaPoke.ino)
+  int16_t x, y; bool on = touch.getPoint(&x, &y, 1) > 0; lastTouch = millis();
+  if (on && dim) { bright(true); }
+  if (on && !down) touchAt("pointerdown", x, y); else if (on && (abs(x - tx) > 1 || abs(y - ty) > 1)) touchAt("pointermove", x, y); else if (!on && down) touchAt("pointerup", tx, ty);
+  if (on) { tx = x; ty = y; } down = on;
+}
+
+// ---- words from the computer, over USB: TIME <seconds, local> | STAT | SHOT | OPS | JS <code> | SAVE
+static uint32_t frames = 0; static int64_t busy = 0, statT = 0, worst = 0;
+static void stat() {
+  int64_t t = esp_timer_get_time(); if (frames) Serial.printf("STAT %.1f frames/s, game+painting %.1f ms (worst %.1f), sending %.1f ms | psram free %u KB, inner %u KB, stack spare %u\n", frames * 1e6 / (t - statT), busy / 1000.0 / frames, worst / 1000.0, sendUs / 1000.0, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, uxTaskGetStackHighWaterMark(nullptr));
+  statT = t; frames = 0; busy = worst = 0;
+}
+static String word_;
+static void listen() {
+  while (Serial.available()) {
+    char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
+    if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
+    else if (w == "STAT") stat(); else if (w == "SAVE") { writeSave(); Serial.println("SAVE ok"); }
+    else if (w == "WIPE") { LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
+    else if (w == "OPS") { opClock = opClock ? nullptr : (int64_t(*)())esp_timer_get_time; if (!opClock && frames) for (int i = 0; i < NOPS; i++) if (opN[i]) Serial.printf("OP %-12s %5.1f a frame %7.2f ms\n", OPS[i], (float)opN[i] / frames, opT[i] / 1000.0 / frames); memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); if (opClock) stat(); }
+    else if (w == "SHOT") { xSemaphoreTake(sent, portMAX_DELAY); Serial.println("SHOT"); const uint8_t *p = (const uint8_t *)showing; size_t n = W * W * 2, at = 0; uint32_t t0 = millis(); while (at < n && millis() - t0 < 10000) { size_t k = Serial.write(p + at, std::min<size_t>(2048, n - at)); at += k; if (!k) delay(1); } Serial.println(); xSemaphoreGive(sent); }
+    else if (w.startsWith("JS ")) { Serial.printf("= %s\n", call(w.c_str() + 3).c_str()); }
+  }
+}
+
+static void *mA(void *, size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); } static void *mC(void *, size_t c, size_t n) { return heap_caps_calloc(c, n, MALLOC_CAP_SPIRAM); } static void mF(void *, void *p) { heap_caps_free(p); } static void *mR(void *, void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); } static size_t mS(const void *p) { return p ? heap_caps_get_allocated_size((void *)p) : 0; }
+static const JSMallocFunctions MF = { mC, mA, mF, mR, mS };
+static void game(void *) {
+  int64_t t0 = esp_timer_get_time(); JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.malloc_functions = &MF;
+  op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { esp_fill_random(b, n); return 0; }; op.monotonic_clock = [](void *) -> int64_t { return esp_timer_get_time() * 1000; };
+  op.realtime_clock = [](void *) -> int64_t { timeval t; gettimeofday(&t, nullptr); return t.tv_sec * 1000000000LL + t.tv_usec * 1000LL; }; op.timezone_offset = [](void *, int64_t) -> int { return 0; };  // the clock holds local time
+  rt = JS_NewRuntime3(&op); if (!rt) { stopHere("no memory"); vTaskDelete(nullptr); } JS_SetMaxStackSize(rt, 44 * 1024); JS_SetGCThreshold(rt, 1500 * 1024);
+  if (!startGame()) { stopHere("could not start"); for (;;) vTaskDelay(1000); }
+  Serial.printf("GAME READY in %lld ms\n", (esp_timer_get_time() - t0) / 1000); statT = esp_timer_get_time(); lastTouch = millis();
+  for (;;) {
+    int64_t t = esp_timer_get_time(); listen(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
+    xSemaphoreTake(sent, portMAX_DELAY); if (!good) { stopHere("too many errors"); for (;;) vTaskDelay(1000); }
+    { const Track &n = tracks[cur], &o = tracks[cur ^ 1]; bool same = n.key && n.tint == o.tint && n.key == o.key && n.clip == o.clip ; memset(rowsOn, 0, W); for (int y = 0; y < W; y++) if (!same || n.lo[y] < n.hi[y] || o.lo[y] < o.hi[y]) rowsOn[y & ~1] = rowsOn[y | 1] = 1; }  // the screen takes rows in pairs
+    std::swap(showing, screenSurf->px); cur ^= 1; screenSurf->track = &tracks[cur]; xSemaphoreGive(go);
+    if (unsaved && millis() - savedAt > 20000 && !down) writeSave(); vTaskDelay(1);
+  }
+}
 static bool crashed() { switch (esp_reset_reason()) { case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: case ESP_RST_BROWNOUT: return true; default: return false; } }
-RTC_NOINIT_ATTR uint32_t pass;  // the second run, after the one restart it asks for itself
-static const uint32_t SECOND = 0x5EC04D02;
-static void task(void *) {
-  Serial.println("BENCH start"); if (!LittleFS.begin(false, "/littlefs", 10, "storage")) Serial.println("no LittleFS");
-  const bool second = esp_reset_reason() == ESP_RST_SW && pass == SECOND; pass = 0;
-  Serial.printf("psram %u KB, inner %u KB\n", ESP.getPsramSize() / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
-  say(second ? "part 2 of 2" : "part 1 of 2"); say("please wait");
-  run(second ? 128 : 0);
-  if (!second) { pass = SECOND; Serial.flush(); delay(300); ESP.restart(); }
-  say("done"); Serial.println("BENCH done"); for (;;) vTaskDelay(1000);
-}
 void setup() {
-  Serial.begin(115200);
-  if (!panel->begin(80000000)) Serial.println("ERR screen");
-  panel->setBrightness(180);
-  if (crashed()) { title("TEST STOPPED", 0xFD20); say("the test crashed"); say("your device is fine"); say("TamaPoke goes back on next"); delay(1500); Serial.printf("CRASHED reason %d, waiting\n", esp_reset_reason()); return; }
-  title("SPEED TEST", 0x07FF); delay(1200);
-  timeval tv = { 1798300800 - 6 * 3600, 0 }; settimeofday(&tv, nullptr);
-  xTaskCreatePinnedToCore(task, "js", 48 * 1024, nullptr, 5, nullptr, 1);
+  Serial.setRxBufferSize(4096); Serial.begin(115200); Serial.setTxTimeoutMs(50); heap_caps_malloc_extmem_enable(48);
+  if (!panel->begin(80000000)) Serial.println("ERR screen"); panel->setBrightness(180);
+  if (crashed()) { char b[24]; snprintf(b, sizeof b, "reason %d", esp_reset_reason()); stopHere(b); return; }  // never run into the same crash again by itself
+  title("TAMAPOKE", 0xFEA0); say("starting...");
+  Wire.begin(15, 14); Wire.setClock(400000); Wire.setTimeOut(50); Wire.setTimeout(20); touch.setPins(2, 11); bool t = false; for (int i = 0; i < 3 && !t; i++) { t = touch.begin(Wire, 0x5A, 15, 14); if (!t) delay(150); }
+  if (!t) Serial.println("ERR touch"); touch.reset(); touch.setMaxCoordinates(W, W); touch.setMirrorXY(true, true); pinMode(11, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(11), onTouch, FALLING);
+  if (!LittleFS.begin(false, "/littlefs", 10, "storage")) { stopHere("no files"); return; }
+  zf = LittleFS.open("/z.pak"); char h[8]; if (!zf || zf.read((uint8_t *)h, 8) != 8 || memcmp(h, "ZPK1", 4)) { stopHere("no pictures"); return; } memcpy(&zn, h + 4, 4); zr = (ZRow *)BIG_ALLOC(zn * sizeof(ZRow)); zf.read((uint8_t *)zr, zn * sizeof(ZRow));
+  time_t was = readSave(); timeval tv = { std::max<time_t>(was, BUILD_TIME), 0 }; settimeofday(&tv, nullptr);
+  screenSurf = std::make_shared<Surf>(); bool ok = screenSurf->make(W, W, false); screenSurf->track = &tracks[0]; showing = (uint16_t *)heap_caps_calloc(W * W, 2, MALLOC_CAP_SPIRAM); if (!ok || !showing) { stopHere("no memory"); return; }
+  go = xSemaphoreCreateBinary(); sent = xSemaphoreCreateBinary(); xSemaphoreGive(sent);
+  xTaskCreatePinnedToCore(sender, "send", 6 * 1024, nullptr, 6, nullptr, 0); xTaskCreatePinnedToCore(game, "game", 64 * 1024, nullptr, 5, nullptr, 1);
 }
 void loop() { vTaskDelay(1000); }

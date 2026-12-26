@@ -1,2 +1,3 @@
 PokeDevice/engine/
 PokeDevice/pack.*
+PokeDevice/buildtime.h

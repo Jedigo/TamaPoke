@@ -1,0 +1,29 @@
+// The device's game on a computer, to look at its pictures: host <mons folder> then commands on stdin:
+//   go <place> | tick <n> | shot <file.ppm> | tap x y | swipe x0 y0 x1 y1 | js <code> | time | compile <folder>
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include "PokeDevice/gamejs.h"
+static double now_ = 1000; static std::string mons;
+double platMs() { return now_; }
+void platLog(const char *s) { std::cout << "LOG " << s << "\n"; }
+bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i(mons + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
+void platSave(const std::string &) {}
+static int64_t us() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static Track tracks[2]; static uint16_t *other; static bool twoBuf = true;  // two pictures in turn, as on the board; 'full' paints without the shortcuts
+static void ticks(int n) { for (int i = 0; i < n; i++) { now_ += 50; if (i || true) { std::swap(screenSurf->px, other); static int k = 0; k ^= 1; screenSurf->track = twoBuf ? &tracks[k] : nullptr; } if (!tick()) exit(1); } }
+int main(int, char **v) {
+  mons = v[1]; screenSurf = std::make_shared<Surf>(); screenSurf->make(466, 466, false); other = (uint16_t *)calloc(466 * 466, 2); twoBuf = !getenv("PLAIN"); JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { memset(b, 7, n); return 0; }; op.realtime_clock = [](void *) -> int64_t { return 1798282800LL * 1000000000 + (int64_t)(now_ * 1e6); }; rt = JS_NewRuntime3(&op); JS_SetMaxStackSize(rt, 0);
+  if (!startGame()) return 1; std::string l;
+  while (std::getline(std::cin, l)) {
+    std::istringstream s(l); std::string c, a; s >> c;
+    if (c == "go") { s >> a; std::cout << call(("__go('" + a + "')").c_str()) << "\n"; } else if (c == "tick") { int n; s >> n; ticks(n); }
+    else if (c == "js") { std::getline(s, a); std::cout << call(a.c_str()) << "\n"; }
+    else if (c == "tap") { int x, y; s >> x >> y; touchAt("pointerdown", x, y); ticks(1); touchAt("pointerup", x, y); ticks(1); }
+    else if (c == "swipe") { int x, y, X, Y; s >> x >> y >> X >> Y; touchAt("pointerdown", x, y); for (int i = 1; i <= 4; i++) { ticks(1); touchAt("pointermove", x + (X - x) * i / 4, y + (Y - y) * i / 4); } touchAt("pointerup", X, Y); ticks(1); }
+    else if (c == "shot") { s >> a; std::ofstream o(a, std::ios::binary); o << "P6 466 466 255\n"; for (int i = 0; i < 466 * 466; i++) { uint16_t p = screenSurf->px[i]; char q[3] = { (char)((p >> 11) * 255 / 31), (char)(((p >> 5) & 63) * 255 / 63), (char)((p & 31) * 255 / 31) }; o.write(q, 3); } }
+    else if (c == "time") { opClock = us; memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); int64_t t = us(); ticks(100); t = us() - t; printf("100 frames: %.1f us each;", t / 1e5); for (int i = 0; i < NOPS; i++) if (opN[i]) printf(" %s %u=%.0fus", OPS[i], opN[i] / 100, opT[i] / 1e5); puts(""); fflush(stdout); opClock = nullptr; }
+    else if (c == "compile") { s >> a; for (int i = 0; i < PACK_N; i++) { std::string n = PACK[i].name; if (n.rfind("js/", 0) || n.back() != 's') continue; JSValue m = JS_Eval(cx, (const char *)PACK[i].data, PACK[i].len, n.c_str(), JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY); size_t z; uint8_t *b = JS_WriteObject(cx, &z, m, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_STRIP_SOURCE); std::ofstream(a + "/" + n.substr(3) + "c", std::ios::binary).write((char *)b, z); js_free(cx, b); } }
+  }
+}
