@@ -22,7 +22,7 @@ export function pickSheet(px, i, loaded) {
 // (x, y): its middle; d: how big (the longer side). True if it was drawn
 export function art(name, x, y, d, turn = 0) {
   const i = at.get(name); if (i === undefined || !sheets.size) return false;
-  const D = d * MARGIN, k = pickSheet((D * g.canvas.width) / W, i, sheets); if (!k) return false;
+  const D = d * MARGIN, k = pickSheet((D * (g.canvas?.width || W)) / W, i, sheets); if (!k) return false;
   const smooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
   if (turn) { g.save(); g.translate(x, y); g.rotate(turn); x = y = 0; }
   g.drawImage(sheets.get(k), (i % COLS) * k, Math.floor(i / COLS) * k, k, k, x - D / 2, y - D / 2, D, D);

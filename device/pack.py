@@ -34,6 +34,7 @@ blob = b''; rows = []
 todo = [(n, patch(n, open(p, 'rb').read())) for n, p in files]
 if bc: todo = [(n + 'c', open(bc + '/' + n[3:] + 'c', 'rb').read()) if n.startswith('js/') else (n, b) for n, b in todo]
 todo += [(f'gear/{k}/{f}', picture(f'{app}gear/{k}/{f}')) for k in (2, 3) for f in sorted(os.listdir(f'{app}gear/{k}')) if f.endswith('.png')]
+todo += [(f'icons/{k}.png', picture(f'{app}icons/{k}.png')) for k in (32, 64)]  # the bigger ones are for phones
 for name, b in todo:
     rows.append((name, len(blob), len(b))); blob += b + b'\0' * (4 - len(b) % 4)
 new = lambda p, b: None if os.path.exists(p) and open(p, 'rb').read() == b else open(p, 'wb').write(b)
