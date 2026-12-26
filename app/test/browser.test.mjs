@@ -650,6 +650,7 @@ test('studio: assign for all and for one, missing ones, reload, export, import, 
   await seed(v3()); await open(); await okNews(); await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);
   const saves = () => ev(`JSON.stringify(Object.keys(localStorage).filter((k)=>!k.startsWith('studio:')).sort().map((k)=>[k,localStorage[k]]))`), before = await saves();
   assert.ok(before.includes('tp.save7'));
+  await ev(`localStorage['studio:review']='{"150:fight.charged:Shoot":"set"}'`);  // Mewtwo's was put in before
   await studio(); await pickMon(25); await pressIn('#acts', 'Celebration'); await pressIn('#anims', 'Pose');
   await ev(`document.getElementById('addall').click()`); await pressIn('#anims', 'Shock'); await ev(`document.getElementById('addown').click()`);
   const cfg = () => ev(`JSON.parse(localStorage['studio:draft'])`);
@@ -679,7 +680,7 @@ test('studio: choosing an activity or a species shows what is set for it', opt, 
   const at = () => ev(`[__studioPage.S.anim,__studioPage.S.level,document.getElementById('nowset').textContent]`), use = async (act, anim, id) => { await pressIn('#acts', act); await pressIn('#anims', anim); await ev(`document.getElementById('${id}').click()`); };
   await pressIn('#anims', 'Swing'); await pressIn('#acts', 'Punching bag'); let q = await at(); assert.equal(q[0], 'Attack'); assert.match(q[2], /set to:Attack.*automatic/);
   await pressIn('#anims', 'Swing'); assert.match((await at())[2], /set to:Attack.*watching Swing, which is not set/);
-  await use('Punching bag', 'Double', 'addall'); await use('Punching bag', 'Swing', 'addown'); await use('Celebration', 'Pose', 'addall'); await use('Celebration', 'Rotate', 'addall');
+  await use('Punching bag', 'Double', 'addall'); await use('Punching bag', 'Swing', 'addown'); await use('Celebration', 'Pose', 'addall'); await ev(`__studioPage.draft.add('global',0,'celebrate',{anim:'Rotate'})`);
   await pressIn('#acts', 'Sleeping'); assert.equal((await at())[0], 'Sleep');
   await pressIn('#acts', 'Punching bag'); q = await at(); assert.deepEqual(q.slice(0, 2), ['Swing', 'species']); assert.match(q[2], /set to:Swingyour choice for Pikachu/);
   await pressIn('#editor', 'All species'); assert.equal((await at())[0], 'Double');
@@ -744,7 +745,7 @@ test('studio on a phone: each list is one closed row that opens, searches and cl
 
 test('studio: suggestions are used only once kept, never over a choice made by hand', opt, async () => {
   await studio(); await ev(`localStorage.clear()`); await studio();
-  const n = () => ev(`__studioPage.draft.open(__studioPage.offers).length`), cfg = () => ev(`__studioPage.draft.cfg`), tap1 = (id) => ev(`document.getElementById('${id}').click()`), at = () => ev(`__studioPage.R.at&&[__studioPage.R.at.dex,__studioPage.R.at.ids[0]]`), ready = (d) => until(`__studioPage.R.at?.dex===${d}&&__studioPage.S.set?.dex===${d}&&!!document.getElementById('ryes')`);
+  const n = () => ev(`__studioPage.draft.open(__studioPage.offers).length`), cfg = () => ev(`(()=>{const c=JSON.parse(JSON.stringify(__studioPage.draft.cfg));delete c.species[150]?.['fight.charged'];if(c.species[150]&&!Object.keys(c.species[150]).length)delete c.species[150];return c})()`), tap1 = (id) => ev(`document.getElementById('${id}').click()`), at = () => ev(`__studioPage.R.at&&[__studioPage.R.at.dex,__studioPage.R.at.ids[0]]`), ready = (d) => until(`__studioPage.R.at?.dex===${d}&&__studioPage.S.set?.dex===${d}&&!!document.getElementById('ryes')`);
   const all = await n(); assert.ok(all >= 170); assert.deepEqual((await cfg()).species, {}, 'nothing by itself');
   await ev(`__studioPage.draft.add('species',8,'idle',{anim:'Walk'});__studioPage.draft.add('species',8,'look',{anim:'Walk'})`); assert.equal(await n(), all - 1, 'Wartortle has its own now');
   await tap1('startreview'); await ready(9); const drawn = () => ev(`(()=>{const c=document.getElementById('stage');return c.getContext('2d').getImageData(180,180,110,110).data.reduce((a,b)=>a+b,0)})()`);
@@ -757,15 +758,25 @@ test('studio: suggestions are used only once kept, never over a choice made by h
   // as in the game: who shoots stays where it is, who strikes runs in
   const moved = (dex) => ev(`(async()=>{const {SceneView}=await import('./js/studioscene.js'),{NativeSet}=await import('./js/native.js'),set=await NativeSet.fetch(${dex}),cfg=__studioPage.draft.cfg,g=document.createElement('canvas').getContext('2d'),v=new SceneView();await set.load('Attack');await set.load('Charge');await set.load('Idle');let far=0;const was=v.sprite;v.sprite=function(...a){far=Math.max(far,Math.abs(a[8]?.move?.[0]||0));return was.apply(this,a)};for(let i=0;i<20;i++){v.setup({dex:${dex},shiny:false,set,cfg,id:'fight.charged',yard:true,spot:0,dir:0,moves:true});v.draw(g,60)}return far})()`);
   assert.ok(await moved(25) < 10, 'Thunderbolt'); assert.ok(await moved(107) > 60, 'Dynamic Punch');
-  await tap1('rall'); assert.equal((await cfg()).species[25], undefined, 'asks first'); await tap1('rall'); await sleep(200); const d = await cfg(); assert.equal(Object.values(d.species).filter((t) => t['fight.charged']).length, 137); assert.ok(!JSON.stringify(d).includes('Swing')); assert.equal(d.species[25]['fight.charged'].anims[0].anim, 'Shock'); assert.equal(d.species[8].idle.anims[0].anim, 'Walk');
+  await tap1('rall'); assert.equal((await cfg()).species[25], undefined, 'asks first'); await tap1('rall'); await sleep(200); const d = await cfg(); assert.equal(Object.values(d.species).filter((t) => t['fight.charged']).length, 136); assert.ok(!JSON.stringify(d).includes('Swing')); assert.equal(d.species[25]['fight.charged'].anims[0].anim, 'Shock'); assert.equal(d.species[8].idle.anims[0].anim, 'Walk');
   await ev('__studioPage.draft.undo()'); assert.equal((await cfg()).species[25], undefined, 'one undo'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });
 
 test('studio: offers taken back (Swing) go away once where kept as offered; a choice made by hand stays', opt, async () => {
   await studio(); await ev(`localStorage.clear()`); await studio();
   await ev(`(async()=>{localStorage.removeItem('studio:review');const o=await (await fetch('suggest.json')).json(),d=__studioPage.draft;for(const s of o.withdrawn)if(s.dex!==95)d.add('species',s.dex,'fight.charged',s.entry);d.add('species',95,'fight.charged',{anim:'Swing',speed:1});d.add('species',25,'fight.charged',{anim:'Shock'});localStorage['studio:review']=JSON.stringify({'32:fight.charged':'no','1:fight.charged':'no'})})()`);
-  await studio(); const c = await ev(`__studioPage.draft.cfg.species`); assert.deepEqual(Object.keys(c), ['25', '95']); assert.match(await ev(`document.getElementById('status').textContent`), /36 Swing choices taken out/);
+  await studio(); const c = await ev(`__studioPage.draft.cfg.species`); assert.deepEqual(Object.keys(c), ['25', '95', '150']); assert.match(await ev(`document.getElementById('status').textContent`), /36 Swing choices taken out/);
   const open = await ev(`__studioPage.draft.open(__studioPage.offers).filter((s)=>s.ids[0]==='fight.charged').map((s)=>s.dex)`); assert.ok(open.includes(32), 'its new one is offered'); assert.ok(!open.includes(1)); assert.ok(!open.includes(95)); assert.ok(!open.includes(133));
   await ev(`__studioPage.draft.add('species',133,'fight.charged',{anim:'Swing',speed:0.5})`); await studio(); assert.equal(await ev(`__studioPage.draft.cfg.species[133]['fight.charged'].anims[0].anim`), 'Swing', 'only once');
   await ev(`localStorage['studio:draft']='broken'`); await studio(); assert.match(await ev(`document.getElementById('status').textContent`), /could not be read/, 'a problem is said, not hidden'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
+});
+
+test('studio: "Use" replaces what was set; a second one only when asked; Mewtwo got its Shoot once', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await ev(`localStorage['studio:draft']=JSON.stringify({format:'tamapoke-anims',version:1,global:{},species:{150:{'fight.charged':{anims:[{anim:'SpAttack',speed:0.7},{anim:'Shoot'}],pick:'random'}}}})`); await studio();
+  const mine = () => ev(`(__studioPage.draft.cfg.species[150]?.['fight.charged']?.anims||[]).map((e)=>[e.anim,e.speed])`), click = (id) => ev(`document.getElementById('${id}').click()`);
+  assert.deepEqual(await mine(), [['Shoot', 0.7]]); assert.match(await ev(`document.getElementById('status').textContent`), /Mewtwo: Shoot is set for Charged attack/);
+  await pickMon(150); await until(`__studioPage.S.set?.dex===150`); await pressIn('#acts', 'Charged attack'); assert.equal(await ev('__studioPage.S.anim'), 'Shoot');
+  await pressIn('#anims', 'Punch'); assert.equal(await ev(`document.getElementById('addown').textContent`), 'Use Punch for Mewtwo'); await click('addown'); assert.deepEqual(await mine(), [['Punch', 0.7]]); assert.equal(await ev(`!!document.getElementById('addown')`), false);
+  await pressIn('#anims', 'Shoot'); await click('addmore'); assert.deepEqual((await mine()).map((e) => e[0]), ['Punch', 'Shoot']);
+  await studio(); assert.equal((await mine()).length, 2, 'only once'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });

@@ -80,6 +80,15 @@ export class Draft {
     try { this.store.setItem(REVIEW, JSON.stringify(a)); } catch { this.problem = 'This browser could not save that'; }
     return n;
   }
+  // what the player asked to have set for them: put in once, whatever was there. Returns those it set.
+  asked(list) {
+    const a = this.answers, todo = list.filter((s) => !a[`${keyOf(s)}:${s.entry.anim}`]);
+    if (!todo.length) return [];
+    this.change((c) => { for (const s of todo) for (const id of s.ids) { const t = (c.species[s.dex] ||= {}); t[id] = { ...t[id], anims: [newEntry(s.entry)], pick: 'random' }; } });
+    for (const s of todo) a[`${keyOf(s)}:${s.entry.anim}`] = 'set';
+    try { this.store.setItem(REVIEW, JSON.stringify(a)); } catch { this.problem = 'This browser could not save that'; }
+    return todo;
+  }
   // the configuration as it would be with this one, to look at
   withThis(s) { const c = copy(this.cfg); for (const id of s.ids) (c.species[s.dex] ||= {})[id] = { anims: [newEntry(s.entry)], pick: 'random' }; return cleanConfig(c); }
 

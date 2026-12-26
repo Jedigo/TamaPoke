@@ -174,6 +174,9 @@ function nowSet() {  // the line that says what is set, whatever is being watche
   box.append(el('div', { className: 'row' }, el('b', { textContent: `${nameOf(S.id)} is set to:` }), c.names.map((n) => press(btn(n, () => { Object.assign(S, { anim: n, t: 0, play: true, range: false, entry: Math.max(0, list().findIndex((e) => e.anim === n)) }); drawAll(); }), n === S.anim)), tag(BY[c.level](c), c.level === 'auto' ? 'raw' : c.level === 'idle' ? 'bad' : 'game')));
   const notes = [c.names.length > 1 && (c.pick === 'first' ? 'Always the first.' : c.level === 'auto' ? 'It changes between these.' : 'One of these by chance, each time.'), gone.length && `${title(S.dex)} does not have ${gone.join(', ')}.`, !seen && `You are watching ${S.anim}, which is not set for this.`].filter(Boolean);
   if (notes.length) box.append(el('p', { className: `note${seen ? '' : ' other'}`, textContent: notes.join(' ') }));
+  const in_ = (level) => list(level).some((e) => e.anim === S.anim);
+  box.append(el('div', { className: 'row use' }, !in_('species') && btn(`Use ${S.anim} for ${title(S.dex)}`, () => addShown('species'), { id: 'addown', className: seen ? '' : 'yes' }), !in_('global') && btn('For all Pokemon', () => addShown('global'), { id: 'addall' }),
+    !seen && list('species').length > 0 && btn('Add as a second', () => addShown('species', true), { id: 'addmore' })));
   return box;
 }
 function drawMiddle() {
@@ -212,18 +215,17 @@ function drawMiddle() {
     const ms = LASTS[S.id];
     info.textContent = `${act.name}: ${act.where ? `${act.where}. ` : ''}${ms ? `The game shows it for about ${(ms / 1000).toFixed(1)} s; a longer animation is cut there.` : act.gear ? 'It goes on for the whole session.' : 'It goes on for as long as it lasts.'} Choosing here never changes that time.`;
   }
-  const add = S.set && el('div', { className: 'row use' }, el('span', { className: 'note', textContent: `Use ${S.anim} for ${act.name}:` }),
-    btn('All species', () => addShown('global'), { id: 'addall' }), btn(`Only ${title(S.dex)}`, () => addShown('species'), { id: 'addown' }));
   const box = $('stagebox') || el('div', { id: 'stagebox' }, stage);
-  $('middle').replaceChildren(reviewButton() || '', nowSet(), top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
+  $('middle').replaceChildren(reviewButton() || '', nowSet(), top, box, el('div', { id: 'what' }), controls, dirs, more, stripBox, info);
   words = '';
 }
-function addShown(level) {
-  if (list(level).some((e) => e.anim === S.anim) && level === S.level) { say(`${S.anim} is already there`); return; }
-  // as it was just watched: its speed. Things that go on for long go on looping.
-  draft.add(level, S.dex, S.id, { anim: S.anim, speed: S.speed, loop: !LASTS[S.id] && !['gear.bag', 'gear.dummy'].includes(S.id) });
+// what is being watched becomes the one for this activity, instead of what was there; more: next to it, by chance
+function addShown(level, more = false) {
+  const was = list(level), e = newEntry({ anim: S.anim, speed: S.speed === 1 && was.length ? was[0].speed : S.speed, loop: !LASTS[S.id] && !['gear.bag', 'gear.dummy'].includes(S.id) });
+  draft.edit(level, S.dex, S.id, (a) => { a.anims = more ? [...a.anims, e] : [e]; });
   S.level = level; S.entry = list().length - 1;
-  say(`${S.anim} added to ${nameOf(S.id)} for ${level === 'global' ? 'all species' : title(S.dex)}`);
+  const own = level === 'global' && draft.get('species', S.dex, S.id)?.anims.length;
+  say(`${nameOf(S.id)}: ${S.anim} ${more ? 'too, by chance' : 'is set'} for ${level === 'global' ? 'all Pokemon' : title(S.dex)}${own ? `. ${title(S.dex)} keeps its own` : ''}`);
   changed();
 }
 
@@ -258,7 +260,7 @@ function editor(act) {
     act.like && el('p', { className: 'note', textContent: `Not set: it does the same as ${nameOf(act.like)}.` }),
     el('div', { className: 'row' }, press(btn('All species', () => { showSet('global'); drawAll(); }), !own), press(btn(`Only ${title(S.dex)}`, () => { showSet('species'); drawAll(); }), own), draft.modified(S.level, S.dex, S.id) && tag('changed', 'mod')),
     miss.length > 0 && el('p', { className: 'note bad', id: 'missing', textContent: `${title(S.dex)} does not have ${[...new Set(miss.map((m) => m.anim))].join(', ')}. It shows ${r.level === 'idle' ? 'its Idle' : r.entries.map((e) => e.anim).join(' / ')} instead${r.level === 'idle' ? '; you can write down a fallback, or give it its own' : ''}.` }));
-  if (!entries.length) box.append(el('p', { className: 'note', textContent: `Nothing assigned for ${who}. Choose an animation in the list, watch it, then press "Use".` }));
+  if (!entries.length) box.append(el('p', { className: 'note', textContent: `Nothing assigned for ${who}. Choose an animation in the list, watch it, then press "Use" above it.` }));
   box.append(...entries.map((e, i) => {
     const n = support(e.anim);
     return el('div', { className: 'row', style: 'margin-top:6px' }, press(btn(`${e.anim}${has(e.anim) ? '' : ' (not in this species)'}`, () => { S.entry = i; if (has(e.anim)) show(e.anim); else drawAll(); }, { className: 'grow' }), i === S.entry), !own && el('small', { className: 'note', textContent: `${n} of 151` }), btn('Remove', () => { draft.remove(S.level, S.dex, S.id, i); changed(); }));
@@ -333,7 +335,7 @@ function reviewBox() {
   const all = btn(`Keep all ${left.length} new`, () => { if (!all.dataset.armed) { all.dataset.armed = 1; all.textContent = 'Press again to confirm'; setTimeout(() => { delete all.dataset.armed; all.textContent = `Keep all ${left.length} new`; }, 3000); return; } draft.keep(left); R.past = []; say(`${left.length} kept. Undo in Save / export takes them all back.`); changed(); review(); }, { id: 'rall' });
   return [box, el('div', { id: 'answers' },
     el('div', { className: 'row two' }, btn('Keep old', () => { draft.answer(s, true); done(null); }, { id: 'rno' }), btn('Keep new', () => { const ids = draft.free(s); draft.keep([s]); done(ids); }, { id: 'ryes', className: 'yes' })),
-    el('div', { className: 'row two' }, btn('Change it myself', () => { S.id = s.ids[0]; leaveReview(); }, { id: 'rchange' }), btn('Later', () => { R.later.delete(s); R.later.add(s); review(); }, { id: 'rlater', disabled: left.length < 2 })),
+    el('div', { className: 'row two' }, btn('Change it myself', () => { S.id = s.ids[0]; leaveReview(); if ($('pickers').getClientRects().length) openSheet('anims'); }, { id: 'rchange' }), btn('Later', () => { R.later.delete(s); R.later.add(s); review(); }, { id: 'rlater', disabled: left.length < 2 })),
     el('div', { className: 'row two' }, back, all))];
 }
 const reviewButton = () => { const n = draft.open(offers).length; return n > 0 && S.tab !== 'review' && btn(`Look through ${n} suggestions`, () => review(), { id: 'startreview', className: 'yes' }); };
@@ -400,9 +402,9 @@ async function start() {
   let published = emptyConfig(), note = '';
   try { published = await json('anims.json'); draft = new Draft(localStorage, published); } catch (e) { draft = new Draft(localStorage); note = `The published configuration could not be read (${e.message})`; }
   try { index = await json('mons/native.json'); } catch { note = 'The list of all species could not be read'; }
-  try { const o = await json('suggest.json'); offers = o.items.filter((s) => index[s.dex]?.[s.entry.anim] && s.ids.every(activity)); const n = draft.withdraw(o.withdrawn || []); if (n) note = `${n} Swing choice${n > 1 ? 's' : ''} taken out, as you asked. What fits better is in the suggestions.`; } catch { /* none to offer */ }
+  try { const o = await json('suggest.json'); offers = o.items.filter((s) => index[s.dex]?.[s.entry.anim] && s.ids.every(activity)); const done = draft.asked(o.asked || []); if (done.length) note = `${done.map((s) => `${title(s.dex)}: ${s.entry.anim} is set for ${nameOf(s.ids[0])}`).join('. ')}, as you asked.`; const n = draft.withdraw(o.withdrawn || []); if (n) note = `${n} Swing choice${n > 1 ? 's' : ''} taken out, as you asked. What fits better is in the suggestions.`; } catch { /* none to offer */ }
   try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); if (S.tab === 'review') S.tab = 'play'; } catch { /* starts at Pikachu */ }
-  say(note || draft.problem || (draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.'), !!(draft.problem || (note && !/^\d/.test(note))));
+  say(note || draft.problem || (draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.'), !!(draft.problem || (note && !/as you asked/.test(note))));
   requestAnimationFrame(tick);
   window.__studioPage = { S, R, draft, offers, review, scene, choose, now };
   try { navigator.storage?.persist?.(); } catch { /* the browser may tidy up some day: there is the backup */ }
