@@ -41,7 +41,9 @@ export function heading8(dx, dy, last) {
 // walk straight to t; true when there
 export function walk(a, t, speed, dt) {
   const d = dist(a, t), step = (speed * dt) / 1000;
-  if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; return true; }
+  // still walking the moment it is there: the poses are cleared every frame, so without one it would
+  // stand still for a single frame at every corner of its way
+  if (d <= Math.max(2, step)) { a.x = t.x; a.y = t.y; a.pose ||= { act: a.way }; return true; }
   a.way = heading(t.x - a.x, t.y - a.y, a.way); a.way8 = heading8(t.x - a.x, t.y - a.y, a.way8);
   a.pose = { act: a.way };
   a.x += ((t.x - a.x) / d) * step; a.y += ((t.y - a.y) / d) * step;

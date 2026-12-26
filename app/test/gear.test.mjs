@@ -391,7 +391,9 @@ test('obstacle course: two jumps up and two back each lap, the bar in the middle
     const life = new GearLife('home', seq(0.5)), a = { x: it.spots[0].x, y: 300, way: 'right', way8: 'right', pose: null }, path = life.course(it);
     const t = { id: 'course', slot: 0, spot: 0, path, phase: 'do', t: 0, laps: 0 }, jumps = [], runs = []; let was = -1;
     for (let i = 0; i < 4000 && !t.laps; i++) {
+      a.pose = null;  // as the game does before every frame
       life.step({ uid: 1 }, a, t, it, 10, 0, []);
+      assert.ok(a.pose, 'never a frame without a pose');
       const u = a.pose.jump, kind = u >= 0 ? 'jump' : 'walk', r = runs.at(-1);
       if (r && r[0] === kind && r[1] === a.way8 && !(u >= 0 && u < was)) r[2] += 10; else runs.push([kind, a.way8, 10]);
       if (u >= 0 && (was < 0 || u < was - 0.5)) { jumps.push([]); was = -1; }
