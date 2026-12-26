@@ -1,6 +1,7 @@
 // Pixel art for the equipment, the feeder and the money icon (DESIGN.md §10). The equipment and
-// the feeder are drawn sprites (app/gear/*.png, made by tools/gear_sprites.py) with their own
-// shadow on the ground. The money icon, and a stand-in for each sprite that can't be loaded,
+// the feeder are drawn sprites (app/gear/<k>/*.png, made by tools/gear_sprites.py) with their own
+// shadow on the ground, in several sizes: the one that fits the screen is drawn, smoothed (nothing
+// else is), so its detail stays. The money icon, and a stand-in for each sprite that can't be loaded,
 // are drawn in code as follows.
 //
 // Each object is drawn pixel by pixel on a small grid (artGrid, pure: tests read it), gets a
@@ -144,18 +145,27 @@ const SPRITES = {
   feeder: { size: [28, 23], at: [14, 21] },
 };
 export const SPRITE_IDS = Object.keys(SPRITES);
-const images = new Map();  // file -> { img, state: 'wait' | 'ok' | 'no' }
-if (typeof Image !== 'undefined') for (const f of [...SPRITE_IDS, 'bag_swing']) {
+// the sizes of the pictures: k real screen px per unit of `size` (pasture and habitat on a small
+// screen, then on a phone's)
+export const SPRITE_SCALES = [2, 3, 5, 8];
+const images = new Map();  // 'k/file' -> { img, state: 'wait' | 'ok' | 'no' }
+if (typeof Image !== 'undefined') for (const k of SPRITE_SCALES) for (const f of [...SPRITE_IDS, 'bag_swing']) {
   const e = { img: new Image(), state: 'wait' };
   e.img.onload = () => { e.state = 'ok'; }; e.img.onerror = () => { e.state = 'no'; };
-  e.img.src = `gear/${f}.png`;
-  images.set(f, e);
+  e.img.src = `gear/${k}/${f}.png`;
+  images.set(`${k}/${f}`, e);
 }
+const stateAt = (id, k) => {
+  const all = (SPRITES[id].swing ? [id, `${id}_swing`] : [id]).map((f) => images.get(`${k}/${f}`));
+  return all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
+};
 // 'ok': draw the sprite, 'wait': not yet, 'no': the stand-in
 export function spriteState(id) {
-  const all = [images.get(id), ...(SPRITES[id]?.swing ? [images.get(`${id}_swing`)] : [])];
-  return all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
+  const all = SPRITES[id] ? SPRITE_SCALES.map((k) => stateAt(id, k)) : [];
+  return all.includes('ok') ? 'ok' : all.includes('wait') ? 'wait' : 'no';
 }
+// which of the loaded sizes to draw at `px` real px per unit: the smallest that is big enough
+export const pickScale = (px, loaded) => loaded.find((k) => k >= px - 0.35) ?? loaded[loaded.length - 1];
 export const artSize = (id) => { if (SPRITES[id] && spriteState(id) !== 'no') return SPRITES[id].size; const G = artGrid(id); return [G.w, G.h]; };
 
 const canvases = new Map();
@@ -178,13 +188,15 @@ export function drawArt(g, id, x, y, s, o = {}) {
   if (o.flip) g.scale(-1, 1);
   if (state === 'ok') {
     const { size: [w, h], at: [ax, ay], swing } = SPRITES[id];
+    const m = g.getTransform(), k = pickScale(s * Math.hypot(m.a, m.b), SPRITE_SCALES.filter((n) => stateAt(id, n) === 'ok'));
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';  // until restore()
     if (o.tilt && !swing) g.rotate(o.tilt);
-    g.drawImage(images.get(id).img, (o.level || 0) * w, 0, w, h, -ax * s, -ay * s, w * s, h * s);
+    g.drawImage(images.get(`${k}/${id}`).img, (o.level || 0) * w * k, 0, w * k, h * k, -ax * s, -ay * s, w * s, h * s);
     if (swing) {  // the bag hangs from its beam: only it moves
       const [px, py] = swing;
       g.translate((px - ax) * s, (py - ay) * s);
       if (o.tilt) g.rotate(o.tilt);
-      g.drawImage(images.get(`${id}_swing`).img, -px * s, -py * s, w * s, h * s);
+      g.drawImage(images.get(`${k}/${id}_swing`).img, -px * s, -py * s, w * s, h * s);
     }
   } else {
     const c = canvasOf(id), w = c.width * s, h = c.height * s;

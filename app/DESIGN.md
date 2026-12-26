@@ -877,9 +877,11 @@ until there is an assignment. Presentation only: rewards, costs, times and chanc
 | Resting Cushion | comfort | energy +15 | 2 | ₽100 |
 | Water Basin | comfort | hygiene +40 | 1 | ₽100 |
 
-Definitions are data in `js/gear.js`. The art is drawn sprites (`gear/*.png`, 2026-12-25), made
-from `tools/gear_src/` by `tools/gear_sprites.py`: 3 screen px per pixel in the habitat, 2 in the
-pasture, like the Pokemon. They have their own ground shadow. The older art drawn in code
+Definitions are data in `js/gear.js`. The art is drawn sprites, V2 since
+2026-12-26 (V1 had been reduced to the Pokemon's pixel size and lost its detail): made from the big
+pictures in `tools/gear_src/` by `tools/gear_sprites.py` into `gear/<k>/*.png`, k = 2, 3, 5 and 8
+screen px per unit. The game draws the size that fits the screen, smoothed (Pokemon stay
+unsmoothed). Size on screen, spots and use are as before. They have their own ground shadow. The older art drawn in code
 (`js/gearart.js`) is the stand-in when an image can't be loaded.
 
 ### 10b. Placing (ITEMS app)
@@ -892,7 +894,7 @@ pasture, like the Pokemon. They have their own ground shadow. The older art draw
   the Pokemon. Mat, cushion and course are walked over and drawn under whoever is on them.
 - A piece is turned around by itself when its other side is easier to walk to, so it can be used
   in every spot of every scene. A Pokemon boxed in by a new piece steps aside.
-- The feeder is a berry bowl in 7 pictures, full to empty: the berries go down with the meals.
+- The feeder is a berry bowl in 7 pictures, full to empty: they go berry by berry with the meals.
 - Tapping a thing (not arranging) suggests it: the companion in the habitat; in the pasture the
   selected Pokemon, else the nearest that may. No confirmation. A refusal shows a face and a
   short factual line (e.g. "Too tired", "Passive training is off").

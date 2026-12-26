@@ -12,7 +12,7 @@ const { Game } = await import('../js/game.js');
 const { migrateV3, migrateV6 } = await import('../js/migrate.js');
 const { addItem, count } = await import('../js/items.js');
 const { trainingTotal } = await import('../js/growth.js');
-const { ART_IDS, SPRITE_IDS, artGrid } = await import('../js/gearart.js');
+const { ART_IDS, SPRITE_IDS, SPRITE_SCALES, pickScale, artGrid } = await import('../js/gearart.js');
 const { gearSlots, SCENES, PASTURE, walkable, clearPath, randomSpot, setSolids } = await import('../js/scenes.js');
 const { route } = await import('../js/yardlife.js');
 const { existsSync, readFileSync } = await import('node:fs');
@@ -134,10 +134,14 @@ test('the punching bag is hit from the side the bag hangs on, also when the piec
 test('every sprite of the equipment and the feeder is there, and kept for offline', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.deepEqual(G.GEAR_IDS.filter((id) => !SPRITE_IDS.includes(id)), []);
-  for (const f of [...SPRITE_IDS, 'bag_swing']) {
-    assert.ok(existsSync(new URL(`../gear/${f}.png`, import.meta.url)), f);
-    assert.ok(sw.includes(`'gear/${f}.png'`), `${f} offline`);
+  for (const k of SPRITE_SCALES) for (const f of [...SPRITE_IDS, 'bag_swing']) {
+    assert.ok(existsSync(new URL(`../gear/${k}/${f}.png`, import.meta.url)), `${k}/${f}`);
+    assert.ok(sw.includes(`'gear/${k}/${f}.png'`), `${k}/${f} offline`);
   }
+});
+test('the size of the pictures that fits the screen is drawn: sharp on a phone too', () => {
+  assert.deepEqual([2, 3, 4.6, 5.1, 7.5, 8.3, 11].map((px) => pickScale(px, SPRITE_SCALES)), [2, 3, 5, 5, 8, 8, 8]);
+  assert.equal(pickScale(7.5, [2, 3]), 3);  // the big ones aren't loaded yet
 });
 test('Game: buying, placing and selling are written at once', () => {
   const g = open();
