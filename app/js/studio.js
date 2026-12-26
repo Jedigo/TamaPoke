@@ -400,9 +400,9 @@ async function start() {
   let published = emptyConfig(), note = '';
   try { published = await json('anims.json'); draft = new Draft(localStorage, published); } catch (e) { draft = new Draft(localStorage); note = `The published configuration could not be read (${e.message})`; }
   try { index = await json('mons/native.json'); } catch { note = 'The list of all species could not be read'; }
-  try { const o = await json('suggest.json'); offers = o.items.filter((s) => index[s.dex]?.[s.entry.anim] && s.ids.every(activity)); } catch { /* none to offer */ }
+  try { const o = await json('suggest.json'); offers = o.items.filter((s) => index[s.dex]?.[s.entry.anim] && s.ids.every(activity)); const n = draft.withdraw(o.withdrawn || []); if (n) note = `${n} Swing choice${n > 1 ? 's' : ''} taken out, as you asked. What fits better is in the suggestions.`; } catch { /* none to offer */ }
   try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); if (S.tab === 'review') S.tab = 'play'; } catch { /* starts at Pikachu */ }
-  say(note || draft.problem || draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.', !!(note || draft.problem));
+  say(note || draft.problem || (draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.'), !!(draft.problem || (note && !/^\d/.test(note))));
   requestAnimationFrame(tick);
   window.__studioPage = { S, R, draft, offers, review, scene, choose, now };
   try { navigator.storage?.persist?.(); } catch { /* the browser may tidy up some day: there is the backup */ }

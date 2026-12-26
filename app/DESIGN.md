@@ -842,7 +842,8 @@ until there is an assignment. Presentation only: rewards, costs, times and chanc
 - **Edited animations:** `tools/custom_anims.py` makes extra ones from original frames: `CalmIdle` for the 36
   whose own Idle stands in the charging pose or does not move (breathing, hovering, or a steady wing beat). Marked "edited", assigned by nobody but the player.
 - **Suggestions (approved by the user 2026-12-25):** `tools/suggest.py` writes `suggest.json`: the calm idles, and
-  for the charged attack of all 151 one of their own animations chosen by the move. The studio offers them one by
+  for the charged attack of 137 one of their own animations chosen by the move (never Swing, a spin the user does
+  not want; the other 14 keep Attack). The studio offers them one by
   one (Keep new / Keep old / Change / Later, or all at once); nothing is used until kept, nor over a hand-made choice.
 - **Making it permanent (for everybody, every device):** Export file, then `node app/tools/apply_anims.mjs anims.json` (checks it,
   writes `app/anims.json`), commit, deploy.

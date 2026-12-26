@@ -69,6 +69,17 @@ export class Draft {
     const todo = list.map((s) => [s, this.free(s)]);
     this.change((c) => { for (const [s, ids] of todo) for (const id of ids) { const t = (c.species[s.dex] ||= {}); t[id] = { ...t[id], anims: [newEntry(s.entry)], pick: 'random' }; } });
   }
+  // offers taken back: removed once where they were kept just as offered (a choice made by hand stays),
+  // and a "keep old" said to one does not count for what is offered instead. Returns how many it removed.
+  withdraw(list) {
+    const a = this.answers, todo = list.filter((s) => !a[`${keyOf(s)}:${s.entry.anim}`]);
+    if (!todo.length) return 0;
+    let n = 0;
+    this.change((c) => { for (const s of todo) for (const id of s.ids) { const t = c.species[s.dex], had = t?.[id]; if (had?.anims.length === 1 && same(had.anims[0], newEntry(s.entry))) { n++; had.anims = []; if (!cleanAssignment(had)) delete t[id]; } } });
+    for (const s of todo) { delete a[keyOf(s)]; a[`${keyOf(s)}:${s.entry.anim}`] = 'gone'; }
+    try { this.store.setItem(REVIEW, JSON.stringify(a)); } catch { this.problem = 'This browser could not save that'; }
+    return n;
+  }
   // the configuration as it would be with this one, to look at
   withThis(s) { const c = copy(this.cfg); for (const id of s.ids) (c.species[s.dex] ||= {})[id] = { anims: [newEntry(s.entry)], pick: 'random' }; return cleanConfig(c); }
 

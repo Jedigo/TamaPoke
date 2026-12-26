@@ -745,7 +745,7 @@ test('studio on a phone: each list is one closed row that opens, searches and cl
 test('studio: suggestions are used only once kept, never over a choice made by hand', opt, async () => {
   await studio(); await ev(`localStorage.clear()`); await studio();
   const n = () => ev(`__studioPage.draft.open(__studioPage.offers).length`), cfg = () => ev(`__studioPage.draft.cfg`), tap1 = (id) => ev(`document.getElementById('${id}').click()`), at = () => ev(`__studioPage.R.at&&[__studioPage.R.at.dex,__studioPage.R.at.ids[0]]`), ready = (d) => until(`__studioPage.R.at?.dex===${d}&&__studioPage.S.set?.dex===${d}&&!!document.getElementById('ryes')`);
-  const all = await n(); assert.ok(all >= 180); assert.deepEqual((await cfg()).species, {}, 'nothing by itself');
+  const all = await n(); assert.ok(all >= 170); assert.deepEqual((await cfg()).species, {}, 'nothing by itself');
   await ev(`__studioPage.draft.add('species',8,'idle',{anim:'Walk'});__studioPage.draft.add('species',8,'look',{anim:'Walk'})`); assert.equal(await n(), all - 1, 'Wartortle has its own now');
   await tap1('startreview'); await ready(9); const drawn = () => ev(`(()=>{const c=document.getElementById('stage');return c.getContext('2d').getImageData(180,180,110,110).data.reduce((a,b)=>a+b,0)})()`);
   await sleep(300); assert.ok(await drawn() > 0); await tap1('rold'); assert.equal(await ev('__studioPage.R.show'), 'old'); await tap1('rnew');
@@ -757,6 +757,15 @@ test('studio: suggestions are used only once kept, never over a choice made by h
   // as in the game: who shoots stays where it is, who strikes runs in
   const moved = (dex) => ev(`(async()=>{const {SceneView}=await import('./js/studioscene.js'),{NativeSet}=await import('./js/native.js'),set=await NativeSet.fetch(${dex}),cfg=__studioPage.draft.cfg,g=document.createElement('canvas').getContext('2d'),v=new SceneView();await set.load('Attack');await set.load('Charge');await set.load('Idle');let far=0;const was=v.sprite;v.sprite=function(...a){far=Math.max(far,Math.abs(a[8]?.move?.[0]||0));return was.apply(this,a)};for(let i=0;i<20;i++){v.setup({dex:${dex},shiny:false,set,cfg,id:'fight.charged',yard:true,spot:0,dir:0,moves:true});v.draw(g,60)}return far})()`);
   assert.ok(await moved(25) < 10, 'Thunderbolt'); assert.ok(await moved(107) > 60, 'Dynamic Punch');
-  await tap1('rall'); assert.equal((await cfg()).species[25], undefined, 'asks first'); await tap1('rall'); await sleep(200); const d = await cfg(); assert.equal(Object.values(d.species).filter((t) => t['fight.charged']).length, 151); assert.equal(d.species[25]['fight.charged'].anims[0].anim, 'Shock'); assert.equal(d.species[8].idle.anims[0].anim, 'Walk');
+  await tap1('rall'); assert.equal((await cfg()).species[25], undefined, 'asks first'); await tap1('rall'); await sleep(200); const d = await cfg(); assert.equal(Object.values(d.species).filter((t) => t['fight.charged']).length, 137); assert.ok(!JSON.stringify(d).includes('Swing')); assert.equal(d.species[25]['fight.charged'].anims[0].anim, 'Shock'); assert.equal(d.species[8].idle.anims[0].anim, 'Walk');
   await ev('__studioPage.draft.undo()'); assert.equal((await cfg()).species[25], undefined, 'one undo'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
+});
+
+test('studio: offers taken back (Swing) go away once where kept as offered; a choice made by hand stays', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await studio();
+  await ev(`(async()=>{localStorage.removeItem('studio:review');const o=await (await fetch('suggest.json')).json(),d=__studioPage.draft;for(const s of o.withdrawn)if(s.dex!==95)d.add('species',s.dex,'fight.charged',s.entry);d.add('species',95,'fight.charged',{anim:'Swing',speed:1});d.add('species',25,'fight.charged',{anim:'Shock'});localStorage['studio:review']=JSON.stringify({'32:fight.charged':'no','1:fight.charged':'no'})})()`);
+  await studio(); const c = await ev(`__studioPage.draft.cfg.species`); assert.deepEqual(Object.keys(c), ['25', '95']); assert.match(await ev(`document.getElementById('status').textContent`), /36 Swing choices taken out/);
+  const open = await ev(`__studioPage.draft.open(__studioPage.offers).filter((s)=>s.ids[0]==='fight.charged').map((s)=>s.dex)`); assert.ok(open.includes(32), 'its new one is offered'); assert.ok(!open.includes(1)); assert.ok(!open.includes(95)); assert.ok(!open.includes(133));
+  await ev(`__studioPage.draft.add('species',133,'fight.charged',{anim:'Swing',speed:0.5})`); await studio(); assert.equal(await ev(`__studioPage.draft.cfg.species[133]['fight.charged'].anims[0].anim`), 'Swing', 'only once');
+  await ev(`localStorage['studio:draft']='broken'`); await studio(); assert.match(await ev(`document.getElementById('status').textContent`), /could not be read/, 'a problem is said, not hidden'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });

@@ -19,12 +19,18 @@ from pack_native import folder, read  # noqa: E402
 # by the look of the attack: its own ones first, then those every species has
 PICK = {
     'bolt': ['Shock', 'Emit', 'Shoot'], 'poison': ['Gas', 'Shoot'], 'psychic': ['SpAttack', 'Shoot'], 'ghost': ['SpAttack', 'Shoot'],
-    'punch': ['Punch', 'Chop', 'MultiStrike', 'Uppercut', 'Strike', 'Swing'], 'claw': ['Slice', 'MultiScratch', 'MultiStrike', 'Slap', 'Strike', 'Swing'],
-    'impact': ['Slam', 'Kick', 'Stomp', 'Strike', 'Swing'], 'stab': ['Jab', 'Strike', 'Swing'], 'bite': ['Strike', 'Shoot', 'Swing'],
-    'dive': ['RearUp', 'Swing'], 'quake': ['Stomp', 'Rumble', 'Slam', 'Swing'], 'whip': ['TailWhip', 'Swing'], 'wave': ['Swing'], 'bone': ['Punch', 'Strike', 'Swing'],
+    'punch': ['Punch', 'Chop', 'MultiStrike', 'Uppercut', 'Strike', 'Shoot'], 'claw': ['Slice', 'MultiScratch', 'MultiStrike', 'Slap', 'Strike', 'Shoot'],
+    'impact': ['Slam', 'Kick', 'Stomp', 'Strike', 'Shoot'], 'stab': ['Jab', 'Strike', 'Shoot'], 'bite': ['Strike', 'Shoot'],
+    'dive': ['RearUp', 'Shoot'], 'quake': ['Stomp', 'Rumble', 'Slam', 'Strike', 'Shoot'], 'whip': ['TailWhip', 'Shoot'], 'wave': ['Shoot'], 'bone': ['Punch', 'Strike'],
     'rock': ['Special0', 'Slam', 'Punch', 'MultiStrike', 'Shoot'], 'dragon': ['Special0', 'MultiStrike', 'Shoot'],
 }
-OWN = {58: ['Swing'], 77: ['Swing'], 59: ['Rumble'], 78: ['RearUp'], 61: ['Shoot'], 138: ['Shoot'], 98: ['Slam'], 99: ['Strike', 'Swing']}
+OWN = {15: ['Jab'], 31: ['Shoot'], 35: ['Dance'], 36: ['Dance'], 58: ['SpAttack'], 59: ['Rumble'], 61: ['Shoot'], 77: ['RearUp'], 78: ['RearUp'], 98: ['Slam'], 99: ['Strike'],
+       111: ['Stomp'], 114: ['Shake'], 118: ['RearUp'], 119: ['RearUp'], 138: ['Shoot'], 147: ['SpAttack']}
+# Swing (a spin on the spot) is not wanted anywhere (user, 2026-12-25). Without it these have nothing that
+# suits the attack better than their Attack, which they keep:
+AS_IT_IS = {4, 14, 16, 17, 18, 21, 22, 50, 51, 91, 100, 101, 132, 133}
+# offered before and taken back: the studio removes them where they were kept as offered. { dex: speed }
+WITHDRAWN = {4: 0.7, 14: 0.5, 15: 0.5, 16: 0.5, 17: 0.5, 18: 0.5, 21: 0.5, 22: 0.5, 27: 0.7, 28: 0.7, 31: 0.7, 32: 0.5, 33: 0.5, 34: 0.5, 35: 0.7, 36: 0.7, 41: 0.5, 42: 0.5, 50: 0.7, 51: 0.7, 58: 0.7, 62: 0.5, 77: 0.7, 86: 0.7, 90: 0.5, 91: 0.5, 95: 0.7, 100: 0.7, 101: 0.7, 108: 0.5, 111: 0.5, 114: 0.7, 118: 0.7, 119: 0.7, 132: 0.7, 133: 0.5, 147: 0.7}
 
 
 def source(d, name):
@@ -36,9 +42,11 @@ def source(d, name):
 
 
 def charged(n, m):
+    if n in AS_IT_IS:
+        return None
     d = read(n, False)
     same = {source(d, 'Attack'), source(d, 'Charge'), 'Rotate', 'Idle', 'Walk'}
-    for name in [*OWN.get(n, []), *PICK.get(m['fx'], []), 'Shoot', 'Swing']:
+    for name in [*OWN.get(n, []), *PICK.get(m['fx'], []), 'Shoot']:
         if name in d and source(d, name) not in same:
             a = d[source(d, name)]
             ms = [t * 1000 / 60 for t in a['ticks']]
@@ -56,7 +64,8 @@ def main():
         got = charged(n, moves[str(n)])
         if got:
             out.append({'dex': n, 'ids': ['fight.charged'], 'why': f'For its charged attack, {moves[str(n)]["move"].title()}', 'entry': {'anim': got[0], 'speed': got[1]}})
-    json.dump({'format': 'tamapoke-suggest', 'items': out}, open(os.path.join(HERE, '..', 'app', 'suggest.json'), 'w'), separators=(',', ':'))
+    json.dump({'format': 'tamapoke-suggest', 'items': out,
+               'withdrawn': [{'dex': n, 'ids': ['fight.charged'], 'entry': {'anim': 'Swing', 'speed': v}} for n, v in WITHDRAWN.items()]}, open(os.path.join(HERE, '..', 'app', 'suggest.json'), 'w'), separators=(',', ':'))
     return out
 
 
