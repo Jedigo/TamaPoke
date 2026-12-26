@@ -44,7 +44,7 @@ bool platRead(const char *name, uint8_t **b, size_t *len) {
   }
   return false;
 }
-// ---- the save: written at most every 20 s (the flash wears), with the clock's time, as there is no clock chip
+// ---- the save: written at most every 5 s (2 KB each; the flash wears, but has 29 MB to spread it over), with the clock's time, as there is no clock chip
 static bool unsaved = false; static uint32_t savedAt = 0;
 void platSave(const std::string &) { unsaved = true; }
 static void writeSave() {
@@ -104,7 +104,8 @@ static void game(void *) {
     xSemaphoreTake(sent, portMAX_DELAY); if (!good) { stopHere("too many errors"); for (;;) vTaskDelay(1000); }
     { const Track &n = tracks[cur], &o = tracks[cur ^ 1]; bool same = n.key && n.tint == o.tint && n.key == o.key && n.clip == o.clip ; memset(rowsOn, 0, W); for (int y = 0; y < W; y++) if (!same || n.lo[y] < n.hi[y] || o.lo[y] < o.hi[y]) rowsOn[y & ~1] = rowsOn[y | 1] = 1; }  // the screen takes rows in pairs
     std::swap(showing, screenSurf->px); cur ^= 1; screenSurf->track = &tracks[cur]; xSemaphoreGive(go);
-    if (unsaved && millis() - savedAt > 20000 && !down) writeSave(); vTaskDelay(1);
+    if (unsaved && millis() - savedAt > (down ? 15000 : 5000)) writeSave();  // a finger on the screen puts it off, but not for ever
+    vTaskDelay(1);
   }
 }
 static bool crashed() { switch (esp_reset_reason()) { case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: case ESP_RST_BROWNOUT: return true; default: return false; } }
