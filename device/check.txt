@@ -106,3 +106,10 @@ tick 9
 shot SHOTS/scene9.ppm
 tick 5
 shot SHOTS/scene9b.ppm
+js __bath()
+tick 45
+shot SHOTS/bath1.ppm
+tick 30
+shot SHOTS/bath2.ppm
+tick 60
+shot SHOTS/bath3.ppm

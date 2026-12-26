@@ -25,3 +25,19 @@ globalThis.__stress = (sec, seed = 1) => {
   }, 70);
   return 'stress';
 };
+// the bath, scrubbed and rinsed by a finger that never stops. Nothing of it is saved until the board restarts
+globalThis.__bath = (dex) => {
+  localStorage.setItem = () => {};
+  const { game, ui } = T; if (dex) { addPokemon(game, dex, 20); game.companionUid = game.pets[game.pets.length - 1].uid; }
+  const p = game.companion; game.player.news = null; p.sleeping = false; p.hygiene = 5; T.goTo('world'); ui.sel = p.uid;
+  let n = 0, down = false, was = 'scrub';
+  const id = setInterval(() => {
+    const b = ui.bath;
+    if (!b) { if (n > 60) { clearInterval(id); console.log('BATH over'); } n++; if (down) { __touch('pointerup', 233, 200); down = false; } if (n % 15 === 1 && n < 50) { ui.sel = p.uid; ui.feeding = false; ui.selT0 = ui.lastTouch = Date.now(); const [x, y] = T.careSpots(p).spots[3]; __touch('pointerdown', x, y); __touch('pointerup', x, y); } return; }
+    n = Math.max(n, 60) + 1; if (b.phase !== was) { was = b.phase; if (down) __touch('pointerup', 233, 200); down = false; return; }
+    const q = b.spots.filter((o) => o.dirt > 0)[0], k = Math.sin(n / 2.5) * 30;
+    const [x, y] = b.phase === 'scrub' && q ? [q.x + k, q.y] : [233 + Math.sin(n / 12) * 140, 120];
+    __touch(down ? 'pointermove' : 'pointerdown', x, y); down = true;
+  }, 30);
+  return `bath ${p.speciesId}`;
+};
