@@ -7,14 +7,16 @@
 #include "PokeDevice/gamejs.h"
 static double now_ = 1000; static std::string mons;
 double platMs() { return now_; }
+int platRoom(bool one) { return getenv("TIGHT") ? one ? 400 : 900 : 4000; }  // TIGHT: always short of memory
 void platLog(const char *s) { std::cout << "LOG " << s << "\n"; }
 bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i(mons + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
 void platSave(const std::string &) {}
 static int64_t us() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-static Track tracks[2]; static uint16_t *other; static bool twoBuf = true;  // two pictures in turn, as on the board; 'full' paints without the shortcuts
-static void ticks(int n) { for (int i = 0; i < n; i++) { now_ += 50; if (i || true) { std::swap(screenSurf->px, other); static int k = 0; k ^= 1; screenSurf->track = twoBuf ? &tracks[k] : nullptr; } if (!tick()) exit(1); } }
+void platTone(float hz, double at, float ms, float vol, bool soft) { printf("TONE %.0f Hz at %.0f for %.0f, %.3f%s\n", hz, at - now_, ms, vol, soft ? " soft" : ""); }
+static uint16_t *other;  // two pictures in turn, as on the board; PLAIN paints everything at once, without comparing
+static void ticks(int n) { for (int i = 0; i < n; i++) { now_ += 50; if (!tick()) exit(1); if (rec) { std::swap(screenSurf->px, other); if (!rec->finish(screenSurf)) std::swap(screenSurf->px, other); } } }
 int main(int, char **v) {
-  mons = v[1]; screenSurf = std::make_shared<Surf>(); screenSurf->make(466, 466, false); other = (uint16_t *)calloc(466 * 466, 2); twoBuf = !getenv("PLAIN"); JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { memset(b, 7, n); return 0; }; op.realtime_clock = [](void *) -> int64_t { return 1798282800LL * 1000000000 + (int64_t)(now_ * 1e6); }; rt = JS_NewRuntime3(&op); JS_SetMaxStackSize(rt, 0);
+  mons = v[1]; screenSurf = std::make_shared<Surf>(); screenSurf->make(466, 466, false); other = (uint16_t *)calloc(466 * 466, 2); if (!getenv("PLAIN")) { rec = new Rec(); rec->W = 466; } JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { memset(b, 7, n); return 0; }; op.realtime_clock = [](void *) -> int64_t { return 1798282800LL * 1000000000 + (int64_t)(now_ * 1e6); }; rt = JS_NewRuntime3(&op); JS_SetMaxStackSize(rt, 0);
   if (!startGame()) return 1; std::string l;
   while (std::getline(std::cin, l)) {
     std::istringstream s(l); std::string c, a; s >> c;

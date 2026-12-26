@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include "raster.h"
+#include "replay.h"
 extern "C" {
 #include "engine/quickjs.h"
 }
@@ -16,13 +17,15 @@ extern "C" {
 double platMs();
 void platLog(const char *s);
 bool platRead(const char *name, uint8_t **buf, size_t *len);  // *buf from BIG_ALLOC
+int platRoom(bool one);  // free memory for pictures, KB: all, or the biggest piece
 void platSave(const std::string &text);  // the save changed
+void platTone(float hz, double at, float ms, float vol, bool soft);
 
 static JSRuntime *rt; static JSContext *cx;
 static JSClassID ctxClass, gradClass;
 static JSAtom atomC;
 static std::map<std::string, std::string> kept;
-static SurfP screenSurf; static Painter *screenP = nullptr;
+static SurfP screenSurf; static Painter *screenP = nullptr; static Rec *rec = nullptr;  // rec: the screen's commands; without it the screen is painted at once (tests)
 extern const int EMOJI_PX, EMOJI_N; extern const uint32_t EMOJI_CODES[]; extern const uint8_t EMOJI_RGBA[];
 
 static const PackFile *packed(const char *n) { for (int i = 0; i < PACK_N; i++) if (!strcmp(PACK[i].name, n)) return &PACK[i]; return nullptr; }
@@ -44,7 +47,7 @@ static bool colour(const char *s, Col &c) {
 struct GradJS { std::shared_ptr<Grad> g; std::vector<std::pair<float, Col>> stops; };
 static Painter *P(JSValueConst v) { return (Painter *)JS_GetOpaque(v, ctxClass); }
 static JSValue newCtx(SurfP s) { JSValue o = JS_NewObjectClass(cx, ctxClass); Painter *p = new Painter(); p->attach(s); JS_SetOpaque(o, p); return o; }
-static SurfP newSurf(int w, int h) { auto s = std::make_shared<Surf>(); w = std::max(1, w); h = std::max(1, h); int k = w > 600 ? 2 : 1; bool ok = s->make(w / k, h / k, !(w >= 300 && h >= 300)); s->k = k; if (!ok) platLog("ERR no room for a picture"); return s; }
+static SurfP newSurf(int w, int h) { auto s = std::make_shared<Surf>(); w = std::max(1, w); h = std::max(1, h); int k = w > 600 ? 2 : 1; bool ok = s->make(w / k, h / k, !(w >= 300 && h >= 300)); s->k = k; if (!ok) { char b[80]; snprintf(b, sizeof b, "ERR no room for a picture of %d x %d (%d KB, %d in one piece)", w, h, platRoom(false), platRoom(true)); platLog(b); }; return s; }
 enum { SAVE, RESTORE, BEGIN, CLOSE, MOVE, LINE, QUAD, BEZIER, ARC, ELLIPSE, RECT, ROUND, FILL, STROKE, CLIP, FILLRECT, STROKERECT, CLEARRECT, IMAGE, TEXT, TRANSLATE, ROTATE, SCALE, SETT, DASH, PUT, NOPS };
 static const char *OPS[] = { "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "quadraticCurveTo", "bezierCurveTo", "arc", "ellipse", "rect", "roundRect", "fill", "stroke", "clip", "fillRect", "strokeRect", "clearRect", "drawImage", "fillText", "translate", "rotate", "scale", "setTransform", "setLineDash", "putImageData" };
 static uint32_t opN[NOPS]; static int64_t opT[NOPS]; static int64_t (*opClock)() = nullptr;  // where the time goes (tests)
@@ -55,40 +58,51 @@ static Surf *emojiOf(uint32_t code) {
   auto &m = emojis(); auto i = m.find(code); if (i != m.end()) return i->second.get(); int k = 0; while (k < EMOJI_N && EMOJI_CODES[k] != code) k++; if (k == EMOJI_N) return nullptr;
   auto s = std::make_shared<Surf>(); int n = EMOJI_PX; if (!s->make(n, n, true)) return nullptr; const uint8_t *q = EMOJI_RGBA + (size_t)k * n * n * 4; for (int j = 0; j < n * n; j++, q += 4) { s->px[j] = to565(q[0], q[1], q[2]); s->a[j] = q[3]; } m[code] = s; return s.get();
 }
-static Surf *emojiAt(uint32_t code, int w) {  // at the size it is shown, made once
-  auto &m = emojis(); uint32_t k = code | (uint32_t)w << 20; auto i = m.find(k); if (i != m.end()) return i->second.get(); Surf *e = emojiOf(code); auto s = std::make_shared<Surf>(); if (!e || !s->make(w, w, true)) return nullptr;
-  Painter q; q.attach(s); q.st.smooth = true; q.image(*e, 0, 0, e->w, e->h, 0, 0, w, w); m[k] = s; return s.get();
+static SurfP emojiAt(uint32_t code, int w) {  // at the size it is shown, made once
+  auto &m = emojis(); uint32_t k = code | (uint32_t)w << 20; auto i = m.find(k); if (i != m.end()) return i->second; Surf *e = emojiOf(code); auto s = std::make_shared<Surf>(); if (!e || !s->make(w, w, true)) return nullptr;
+  Painter q; q.attach(s); q.st.smooth = true; q.image(*e, 0, 0, e->w, e->h, 0, 0, w, w); m[k] = s; return s;
 }
 static int decode(const char *s, uint32_t *out, int max) { int n = 0; const uint8_t *p = (const uint8_t *)s; while (*p && n < max) { uint32_t c = *p++; if (c > 127) { int k = c > 239 ? 3 : c > 223 ? 2 : 1; c &= 63 >> k; while (k-- && *p) c = (c << 6) | (*p++ & 63); } if (c != 0xFE0F) out[n++] = c; } return n; }
 static uint8_t *bytes(JSContext *c, JSValueConst v, size_t *n) { size_t off, len, bpe, all; JSValue b = JS_GetTypedArrayBuffer(c, v, &off, &len, &bpe); if (JS_IsException(b)) return nullptr; uint8_t *p = JS_GetArrayBuffer(c, &all, b); JS_FreeValue(c, b); *n = len; return p ? p + off : nullptr; }
 
 static JSValue cOp(JSContext *c, JSValueConst self, int n, JSValueConst *a, int op) {
-  Painter *p = P(self); if (!p || !p->s) return JS_UNDEFINED; if (p->s->ix && op >= FILL && op != CLIP) p->s->solid(); int64_t t0 = opClock ? opClock() : 0;
+  Painter *p = P(self); if (!p || !p->s) return JS_UNDEFINED; int64_t t0 = opClock ? opClock() : 0; Rec *R = p == screenP ? rec : nullptr;
+  if (!R && ((op >= FILL && op <= TEXT && op != CLIP) || op == PUT)) {  // a picture is painted on: it becomes another, also for a frame that has yet to paint it
+    if (rec && p->s->held == rec->frame) { auto q = std::make_shared<Surf>(); Surf &o = *p->s; q->k = o.k; if (o.ix) { q->w = o.w; q->h = o.h; q->ix = o.ix; q->pal = o.pal; } else if (q->make(o.w, o.h, o.a)) { memcpy(q->px, o.px, (size_t)o.w * o.h * 2); if (o.a) memcpy(q->a, o.a, (size_t)o.w * o.h); } p->s = q; }
+    if (p->s->ix) p->s->solid(); if (!p->s->px) return JS_UNDEFINED; p->s->id = Surf::fresh();
+  }
   float f[9] = { 0 }; int nf = 0;
   if (op != TEXT && op != PUT && op != DASH && op != FILL && op != CLIP && !(op == STROKE)) for (int i = op == IMAGE ? 1 : 0; i < n && nf < 9; i++) { double d; if (JS_ToFloat64(c, &d, a[i])) return JS_EXCEPTION; f[nf++] = (float)d; if (d != d) return JS_UNDEFINED; }
+  if (R) switch (op) {
+    case BEGIN: R->newPath(); goto done; case CLOSE: R->path(p->st, Rec::P_CLOSE, f, 0); goto done; case MOVE: R->path(p->st, Rec::P_MOVE, f, 2); goto done; case LINE: R->path(p->st, Rec::P_LINE, f, 2); goto done;
+    case QUAD: R->path(p->st, Rec::P_QUAD, f, 4); goto done; case BEZIER: R->path(p->st, Rec::P_BEZ, f, 6); goto done; case RECT: R->path(p->st, Rec::P_RECT, f, 4); goto done; case ROUND: R->path(p->st, Rec::P_ROUND, f, 5); goto done;
+    case ARC: { float q[8] = { f[0], f[1], f[2], f[2], 0, f[3], f[4], nf > 5 && f[5] ? 1.0f : 0 }; R->path(p->st, Rec::P_ELL, q, 8); goto done; } case ELLIPSE: f[7] = nf > 7 && f[7] ? 1 : 0; R->path(p->st, Rec::P_ELL, f, 8); goto done;
+    case STROKE: R->stroke(p->st, p->scale()); goto done; case FILLRECT: R->rect(p->st, f, false); goto done; case CLEARRECT: R->rect(p->st, f, true); goto done; case STROKERECT: R->frameOf(p->st, f, p->scale()); goto done;
+    default: break;
+  }
   switch (op) {
     case SAVE: p->save(); break; case RESTORE: p->restore(); break; case BEGIN: p->begin(); break; case CLOSE: p->close(); break;
     case MOVE: p->move(f[0], f[1]); break; case LINE: p->line(f[0], f[1]); break; case QUAD: p->quad(f[0], f[1], f[2], f[3]); break;
-    case BEZIER: { float x0 = p->cx, y0 = p->cy; for (int i = 1; i <= 12; i++) { float t = i / 12.0f, u = 1 - t; p->line(u * u * u * x0 + 3 * u * u * t * f[0] + 3 * u * t * t * f[2] + t * t * t * f[4], u * u * u * y0 + 3 * u * u * t * f[1] + 3 * u * t * t * f[3] + t * t * t * f[5]); } break; }
+    case BEZIER: p->bezier(f); break;
     case ARC: p->ellipse(f[0], f[1], f[2], f[2], 0, f[3], f[4], nf > 5 && f[5]); break;
     case ELLIPSE: p->ellipse(f[0], f[1], f[2], f[3], f[4], f[5], f[6], nf > 7 && f[7]); break;
     case RECT: p->rect(f[0], f[1], f[2], f[3]); break; case ROUND: p->round(f[0], f[1], f[2], f[3], f[4]); break;
-    case FILL: case CLIP: { bool eo = false; if (n) { const char *s = JS_ToCString(c, a[0]); eo = s && !strcmp(s, "evenodd"); JS_FreeCString(c, s); } if (op == FILL) p->fill(eo); else p->clip(eo); break; }
+    case FILL: case CLIP: { bool eo = false; if (n) { const char *s = JS_ToCString(c, a[0]); eo = s && !strcmp(s, "evenodd"); JS_FreeCString(c, s); } if (R) { if (op == FILL) R->fill(p->st, eo); else R->clip(*p, eo); } else if (op == FILL) p->fill(eo); else p->clip(eo); break; }
     case STROKE: p->stroke(); break;
     case FILLRECT: p->fillRect(f[0], f[1], f[2], f[3]); break; case CLEARRECT: p->fillRect(f[0], f[1], f[2], f[3], true); break;
     case STROKERECT: { auto k = p->path; bool h = p->has; p->begin(); p->rect(f[0], f[1], f[2], f[3]); p->stroke(); p->path.swap(k); p->has = h; break; }
-    case IMAGE: { SurfP hold; Surf *q = surfOf(c, a[0], hold); if (!q || (!q->px && !q->ix)) break; float w = q->w * q->k, h = q->h * q->k; if (nf == 2) p->image(*q, 0, 0, w, h, f[0], f[1], w, h); else if (nf == 4) p->image(*q, 0, 0, w, h, f[0], f[1], f[2], f[3]); else p->image(*q, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]); break; }
+    case IMAGE: { SurfP hold; Surf *q = surfOf(c, a[0], hold); if (!q || (!q->px && !q->ix)) break; float w = q->w * q->k, h = q->h * q->k; float e[8] = { 0, 0, w, h, f[0], f[1], nf == 2 ? w : f[2], nf == 2 ? h : f[3] }; if (nf > 4) memcpy(e, f, sizeof e); if (R) R->image(p->st, hold, e); else p->image(*q, e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7]); break; }
     case TEXT: {
       const char *s = JS_ToCString(c, a[0]); if (!s) return JS_EXCEPTION; double x, y; JS_ToFloat64(c, &x, a[1]); JS_ToFloat64(c, &y, a[2]); uint32_t t[128]; int k = decode(s, t, 128); JS_FreeCString(c, s); float z = p->st.font;
-      if (k && emojiOf(t[0])) { int w = std::max(4, (int)(z * 1.25f * p->scale() + 0.5f)); Surf *e = emojiAt(t[0], w); if (!e) break; float d = w / p->scale(), k = p->scale(); bool sm = p->st.smooth; p->st.smooth = false; p->image(*e, 0, 0, w, w, floorf((x - (p->st.align ? d / 2 : 0)) * k + 0.5f) / k, floorf((y - d / 2) * k + 0.5f) / k, d, d); p->st.smooth = sm; break; }
-      if (p->st.align) x -= k * z * 0.602f / (p->st.align == 1 ? 2 : 1); y += p->st.base == 1 ? z * 0.76f : p->st.base == 2 ? z * 0.35f : 0; p->text(t, k, x, y); break; }
+      if (k && emojiOf(t[0])) { int w = std::max(4, (int)(z * 1.25f * p->scale() + 0.5f)); SurfP e = emojiAt(t[0], w); if (!e) break; float d = w / p->scale(), k = p->scale(); bool sm = p->st.smooth; p->st.smooth = false; float q[8] = { 0, 0, (float)w, (float)w, floorf((x - (p->st.align ? d / 2 : 0)) * k + 0.5f) / k, floorf((y - d / 2) * k + 0.5f) / k, d, d }; if (R) R->image(p->st, e, q); else p->image(*e, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); p->st.smooth = sm; break; }
+      if (p->st.align) x -= k * z * 0.602f / (p->st.align == 1 ? 2 : 1); y += p->st.base == 1 ? z * 0.76f : p->st.base == 2 ? z * 0.35f : 0; if (R) R->text(p->st, t, k, x, y); else p->text(t, k, x, y); break; }
     case TRANSLATE: p->mul(1, 0, 0, 1, f[0], f[1]); break; case SCALE: p->mul(f[0], 0, 0, f[1], 0, 0); break;
     case ROTATE: { float k = cosf(f[0]), q = sinf(f[0]); p->mul(k, q, -q, k, 0, 0); break; }
     case SETT: p->setT(f[0], f[1], f[2], f[3], f[4], f[5]); break;
     case DASH: { JSValue l = JS_GetPropertyStr(c, a[0], "length"); int32_t k = 0; JS_ToInt32(c, &k, l); k = std::min<int32_t>(4, k); for (int i = 0; i < k; i++) { JSValue v = JS_GetPropertyUint32(c, a[0], i); double d; JS_ToFloat64(c, &d, v); p->st.dash[i] = d; JS_FreeValue(c, v); } p->st.nDash = k; break; }
     case PUT: { JSValue w = JS_GetPropertyStr(c, a[0], "width"), h = JS_GetPropertyStr(c, a[0], "height"), d = JS_GetPropertyStr(c, a[0], "data"); int32_t W, H; JS_ToInt32(c, &W, w); JS_ToInt32(c, &H, h); size_t len; uint8_t *q = bytes(c, d, &len); Surf &s = *p->s; if (q) for (int y = 0; y < std::min<int>(H, s.h); y++) for (int x = 0; x < std::min<int>(W, s.w); x++) { uint8_t *e = q + (y * W + x) * 4; size_t i = (size_t)y * s.w + x; s.px[i] = to565(e[0], e[1], e[2]); if (s.a) s.a[i] = e[3]; } JS_FreeValue(c, d); break; }
   }
-  if (op >= FILL && op <= TEXT && op != CLIP && !p->s->track) p->s->id = Surf::fresh(); if (op == PUT) p->s->id = Surf::fresh();
+  done:
   opN[op]++; if (opClock) opT[op] += opClock() - t0; return JS_UNDEFINED;
 }
 enum { FSTYLE, SSTYLE, LW, FONT, ALPHA, BASE, ALIGN, SMOOTH, LCAP, LJOIN, COMP, QUALITY };
@@ -97,7 +111,7 @@ static JSValue cSet(JSContext *c, JSValueConst self, JSValueConst v, int k) {
   Painter *p = P(self); if (!p) return JS_UNDEFINED; State &s = p->st;
   if (k == LW || k == ALPHA) { double d; JS_ToFloat64(c, &d, v); if (d == d) { if (k == LW) { if (d > 0) s.lw = d; } else if (d >= 0 && d <= 1) s.alpha = d; } return JS_UNDEFINED; }
   if (k == SMOOTH) { s.smooth = JS_ToBool(c, v); return JS_UNDEFINED; }
-  if (k == FSTYLE && JS_IsObject(v)) { GradJS *g = (GradJS *)JS_GetOpaque(v, gradClass); if (g) { auto &st = g->stops; if (st.size()) for (int i = 0; i <= 64; i++) { float t = i / 64.0f; size_t j = 0; while (j + 1 < st.size() && st[j + 1].first < t) j++; const auto &a = st[j], &b = st[std::min(j + 1, st.size() - 1)]; float q = b.first > a.first ? std::max(0.0f, std::min(1.0f, (t - a.first) / (b.first - a.first))) : 0; Col &o = g->g->lut[i]; o.r = a.second.r + (b.second.r - a.second.r) * q; o.g = a.second.g + (b.second.g - a.second.g) * q; o.b = a.second.b + (b.second.b - a.second.b) * q; o.a = a.second.a + ((int)b.second.a - a.second.a) * q; } s.grad = g->g; } return JS_UNDEFINED; }
+  if (k == FSTYLE && JS_IsObject(v)) { GradJS *g = (GradJS *)JS_GetOpaque(v, gradClass); if (g) { auto &st = g->stops; if (st.size()) for (int i = 0; i <= 64; i++) { float t = i / 64.0f; size_t j = 0; while (j + 1 < st.size() && st[j + 1].first < t) j++; const auto &a = st[j], &b = st[std::min(j + 1, st.size() - 1)]; float q = b.first > a.first ? std::max(0.0f, std::min(1.0f, (t - a.first) / (b.first - a.first))) : 0; Col &o = g->g->lut[i]; o.r = a.second.r + (b.second.r - a.second.r) * q; o.g = a.second.g + (b.second.g - a.second.g) * q; o.b = a.second.b + (b.second.b - a.second.b) * q; o.a = a.second.a + ((int)b.second.a - a.second.a) * q; } Mix x; x.f(g->g->x); x.f(g->g->y); x.f(g->g->r0); x.f(g->g->r1); for (auto &q : g->g->lut) x.c(q); g->g->id = x.h; s.grad = g->g; } return JS_UNDEFINED; }
   const char *t = JS_ToCString(c, v); if (!t) return JS_EXCEPTION;
   switch (k) {
     case FSTYLE: if (colour(t, s.fill)) s.grad = nullptr; else platLog((std::string("colour? ") + t).c_str()); break; case SSTYLE: if (!colour(t, s.stroke)) platLog((std::string("colour? ") + t).c_str()); break;
@@ -108,10 +122,20 @@ static JSValue cSet(JSContext *c, JSValueConst self, JSValueConst v, int k) {
   }
   JS_FreeCString(c, t); return JS_UNDEFINED;
 }
+// a shape and its colour in one call (pack.py puts these into gfx.js): the same as fillStyle, beginPath, arc.. and fill
+enum { S_RECT, S_ROUND, S_CIRCLE, S_ELLIPSE };
+static JSValue cShape(JSContext *c, JSValueConst self, int n, JSValueConst *a, int op) {
+  static const int L[] = { FILLRECT, ROUND, ARC, ELLIPSE }; if (n < 4) return JS_UNDEFINED; JSValue e = cSet(c, self, a[0], FSTYLE); if (JS_IsException(e)) return e; if (op == S_RECT) return cOp(c, self, n - 1, a + 1, FILLRECT);
+  double r[2]; cOp(c, self, 0, nullptr, BEGIN); JSValue q[8]; for (int i = 1; i < n && i < 8; i++) q[i - 1] = a[i];
+  if (op == S_CIRCLE) { JS_ToFloat64(c, r, a[3]); q[2] = JS_NewFloat64(c, r[0] > 0 ? r[0] : 0); q[3] = JS_NewInt32(c, 0); q[4] = JS_NewFloat64(c, 2 * M_PI); cOp(c, self, 5, q, ARC); }
+  else if (op == S_ELLIPSE) { if (n < 5) return JS_UNDEFINED; q[4] = q[5] = JS_NewInt32(c, 0); q[6] = JS_NewFloat64(c, 2 * M_PI); cOp(c, self, 7, q, ELLIPSE); } else cOp(c, self, n - 1, a + 1, L[op]);
+  return cOp(c, self, 0, nullptr, FILL);
+}
+static JSValue cWidth(JSContext *c, JSValueConst self, int, JSValueConst *a) { Painter *p = P(self); double z = 0; JS_ToFloat64(c, &z, a[1]); if (p) p->st.font = z; const char *s = JS_ToCString(c, a[0]); uint32_t t[256]; int n = s ? decode(s, t, 256) : 0; JS_FreeCString(c, s); return JS_NewFloat64(c, n * 0.602 * z); }
 static JSValue cGet(JSContext *c, JSValueConst self, int k) { Painter *p = P(self); if (!p) return JS_UNDEFINED; return k == LW ? JS_NewFloat64(c, p->st.lw) : k == ALPHA ? JS_NewFloat64(c, p->st.alpha) : k == SMOOTH ? JS_NewBool(c, p->st.smooth) : JS_UNDEFINED; }
 static JSValue cMeasure(JSContext *c, JSValueConst self, int, JSValueConst *a) { const char *s = JS_ToCString(c, a[0]); uint32_t t[256]; int n = s ? decode(s, t, 256) : 0; JS_FreeCString(c, s); Painter *p = P(self); JSValue o = JS_NewObject(c); JS_SetPropertyStr(c, o, "width", JS_NewFloat64(c, n * 0.602 * (p ? p->st.font : 10))); return o; }
 static JSValue cMatrix(JSContext *c, JSValueConst self, int, JSValueConst *) { Painter *p = P(self); JSValue o = JS_NewObject(c); const char *N[] = { "a", "b", "c", "d", "e", "f" }; for (int i = 0; i < 6; i++) JS_SetPropertyStr(c, o, N[i], JS_NewFloat64(c, p ? p->st.m[i] * p->s->k : 0)); return o; }
-static JSValue cResize(JSContext *c, JSValueConst self, int, JSValueConst *a) { Painter *p = P(self); int32_t w, h; JS_ToInt32(c, &w, a[0]); JS_ToInt32(c, &h, a[1]); if (p->s == screenSurf) { p->reset(); return JS_UNDEFINED; } if (p->s && p->s->w * p->s->k == w && p->s->h * p->s->k == h && p->s.use_count() == 1) { size_t n = (size_t)w * h; if (p->s->a) memset(p->s->a, 0, n / (p->s->k * p->s->k)); p->reset(); } else { p->s = nullptr; p->attach(newSurf(w, h)); } return JS_UNDEFINED; }
+static JSValue cResize(JSContext *c, JSValueConst self, int, JSValueConst *a) { Painter *p = P(self); int32_t w, h; JS_ToInt32(c, &w, a[0]); JS_ToInt32(c, &h, a[1]); if (p->s == screenSurf) { p->reset(); return JS_UNDEFINED; } if (p->s && p->s->w * p->s->k == w && p->s->h * p->s->k == h && p->s.use_count() == 1) { size_t n = (size_t)w * h; if (p->s->a) memset(p->s->a, 0, n / (p->s->k * p->s->k)); p->s->id = Surf::fresh(); p->reset(); } else { p->s = nullptr; p->attach(newSurf(w, h)); } return JS_UNDEFINED; }
 static JSValue imageData(JSContext *c, int w, int h, uint8_t **out) { JSValue o = JS_NewObject(c), g = JS_GetGlobalObject(c), k = JS_GetPropertyStr(c, g, "Uint8ClampedArray"), n = JS_NewInt32(c, w * h * 4), d = JS_CallConstructor(c, k, 1, &n); size_t len; if (out) *out = bytes(c, d, &len); JS_SetPropertyStr(c, o, "data", d); JS_SetPropertyStr(c, o, "width", JS_NewInt32(c, w)); JS_SetPropertyStr(c, o, "height", JS_NewInt32(c, h)); JS_FreeValue(c, k); JS_FreeValue(c, g); return o; }
 static JSValue cNewData(JSContext *c, JSValueConst, int, JSValueConst *a) { int32_t w, h; JS_ToInt32(c, &w, a[0]); JS_ToInt32(c, &h, a[1]); return imageData(c, w, h, nullptr); }
 static JSValue cGetData(JSContext *c, JSValueConst self, int, JSValueConst *a) {
@@ -139,6 +163,8 @@ static JSValue dLow(JSContext *c, JSValueConst, int, JSValueConst *a) { size_t n
 static JSValue dBox(JSContext *c, JSValueConst, int, JSValueConst *a) { size_t n; uint8_t *b = bytes(c, a[0], &n); int32_t at, w, h, nf; JS_ToInt32(c, &at, a[1]); JS_ToInt32(c, &w, a[2]); JS_ToInt32(c, &h, a[3]); JS_ToInt32(c, &nf, a[4]); int l = w, r = -1, t = h, u = -1; if (b && (size_t)(at + w * h * nf) <= n) for (int i = 0; i < w * h * nf; i++) if (b[at + i] != 0xff) { int x = i % w, y = (i / w) % h; l = std::min(l, x); r = std::max(r, x); t = std::min(t, y); u = std::max(u, y); } JSValue o = JS_NewArray(c); int v[4] = { l, r, t, u }; for (int i = 0; i < 4; i++) JS_SetPropertyUint32(c, o, i, JS_NewInt32(c, v[i])); return o; }
 static JSValue dPicture(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *n = JS_ToCString(c, a[0]); const PackFile *f = packed(n); JS_FreeCString(c, n); if (!f || f->len < 4) return JS_NULL; int w = f->data[0] | f->data[1] << 8, h = f->data[2] | f->data[3] << 8; auto s = std::make_shared<Surf>(); if (!s->make(w, h, true)) return JS_NULL; memcpy(s->px, f->data + 4, w * h * 2); memcpy(s->a, f->data + 4 + w * h * 2, w * h); return newCtx(s); }
 
+static JSValue dTone(JSContext *c, JSValueConst, int, JSValueConst *a) { double v[5]; for (int i = 0; i < 5; i++) JS_ToFloat64(c, &v[i], a[i]); platTone(v[0], v[1], v[2], v[3], v[4] != 0); return JS_UNDEFINED; }  // Hz, from (ms), how long (ms), loudness 0..1, soft
+
 static char *normName(JSContext *c, const char *, const char *name, void *) { if (name[0] == '.' && name[1] == '/') name += 2; std::string s = std::string("js/") + name; return js_strdup(c, s.c_str()); }
 static JSModuleDef *loadMod(JSContext *c, const char *name, void *) {
   std::string bc = std::string(name) + "c"; const PackFile *f = packed(bc.c_str()); JSValue v;
@@ -161,14 +187,14 @@ static bool startGame() {
   JSClassDef gd = { "Grad" }; gd.finalizer = [](JSRuntime *, JSValueConst v) { delete (GradJS *)JS_GetOpaque(v, gradClass); }; JS_NewClassID(rt, &gradClass); JS_NewClass(rt, gradClass, &gd);
   JSValue proto = JS_NewObject(cx); for (int i = 0; i < NOPS; i++) JS_SetPropertyStr(cx, proto, OPS[i], JS_NewCFunctionMagic(cx, cOp, OPS[i], 0, JS_CFUNC_generic_magic, i));
   for (int i = 0; i < (int)(sizeof PROPS / sizeof *PROPS); i++) { JSAtom k = JS_NewAtom(cx, PROPS[i]); JSCFunctionType g, s; g.getter_magic = cGet; s.setter_magic = cSet; JS_DefinePropertyGetSet(cx, proto, k, JS_NewCFunction2(cx, g.generic, PROPS[i], 0, JS_CFUNC_getter_magic, i), JS_NewCFunction2(cx, s.generic, PROPS[i], 1, JS_CFUNC_setter_magic, i), JS_PROP_CONFIGURABLE); JS_FreeAtom(cx, k); }
-  fn(proto, "measureText", cMeasure, 1); fn(proto, "getTransform", cMatrix, 0); fn(proto, "resize", cResize, 2); fn(proto, "createImageData", cNewData, 2); fn(proto, "getImageData", cGetData, 4); fn(proto, "createRadialGradient", cRadial, 6); JS_SetClassProto(cx, ctxClass, proto);
+  fn(proto, "measureText", cMeasure, 1); { const char *N[] = { "shapeRect", "shapeRound", "shapeCircle", "shapeEllipse" }; for (int i = 0; i < 4; i++) JS_SetPropertyStr(cx, proto, N[i], JS_NewCFunctionMagic(cx, cShape, N[i], 0, JS_CFUNC_generic_magic, i)); } fn(proto, "shapeWidth", cWidth, 2); fn(proto, "getTransform", cMatrix, 0); fn(proto, "resize", cResize, 2); fn(proto, "createImageData", cNewData, 2); fn(proto, "getImageData", cGetData, 4); fn(proto, "createRadialGradient", cRadial, 6); JS_SetClassProto(cx, ctxClass, proto);
   JSValue gp = JS_NewObject(cx); fn(gp, "addColorStop", gStop, 2); JS_SetClassProto(cx, gradClass, gp);
   globalObj = JS_GetGlobalObject(cx); JSValue d = JS_NewObject(cx);
-  fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 4); fn(d, "frame", dFrame, 5); fn(d, "palette", dPalette, 2); fn(d, "low", dLow, 4); fn(d, "box", dBox, 5); fn(d, "picture", dPicture, 1);
+  fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 4); fn(d, "frame", dFrame, 5); fn(d, "palette", dPalette, 2); fn(d, "low", dLow, 4); fn(d, "box", dBox, 5); fn(d, "picture", dPicture, 1); fn(d, "tone", dTone, 5); fn(d, "room", [](JSContext *c, JSValueConst, int n, JSValueConst *a) -> JSValue { return JS_NewInt32(c, platRoom(n && JS_ToBool(c, a[0]))); }, 1);
   JS_SetPropertyStr(cx, globalObj, "__dev", d);
   const PackFile *s = packed("shim.js"); JSValue v = JS_Eval(cx, (const char *)s->data, s->len, "shim.js", JS_EVAL_TYPE_GLOBAL); if (JS_IsException(v)) { fail("shim"); return false; } JS_FreeValue(cx, v);
-  if (!module("js/main.js") || !module("js/_bench.js")) return false;
+  if (!module("js/main.js") || !module("js/_bench.js")) return false; call("__warm()"); if (rec) rec->forget(); if (screenSurf) memset(screenSurf->px, 0, (size_t)screenSurf->w * screenSurf->h * 2);
   tickFn = JS_GetPropertyStr(cx, globalObj, "__tick"); touchFn = JS_GetPropertyStr(cx, globalObj, "__touch"); return true;
 }
-static bool tick() { JSValue r = JS_Call(cx, tickFn, globalObj, 0, nullptr); bool good = !JS_IsException(r); if (!good) fail("frame"); JS_FreeValue(cx, r); jobs(); if (screenP) screenP->endFrame(); return good; }
+static bool tick() { JSValue r = JS_Call(cx, tickFn, globalObj, 0, nullptr); bool good = !JS_IsException(r); if (!good) fail("frame"); JS_FreeValue(cx, r); jobs(); return good; }
 static void touchAt(const char *kind, int x, int y) { JSValue a[3] = { JS_NewString(cx, kind), JS_NewInt32(cx, x), JS_NewInt32(cx, y) }; JSValue r = JS_Call(cx, touchFn, globalObj, 3, a); if (JS_IsException(r)) fail(kind); JS_FreeValue(cx, r); JS_FreeValue(cx, a[0]); jobs(); }

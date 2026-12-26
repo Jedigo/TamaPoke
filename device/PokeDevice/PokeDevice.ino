@@ -14,6 +14,7 @@
 #define BIG_FREE(p) heap_caps_free(p)
 #define HOT(n) __attribute__((section(".iram1.ras_" #n)))
 #include "gamejs.h"
+#include "sound.h"
 #include "buildtime.h"
 
 // ---- the screen (pins: ../../pin_config.h, 1.75C)
@@ -26,14 +27,24 @@ static void say(const char *t) { panel->setTextColor(0xFFFF); panel->setTextSize
 static void stopHere(const char *why) { title("GAME STOPPED", 0xFD20); say("Something went wrong."); say("Hold the power button 4 s,"); say("then turn it on again."); say(""); say(why); Serial.printf("STOPPED %s\n", why); }
 
 // ---- the other processor sends finished pictures to the screen while the next one is painted
-static uint16_t *showing; static Track tracks[2]; static int cur = 0; static uint8_t rowsOn[W];  // rowsOn: rows that differ from what the screen shows
+static uint16_t *showing; static Tiles changed;  // the squares that differ from what the screen shows
 static SemaphoreHandle_t go, sent; static uint32_t sendUs = 0;
-static void sender(void *) { for (;;) { xSemaphoreTake(go, portMAX_DELAY); int64_t t = esp_timer_get_time(); for (int y = 0; y < W; ) { if (!rowsOn[y]) { y++; continue; } int e = y; while (e < W && rowsOn[e]) e++; panel->draw16bitRGBBitmap(0, y, showing + y * W, W, e - y); y = e; } sendUs = esp_timer_get_time() - t; xSemaphoreGive(sent); } }
+static void sendTiles() {
+  static uint16_t *strip = (uint16_t *)heap_caps_malloc(16 * W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA); panel->startWrite();
+  for (int r = 0; r < 30; r++) for (int x = 0; x < 30; ) {
+    uint32_t m = changed.r[r]; if (!(m >> x & 1)) { x++; continue; } int e = x + 1; for (int k = e; k < 30 && k < e + 4; k++) if (m >> k & 1) e = k + 1;  // small gaps are sent along
+    int X = x * 16, w = std::min(W, e * 16) - X, y = r * 16, h = std::min(W, y + 16) - y; const uint16_t *p = showing + y * W + X; x = e;
+    if (w < W && strip) { for (int i = 0; i < h; i++) memcpy(strip + i * w, p + i * W, w * 2); p = strip; } else if (w < W) continue; panel->writeAddrWindow(X, y, w, h); bus->writePixels((uint16_t *)p, w * h);
+  }
+  panel->endWrite();
+}
+static void sender(void *) { for (;;) { xSemaphoreTake(go, portMAX_DELAY); int64_t t = esp_timer_get_time(); sendTiles(); sendUs = esp_timer_get_time() - t; xSemaphoreGive(sent); } }
 
 // ---- files: z.pak on the flash drive, made by ../spritepack.py
 struct ZRow { char name[12]; uint32_t at, z, n; };
 static ZRow *zr = nullptr; static uint32_t zn = 0; static File zf;
 double platMs() { return esp_timer_get_time() / 1000.0; }
+int platRoom(bool one) { return (one ? heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) : heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024; }
 void platLog(const char *s) { Serial.println(s); }
 bool platRead(const char *name, uint8_t **b, size_t *len) {
   const char *n = strrchr(name, '/'); n = n ? n + 1 : name; int lo = 0, hi = (int)zn - 1;
@@ -44,14 +55,18 @@ bool platRead(const char *name, uint8_t **b, size_t *len) {
   }
   return false;
 }
-// ---- the save: written at most every 5 s (2 KB each; the flash wears, but has 29 MB to spread it over), with the clock's time, as there is no clock chip
-static bool unsaved = false; static uint32_t savedAt = 0;
+// ---- the save: written at most every 5 s (2 KB each; the flash wears, but has 29 MB to spread it over), with the clock's
+// time, as there is no clock chip. The other processor writes it, as that can take most of a second.
+static bool unsaved = false, tell = false; static uint32_t savedAt = 0; static SemaphoreHandle_t saveGo, saveDone; static std::string saveText;
 void platSave(const std::string &) { unsaved = true; }
-static void writeSave() {
-  File f = LittleFS.open("/pokeweb.new", "w"); if (!f) { Serial.println("ERR save"); return; } f.printf("%lld\n", (long long)time(nullptr)); bool good = true;
-  for (auto &k : kept) { f.printf("%s %u\n", k.first.c_str(), k.second.size()); good &= f.write((const uint8_t *)k.second.data(), k.second.size()) == k.second.size(); f.print("\n"); }
-  f.close(); if (good) LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); unsaved = false; savedAt = millis();
+static void saver(void *) { for (;;) {
+  xSemaphoreTake(saveGo, portMAX_DELAY); uint32_t t0 = millis(); File f = LittleFS.open("/pokeweb.new", "w"); bool good = f && f.write((const uint8_t *)saveText.data(), saveText.size()) == saveText.size(); if (f) f.close();
+  if (good) good = LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); if (!good) { Serial.println("ERR save"); unsaved = true; } else if (tell) Serial.printf("SAVED in %u ms\n", millis() - t0); xSemaphoreGive(saveDone);
+} }
+static void writeSave() {  // hands it over; if the last one is still being written, next time
+  if (!xSemaphoreTake(saveDone, 0)) return; saveText = std::to_string((long long)time(nullptr)) + "\n"; for (auto &k : kept) { saveText += k.first + " " + std::to_string(k.second.size()) + "\n"; saveText += k.second; saveText += "\n"; } unsaved = false; savedAt = millis(); xSemaphoreGive(saveGo);
 }
+static void saveWait() { xSemaphoreTake(saveDone, pdMS_TO_TICKS(8000)); xSemaphoreGive(saveDone); }
 static time_t readSave() {
   if (!LittleFS.exists("/pokeweb.sav")) return 0; File f = LittleFS.open("/pokeweb.sav"); time_t t = strtoll(f.readStringUntil('\n').c_str(), nullptr, 10);
   while (f.available()) { String h = f.readStringUntil('\n'); int sp = h.lastIndexOf(' '); if (sp < 1) break; size_t n = h.substring(sp + 1).toInt(); if (n > 400000) break; std::string v(n, 0); if (f.read((uint8_t *)&v[0], n) != n) break; f.read(); kept[h.substring(0, sp).c_str()] = v; }
@@ -61,7 +76,7 @@ static time_t readSave() {
 // ---- touch
 static TouchDrvCST92xx touch; static volatile bool touchIrq = false; static bool down = false; static int tx, ty; static uint32_t lastTouch = 0; static bool dim = false;
 static void IRAM_ATTR onTouch() { touchIrq = true; }
-static void bright(bool full) { if (dim == !full) return; dim = !full; xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(full ? 180 : 25); xSemaphoreGive(sent); }
+static void bright(bool full) { if (dim == !full) return; dim = !full; soundPower(full); xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(full ? 180 : 25); xSemaphoreGive(sent); }
 static void readTouch() {
   if (!touchIrq && !down) { if (millis() - lastTouch > 120000) bright(false); return; } touchIrq = false;
   Wire.beginTransmission(0x5A); if (Wire.endTransmission() != 0) return;  // wakes it: without this a read can hang (../../TamaPoke.ino)
@@ -72,18 +87,25 @@ static void readTouch() {
 }
 
 // ---- words from the computer, over USB: TIME <seconds, local> | STAT | SHOT | OPS | JS <code> | SAVE
-static uint32_t frames = 0; static int64_t busy = 0, statT = 0, worst = 0;
+static uint32_t frames = 0; static int64_t busy = 0, statT = 0, worst = 0, paintT = 0; static uint32_t paintN = 0, cmdN = 0;
 static void stat() {
-  int64_t t = esp_timer_get_time(); if (frames) Serial.printf("STAT %.1f frames/s, game+painting %.1f ms (worst %.1f), sending %.1f ms | psram free %u KB, inner %u KB, stack spare %u\n", frames * 1e6 / (t - statT), busy / 1000.0 / frames, worst / 1000.0, sendUs / 1000.0, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, uxTaskGetStackHighWaterMark(nullptr));
-  statT = t; frames = 0; busy = worst = 0;
+  int64_t t = esp_timer_get_time(); if (frames) Serial.printf("STAT %.1f frames/s, game %.1f ms (worst %.1f), painting %.1f ms (%u of %u things), sending %.1f ms | psram free %u KB, inner %u KB, stack spare %u\n", frames * 1e6 / (t - statT), busy / 1000.0 / frames, worst / 1000.0, paintT / 1000.0 / frames, paintN / frames, cmdN / frames, sendUs / 1000.0, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, uxTaskGetStackHighWaterMark(nullptr));
+  statT = t; frames = 0; busy = worst = paintT = 0; paintN = cmdN = 0;
 }
 static String word_;
+// PROF: where the processor is, 1000 times a second for 4 s (../profile.py turns the addresses into names)
+extern "C" void *volatile pxCurrentTCBs[2]; static uint32_t *pcs = nullptr; static volatile int pcN = 0; static hw_timer_t *pcTimer = nullptr;
+static void IRAM_ATTR onPc() { if (pcN < 4000) { XtExcFrame *f = *(XtExcFrame **)pxCurrentTCBs[1]; pcs[pcN++] = f->pc; } }
+static void prof() {
+  if (!pcs) pcs = (uint32_t *)heap_caps_malloc(16000, MALLOC_CAP_INTERNAL); if (!pcs) return; if (!pcTimer) { pcN = 0; pcTimer = timerBegin(1000000); timerAttachInterrupt(pcTimer, onPc); timerAlarm(pcTimer, 1000, true, 0); return; }
+  if (pcN < 4000) return; timerEnd(pcTimer); pcTimer = nullptr; for (int i = 0; i < pcN; i++) { Serial.printf(i % 16 ? " %x" : "\nPC %x", pcs[i]); if (i % 64 == 63) delay(4); } Serial.println("\nPROF done"); heap_caps_free(pcs); pcs = nullptr;
+}
 static void listen() {
   while (Serial.available()) {
     char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
     if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
-    else if (w == "STAT") stat(); else if (w == "SAVE") { writeSave(); Serial.println("SAVE ok"); }
-    else if (w == "WIPE") { LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
+    else if (w == "STAT") stat(); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
+    else if (w == "WIPE") { saveWait(); xSemaphoreTake(saveDone, 0); LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
     else if (w == "OPS") { opClock = opClock ? nullptr : (int64_t(*)())esp_timer_get_time; if (!opClock && frames) for (int i = 0; i < NOPS; i++) if (opN[i]) Serial.printf("OP %-12s %5.1f a frame %7.2f ms\n", OPS[i], (float)opN[i] / frames, opT[i] / 1000.0 / frames); memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); if (opClock) stat(); }
     else if (w == "SHOT") { xSemaphoreTake(sent, portMAX_DELAY); Serial.println("SHOT"); const uint8_t *p = (const uint8_t *)showing; size_t n = W * W * 2, at = 0; uint32_t t0 = millis(); while (at < n && millis() - t0 < 10000) { size_t k = Serial.write(p + at, std::min<size_t>(2048, n - at)); at += k; if (!k) delay(1); } Serial.println(); xSemaphoreGive(sent); }
     else if (w.startsWith("JS ")) { Serial.printf("= %s\n", call(w.c_str() + 3).c_str()); }
@@ -100,26 +122,29 @@ static void game(void *) {
   if (!startGame()) { stopHere("could not start"); for (;;) vTaskDelay(1000); }
   Serial.printf("GAME READY in %lld ms\n", (esp_timer_get_time() - t0) / 1000); statT = esp_timer_get_time(); lastTouch = millis();
   for (;;) {
-    int64_t t = esp_timer_get_time(); listen(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
-    xSemaphoreTake(sent, portMAX_DELAY); if (!good) { stopHere("too many errors"); for (;;) vTaskDelay(1000); }
-    { const Track &n = tracks[cur], &o = tracks[cur ^ 1]; bool same = n.key && n.tint == o.tint && n.key == o.key && n.clip == o.clip ; memset(rowsOn, 0, W); for (int y = 0; y < W; y++) if (!same || n.lo[y] < n.hi[y] || o.lo[y] < o.hi[y]) rowsOn[y & ~1] = rowsOn[y | 1] = 1; }  // the screen takes rows in pairs
-    std::swap(showing, screenSurf->px); cur ^= 1; screenSurf->track = &tracks[cur]; xSemaphoreGive(go);
+    int64_t t = esp_timer_get_time(); listen(); if (pcTimer) prof(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
+    if (!good) { xSemaphoreTake(sent, portMAX_DELAY); stopHere("too many errors"); for (;;) vTaskDelay(1000); }
+    t = esp_timer_get_time(); bool any = rec->finish(screenSurf); if (any && rec->spy) { rec->spy = nullptr; for (int y = 0; y < 30; y++) Serial.printf("TILES %08x\n", rec->now.r[y]); } t = esp_timer_get_time() - t; paintT += t; paintN += rec->painted; cmdN += rec->cmds;
+    if (any) { xSemaphoreTake(sent, portMAX_DELAY); changed = rec->now; std::swap(showing, screenSurf->px); xSemaphoreGive(go); }  // the last picture may still be on its way while the next is painted: they are two
+    { static int64_t next = 0; int64_t n = esp_timer_get_time(); if (next > n) vTaskDelay(std::max<int64_t>(1, (next - n) / 1000)); else vTaskDelay(1); next = std::max(n, next) + 16000; }  // 60 a second is plenty
     if (unsaved && millis() - savedAt > (down ? 15000 : 5000)) writeSave();  // a finger on the screen puts it off, but not for ever
-    vTaskDelay(1);
-  }
+   }
 }
 static bool crashed() { switch (esp_reset_reason()) { case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: case ESP_RST_BROWNOUT: return true; default: return false; } }
 void setup() {
+  std::set_terminate([] { Serial.printf("ERR out of memory? pictures %d KB (%d in one piece), inner %u KB\n", platRoom(false), platRoom(true), heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); Serial.flush(); delay(100); abort(); });
   Serial.setRxBufferSize(4096); Serial.begin(115200); Serial.setTxTimeoutMs(50); heap_caps_malloc_extmem_enable(48);
   if (!panel->begin(80000000)) Serial.println("ERR screen"); panel->setBrightness(180);
   if (crashed()) { char b[24]; snprintf(b, sizeof b, "reason %d", esp_reset_reason()); stopHere(b); return; }  // never run into the same crash again by itself
   title("TAMAPOKE", 0xFEA0); say("starting...");
   Wire.begin(15, 14); Wire.setClock(400000); Wire.setTimeOut(50); Wire.setTimeout(20); touch.setPins(2, 11); bool t = false; for (int i = 0; i < 3 && !t; i++) { t = touch.begin(Wire, 0x5A, 15, 14); if (!t) delay(150); }
   if (!t) Serial.println("ERR touch"); touch.reset(); touch.setMaxCoordinates(W, W); touch.setMirrorXY(true, true); pinMode(11, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(11), onTouch, FALLING);
+  soundBegin();
   if (!LittleFS.begin(false, "/littlefs", 10, "storage")) { stopHere("no files"); return; }
   zf = LittleFS.open("/z.pak"); char h[8]; if (!zf || zf.read((uint8_t *)h, 8) != 8 || memcmp(h, "ZPK1", 4)) { stopHere("no pictures"); return; } memcpy(&zn, h + 4, 4); zr = (ZRow *)BIG_ALLOC(zn * sizeof(ZRow)); zf.read((uint8_t *)zr, zn * sizeof(ZRow));
   time_t was = readSave(); timeval tv = { std::max<time_t>(was, BUILD_TIME), 0 }; settimeofday(&tv, nullptr);
-  screenSurf = std::make_shared<Surf>(); bool ok = screenSurf->make(W, W, false); screenSurf->track = &tracks[0]; showing = (uint16_t *)heap_caps_calloc(W * W, 2, MALLOC_CAP_SPIRAM); if (!ok || !showing) { stopHere("no memory"); return; }
+  screenSurf = std::make_shared<Surf>(); bool ok = screenSurf->make(W, W, false); rec = new Rec(); rec->W = W; showing = (uint16_t *)heap_caps_calloc(W * W, 2, MALLOC_CAP_SPIRAM); if (!ok || !showing) { stopHere("no memory"); return; }
+  saveGo = xSemaphoreCreateBinary(); saveDone = xSemaphoreCreateBinary(); xSemaphoreGive(saveDone); xTaskCreatePinnedToCore(saver, "save", 6 * 1024, nullptr, 1, nullptr, 0);
   go = xSemaphoreCreateBinary(); sent = xSemaphoreCreateBinary(); xSemaphoreGive(sent);
   xTaskCreatePinnedToCore(sender, "send", 6 * 1024, nullptr, 6, nullptr, 0); xTaskCreatePinnedToCore(game, "game", 64 * 1024, nullptr, 5, nullptr, 1);
 }

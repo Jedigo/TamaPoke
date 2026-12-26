@@ -431,7 +431,7 @@ export class Game {
   // eggs get a real source: economy / catching are later phases)
   nestReady() {
     return this.ownedCount() < RULES.maxOwned && !this.starterPet() &&
-      this.player.registeredCount() > 0 && nowEpoch() >= this.player.nestReadyAt;
+      nowEpoch() >= this.player.nestReadyAt && this.player.registeredCount() > 0;
   }
   nestWaitS() { return Math.max(0, this.player.nestReadyAt - nowEpoch()); }
   // new eggs always go to the pasture, even when the habitat is empty

@@ -23,7 +23,7 @@
     constructor(w = 300, h = 150) { this._w = w; this._h = h; this._c = null; }
     get width() { return this._w; } set width(v) { this._w = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
     get height() { return this._h; } set height(v) { this._h = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
-    getContext() { return this._c || (this._c = dev.ctx(this, this._w, this._h, this === screen)); }
+    getContext() { if (!this._c) { if (this !== screen && this._w * this._h > 90000) makeRoom(560); this._c = dev.ctx(this, this._w, this._h, this === screen); } return this._c; }
     getBoundingClientRect() { return { left: 0, top: 0, width: 466, height: 466 }; }
     setPointerCapture() {} releasePointerCapture() {}
   }
@@ -32,9 +32,19 @@
   const byId = { screen };
   G.document = target({ hidden: false, body: dummy(), createElement: (t) => (t === 'canvas' ? new Canvas() : dummy()), getElementById: (id) => (byId[id] ||= dummy()), querySelector: () => dummy() });
   G.Image = class { constructor() { this.width = this.height = 0; this._c = null; } set src(v) { this._s = v; setTimeout(() => { this._c = dev.picture(v); if (this._c) this.onload?.(); else this.onerror?.(new Error('no such picture')); }, 0); } get src() { return this._s; } };
-  // big backgrounds take 0.4 MB each: only the last two are kept (pack.py puts these calls into the game's files)
-  const bigs = [];
-  G.__big = (all, key, c) => { bigs.push([all, key]); while (bigs.length > 2) { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; } return c; };
+  // big backgrounds take 0.4 MB each: only the last three are kept, two if memory is short (pack.py puts these calls into the game's files)
+  const bigs = [], lrus = [];
+  const dropOldest = (age) => { let from = null, old, t = dev.ms() - age; for (const m of lrus) for (const [q, o] of m.entries()) if (o && typeof o === 'object' && o.__t < t) { t = o.__t; old = q; from = m; } if (from) from.delete(old); return !!from; };
+  // before a big picture is made: room for it in one piece. First sprites nobody has looked at for a while, then a background
+  const makeRoom = (kb) => { while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (!dropOldest(400)) break; } };
+  const dropBig = () => { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; };
+  G.__big = (all, key, c) => { bigs.push([all, key]); while (bigs.length > (dev.room() < 1300 ? 2 : 3)) dropBig(); return c; };
+  // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
+  G.__Lru = class extends Map {
+    constructor() { super(); lrus.push(this); }
+    get(k) { const v = super.get(k); if (v && typeof v === 'object') v.__t = dev.ms(); return v; }
+    set(k, v) { if (v && typeof v === 'object') v.__t = dev.ms(); super.set(k, v); while (dev.room() < 1500 && dropOldest(8000)); while (dev.room() < 900 && dropOldest(300)); return this; }
+  };
   const small = new Map();  // the Scenes menu: little copies
   G.__small = (i, make) => { let c = small.get(i); if (!c) { c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
   // the sprite reader's slow loops, done by the firmware (pack.py puts these calls into sprites.js)
@@ -46,11 +56,12 @@
   G.createImageBitmap = () => Promise.reject(new Error('no pictures yet'));
 
   // ---- files
-  G.fetch = (url) => { const b = dev.read(String(url)); return Promise.resolve({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) }); };
+  G.fetch = (url) => { makeRoom(400); const b = dev.read(String(url)); return Promise.resolve({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) }); };
 
-  // ---- sound: none yet. Everything can be called and gives something that can be called
-  const mute = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : mute()), apply: () => mute(), construct: () => mute(), set: () => true });
-  G.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = mute(); return new Proxy(this, { get: (t, k) => (k in t ? t[k] : mute()), set: () => true }); } };
+  // ---- sound: only what audio.js uses. A note goes to the firmware when it is told to stop, as its length is known then
+  class Osc { constructor() { this.type = 'square'; this.frequency = { value: 440 }; } connect(to) { this.to = to; return to; } start(t) { this.t = t; } stop(t) { dev.tone(this.frequency.value, this.t * 1000, (t - this.t) * 1000, this.to ? this.to.vol : 0.06, this.type !== 'square'); } }
+  class Gain { constructor() { this.vol = 0; const me = this; this.gain = { setValueAtTime(v) { me.vol = Math.max(me.vol, v); }, linearRampToValueAtTime() {} }; } connect(to) { return to; } }
+  G.AudioContext = class { constructor() { this.state = 'running'; this.destination = {}; } get currentTime() { return dev.ms() / 1000; } resume() {} createOscillator() { return new Osc(); } createGain() { return new Gain(); } };
 
   // ---- time
   Date.prototype.toLocaleTimeString = function () { const h = this.getHours(), m = this.getMinutes(); return `${String(h % 12 || 12).padStart(2, '0')}:${m < 10 ? '0' : ''}${m} ${h < 12 ? 'AM' : 'PM'}`; };

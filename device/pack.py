@@ -12,9 +12,14 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
         ('let l = w, r = -1, t = h, u = -1;', 'const [l, r, t, u] = __dev.box(b, p, w, h, nf);'),
         ('for (let i = 0; i < w * h * nf; i++) if (b[p + i] !== 0xff) { const c = i % w, y = Math.floor(i / w) % h; if (c < l) l = c; if (c > r) r = c; if (y < t) t = y; if (y > u) u = y; }', ''),
         ('{ w, h, ...makeFrame(b, off + 3 + n * 2, w, h, pal) }', 'Object.assign(makeFrame(b, off + 3 + n * 2, w, h, pal), { w, h })')],  # not all 302 pictures at once
-      'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));')], 'js/areaart.js': [('  cache.set(id, c);', '  cache.set(id, __big(cache, id, c));')],
+      'js/areaart.js': [('  cache.set(id, c);', '  cache.set(id, __big(cache, id, c));')],
       'js/cafeui.js': [('return (roomCache[when] = c);', 'return (roomCache[when] = __big(roomCache, when, c));')],
-      'js/main.js': [('g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s)', 'g.drawImage(__small(it.i, sceneCanvas), r.x, r.y, r.s, r.s)')] }
+      'js/gfx.js': [('{ g.fillStyle = c; g.fillRect(x, y, w, h); }', '{ g.shapeRect(c, x, y, w, h); }'), ('{ rr(x, y, w, h, r); g.fillStyle = c; g.fill(); }', '{ g.shapeRound(c, x, y, w, h, r); }'),  # one call instead of four
+        ('{ g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeCircle(c, x, y, r); }'), ('{ g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeEllipse(c, x, y, rx, ry); }'),
+        ("{ g.font = font(n); return g.measureText(s).width; }", "{ return g.shapeWidth(s, Math.round(8.5 * n)); }")],
+      'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));'), ('for (let i = 0; i < 10; i++) {  // fireflies', 'for (let i = 0; i < 5; i++) {')],
+      'js/main.js': [('const monCache = new Map();', 'const monCache = new __Lru();'), ('const faceCache = new Map();', 'const faceCache = new __Lru();'),
+        ('g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s)', 'g.drawImage(__small(it.i, sceneCanvas), r.x, r.y, r.s, r.s)')] }
     for was, now in P.get(name, []):
         assert b.count(was.encode()) == 1, name + ' changed: ' + was
         b = b.replace(was.encode(), now.encode())

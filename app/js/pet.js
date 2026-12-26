@@ -59,7 +59,7 @@ export class Player {
   }
   isRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
   isShinyRegistered(dex) { return dex >= 1 && dex <= 151 && !!(this.dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7))); }
-  registeredCount() { let n = 0; for (let i = 1; i <= 151; i++) if (this.isRegistered(i)) n++; return n; }
+  registeredCount() { let n = 0; for (let b of this.dexReg) for (; b; b &= b - 1) n++; return n; }  // asked for every frame: one step per species that is in it
   toJSON() { const o = {}; for (const k of PLAYER_FIELDS) o[k] = this[k]; return o; }
   load(o) {
     for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k];

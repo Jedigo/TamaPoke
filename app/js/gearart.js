@@ -155,14 +155,22 @@ if (typeof Image !== 'undefined') for (const k of SPRITE_SCALES) for (const f of
   e.img.src = `gear/${k}/${f}.png`;
   images.set(`${k}/${f}`, e);
 }
+const settled = new Map(), whole = new Map();  // once everything has arrived (or failed) the answer stays
 const stateAt = (id, k) => {
+  const key = `${k}/${id}`, was = settled.get(key);
+  if (was) return was;
   const all = (SPRITES[id].swing ? [id, `${id}_swing`] : SPRITES[id].roll ? [id, `${id}_roll`] : [id]).map((f) => images.get(`${k}/${f}`));
-  return all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
+  const now = all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
+  if (now !== 'wait') settled.set(key, now);
+  return now;
 };
 // 'ok': draw the sprite, 'wait': not yet, 'no': the stand-in
 export function spriteState(id) {
-  const all = SPRITES[id] ? SPRITE_SCALES.map((k) => stateAt(id, k)) : [];
-  return all.includes('ok') ? 'ok' : all.includes('wait') ? 'wait' : 'no';
+  const was = whole.get(id);
+  if (was) return was;
+  const all = SPRITES[id] ? SPRITE_SCALES.map((k) => stateAt(id, k)) : [], now = all.includes('ok') ? 'ok' : all.includes('wait') ? 'wait' : 'no';
+  if (!all.includes('wait')) whole.set(id, now);
+  return now;
 }
 // which of the loaded sizes to draw at `px` real px per unit: the smallest that is big enough
 export const pickScale = (px, loaded) => loaded.find((k) => k >= px - 0.35) ?? loaded[loaded.length - 1];

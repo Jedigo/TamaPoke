@@ -17,23 +17,9 @@
 #define HOT(n)
 #endif
 
-// What was painted over the background, row by row: only that is repainted, and only those rows go to the screen
-struct Track {
-  int16_t lo[480], hi[480], rlo[480], rhi[480]; uint32_t tint = 0, now = 0; bool fresh = false; const uint16_t *src = nullptr; int srcW = 0; uint16_t *px = nullptr; int w = 0;  // r: put back this frame; tint: the light over everything (night)
-  uint64_t key = 0; const void *clip = nullptr;
-  Track() { clean(); }
-  // with a light on (tint): before anything is painted beside what was put back, the plain background goes there too,
-  // so that the stretch rlo..rhi is all unlit and gets its light once
-  void grow(int y, int a, int b) {
-    int L = rlo[y], H = rhi[y]; if (L >= H) { put(y, a, b); rlo[y] = a; rhi[y] = b; return; } if (a < L) { put(y, a, L); rlo[y] = a; } if (b > H) { put(y, H, b); rhi[y] = b; }
-  }
-  void put(int y, int a, int b) { uint16_t *d = px + (size_t)y * w; if (src) memcpy(d + a, src + (size_t)y * srcW + a, (b - a) * 2); else for (int x = a; x < b; x++) d[x] = (uint16_t)key; }
-  void clean() { for (int i = 0; i < 480; i++) { lo[i] = 4096; hi[i] = 0; } }
-};
 struct Surf {
-  uint32_t id = 0; Track *track = nullptr;  // id: changes whenever the picture does
+  uint32_t id = 0, held = 0;  // id: changes whenever the picture does; held: the frame that still has to paint it (replay.h)
   static uint32_t fresh() { static uint32_t n = 0; return ++n; }
-  inline void mark(int y, int a, int b) { if (track && a < b) { if (track->tint && !track->now && (a < track->rlo[y] || b > track->rhi[y] || track->rlo[y] >= track->rhi[y])) track->grow(y, a, b); if (a < track->lo[y]) track->lo[y] = a; if (b > track->hi[y]) track->hi[y] = b; } }
   int w = 0, h = 0, k = 1;      // k: real pixels are 1/k of what the page asked for (very big canvases)
   uint16_t *px = nullptr; uint8_t *a = nullptr;
   const uint8_t *ix = nullptr; std::shared_ptr<std::vector<uint16_t>> pal;  // or: a sprite frame as it is in its file, one byte per pixel (255: nothing)
@@ -57,10 +43,11 @@ static inline uint16_t mix565(uint16_t d, uint16_t s, int a32) {  // a32: 0..32
   uint32_t D = (d | ((uint32_t)d << 16)) & 0x07E0F81F, S = (s | ((uint32_t)s << 16)) & 0x07E0F81F;
   D = (D + (((S - D) * a32) >> 5)) & 0x07E0F81F; return (uint16_t)(D | (D >> 16));
 }
-struct Grad { float x, y, r0, r1; Col lut[65]; };
+struct Grad { float x, y, r0, r1; Col lut[65]; uint64_t id = 0; };
 enum Comp { OVER, SRC_IN, SRC_ATOP, SOFT };
 static const int MAXH = 480;
-struct Clip { int y0 = 0, y1 = 0; int16_t s[MAXH][4]; };  // up to two stretches per row
+static const int RUNS = 6;
+struct Clip { int y0 = 0, y1 = 0; uint64_t id = 0; int16_t s[MAXH][RUNS * 2]; };  // up to six stretches per row, the first empty one ends them
 struct Edge { float x0, y0, y1, k; int dir; };  // k: how far x moves per row
 
 struct State {
@@ -79,29 +66,6 @@ static float cov_[1024 + 4];
 class Painter {
  public:
   SurfP s; State st; std::vector<State> stack; std::vector<std::vector<float>> path; float cx = 0, cy = 0; bool has = false;
-
-  // ---- the background: a full-screen colour or picture. A colour waits, as a picture often covers it at once
-  bool waiting = false; uint16_t waitCol = 0; std::shared_ptr<Clip> waitClip, lastClip; std::vector<float> lastPath;
-  template <class F> void base(uint64_t key, const std::shared_ptr<Clip> &c, const Surf *q, F row) {
-    Track &t = *s->track; bool same = t.key == key && t.clip == c.get(); auto keep = st.clip; st.clip = c;
-    for (int y = 0; y < s->h; y++) { int a = same ? t.lo[y] : 0, b = same ? t.hi[y] : s->w; if (a < b) clipped(y, a, b, [&](int u, int v) { row(y, u, v); }); }
-    st.clip = keep; for (int y = 0; y < s->h; y++) { t.rlo[y] = same ? t.lo[y] : 0; t.rhi[y] = same ? t.hi[y] : s->w; }
-    if (!same) t.tint = 0; t.fresh = !same; t.now = 0; t.clean(); t.key = key; t.clip = c.get(); t.src = q ? q->px : nullptr; t.srcW = q ? q->w : 0; t.px = s->px; t.w = s->w;
-  }
-  // light over the whole screen: what was not touched since the last frame has it already
-  bool light(const Col &c, int a) {
-    if (!s->track || waiting) return false; Track &t = *s->track; uint32_t v = 1u << 31 | (uint32_t)to565(c.r, c.g, c.b) << 9 | a; if (!t.key || t.now || t.clip != st.clip.get() || !(t.fresh || t.tint == v)) return false;
-    Track *k = s->track; s->track = nullptr; for (int y = 0; y < s->h; y++) { int l = k->rlo[y], h = k->rhi[y]; if (l < h) clipped(y, l, h, [&](int u, int w) { span(y, u, w, c, a); }); } s->track = k; t.now = t.tint = v; return true;
-  }
-  void endFrame() { settle(); if (s->track && s->track->tint != s->track->now) s->track->key = 0; }  // the light went: all of it again next time
-  static void flat(uint16_t *d, int n, uint16_t v) { if (((uintptr_t)d & 2) && n) { *d++ = v; n--; } uint32_t vv = v | ((uint32_t)v << 16), *e = (uint32_t *)d; for (int i = n >> 1; i; i--) *e++ = vv; if (n & 1) *(uint16_t *)e = v; }
-  void settle() { if (!waiting) return; waiting = false; uint16_t v = waitCol; base(1ull << 40 | v, waitClip, nullptr, [&](int y, int a, int b) { flat(s->px + (size_t)y * s->w + a, b - a, v); }); }
-  bool backdrop(const Surf &q, float sx, float sy, float sw, float sh, float dx, float dy, float dw, float dh) {  // true: done here
-    if (!s->track || q.a || q.ix || !upright() || st.alpha < 0.999f || st.comp != OVER || (waiting && waitClip != st.clip)) return false; int k = q.k;
-    float x0 = st.m[0] * dx + st.m[4], y0 = st.m[3] * dy + st.m[5], w = dw * st.m[0], h = dh * st.m[3];
-    if (x0 || y0 || w != s->w || h != s->h || sx || sy || sw / k != w || sh / k != h || q.w < s->w || q.h < s->h) return false;
-    waiting = false; base(2ull << 40 | q.id, st.clip, &q, [&](int y, int a, int b) { memcpy(s->px + (size_t)y * s->w + a, q.px + (size_t)y * q.w + a, (b - a) * 2); }); return true;
-  }
 
   void attach(SurfP p) { s = p; reset(); }
   void reset() { st = State(); stack.clear(); path.clear(); has = false; if (s && s->k > 1) { st.m[0] = st.m[3] = 1.0f / s->k; } }
@@ -128,6 +92,7 @@ class Painter {
     float c = cosf(rot), q = sinf(rot), step = sw / n, dc = cosf(step), ds = sinf(step), ux = cosf(a0), uy = sinf(a0);
     for (int i = 0; i <= n; i++) { float ex = ux * rx, ey = uy * ry; line(x + ex * c - ey * q, y + ex * q + ey * c); float t = ux * dc - uy * ds; uy = ux * ds + uy * dc; ux = t; }
   }
+  void bezier(const float *f) { float x0 = cx, y0 = cy; for (int i = 1; i <= 12; i++) { float t = i / 12.0f, u = 1 - t; line(u * u * u * x0 + 3 * u * u * t * f[0] + 3 * u * t * t * f[2] + t * t * t * f[4], u * u * u * y0 + 3 * u * u * t * f[1] + 3 * u * t * t * f[3] + t * t * t * f[5]); } }
   void rect(float x, float y, float w, float h) { move(x, y); put(x + w, y); put(x + w, y + h); put(x, y + h); close(); }
   void round(float x, float y, float w, float h, float r) {
     r = std::min(r, std::min(fabsf(w), fabsf(h)) / 2); if (r < 0.3f) { rect(x, y, w, h); return; } const float P = (float)M_PI;
@@ -175,12 +140,11 @@ class Painter {
     if (a < 0) a = 0; if (b > s->w) b = s->w;
     if (!st.clip) { if (a < b) f(a, b); return; }
     if (y < st.clip->y0 || y >= st.clip->y1) return; const int16_t *q = st.clip->s[y];
-    int u = std::max<int>(a, q[0]), v = std::min<int>(b, q[1]); if (u < v) f(u, v);
-    u = std::max<int>(a, q[2]); v = std::min<int>(b, q[3]); if (u < v) f(u, v);
+    for (int i = 0; i < RUNS && q[0] < q[1]; i++, q += 2) { int u = std::max<int>(a, q[0]), v = std::min<int>(b, q[1]); if (u < v) f(u, v); }
   }
   // one stretch of one colour. a: 0..256
   HOT(span) void span(int y, int x0, int x1, const Col &c, int a) {
-    s->mark(y, x0, x1); uint16_t v = to565(c.r, c.g, c.b), *d = s->px + (size_t)y * s->w + x0; int n = x1 - x0; if (a <= 0) return;
+    uint16_t v = to565(c.r, c.g, c.b), *d = s->px + (size_t)y * s->w + x0; int n = x1 - x0; if (a <= 0) return;
     if (st.comp == SOFT) a >>= 2;  // a faint glow instead of the real thing, which is slow
     if (!s->a) {
       if (a >= 252) { if (((uintptr_t)d & 2) && n) { *d++ = v; n--; } uint32_t vv = v | ((uint32_t)v << 16), *e = (uint32_t *)d; for (int i = n >> 1; i; i--) *e++ = vv; if (n & 1) *(uint16_t *)e = v; return; }
@@ -195,28 +159,32 @@ class Painter {
     if (a >= 252 || !*q) { *d = v; *q = a >= 252 ? 255 : std::max<int>(0, a - (a >> 7)); return; }
     int da = *q, out = a + ((da * (256 - a)) >> 8); if (out < 1) return; *d = mix565(*d, v, std::min(32, a * 32 / out)); *q = std::min(255, out);
   }
+  // a glow on the screen: colour and strength by the square of the distance, worked out once per glow
+  uint64_t glowOf = 0; uint16_t glowC[258]; uint8_t glowK[258];
+  void glow(int y, int a, int b, const Grad &g, int A) {
+    if (uint64_t key = g.id ^ ((uint64_t)A << 40) ^ ((uint64_t)st.comp << 56); key != glowOf) { glowOf = key; for (int i = 0; i < 258; i++) { float t = (sqrtf(std::min(i + 0.5f, 256.0f) / 256) * g.r1 - g.r0) / (g.r1 - g.r0); const Col &q = g.lut[(int)(64 * std::max(0.0f, std::min(1.0f, t)))]; int v = (A * q.a) >> 8; if (st.comp == SOFT) v >>= 2; glowC[i] = to565(q.r, q.g, q.b); glowK[i] = (v + 4) >> 3; } }
+    float dy = y + 0.5f - g.y, k = 256 / (g.r1 * g.r1), e = dy * dy * k, dx = a + 0.5f - g.x; uint16_t *d = s->px + (size_t)y * s->w + a;
+    for (int x = a; x < b; x++, d++, dx += 1) { float v = dx * dx * k + e; int i = v < 256 ? (int)v : 257; if (glowK[i]) *d = mix565(*d, glowC[i], glowK[i]); }
+  }
   inline void ink(int y, int a, int b, const Col &c, const Grad *g, int cov) {
     int A = (int)(cov * st.alpha); 
     if (!g) { int t = (A * c.a) >> 8; clipped(y, a, b, [&](int u, int v) { span(y, u, v, c, t); }); return; }
+    if (!s->a && cov == 256 && st.comp != SRC_IN) { clipped(y, a, b, [&](int u, int v) { glow(y, u, v, *g, A); }); return; }
     clipped(y, a, b, [&](int u, int v) { float dy = y + 0.5f - g->y; for (int x = u; x < v; x++) { float dx = x + 0.5f - g->x, t = (sqrtf(dx * dx + dy * dy) - g->r0) / (g->r1 - g->r0); const Col &q = g->lut[(int)(64 * std::max(0.0f, std::min(1.0f, t)))]; span(y, x, x + 1, q, (A * q.a) >> 8); } });
   }
-  HOT(paint) __attribute__((noinline)) void paint(bool evenodd, const Col &c, const Grad *g) { settle(); scan(evenodd, [&](int y, int a, int b, int v) { ink(y, a, b, c, g, v); }); }
+  HOT(paint) __attribute__((noinline)) void paint(bool evenodd, const Col &c, const Grad *g) { scan(evenodd, [&](int y, int a, int b, int v) { ink(y, a, b, c, g, v); }); }
   void fill(bool evenodd = false) { edges(path); paint(evenodd, st.fill, st.grad.get()); }
   void clip(bool evenodd) {
     auto c = std::make_shared<Clip>(); memset(c->s, 0, sizeof c->s); std::shared_ptr<Clip> old = st.clip; c->y0 = MAXH; c->y1 = 0; edges(path);
-    size_t np = 0; for (auto &p : path) np += p.size(); bool plain = !old && !evenodd && np == (path.empty() ? 0 : path[0].size());  // the round screen: the same every frame
-    if (plain && lastClip && path[0] == lastPath) { st.clip = lastClip; return; }
     scan(evenodd, [&](int y, int a, int b, int v) { if (v < 128 || y >= MAXH) return; clipped(y, a, b, [&](int u, int w) { int16_t *q = c->s[y]; if (q[0] == q[1]) { q[0] = u; q[1] = w; } else if (q[2] == q[3]) { if (u <= q[1]) q[1] = std::max<int>(q[1], w); else { q[2] = u; q[3] = w; } } else q[3] = std::max<int>(q[3], w); c->y0 = std::min(c->y0, y); c->y1 = std::max(c->y1, y + 1); }); });
-    if (c->y0 > c->y1) c->y0 = c->y1 = 0; st.clip = c; if (plain && path.size() && np > 80) { lastClip = c; lastPath = path[0]; }
+    if (c->y0 > c->y1) c->y0 = c->y1 = 0; st.clip = c;
   }
   bool upright() const { return st.m[1] == 0 && st.m[2] == 0; }
   void fillRect(float x, float y, float w, float h, bool clear = false) {
     if (upright()) {
       float x0 = st.m[0] * x + st.m[4], y0 = st.m[3] * y + st.m[5], x1 = x0 + st.m[0] * w, y1 = y0 + st.m[3] * h; if (x1 < x0) std::swap(x0, x1); if (y1 < y0) std::swap(y0, y1);
       x0 = std::max(0.0f, x0); y0 = std::max(0.0f, y0); x1 = std::min((float)s->w, x1); y1 = std::min((float)s->h, y1); if (x1 <= x0 || y1 <= y0) return;
-      if (s->track && !clear && x0 == 0 && y0 == 0 && x1 == s->w && y1 == s->h && !st.grad && st.fill.a >= 256 && st.alpha > 0.999f && st.comp == OVER) { waiting = true; waitCol = to565(st.fill.r, st.fill.g, st.fill.b); waitClip = st.clip; return; }
-      settle(); if (s->track && !clear && x0 == 0 && y0 == 0 && x1 == s->w && y1 == s->h && !st.grad && st.comp == OVER && light(st.fill, ((int)(256 * st.alpha) * st.fill.a) >> 8)) return;
-      if (clear) { for (int Y = lroundf(y0); Y < lroundf(y1); Y++) { int a = lroundf(x0), n = lroundf(x1) - a; if (n > 0) { s->mark(Y, a, a + n); memset(s->px + (size_t)Y * s->w + a, 0, n * 2); if (s->a) memset(s->a + (size_t)Y * s->w + a, 0, n); } } return; }
+      if (clear) { for (int Y = lroundf(y0); Y < lroundf(y1); Y++) { int a = lroundf(x0), n = lroundf(x1) - a; if (n > 0) { memset(s->px + (size_t)Y * s->w + a, 0, n * 2); if (s->a) memset(s->a + (size_t)Y * s->w + a, 0, n); } } return; }
       int ix0 = (int)x0, ix1 = (int)ceilf(x1);
       for (int Y = (int)y0; Y < (int)ceilf(y1); Y++) {
         float cy = std::min(y1, Y + 1.0f) - std::max(y0, (float)Y); int c = (int)(cy * 256 + 0.5f); if (c <= 2) continue; int a = ix0, b = ix1;
@@ -264,7 +232,6 @@ class Painter {
   // ---- pictures
   HOT(image) void image(const Surf &q, float sx, float sy, float sw, float sh, float dx, float dy, float dw, float dh) {
     if ((!q.px && !q.ix) || !sw || !sh || !dw || !dh) return; const float *m = st.m; int ga = (int)(st.alpha * 256 + 0.5f); if (ga <= 0) return;
-    if (backdrop(q, sx, sy, sw, sh, dx, dy, dw, dh)) return; settle();
     if (q.k > 1) { sx /= q.k; sy /= q.k; sw /= q.k; sh /= q.k; }
     if (upright()) {
       float x0 = m[0] * dx + m[4], y0 = m[3] * dy + m[5], kx = sw / (dw * m[0]), ky = sh / (dh * m[3]), x1 = x0 + dw * m[0], y1 = y0 + dh * m[3], u0 = x0, v0 = y0; if (x1 < x0) std::swap(x0, x1); if (y1 < y0) std::swap(y0, y1);
@@ -273,7 +240,6 @@ class Painter {
       for (int y = ya; y < yb; y++) {
         float v = sy + (y + 0.5f - v0) * ky; int iv = std::max(0, std::min(q.h - 1, (int)floorf(v)));
         clipped(y, xa, xb, [&](int a, int b) {
-          s->mark(y, a, b);
           float uf = sx + (a + 0.5f - u0) * kx; if (soft) { for (int x = a; x < b; x++, uf += kx) sample(q, uf, v, x, y, ga); return; }
           int32_t u = (int32_t)floorf(uf * 65536), um = ((int32_t)q.w << 16) - 1; const uint16_t *p = q.px ? q.px + (size_t)iv * q.w : nullptr; uint16_t *d = s->px + (size_t)y * s->w + a; uint8_t *da = s->a ? s->a + (size_t)y * s->w + a : nullptr;
           if (!q.a && !q.ix && !da && ga >= 252 && du == 65536) { memcpy(d, p + (u >> 16), (b - a) * 2); return; }
@@ -293,7 +259,7 @@ class Painter {
     for (int i = 0; i < 4; i++) { float a = m[0] * X[i] + m[2] * Y[i] + m[4], b = m[1] * X[i] + m[3] * Y[i] + m[5]; x0 = std::min(x0, a); x1 = std::max(x1, a); y0 = std::min(y0, b); y1 = std::max(y1, b); }
     float kx = sw / dw, ky = sh / dh, ux = m[3] / det * kx, uy = -m[2] / det * kx, vx = -m[1] / det * ky, vy = m[0] / det * ky;
     for (int y = std::max(0, (int)y0); y < std::min(s->h, (int)ceilf(y1)); y++) clipped(y, std::max(0, (int)x0), (int)ceilf(x1), [&](int a, int b) {
-      s->mark(y, a, b); float rx = a + 0.5f - m[4], ry = y + 0.5f - m[5], u = sx + ux * rx + uy * ry - dx * kx, v = sy + vx * rx + vy * ry - dy * ky;
+      float rx = a + 0.5f - m[4], ry = y + 0.5f - m[5], u = sx + ux * rx + uy * ry - dx * kx, v = sy + vx * rx + vy * ry - dy * ky;
       for (int x = a; x < b; x++, u += ux, v += vx) if (u >= sx && v >= sy && u < sx + sw && v < sy + sh) { if (st.smooth) sample(q, u, v, x, y, ga); else { int i = (int)v * q.w + (int)u; int al = q.ix ? (q.ix[i] != 255) * 255 : q.a ? q.a[i] : 255; if (al) one(x, y, q.ix ? (*q.pal)[q.ix[i]] : q.px[i], ((al + (al >> 7)) * ga) >> 8); } }
     });
   }
@@ -314,7 +280,6 @@ class Painter {
   }
   static float advance(int code) { return 0.602f; }
   void text(const uint32_t *t, int n, float x, float y) {  // y: the line the letters stand on
-    settle();
     float k = st.font / 2048.0f, z = scale(), adv = st.font * 0.602f; bool plain = upright() && st.m[0] > 0 && fabsf(st.m[0] - st.m[3]) < 1e-3f;
     for (int i = 0; i < n; i++, x += adv) {
       const Glyph *g = glyph(t[i]); if (!g || !g->n) continue;
