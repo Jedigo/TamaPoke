@@ -11,7 +11,8 @@ import { GearLife } from './gearlife.js';
 import { drawArt, FEEDER_LEVELS } from './gearart.js';
 import { sceneCanvas, setSolids, walkable, clearPath, gearSlots, PASTURE, PASTURE_SPOTS, FEEDER } from './scenes.js';
 import { walk } from './play.js';
-import { TIMING, TOWARD, lunge, flinch, sidestep } from './fightmove.js';
+import { moveSlots } from './moves.js';
+import { TIMING, TOWARD, CONTACT, lunge, flinch, sidestep } from './fightmove.js';
 import { BEFRIEND } from './joinfx.js';
 import { RULES } from './rules.js';
 
@@ -172,7 +173,7 @@ export class SceneView {
     const m = packed(o.set, true), G = profileOf(o.dex), added = [], dir = TOWARD[foe];
     let move = [0, 0];
     if (on && o.moves) {
-      if (id === 'fight.attack' || charged) { const r = lunge(charged ? 'charged' : 'basic', go, true); move = [dir[0] * r, dir[1] * r]; }
+      if (id === 'fight.attack' || charged) { const r = lunge(charged ? 'charged' : 'basic', go, CONTACT.has(moveSlots(o.dex)[charged ? 2 : 0].move.fx)); move = [dir[0] * r, dir[1] * r]; }
       if (id === 'fight.hurt') move = [flinch(go), 0];
       if (id === 'fight.dodge') move = [-dir[0] * (G.hop && G.lift > 0 ? 18 : 14) * sidestep(go), 0];
     }

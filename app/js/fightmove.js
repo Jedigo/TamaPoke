@@ -3,6 +3,7 @@
 // it and the Animation Studio shows the same, so an assignment looks alike in both.
 export const TIMING = { basic: { start: 0, hit: 300, end: 1100 }, charged: { start: 480, hit: 900, end: 1750 } };
 export const TOWARD = [[1, -0.85], [-1, 0.85]];  // mine -> up-right, the opponent -> down-left
+export const CONTACT = new Set(['impact', 'claw', 'dash', 'stab', 'bite', 'punch', 'dive']);  // the pet itself runs in
 // go: ms since the attack left · contact: the Pokemon itself runs in
 export function lunge(kind, go, contact) {
   const run = TIMING[kind].hit - TIMING[kind].start;

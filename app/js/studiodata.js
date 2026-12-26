@@ -3,7 +3,8 @@
 // ("studio:..."), never a game's save: the games in the same browser read it from there (followDraft). No page here, so it can be tested.
 import { ACTIVITIES, activity, cleanConfig, cleanAssignment, emptyConfig, newEntry, newPlace, same } from './anims.js';
 
-const DRAFT = 'studio:draft', LIVE = 'studio:live';
+const DRAFT = 'studio:draft', LIVE = 'studio:live', REVIEW = 'studio:review';
+export const keyOf = (s) => `${s.dex}:${s.ids[0]}`;
 const copy = (o) => JSON.parse(JSON.stringify(o));
 export class Draft {
   constructor(store, published = emptyConfig()) {
@@ -56,6 +57,20 @@ export class Draft {
   }
   resetSpecies(dex) { this.change((c) => { if (this.published.species[dex]) c.species[dex] = copy(this.published.species[dex]); else delete c.species[dex]; }); }
   restore() { this.change((c) => { c.global = copy(this.published.global); c.species = copy(this.published.species); }); }
+
+  // ---- suggestions (suggest.json): offered one by one, used only once kept
+  // open: not answered yet, and something it is for has nothing set by hand (for all species or its own)
+  get answers() { try { return JSON.parse(this.store.getItem(REVIEW)) || {}; } catch { return {}; } }
+  answer(s, no) { const a = this.answers; if (no) a[keyOf(s)] = 'no'; else delete a[keyOf(s)]; try { this.store.setItem(REVIEW, JSON.stringify(a)); } catch { this.problem = 'This browser could not save that'; } }
+  free(s) { return s.ids.filter((id) => !this.get('species', s.dex, id)?.anims.length && !this.get('global', 0, id)?.anims.length); }
+  open(list) { const a = this.answers; return list.filter((s) => !a[keyOf(s)] && this.free(s).length); }
+  // all of them in one step, so one Undo takes it back. What was set by hand stays.
+  keep(list) {
+    const todo = list.map((s) => [s, this.free(s)]);
+    this.change((c) => { for (const [s, ids] of todo) for (const id of ids) { const t = (c.species[s.dex] ||= {}); t[id] = { ...t[id], anims: [newEntry(s.entry)], pick: 'random' }; } });
+  }
+  // the configuration as it would be with this one, to look at
+  withThis(s) { const c = copy(this.cfg); for (const id of s.ids) (c.species[s.dex] ||= {})[id] = { anims: [newEntry(s.entry)], pick: 'random' }; return cleanConfig(c); }
 
   export() { return `${JSON.stringify(this.cfg, null, 1)}\n`; }
   // returns what could not be used; throws (and changes nothing) if it isn't a configuration

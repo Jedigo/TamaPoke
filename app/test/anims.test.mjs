@@ -120,3 +120,13 @@ test('the edited idle of Blastoise: eight directions, normal and shiny, on the s
   }
   assert.equal(pack(25).list.some((a) => a.edit), false);
 });
+
+test('the suggestions name animations the species have, and fit the time a charged attack is shown', () => {
+  const { items } = JSON.parse(readFileSync(new URL('../suggest.json', import.meta.url)));
+  assert.equal(new Set(items.map((s) => `${s.dex}:${s.ids[0]}`)).size, items.length);
+  for (const s of items) {
+    const a = pack(s.dex).anims.get(s.entry.anim), name = `#${s.dex} ${s.entry.anim}`;
+    assert.ok(a, name); assert.ok(pack(s.dex, 's').has(s.entry.anim), `${name} shiny`);
+    if (s.ids[0] === 'fight.charged') { const ms = a.ticks.reduce((x, y) => x + y, 0) * 1000 / 60 / s.entry.speed; assert.ok(ms <= 1270, `${name}: ${ms}`); } else assert.equal(a.dirs, 8);
+  }
+});

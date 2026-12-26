@@ -4,7 +4,7 @@ Licence: Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0)
 Unchanged pixel art, repacked for this app. Authors per Pokedex number, as listed
 in the upstream credits files (CHUNSOFT = the original Mystery Dungeon games;
 a number is the Discord id of an author who gave no name).
-Edited for this app from those frames: #009 CalmIdle (from Idle).
+Edited for this app from those frames: #008 CalmIdle (from Idle), #009 CalmIdle (from Idle), #014 CalmIdle (from Idle), #017 CalmIdle (from Idle), #018 CalmIdle (from Idle), #022 CalmIdle (from Idle), #027 CalmIdle (from Idle), #030 CalmIdle (from Idle), #038 CalmIdle (from Idle), #047 CalmIdle (from Idle), #053 CalmIdle (from Idle), #058 CalmIdle (from Idle), #059 CalmIdle (from Idle), #062 CalmIdle (from Idle), #063 CalmIdle (from Idle), #064 CalmIdle (from Idle), #065 CalmIdle (from Idle), #068 CalmIdle (from Idle), #070 CalmIdle (from Idle), #074 CalmIdle (from Idle), #077 CalmIdle (from Idle), #078 CalmIdle (from Idle), #080 CalmIdle (from Idle), #086 CalmIdle (from Idle), #100 CalmIdle (from Idle), #101 CalmIdle (from Idle), #106 CalmIdle (from Idle), #116 CalmIdle (from Idle), #120 CalmIdle (from Idle), #130 CalmIdle (from Idle), #132 CalmIdle (from Idle), #137 CalmIdle (from Idle), #139 CalmIdle (from Idle), #140 CalmIdle (from Idle), #150 CalmIdle (from Idle), #151 CalmIdle (from Idle).
 
 001: CHUNSOFT
 002: CHUNSOFT

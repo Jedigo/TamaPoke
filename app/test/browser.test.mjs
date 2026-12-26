@@ -530,7 +530,7 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   await tap(233, 402); assert.equal(await ev('__tp.ui.arrange'), null);
   await sleep(300);
   // tapping it: the companion goes over to play
-  await ev(`(()=>{const p=__tp.game.companion;p.sleeping=false;p.gearCd={fun:0,rest:0,wash:0,train:0}})()`);
+  await ev(`(()=>{const p=__tp.game.companion;p.sleeping=false;p.gearCd={fun:0,rest:0,wash:0,train:0};const [x]=__tp.gearSlots(__tp.currentScene())[0];Object.assign(__tp.actors.get(p.uid),{x:x<233?320:146,y:300,mode:0})})()`);  // not on top of the piece: a tap there would be for the Pokemon
   await tap(sx, sy - 12);
   assert.equal(await ev(`(__tp.homeGear.task(__tp.game.companion.uid)||{}).id`), 'ball');
   // and back into storage
@@ -740,4 +740,23 @@ test('studio on a phone: each list is one closed row that opens, searches and cl
     for (const t of ['Play', 'Assign', 'Save / export']) { await pressIn('#tabs', t); assert.ok(await ev('document.documentElement.scrollWidth<=390'), `${t}: nothing sticks out`); assert.equal(await seen('#files'), t === 'Save / export'); assert.equal(await seen('#editor'), t === 'Assign'); }
     assert.deepEqual(errors, []);
   } finally { await send('Emulation.clearDeviceMetricsOverride'); }
+});
+
+test('studio: suggestions are used only once kept, never over a choice made by hand', opt, async () => {
+  await studio(); await ev(`localStorage.clear()`); await studio();
+  const n = () => ev(`__studioPage.draft.open(__studioPage.offers).length`), cfg = () => ev(`__studioPage.draft.cfg`), tap1 = (id) => ev(`document.getElementById('${id}').click()`), at = () => ev(`__studioPage.R.at&&[__studioPage.R.at.dex,__studioPage.R.at.ids[0]]`), ready = (d) => until(`__studioPage.R.at?.dex===${d}&&__studioPage.S.set?.dex===${d}&&!!document.getElementById('ryes')`);
+  const all = await n(); assert.ok(all >= 180); assert.deepEqual((await cfg()).species, {}, 'nothing by itself');
+  await ev(`__studioPage.draft.add('species',8,'idle',{anim:'Walk'});__studioPage.draft.add('species',8,'look',{anim:'Walk'})`); assert.equal(await n(), all - 1, 'Wartortle has its own now');
+  await tap1('startreview'); await ready(9); const drawn = () => ev(`(()=>{const c=document.getElementById('stage');return c.getContext('2d').getImageData(180,180,110,110).data.reduce((a,b)=>a+b,0)})()`);
+  await sleep(300); assert.ok(await drawn() > 0); await tap1('rold'); assert.equal(await ev('__studioPage.R.show'), 'old'); await tap1('rnew');
+  await tap1('ryes'); await ready(14); const c = await cfg(); assert.deepEqual([c.species[9].idle.anims[0].anim, c.species[9].look.anims[0].anim, c.species[9].idle.anims[0].loop], ['CalmIdle', 'CalmIdle', true]);
+  await tap1('rno'); await ready(17); assert.equal((await cfg()).species[14], undefined); assert.equal(await n(), all - 3);
+  await tap1('rback'); await ready(14); assert.equal(await n(), all - 2); await tap1('rback'); await ready(9); assert.equal((await cfg()).species[9], undefined); assert.equal(await n(), all - 1);
+  await tap1('rlater'); await ready(14); assert.equal(await n(), all - 1);
+  await ev(`(()=>{const k=document.getElementById('kind');k.value='fight.charged';k.dispatchEvent(new Event('change'))})()`); await ready(1); assert.deepEqual(await at(), [1, 'fight.charged']); await sleep(1500);
+  // as in the game: who shoots stays where it is, who strikes runs in
+  const moved = (dex) => ev(`(async()=>{const {SceneView}=await import('./js/studioscene.js'),{NativeSet}=await import('./js/native.js'),set=await NativeSet.fetch(${dex}),cfg=__studioPage.draft.cfg,g=document.createElement('canvas').getContext('2d'),v=new SceneView();await set.load('Attack');await set.load('Charge');await set.load('Idle');let far=0;const was=v.sprite;v.sprite=function(...a){far=Math.max(far,Math.abs(a[8]?.move?.[0]||0));return was.apply(this,a)};for(let i=0;i<20;i++){v.setup({dex:${dex},shiny:false,set,cfg,id:'fight.charged',yard:true,spot:0,dir:0,moves:true});v.draw(g,60)}return far})()`);
+  assert.ok(await moved(25) < 10, 'Thunderbolt'); assert.ok(await moved(107) > 60, 'Dynamic Punch');
+  await tap1('rall'); assert.equal((await cfg()).species[25], undefined, 'asks first'); await tap1('rall'); await sleep(200); const d = await cfg(); assert.equal(Object.values(d.species).filter((t) => t['fight.charged']).length, 151); assert.equal(d.species[25]['fight.charged'].anims[0].anim, 'Shock'); assert.equal(d.species[8].idle.anims[0].anim, 'Walk');
+  await ev('__studioPage.draft.undo()'); assert.equal((await cfg()).species[25], undefined, 'one undo'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });

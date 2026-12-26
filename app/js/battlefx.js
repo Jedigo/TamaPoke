@@ -6,7 +6,7 @@ import { TYPE_COL } from './typeui.js';
 // times in ms from the start of an attack: wind-up (charged only), the hit, the end
 import { TIMING } from './fightmove.js';
 export { TIMING };
-export const CONTACT = new Set(['impact', 'claw', 'dash', 'stab', 'bite', 'punch', 'dive']);  // the pet itself runs in
+export { CONTACT } from './fightmove.js';
 const FX_MS = 420;  // how long the effect stays after the hit
 
 export const SOUND = { fire: 'bt_fire', dragon: 'bt_fire', water: 'bt_water', ice: 'bt_water', electric: 'bt_zap', steel: 'bt_zap', psychic: 'bt_soft', fairy: 'bt_soft', ghost: 'bt_soft', grass: 'bt_leaf', bug: 'bt_leaf', flying: 'bt_leaf' };

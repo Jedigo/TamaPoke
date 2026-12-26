@@ -112,7 +112,7 @@ function tick(at) {
   try {
     if (S.view === 'native') { drawStage(); line = describe(); } else {
       if (!S.set) { drawStage(); line = describe(); } else {
-        scene.setup({ dex: S.dex, shiny: S.shiny, set: S.set, cfg: draft.cfg, id: S.id, yard: S.yard, spot: S.spot, dir: S.dir, moves: S.moves });
+        scene.setup({ dex: S.dex, shiny: S.shiny, set: S.set, cfg: S.tab === 'review' && R.show === 'new' && R.cfg ? R.cfg : draft.cfg, id: S.id, yard: S.yard, spot: S.spot, dir: S.dir, moves: S.moves });
         line = describeScene(scene.draw(g, S.play ? dt * S.speed : 0));
       }
     }
@@ -177,6 +177,10 @@ function nowSet() {  // the line that says what is set, whatever is being watche
   return box;
 }
 function drawMiddle() {
+  if (S.tab === 'review') {
+    const parts = [reviewBox()].flat(), box = $('stagebox') || el('div', { id: 'stagebox' }, stage);
+    $('middle').replaceChildren(parts[0], ...(R.at ? [box, parts[1]] : [])); words = ''; return;
+  }
   const native = S.view === 'native', a = S.set && S.set.anims.get(S.anim), act = activity(S.id), e = chosenEntry();
   const fits = e && e.anim === S.anim && (e.from > 0 || e.to >= 0);
   const top = el('div', { className: 'row' }, press(btn('Native animation', () => { S.view = 'native'; drawMiddle(); drawRight(); }), native), press(btn('As in the game', () => { S.view = 'game'; S.play = true; scene.key = ''; drawMiddle(); drawRight(); }), !native));
@@ -211,7 +215,7 @@ function drawMiddle() {
   const add = S.set && el('div', { className: 'row use' }, el('span', { className: 'note', textContent: `Use ${S.anim} for ${act.name}:` }),
     btn('All species', () => addShown('global'), { id: 'addall' }), btn(`Only ${title(S.dex)}`, () => addShown('species'), { id: 'addown' }));
   const box = $('stagebox') || el('div', { id: 'stagebox' }, stage);
-  $('middle').replaceChildren(nowSet(), top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
+  $('middle').replaceChildren(reviewButton() || '', nowSet(), top, box, el('div', { id: 'what' }), controls, add || '', dirs, more, stripBox, info);
   words = '';
 }
 function addShown(level) {
@@ -302,6 +306,38 @@ function placing(act, as) {
 }
 
 // ---------------------------------------------------------------- the file
+// ---- looking through the suggestions, one at a time
+let offers = [];
+const R = { kind: 'all', at: null, cfg: null, show: 'new', past: [], later: new Set() };
+const KINDS = { all: 'All', idle: 'Idles', 'fight.charged': 'Charged attacks' };
+const waiting = () => { const l = draft.open(offers).filter((s) => R.kind === 'all' || s.ids[0] === R.kind); return [...l.filter((s) => !R.later.has(s)), ...l.filter((s) => R.later.has(s))]; };
+async function review(s = waiting()[0] || null) {
+  Object.assign(R, { at: s, show: 'new', cfg: s && draft.withThis(s) }); S.tab = 'review';
+  if (!s) { drawAll(); return; }
+  Object.assign(S, { id: s.ids[0], spot: 0, dir: 0 });
+  await choose(s.dex);
+  if (R.at !== s || S.tab !== 'review') return;
+  Object.assign(S, { id: s.ids[0], anim: s.entry.anim, view: 'game', play: true, speed: 1, moves: true }); scene.key = ''; drawAll();
+}
+function leaveReview(tab = 'play') { S.tab = tab; S.view = 'native'; R.at = null; showSet(); drawAll(); scrollTo(0, 0); }
+function reviewBox() {
+  const s = R.at, left = waiting(), box = el('div', { id: 'review' });
+  box.append(el('div', { className: 'row' }, el('b', { className: 'grow', textContent: left.length ? `${left.length} left` : 'Nothing left to look through' }),
+    el('select', { id: 'kind', ariaLabel: 'Which suggestions', onchange: (x) => { R.kind = x.target.value; review(); } }, Object.entries(KINDS).map(([k, t]) => opt(k, t, R.kind))), btn('Close', () => leaveReview())));
+  const back = btn('Back', () => { const p = R.past.pop(); if (p.kept) draft.change((c) => { for (const id of p.kept) delete c.species[p.s.dex]?.[id]; }); else draft.answer(p.s, false); changed(); review(p.s); }, { disabled: !R.past.length, id: 'rback' });
+  if (!s) { box.append(el('p', { className: 'note', textContent: 'Everything here has your answer, or something you set yourself.' }), el('div', { className: 'row' }, back)); return box; }
+  const was = current(s.ids[0]).names, flip = (v) => { R.show = v; S.anim = v === 'new' ? s.entry.anim : was[0] || 'Idle'; scene.key = ''; drawAll(); };
+  const done = (kept) => { R.past.push({ s, kept }); R.later.delete(s); changed(); review(); };
+  box.append(el('h2', { textContent: `${title(s.dex)}: ${s.ids.map(nameOf).join(' and ')}` }), el('p', { className: 'note', textContent: `${s.why}.` }),
+    el('div', { className: 'row two' }, press(btn(`Old: ${was[0] || 'Idle'}`, () => flip('old'), { id: 'rold' }), R.show === 'old'), press(btn(`New: ${s.entry.anim}`, () => flip('new'), { id: 'rnew' }), R.show === 'new')));
+  const all = btn(`Keep all ${left.length} new`, () => { if (!all.dataset.armed) { all.dataset.armed = 1; all.textContent = 'Press again to confirm'; setTimeout(() => { delete all.dataset.armed; all.textContent = `Keep all ${left.length} new`; }, 3000); return; } draft.keep(left); R.past = []; say(`${left.length} kept. Undo in Save / export takes them all back.`); changed(); review(); }, { id: 'rall' });
+  return [box, el('div', { id: 'answers' },
+    el('div', { className: 'row two' }, btn('Keep old', () => { draft.answer(s, true); done(null); }, { id: 'rno' }), btn('Keep new', () => { const ids = draft.free(s); draft.keep([s]); done(ids); }, { id: 'ryes', className: 'yes' })),
+    el('div', { className: 'row two' }, btn('Change it myself', () => { S.id = s.ids[0]; leaveReview(); }, { id: 'rchange' }), btn('Later', () => { R.later.delete(s); R.later.add(s); review(); }, { id: 'rlater', disabled: left.length < 2 })),
+    el('div', { className: 'row two' }, back, all))];
+}
+const reviewButton = () => { const n = draft.open(offers).length; return n > 0 && S.tab !== 'review' && btn(`Look through ${n} suggestions`, () => review(), { id: 'startreview', className: 'yes' }); };
+
 let copied = '';
 function files() {
   const all = draft.changes(), mine = Object.keys(draft.cfg.species[S.dex] || {}).length;
@@ -328,9 +364,9 @@ function files() {
 function changed() { scene.cfg = null; if (draft.problem) say(draft.problem, true); else { $('saved').textContent = ''; setTimeout(() => { $('saved').textContent = '✓ Saved'; }, 120); } drawAll(); }
 function drawTabs() {
   const T = [['play', 'Play'], ['assign', 'Assign'], ['file', 'Save / export']];
-  if (!T.some(([id]) => id === S.tab)) S.tab = 'play';
+  if (S.tab !== 'review' && !T.some(([id]) => id === S.tab)) S.tab = 'play';
   document.body.dataset.tab = S.tab;
-  $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { S.tab = id; drawTabs(); remember(); scrollTo(0, 0); }), S.tab === id)));
+  $('tabs').replaceChildren(...T.map(([id, name]) => press(btn(name, () => { if (S.tab === 'review') { leaveReview(id); return; } S.tab = id; drawTabs(); remember(); scrollTo(0, 0); }), S.tab === id)));
   // on a phone each list is one closed row; it opens over the page and closes when something is chosen
   const isSet = S.set && current().names.includes(S.anim);
   const row = (kind, label, value, mark) => el('button', { type: 'button', className: 'picker', onclick: () => openSheet(kind) }, el('small', { textContent: label }), el('span', { textContent: value }), mark, el('span', { textContent: '▾', ariaHidden: 'true' }));
@@ -364,16 +400,18 @@ async function start() {
   let published = emptyConfig(), note = '';
   try { published = await json('anims.json'); draft = new Draft(localStorage, published); } catch (e) { draft = new Draft(localStorage); note = `The published configuration could not be read (${e.message})`; }
   try { index = await json('mons/native.json'); } catch { note = 'The list of all species could not be read'; }
-  try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); } catch { /* starts at Pikachu */ }
+  try { const o = await json('suggest.json'); offers = o.items.filter((s) => index[s.dex]?.[s.entry.anim] && s.ids.every(activity)); } catch { /* none to offer */ }
+  try { const v = JSON.parse(localStorage.getItem('studio:view')); if (v && DEX[v.dex] && activity(v.id)) Object.assign(S, v); if (S.tab === 'review') S.tab = 'play'; } catch { /* starts at Pikachu */ }
   say(note || draft.problem || draft.live ? 'Changes save by themselves. Your real game shows them.' : 'Changes save by themselves. The test game shows them.', !!(note || draft.problem));
   requestAnimationFrame(tick);
-  window.__studioPage = { S, draft, scene, choose, now };
+  window.__studioPage = { S, R, draft, offers, review, scene, choose, now };
   try { navigator.storage?.persist?.(); } catch { /* the browser may tidy up some day: there is the backup */ }
   await choose(S.dex, S.shiny);
   reveal('species', 'anims', 'acts');
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('sheet').hidden) { closeSheet(); return; }
+  if (S.tab === 'review') return;
   if (/INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(e.target.tagName) && !(e.target.tagName === 'BUTTON' && e.key.startsWith('Arrow'))) return;
   if (e.key === ' ') { e.preventDefault(); $('playpause')?.click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
 });
