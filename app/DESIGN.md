@@ -907,13 +907,16 @@ unsmoothed). Size on screen, spots and use are as before. They have their own gr
 - A session: reserve a spot, walk, face, 15-25 s (training 18-28, cushion 25-40, basin 9-13),
   one benefit at the end, the spot is free again. Anything that interrupts it ends it with
   nothing given and nothing kept reserved.
-- What it looks like: the ball rolls between two who take turns (or is nudged alone); the doll
-  is looked at, played with, rested beside; up to three listen to the music box (notes, a soft
+- What it looks like: the ball is pushed (a small lean toward it) and rolls out and back, or to and
+  fro between two: it turns exactly as far as it goes; the doll is pushed and rocks; up to three listen to the music box (notes, a soft
   tune if sound is on); the bag (hit from the side it hangs on; only the bag moves) sways after spaced attacks; the dummy is braced against; the
   course is run up and back, twice, at 1.5x, with the native Hop over both bars, whatever the species'
-  profile says about hopping (user, 2026-12-25; an animation chosen for the course itself wins); the mat with exercise gestures; the cushion with sleep or sitting
-  (energy only: it doesn't replace sleep); the basin with splashes. In the pasture an idle
+  profile says about hopping (user, 2026-12-25; an animation chosen for the course itself wins); the mat with exercise gestures; the cushion with sleep, the
+  middle of the body on the middle of the cushion, two side by side (energy only: it doesn't replace
+  sleep); the basin with bubbles over it and over the Pokemon. In the pasture an idle
   Pokemon sometimes comes to watch a training session (nothing given for it).
+- The native Sit and LookUp are drawn from behind, slumping down, in all 28 species that have them:
+  the game never picks them (user, 2026-12-26); only an animation chosen by hand can show them.
 - The cushion only when energy is 50 or less, the basin when hygiene is 60 or less.
 
 ### 10d. Passive training

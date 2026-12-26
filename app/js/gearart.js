@@ -138,25 +138,25 @@ export function artGrid(id) {
 // loading isn't drawn; one that can't be loaded is replaced by its stand-in above.
 export const FEEDER_LEVELS = 7;  // the feeder's pictures side by side, empty to full
 const SPRITES = {
-  ball: { size: [14, 15], at: [7, 13] }, doll: { size: [22, 22], at: [11, 20] }, music: { size: [24, 26], at: [12, 24] },
-  bag: { size: [24, 31], at: [12, 28], swing: [18, 6] },  // swing: where the moving layer hangs from
+  ball: { size: [14, 15], at: [7, 13], roll: [7, 7] }, doll: { size: [22, 22], at: [11, 20] }, music: { size: [24, 26], at: [12, 24] },
+  bag: { size: [24, 31], at: [12, 28], swing: [18, 6] },  // swing: where the moving layer hangs from; roll: the ball's middle
   dummy: { size: [25, 30], at: [12, 28] }, course: { size: [34, 27], at: [17, 25] }, mat: { size: [31, 17], at: [15, 15] },
   cushion: { size: [31, 23], at: [15, 21] }, basin: { size: [29, 22], at: [14, 20] },
   feeder: { size: [28, 23], at: [14, 21] },
 };
-export const SPRITE_IDS = Object.keys(SPRITES);
+export const SPRITE_IDS = Object.keys(SPRITES), SPRITE_FILES = [...SPRITE_IDS, 'bag_swing', 'ball_roll'];
 // the sizes of the pictures: k real screen px per unit of `size` (pasture and habitat on a small
 // screen, then on a phone's)
 export const SPRITE_SCALES = [2, 3, 5, 8];
 const images = new Map();  // 'k/file' -> { img, state: 'wait' | 'ok' | 'no' }
-if (typeof Image !== 'undefined') for (const k of SPRITE_SCALES) for (const f of [...SPRITE_IDS, 'bag_swing']) {
+if (typeof Image !== 'undefined') for (const k of SPRITE_SCALES) for (const f of SPRITE_FILES) {
   const e = { img: new Image(), state: 'wait' };
   e.img.onload = () => { e.state = 'ok'; }; e.img.onerror = () => { e.state = 'no'; };
   e.img.src = `gear/${k}/${f}.png`;
   images.set(`${k}/${f}`, e);
 }
 const stateAt = (id, k) => {
-  const all = (SPRITES[id].swing ? [id, `${id}_swing`] : [id]).map((f) => images.get(`${k}/${f}`));
+  const all = (SPRITES[id].swing ? [id, `${id}_swing`] : SPRITES[id].roll ? [id, `${id}_roll`] : [id]).map((f) => images.get(`${k}/${f}`));
   return all.some((e) => !e || e.state === 'no') ? 'no' : all.some((e) => e.state === 'wait') ? 'wait' : 'ok';
 };
 // 'ok': draw the sprite, 'wait': not yet, 'no': the stand-in
@@ -179,7 +179,7 @@ function canvasOf(id) {
   return c;
 }
 // draws it standing on (x, y), s screen px per pixel. o: { tilt (radians: what can move on it),
-// flip (mirrored), shadow (the stand-ins'), level (the feeder's picture) }
+// roll (radians: the ball turned about its middle) and up (px off the ground), flip (mirrored), shadow (the stand-ins'), level (the feeder's picture) }
 export function drawArt(g, id, x, y, s, o = {}) {
   const state = SPRITES[id] ? spriteState(id) : 'no';
   if (state === 'wait') return;
@@ -187,9 +187,17 @@ export function drawArt(g, id, x, y, s, o = {}) {
   g.translate(Math.round(x), Math.round(y));
   if (o.flip) g.scale(-1, 1);
   if (state === 'ok') {
-    const { size: [w, h], at: [ax, ay], swing } = SPRITES[id];
+    const { size: [w, h], at: [ax, ay], swing, roll } = SPRITES[id];
     const m = g.getTransform(), k = pickScale(s * Math.hypot(m.a, m.b), SPRITE_SCALES.filter((n) => stateAt(id, n) === 'ok'));
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';  // until restore()
+    if (roll && o.roll !== undefined) {  // only the ball turns: its shadow stays on the ground
+      const [px, py] = roll;
+      g.beginPath(); g.ellipse(0, -s * 0.6, s * 5.4, s * 1.7, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(70,52,76,0.5)'; g.fill();
+      g.translate(0, (py - ay) * s - (o.up || 0)); g.rotate(o.roll);
+      g.drawImage(images.get(`${k}/${id}_roll`).img, -px * s, -py * s, w * s, h * s);
+      g.restore();
+      return;
+    }
     if (o.tilt && !swing) g.rotate(o.tilt);
     g.drawImage(images.get(`${k}/${id}`).img, (o.level || 0) * w * k, 0, w * k, h * k, -ax * s, -ay * s, w * s, h * s);
     if (swing) {  // the bag hangs from its beam: only it moves
@@ -199,6 +207,7 @@ export function drawArt(g, id, x, y, s, o = {}) {
       g.drawImage(images.get(`${k}/${id}_swing`).img, -px * s, -py * s, w * s, h * s);
     }
   } else {
+    if (o.up) g.translate(0, -o.up);
     const c = canvasOf(id), w = c.width * s, h = c.height * s;
     if (o.shadow !== false) { g.beginPath(); g.ellipse(0, -s, w * 0.46, Math.max(3, s * 2), 0, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.22)'; g.fill(); }
     if (o.tilt) g.rotate(o.tilt);

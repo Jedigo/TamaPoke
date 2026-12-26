@@ -34,7 +34,6 @@ export function packed(set, side = false) {
   }
   return { loaded: true, acts, has: (id) => !!acts[id] };
 }
-const MORE = { 'gear.doll': ['investigate', 'rest'], 'gear.mat': ['tired'], 'gear.ball': ['socialize'] };  // what else goes on there (gearlife.js)
 // which activities show each animation of this species today, without anything assigned
 // (name -> activities; .by: activity -> names, what it mostly shows first)
 export function usedNow(dex, set) {
@@ -44,7 +43,7 @@ export function usedNow(dex, set) {
   for (const a of ACTIVITIES) {
     if (a.id in FIGHT_ACT) { add(FIGHT_ACT[a.id], a.id); continue; }
     if (a.id === 'gear.course') add(8, a.id);  // over the bars
-    for (const act of [a.meaning, ...(MORE[a.id] || [])]) for (const way of ['down', 'up']) for (const n of a.id === 'gear.ball' ? [1] : [0, 1]) for (const pick of act === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
+    for (const act of [a.meaning]) for (const way of ['down', 'up']) for (const n of [0, 1]) for (const pick of act === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
   }
   for (const l of by.values()) l.sort((p, q) => (p === 'Idle') - (q === 'Idle'));  // standing in between is not what it is about
   out.by = by;
@@ -69,6 +68,20 @@ function feet(set, name, row) {
   const base = Math.max(...low), out = { base, rise: low.map((v) => (v ? base - v : 0)) };
   lows.get(set).set(key, out);
   return out;
+}
+
+// the middle of the sleeping body, as in sprites.js (mid)
+const mids = new WeakMap();
+function asleep(set) {
+  if (mids.has(set)) return mids.get(set);
+  const sh = set.sheet('Sleep'), a = set.anims.get('Sleep');
+  if (!sh) return null;
+  const c = document.createElement('canvas'); c.width = a.w * a.ticks.length; c.height = a.h;
+  const q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(sh.img, 0, 0);
+  const d = q.getImageData(0, 0, c.width, a.h).data; let l = a.w, r = 0, t = a.h, u = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i]) { const p = (i - 3) / 4, x = p % c.width % a.w, y = Math.floor(p / c.width); l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); u = Math.max(u, y); }
+  mids.set(set, [(l + r + 1 - a.w) / 2, (u + 1 - t) / 2]);
+  return mids.get(set);
 }
 
 const W = 466, RING = Array.from({ length: 8 }, (_, i) => ({ x: 250 + 78 * Math.cos((i * Math.PI) / 4), y: 262 + 62 * Math.sin((i * Math.PI) / 4) }));
@@ -118,7 +131,10 @@ export class SceneView {
       if (actor.pose.act === 'idle') actor.way = actor.way8 = 'down';
     }
     const it = this.item, pl = it && this.hands.place(o.dex, o.id), pose = actor.pose || { act: 'idle' }, still = it && !(this.task && this.task.path.length);
-    let { x, y } = actor, z = y, way = pose.way8 || pose.way || actor.way8 || actor.way;
+    let { x, y } = actor;
+    x += pose.lean || 0;
+    if (pose.lie) { const m = asleep(o.set), s = pmdScale({ acts: [{ h: o.set.idleH }] }, placeScale({ h: o.set.idleH }, this.sc === PASTURE)); if (m) { x -= m[0] * s * pose.lie; y += m[1] * s * pose.lie; } }
+    let z = y, way = pose.way8 || pose.way || actor.way8 || actor.way;
     const added = [];
     if (pl && still) {
       const [dx, dy] = shiftAt(pl, it, x); x += dx; y += dy;
@@ -133,7 +149,7 @@ export class SceneView {
       if (!it) return;
       if (it.id === 'feeder') { drawArt(g, 'feeder', it.x, it.y, it.s, { level: FEEDER_LEVELS - 2 }); return; }
       const look = o.moves ? this.life.look(it, this.t, pl ? pl.hit : -1) : {};
-      if (look.ball) drawArt(g, 'ball', look.ball.x, look.ball.y, it.s);
+      if (look.ball) drawArt(g, 'ball', look.ball.x, look.ball.y, it.s, { roll: look.ball.roll });
       else drawArt(g, it.id, it.x, it.y, it.s, { tilt: look.tilt || 0, flip: it.flip });
     };
     const under = !it || (it.id !== 'feeder' && GEAR[it.id].flat ? it.y - 60 : it.y) <= z;

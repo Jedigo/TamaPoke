@@ -47,7 +47,7 @@ test('species differ: a species is a combination of properties, not one category
 test('native animations first: each species shows what it has for what the action means', () => {
   const pika = mon(25), blast = mon(9), onix = mon(95), char = mon(6);
   assert.equal(present(25, pika, 'celebrate', 100).act, PMD_POSE);
-  assert.equal(present(25, pika, 'tired', 100).act, PMD_SIT);
+  assert.equal(present(25, pika, 'tired', 100).act, PMD_BREATH);
   assert.equal(present(25, pika, 'investigate', 100, { way: 'down' }).act, PMD_NOD);
   assert.equal(present(25, pika, 'disappointed', 100).act, PMD_BREATH);
   assert.equal(present(25, pika, 'eat', 0, { now: 500 }).act, PMD_EAT);
@@ -114,12 +114,10 @@ test('the extra native animations: each meaning uses one only where the species 
   assert.equal(present(9, fake([S.PMD_ROTATE, PMD_HOP]), 'celebrate', 100).act, PMD_HOP, 'Blastoise keeps its approved flex');
   assert.equal(present(143, fake([S.PMD_TWIRL, S.PMD_ROTATE]), 'celebrate', 100).act, PMD_IDLE, 'a reviewed species keeps its approved celebration');
   assert.deepEqual([...APPROVED].sort((a, b) => a - b), REVIEWED);
-  // waking up, lying down when tired, looking up from below a bush, shaking the water off, a wag to greet, shells pull in
+  // waking up, lying down when tired, shaking the water off, a wag to greet, shells pull in
   assert.equal(present(150, fake([S.PMD_WAKE]), 'wake', 100).act, S.PMD_WAKE);
   assert.equal(present(150, fake([S.PMD_LAYING]), 'tired', 100).act, S.PMD_LAYING);
-  assert.equal(present(150, fake([S.PMD_LAYING, PMD_SIT]), 'tired', 100).act, PMD_SIT);
-  const look = present(150, fake([S.PMD_LOOKUP]), 'investigate', 900, { way: 'up' });
-  assert.equal(look.act, S.PMD_LOOKUP); assert.equal(look.loop, false, 'held at its end for the whole look');
+  assert.equal(present(150, fake([S.PMD_LAYING, PMD_SIT]), 'tired', 100).act, PMD_IDLE);
   assert.equal(present(150, fake([S.PMD_SHAKE]), 'wash', 100).act, S.PMD_SHAKE);
   assert.equal(present(150, fake([S.PMD_TAILWHIP]), 'greet', 100).act, S.PMD_TAILWHIP);
   assert.equal(present(150, fake([S.PMD_WITHDRAW]), 'refuse', 100).act, S.PMD_WITHDRAW);
@@ -127,6 +125,16 @@ test('the extra native animations: each meaning uses one only where the species 
   assert.ok(gesturesOf(150, fake([S.PMD_FLAP, S.PMD_LICK])).includes(S.PMD_FLAP));
   assert.deepEqual(gesturesOf(150, fake([S.PMD_LAYING, S.PMD_FLAP]), true), [S.PMD_LAYING]);
   for (const k of ['warn', 'wake', 'celebrate', 'tired', 'greet', 'refuse']) assert.equal(present(150, none, k, 100, { way: 'down', now: 5 }).act, PMD_IDLE, k);
+});
+test('no species is ever shown with the drawings from behind (Sit, LookUp), whatever it does', () => {
+  for (let dex = 1; dex <= 151; dex++) {
+    const m = mon(dex);
+    for (const sad of [false, true]) assert.ok(!gesturesOf(dex, m, sad).some((a) => a === PMD_SIT || a === S.PMD_LOOKUP), `${dex}`);
+    for (const k of MEANINGS) for (const way of ['down', 'up', 'left']) for (const pick of [0, 0.3, 0.6, 0.99]) for (const n of [0, 1]) for (const t of [0, 400, 1500]) {
+      const { act } = present(dex, m, k, t, { way, pick, n, sure: true, now: t });
+      assert.ok(act !== PMD_SIT && act !== S.PMD_LOOKUP, `#${dex} ${k} ${way}`);
+    }
+  }
 });
 test('a hop is played once, to its end, with a pause after it; never looped', () => {
   const pika = mon(25), len = pika.acts[PMD_HOP].total;
@@ -210,12 +218,12 @@ test('facing: after walking it keeps looking that way; toward the camera it is t
   pg.stepSocial([pet(1), pet(2)], new Map([[1, A], [2, B]]), field, 5000, 33);
   assert.deepEqual([A.way, B.way, A.pose.act, B.pose.act, A.pose.turn, B.pose.turn], ['right', 'left', 'socialize', 'socialize', 0, 1]);
 });
-test('an unmet need is not shown with the hurt animation; a low Pokemon only sits or sighs', () => {
+test('an unmet need is not shown with the hurt animation; a low Pokemon only sighs', () => {
   const main = src('main.js');
   assert.ok(!/MOOD_SAD[^\n]*return PMD_HURT/.test(main));
-  assert.deepEqual(gesturesOf(25, mon(25), true).sort(), [PMD_BREATH, PMD_SIT].sort());
+  assert.deepEqual(gesturesOf(25, mon(25), true), [PMD_BREATH]);
   assert.deepEqual(gesturesOf(9, mon(9), true), []);
-  assert.ok(gestureMs(mon(25), PMD_SIT) >= 3000 && gestureMs(mon(25), PMD_NOD) === mon(25).acts[PMD_NOD].total);
+  assert.ok(gestureMs(mon(147), S.PMD_LAYING) >= 3000 && gestureMs(mon(25), PMD_NOD) === mon(25).acts[PMD_NOD].total);
 });
 test('cosmetic only: the expedition runs on the same schedule whatever the species; motion reads no rules', () => {
   // the same second and the same dice for each run (detours around things use Math.random)

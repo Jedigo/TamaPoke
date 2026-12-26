@@ -34,7 +34,7 @@ export const GEAR = {
   music: {
     name: 'MUSIC BOX', kind: 'fun', price: 125, cap: 3, joy: 10, anim: 'music', solid: [[0, -4, 14], [0, -28, 12]],
     desc: ['Plays a little tune.', 'Up to three listen.'],
-    spots: [[-52, 6, 'right'], [52, 6, 'left'], [0, 38, 'up']],
+    spots: [[-52, 6, 'right'], [52, 6, 'left'], [32, 40, 'left']],
   },
   bag: {
     name: 'PUNCHING BAG', kind: 'train', stat: 'atk', price: 150, cap: 1, anim: 'punch', solid: [[-14, -4, 14], [12, -6, 10], [0, -30, 14]],
@@ -61,7 +61,8 @@ export const GEAR = {
   cushion: {
     name: 'RESTING CUSHION', kind: 'rest', price: 100, cap: 2, anim: 'rest', flat: true,
     desc: ['A soft spot to rest.', 'Restores some energy.'],
-    spots: [[-18, -24, 'right'], [18, -22, 'left']],
+    spots: [[-18, -24, 'right'], [18, -22, 'left']],  // where it steps on; then it settles in the middle
+    pad: [1, -36],  // the middle of the soft part
   },
   basin: {
     name: 'WATER BASIN', kind: 'wash', price: 100, cap: 1, anim: 'wash', solid: [[0, -14, 22]],

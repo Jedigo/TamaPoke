@@ -17,7 +17,7 @@
 import {
   PMD_IDLE, PMD_WALKL, PMD_WALKR, PMD_WALKD, PMD_WALKU, PMD_EAT, PMD_POSE, PMD_HOP, PMD_NOD, PMD_BREATH, PMD_SIT,
   PMD_WALKDR, PMD_WALKUR, PMD_WALKUL, PMD_WALKDL, PMD_IDLEDR, PMD_IDLER, PMD_IDLEUR, PMD_IDLEU, PMD_IDLEUL, PMD_IDLEL, PMD_IDLEDL,
-  PMD_CHARGE, PMD_ROTATE, PMD_WAKE, PMD_LAYING, PMD_LOOKUP, PMD_HOVER, PMD_FLAP, PMD_WITHDRAW, PMD_REARUP, PMD_TWIRL, PMD_DANCE,
+  PMD_CHARGE, PMD_ROTATE, PMD_WAKE, PMD_LAYING, PMD_HOVER, PMD_FLAP, PMD_WITHDRAW, PMD_REARUP, PMD_TWIRL, PMD_DANCE,
   PMD_LICK, PMD_TAILWHIP, PMD_SHAKE, PMD_ATTACK, PMD_SLEEP,
 } from './sprites.js';
 
@@ -236,6 +236,10 @@ export function stand(G, m, way, now = 0, way8) {
   if (act === undefined || !m.has(act)) return { act: PMD_IDLE, t: now, loop: true };
   return G.move === 'hover' || G.move === 'fly' ? { act, t: now * G.stride, loop: true } : { act, frame: 0 };
 }
+// "Sit" and "LookUp" are drawn from behind, slumping down, for all 28 species that have them: the
+// game never picks them by itself (user, 2026-12-26). Lying down only for one that has no Sit
+// (Dratini, curled up): in the others it looks like fainting.
+const lies = (m) => m.has(PMD_LAYING) && !m.has(PMD_SIT);
 const lenOf = (m, act) => (m.has(act) ? m.acts[act].total : 0);
 // a native animation played once from its start; null when it is over (or missing)
 // the species whose motion was reviewed and approved one by one (Expression V1)
@@ -245,14 +249,14 @@ const once = (m, act, t, extra) => (m.has(act) && t >= 0 && t < m.acts[act].tota
 // the gestures a species can show in an idle moment (native animations it has)
 export function gesturesOf(dex, m, sad = false) {
   const G = profileOf(dex);
-  if (sad) return [PMD_SIT, PMD_BREATH, ...(m.has(PMD_SIT) ? [] : [PMD_LAYING])].filter((a) => m.has(a));   // low: it sits, lies down or sighs, nothing cheerful
+  if (sad) return [PMD_BREATH, ...(lies(m) ? [PMD_LAYING] : [])].filter((a) => m.has(a));   // low: it sighs or lies down, nothing cheerful
   // its own gestures (xNNN.bin): a flap of the wings, a lick, a wag of the tail, a shake, hovering
-  const list = [PMD_NOD, PMD_BREATH, PMD_SIT, PMD_POSE, PMD_HOVER, PMD_FLAP, PMD_LICK, PMD_TAILWHIP, PMD_SHAKE].filter((a) => m.has(a));
+  const list = [PMD_NOD, PMD_BREATH, PMD_POSE, PMD_HOVER, PMD_FLAP, PMD_LICK, PMD_TAILWHIP, PMD_SHAKE].filter((a) => m.has(a));
   if ((G.hop >= 2 || G.idleHop) && m.has(PMD_HOP)) list.push(PMD_HOP);
   return list;
 }
-// how long a gesture is shown: once through; sitting down stays seated for a while
-export const gestureMs = (m, act, hold = 3000) => lenOf(m, act) + (act === PMD_SIT || act === PMD_LAYING ? hold : 0);
+// how long a gesture is shown: once through; lying down lasts a while
+export const gestureMs = (m, act, hold = 3000) => lenOf(m, act) + (act === PMD_LAYING ? hold : 0);
 
 // What `dex` shows for a meaning. m: its sprites ({ has(act), acts[act].total }).
 //   t    ms since this action began (never wrapped: an animation is played, not looped)
@@ -275,11 +279,11 @@ export function present(dex, m, meaning, t = 0, o = {}) {
     case 'warn': return (m.has(PMD_CHARGE) && t >= 0 && t < 1100 ? { act: PMD_CHARGE, t, loop: true } : null) || st();
     case 'wake': return once(m, PMD_WAKE, t) || st();
     // equipment (gearlife.js): one blow at a punching bag; dozing on a cushion (its sleeping
-    // animation, else sitting or lying down)
+    // animation, else lying down)
     case 'strike': return once(m, PMD_ATTACK, t) || st();
-    case 'doze': return m.has(PMD_SLEEP) ? { act: PMD_SLEEP, t: now, loop: true } : m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : st();
-    // it looks at the thing. Facing the camera a nod reads as peering at it; below it, looking up.
-    case 'investigate': return ((!o.way || o.way === 'down') && once(m, PMD_NOD, t)) || (o.way === 'up' && m.has(PMD_LOOKUP) && t >= 0 ? { act: PMD_LOOKUP, t, loop: false } : null) || st();
+    case 'doze': return m.has(PMD_SLEEP) ? { act: PMD_SLEEP, t: now, loop: true } : lies(m) ? { act: PMD_LAYING, t, loop: false } : st();
+    // it looks at the thing. Facing the camera a nod reads as peering at it; 
+    case 'investigate': return ((!o.way || o.way === 'down') && once(m, PMD_NOD, t)) || st();
     case 'disappointed': return once(m, PMD_BREATH, t) || st();
     case 'socialize': {
       // the two take turns, each with a pause after its own: a hop for the lively, a pose or
@@ -302,8 +306,8 @@ export function present(dex, m, meaning, t = 0, o = {}) {
       if (APPROVED.has(dex)) return once(m, PMD_POSE, t) || hop(0, 1) || st();
       return once(m, PMD_POSE, t) || once(m, PMD_DANCE, t) || once(m, PMD_TWIRL, t) || once(m, PMD_REARUP, t) || hop(0, 1) || once(m, PMD_ROTATE, t) || st();
     }
-    case 'tired': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : once(m, PMD_BREATH, t) || st();
-    case 'rest': return m.has(PMD_SIT) ? { act: PMD_SIT, t, loop: false } : m.has(PMD_LAYING) ? { act: PMD_LAYING, t, loop: false } : st();
+    case 'tired': return lies(m) ? { act: PMD_LAYING, t, loop: false } : once(m, PMD_BREATH, t) || st();
+    case 'rest': return lies(m) ? { act: PMD_LAYING, t, loop: false } : st();
     // eating: its own eating animation, or it just dips its head a pixel at every bite
     case 'eat': return m.has(PMD_EAT) ? { act: PMD_EAT, t: now, loop: true } : { act: PMD_IDLE, t: now, loop: true, dy: Math.sin((now * Math.PI) / 420) ** 2 > 0.75 ? 1 : 0 };
     // washing: it stands in the water and shakes itself a little now and then
@@ -316,7 +320,6 @@ export function present(dex, m, meaning, t = 0, o = {}) {
       // asked for at about every other pause: how often it really shows one is the species' own
       if (!o.sure && ((o.pick || 0) * 7.919) % 1 >= G.gesture * 2) return st();
       const list = gesturesOf(dex, m, !!o.sad), act = list.length ? list[Math.min(list.length - 1, Math.floor((o.pick || 0) * list.length))] : -1;
-      if (act === PMD_SIT) return { act, t, loop: false };
       return (act >= 0 && once(m, act, t, act === PMD_HOP ? { lift: G.lift } : null)) || st();
     }
     default: throw new Error(`no such meaning: ${meaning}`);

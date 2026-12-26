@@ -401,6 +401,8 @@ function drawShown(who, dex, shiny, m, what, pr, x, y, s, now, o) {
   if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, x, y, pmdScale(m, s))) drawPres(m, pr, x, y, s);
 }
 const lowEnergy = (p) => p.energy < FEEL.low && hands.assigned(p.speciesId, 'tired');
+// asleep on the cushion: from its feet to the middle of its body, which lies on the middle of the cushion
+const lieAt = (m, s) => { const mid = m.acts[PMD_SLEEP]?.mid, k = pmdScale(m, s); return mid ? [-mid[0] * k, mid[1] * k] : [0, 0]; };
 // what a Pokemon of the habitat or the pasture is doing: [activity, the way it faces]
 function doing(p, a, act, now, far) {
   const way = facing(a.pose ? a.pose.way || a.way : a.way, a.pose ? a.pose.way8 || a.way8 : a.way8);
@@ -566,7 +568,8 @@ function renderPlace(now) {  // the habitat or the pasture
   const list = here().map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
   for (const it of list) {
     it.act = stepActor(it.p, it.a, it.m, now);
-    it.x = it.a.x; it.y = it.a.y; it.z = it.y;
+    it.x = it.a.x + (it.a.pose?.lean || 0); it.y = it.a.y; it.z = it.y;
+    if (it.a.pose?.lie && it.m) { const [dx, dy] = lieAt(it.m, worldScale(it.m, far)); it.x += dx * it.a.pose.lie; it.y += dy * it.a.pose.lie; }
     const at = it.m && usedBy(it.p, far), pl = at && hands.place(it.p.speciesId, `gear.${at.id}`);
     if (!pl) continue;
     const [dx, dy] = shiftAt(pl, at, it.x);
@@ -613,6 +616,7 @@ function renderPlace(now) {  // the habitat or the pasture
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
+    if (a.pose?.what === 'gear.basin') drawSplash({ x, y }, { kind: 'wash' }, now + 450);  // it gets the bubbles too
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
   }
@@ -675,7 +679,7 @@ function drawGearItem(it, now, far) {
   if (it.id === 'feeder') { drawFeeder(it); return; }
   const life = far ? yardGear : homeGear, user = hands.any && [...life.tasks].find(([, t]) => t.slot === it.slot && t.phase === 'do');
   const pl = user && hands.place(petByUid(user[0])?.speciesId, `gear.${it.id}`), look = life.look(it, now, pl ? pl.hit : -1), s = it.s;
-  if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s); return; }  // rolled between them
+  if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s, { roll: look.ball.roll }); return; }
   drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0, flip: it.flip });
   const [, h] = artSize(it.id);
   if (look.notes) for (let i = 0; i < 3; i++) {  // a little tune: notes drift up

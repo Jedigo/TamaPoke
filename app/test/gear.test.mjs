@@ -12,7 +12,8 @@ const { Game } = await import('../js/game.js');
 const { migrateV3, migrateV6 } = await import('../js/migrate.js');
 const { addItem, count } = await import('../js/items.js');
 const { trainingTotal } = await import('../js/growth.js');
-const { ART_IDS, SPRITE_IDS, SPRITE_SCALES, pickScale, artGrid } = await import('../js/gearart.js');
+const { PmdMon, PMD_SLEEP } = await import('../js/sprites.js');
+const { ART_IDS, SPRITE_IDS, SPRITE_FILES, SPRITE_SCALES, pickScale, artGrid } = await import('../js/gearart.js');
 const { gearSlots, SCENES, PASTURE, walkable, clearPath, randomSpot, setSolids } = await import('../js/scenes.js');
 const { route } = await import('../js/yardlife.js');
 const { existsSync, readFileSync } = await import('node:fs');
@@ -134,7 +135,7 @@ test('the punching bag is hit from the side the bag hangs on, also when the piec
 test('every sprite of the equipment and the feeder is there, and kept for offline', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.deepEqual(G.GEAR_IDS.filter((id) => !SPRITE_IDS.includes(id)), []);
-  for (const k of SPRITE_SCALES) for (const f of [...SPRITE_IDS, 'bag_swing']) {
+  for (const k of SPRITE_SCALES) for (const f of SPRITE_FILES) {
     assert.ok(existsSync(new URL(`../gear/${k}/${f}.png`, import.meta.url)), `${k}/${f}`);
     assert.ok(sw.includes(`'gear/${k}/${f}.png'`), `${k}/${f} offline`);
   }
@@ -410,4 +411,53 @@ test('obstacle course: two jumps up and two back each lap, the bar in the middle
     for (const j of jumps) assert.ok(j[0] < 0.1 && j.at(-1) > 0.9, 'a whole jump');
   }
   assert.equal(jumpAt({ id: 'mat', x: 0, y: 0, s: 3 }, { x: 0, y: 0 }, { x: 9, y: 0 }), -1);
+});
+const sleeper = (dex) => { const m = new PmdMon(); m.parse(new Uint8Array(readFileSync(new URL(`../mons/p${String(dex).padStart(3, '0')}.bin`, import.meta.url)))); return m.acts[PMD_SLEEP].mid; };
+// plays one item on screen; every(ms, look, actors) each 20 ms while it is used
+function play(id, uids, ms, every, s = 3) {
+  const it = { ...item(id), s }, life = new GearLife('yard', seq(0.5)), actors = new Map();
+  uids.forEach((uid, i) => { const q = it.spots[i]; actors.set(uid, { x: q.x, y: q.y, way: q.face, pose: null }); life.tasks.set(uid, { id, slot: 0, spot: i, path: [], phase: 'do', t: i * 700, total: Infinity, laps: 0, n: 0 }); });
+  for (let t = 0; t < ms; t += 20) {
+    for (const [uid, a] of actors) { a.pose = null; if (life.tasks.has(uid)) life.step({ uid }, a, life.tasks.get(uid), it, 20, 0, []); }
+    every(t, life.look(it, 5000 + t), actors, life, it);
+  }
+}
+test('the ball rolls: it turns exactly as far as it goes, never jumps, and is back on its spot when left alone', () => {
+  for (const uids of [[1], [1, 2]]) for (const s of [2, 3]) {
+    let was = null, lo = Infinity, hi = -Infinity;
+    play('ball', uids, 24000, (t, { ball }, actors, life, it) => {
+      if (was) {
+        assert.ok(Math.abs(ball.x - was.x) <= 130 * (s / 3) * 0.02 + 1e-6, 'no jump');
+        assert.ok(Math.abs((ball.roll - was.roll) * 18 * (s / 3) - (ball.x - was.x)) < 1e-6, 'no sliding');
+      }
+      was = ball; lo = Math.min(lo, ball.x); hi = Math.max(hi, ball.x);
+      if (t === 14000) life.tasks.delete(uids[0]);
+      if (t === 18000) life.tasks.clear();
+      if (t >= 23000) assert.ok(Math.abs(ball.x - it.x) < 0.01, 'back');
+    }, s);
+    assert.ok(hi - lo > 30 * (s / 3), `it goes somewhere: ${hi - lo}`);
+  }
+});
+test('the doll rocks when it is pushed, and comes to rest', () => {
+  const tilts = []; play('doll', [1], 4200, (t, l) => tilts.push(l.tilt));
+  assert.ok(Math.max(...tilts) > 0.08 && Math.min(...tilts) < -0.05 && Math.max(...tilts) < 0.2);
+  assert.ok(tilts.slice(-40).every((v) => v === 0) && tilts.every((v, i) => !i || Math.abs(v - tilts[i - 1]) < 0.05));
+});
+test('the cushion: one lies in its middle, two side by side, and it gets there without a jump', () => {
+  for (const uids of [[1], [1, 2]]) {
+    let was = null, end = [];
+    play('cushion', uids, 3000, (t, l, actors, life, it) => {
+      const xs = uids.map((u) => actors.get(u).x);
+      if (was) xs.forEach((x, i) => assert.ok(Math.abs(x - was[i]) < 6));
+      was = xs; end = uids.map((u) => { const a = actors.get(u); assert.ok(a.pose.lie > 0 && a.pose.lie <= 1); return [Math.round(a.x - it.x), Math.round(a.y - it.y)]; });
+    });
+    assert.deepEqual(end, uids.length > 1 ? [[-23, -36], [25, -36]] : [[1, -36]]);
+  }
+  // where the middle of the sleeping body is, is known for every species
+  for (let dex = 1; dex <= 151; dex++) { const mid = sleeper(dex); assert.ok(mid && Math.abs(mid[0]) < 14 && mid[1] > 3 && mid[1] < 30, `#${dex} ${mid}`); }
+});
+test('a Pokemon that has not walked yet and is already at its spot has a pose too', () => {
+  const life = new GearLife('home', seq(0.5)), it = item('ball'), p = pet({ joy: 40 }), a = { x: it.spots[0].x, y: it.spots[0].y, pose: null };
+  assert.equal(life.suggest(p, a, it, field, NOW()), '');
+  for (let t = 0; t < 400; t += 20) { a.pose = null; life.update([p], new Map([[p.uid, a]]), [it], field, 1e6 + t, 20, NOW()); assert.ok(a.pose?.act, `${t}`); }
 });

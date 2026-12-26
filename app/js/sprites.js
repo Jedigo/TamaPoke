@@ -84,8 +84,15 @@ export class PmdMon {
         low.push(bottom); base = Math.max(base, bottom);
         frames.push(typeof document === 'undefined' ? null : makeFrame(b, off, w, h, pal));
       }
+      // mid (asleep): the middle of the body, [px right of the frame's middle, px above its feet]
+      let mid;
+      if (id === PMD_SLEEP) {
+        let l = w, r = -1, t = h, u = -1;
+        for (let i = 0; i < w * h * nf; i++) if (b[p + i] !== 0xff) { const c = i % w, y = Math.floor(i / w) % h; if (c < l) l = c; if (c > r) r = c; if (y < t) t = y; if (y > u) u = y; }
+        if (r >= 0) mid = [(l + r + 1 - w) / 2, base - (t + u + 1) / 2];
+      }
       p += w * h * nf;
-      if (id < PMD_NACTS) this.acts[id] = { w, h, frames, ms, base, rise: low.map((v) => (v ? base - v : 0)), total: ms.reduce((s, x) => s + x, 0) || 100 };
+      if (id < PMD_NACTS) this.acts[id] = { mid, w, h, frames, ms, base, rise: low.map((v) => (v ? base - v : 0)), total: ms.reduce((s, x) => s + x, 0) || 100 };
     }
     this.loaded = true;
   }

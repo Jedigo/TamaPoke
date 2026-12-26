@@ -3,8 +3,9 @@
 
 Each picture is made in several sizes, each reduced once from the source: k screen px per unit
 of the piece's size (SIZE, the same numbers as in js/gearart.js). 2 and 3 are the pasture and
-the habitat on a 466 px screen; 5 and 8 are the same two on a phone. Two are prepared:
+the habitat on a 466 px screen; 5 and 8 are the same two on a phone. Three are prepared:
 - the punching bag is split in two layers, so the bag swings and its stand doesn't
+- the ball is also made round and without its shadow, so it can roll (js/gearart.js)
 - the feeder becomes a strip of 7 pictures, from empty to full: berry by berry
     python3 app/tools/gear_sprites.py
 """
@@ -51,6 +52,20 @@ def bag():
             if y >= 92:
                 stand.putpixel((x, y), (0, 0, 0, 0))
     return stand, swing
+
+
+def rolling(k):
+    """the ball alone, 12 units across, its middle at (7, 7)"""
+    im = source("ball")
+    for y in range(130, im.height):
+        for x in range(im.width):
+            r, g, b, a = im.getpixel((x, y))
+            if a < 200 or g > 80 and max(r, g, b) - min(r, g, b) < 40:
+                im.putpixel((x, y), (0, 0, 0, 0))
+    ball = im.crop(im.getbbox()).convert("RGBa").resize((12 * k, 12 * k), Image.Resampling.BOX).convert("RGBA")
+    box = Image.new("RGBA", (14 * k, 15 * k))
+    box.paste(ball, (k, k))
+    return box
 
 
 # the berries, in the order they are eaten, by the pictures they are gone from (6 = full)
@@ -132,4 +147,5 @@ if __name__ == "__main__":
                 strip.save(to / "feeder.png", optimize=True)
             else:
                 sized(stand if name == "bag" else source(name), name, k).save(to / f"{name}.png", optimize=True)
+        rolling(k).save(to / "ball_roll.png", optimize=True)
         sized(swing, "bag", k).save(to / "bag_swing.png", optimize=True)
