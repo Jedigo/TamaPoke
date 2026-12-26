@@ -649,7 +649,7 @@ function renderPlace(now) {  // the habitat or the pasture
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far) : far ? 48 : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
     const alert = !far && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
-    if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the clock, its name tag and its buttons
+    if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the top, its name tag and its buttons
       const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];
       if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
       const says = expr.of(pk(p), now);
@@ -668,19 +668,7 @@ function renderPlace(now) {  // the habitat or the pasture
     if (j.g.fade > 0.5) drawExpression('guest', j.dex, false, { x: j.g.x, top, bottom: j.g.y, w: idle ? idle.w * worldScale(m) * 0.7 : 40 }, now, [...HUD_HOME]);
   }
 
-  // top bar: clock + streak
-  const d = new Date();
-  const clock = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  ctext(clock, 24, 2.4, 'rgba(0,0,0,0.35)', CX + 1.5);
-  ctext(clock, 22, 2.4, '#fff');
-  if (far) ctext('PASTURE', 50, 1.5, '#fff');
-  else if (game.player.streak > 0) {
-    const s = String(game.player.streak), w = textW(s, 1.6) + 20, x = CX - w / 2, y = 50;
-    fillRound(x - 4, y - 3, w + 8, 20, 10, 'rgba(0,0,0,0.25)');
-    fillTri(x + 6, y - 1, x, y + 13, x + 12, y + 13, UI.UI_BAR_BAD);
-    fillTri(x + 6, y + 5, x + 3, y + 13, x + 9, y + 13, UI.UI_BAR_WARN);
-    text(s, x + 18, y, 1.6, '#fff');
-  }
+  if (far) { ctext('PASTURE', 25.5, 1.7, 'rgba(0,0,0,0.35)', CX + 1); ctext('PASTURE', 24, 1.7, '#fff'); }
 
   if (ui.arrange) { drawArrange(now); return; }  // arranging equipment: nothing else on top
   const p = selected();
@@ -857,10 +845,10 @@ function makeRoom(where) {
   return items;
 }
 
-// parts of the screen a bubble must not cover: the clock and what is under it
-const HUD_HOME = [{ x: CX - 74, y: 14, w: 148, h: 56 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
+// parts of the screen a bubble must not cover: what is at the top, and the dock
+const HUD_HOME = [{ x: CX - 74, y: 14, w: 148, h: 36 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
 const HUD_PASTURE = [...HUD_HOME, { x: FEEDER.x - FEEDER.w / 2 - 4, y: FEEDER.y - FEEDER.h - 4, w: FEEDER.w + 8, h: FEEDER.h + 8 }];
-const HUD_TRIP = [{ x: CX - 74, y: 14, w: 148, h: 32 }, { x: CX - 108, y: 44, w: 216, h: 48 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
+const HUD_TRIP = [{ x: CX - 108, y: 14, w: 216, h: 56 }, { x: CX - 112, y: 362, w: 224, h: 90 }];
 
 // ---- dock (nothing selected)
 const DOCK_APPS = { x: CX, y: 408, r: 30 };
@@ -1244,8 +1232,7 @@ function renderCafe(now) {
     else if (a.phase === 'drink') { drawExpression(`c${a.id}`, a.dex, false, { x: a.x, top, bottom: a.y, w: 44 }, now, blocked); drawCoins(a, now); }
   }
   if (p && pm) { if (p.sleeping) text('Zz', BARISTA.x + 14, 92, 2, UI.UI_INK); drawExpression(pk(p), p.speciesId, p.shiny, { x: BARISTA.x, top: BARISTA.y - monTop(pm), bottom: BARISTA.y, w: 50 }, now, blocked); }
-  const clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  fillRound(CX - 62, 16, 124, 56, 16, 'rgba(58,42,36,0.72)'); ctext(clock, 22, 2.1, '#fff'); drawMoney(game.purse.money, CX, 48, 1.6, '#fff');
+  fillRound(CX - 54, 16, 108, 34, 16, 'rgba(58,42,36,0.72)'); drawMoney(game.purse.money, CX, 26, 1.7, '#fff');
   if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'All served for today. See you tomorrow!' : 'No customers yet. Tap the coffee machine!', w = textW(s, 1.25) + 24; fillRound(CX - w / 2, 212, w, 24, 12, 'rgba(58,42,36,0.85)'); ctext(s, 218, 1.25, '#fff'); }
   drawDock(now);
   drawPlaceDots();
@@ -1374,34 +1361,36 @@ function drinkReady(now) {
   Object.assign(s, { step: 'done', result: r, fresh: r.fresh, title: r.fresh ? 'NEW RECIPE!' : name, lines: [r.fresh ? name : r.best ? 'Your best one so far!' : ['A simple one', 'Nicely done', 'Perfect!'][stars - 1]] });
   sfx(r.fresh ? 'medal' : 'ex_pos');
 }
-// one of the player's own drinks it: close up, three sips, then it shows how good that was. A tap ends it
-const SIP = { from: 700, each: 850, n: 3, end: 7000 }, SIPPED = SIP.from + SIP.each * SIP.n;
+// one of the player's own drinks it: close up, one long drink, then it shows how good that was. A tap ends it
+const SIP = { from: 700, up: 700, hold: 1800, down: 650, end: 7500 }, SIPPED = SIP.from + SIP.up + SIP.hold + SIP.down;
 function drawEnjoy(s, now) {
   const p = petByUid(s.for.pet), t = now - s.e0, r = s.result;
   if (!p || t > SIP.end) { closeDrink(now); return; }
   const dex = p.speciesId, m = getMon(dex, p.shiny), id = s.brew.recipe, after = t - SIPPED, FLOOR = 338;
   fillRect(0, 0, W, W, '#f1dcbb'); for (let x = 0; x < W; x += 48) fillRect(x, 0, 24, W, '#ecd3ad');
   fillRect(0, 286, W, 180, '#b98457'); for (let y = 308; y < W; y += 24) fillRect(0, y, W, 2, '#a06d42');
-  const k = Math.max(0, Math.min(1, (t - SIP.from) / SIP.each)), sip = t < SIP.from || after > 0 ? 0 : Math.sin((((t - SIP.from) % SIP.each) / SIP.each) * Math.PI);
+  // the cup goes up once, stays at its mouth while it slowly empties, and is put down again
+  const part = (from, ms) => { const q = Math.max(0, Math.min(1, (t - from) / ms)); return q * q * (3 - 2 * q); }, top = SIP.from + SIP.up;
+  const drunk = Math.max(0, Math.min(1, (t - top) / SIP.hold)), sip = part(SIP.from, SIP.up) - part(top + SIP.hold, SIP.down), drinks = drunk > 0 && drunk < 1;
   if (m) {
     const b = (s.fit ||= bathBody(m)), z = Math.max(2, Math.min(9, Math.floor(Math.min(215 / b.box[3], 250 / b.box[2]))));
     fillEllipse(CX, FLOOR, 74, 15, 'rgba(60,30,15,0.28)');
-    const pr = after > 0 ? present(dex, m, 'happy', after, { now, way: 'down', n: 0 }) : t > SIP.from ? present(dex, m, 'eat', 0, { now }) : { act: PMD_IDLE, t: now, loop: true };
-    const h = hands.get(s, dex, p.shiny, after > 0 ? 'pet' : t > SIP.from ? 'eat' : 'idle', now, { dir: 0 });
+    const pr = after > 0 ? present(dex, m, 'happy', after, { now, way: 'down', n: 0 }) : drinks ? present(dex, m, 'eat', 0, { now }) : { act: PMD_IDLE, t: now, loop: true };
+    const h = hands.get(s, dex, p.shiny, after > 0 ? 'pet' : drinks ? 'eat' : 'idle', now, { dir: 0 });
     if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, CX, FLOOR, z)) drawBig(m, pr, CX, FLOOR, z);
     s.tall = b.box[3] * z;
   } else ctext('...', 220, 3, UI.UI_INK);
-  // the table in front of it, with its cup: lifted for every sip
+  // the table in front of it, with its cup
   fillEllipse(CX, 384, 160, 36, '#7a4d2e'); fillEllipse(CX, 378, 160, 36, '#d6a16d'); fillEllipse(CX, 376, 144, 29, '#e2b480');
-  if (after < 0) { const n = Math.floor((t - SIP.from) / SIP.each); if (t > SIP.from && n >= s.sips) { s.sips = n + 1; sfx('cafe_drip'); } } else if (!s.glad) { s.glad = 1; sfx(r.loved ? 'heart' : 'ex_pos'); }
-  g.save(); g.translate(CX + 74 - sip * 62, 388 - sip * Math.max(40, (s.tall || 120) * 0.3)); g.rotate(-sip * 0.3); drawDrink(id, 0, 0, 2.6, now); g.restore();
+  if (after < 0) { if (drinks && drunk * 2 >= s.sips) { s.sips++; sfx('cafe_drip'); } } else if (!s.glad) { s.glad = 1; sfx(r.loved ? 'heart' : 'ex_pos'); }
+  g.save(); g.translate(CX + 74 - sip * 62, 388 - sip * Math.max(44, (s.tall || 120) * 0.37)); g.rotate(-sip * (0.12 + 0.26 * drunk)); drawDrink(id, 0, 0, 2.6, now); g.restore();
   if (after > 0) {
     for (let i = 0; i < (r.loved ? 9 : 5); i++) { const q = (after / 1700 + i * 0.37) % 1, a = i * 2.4; g.globalAlpha = 1 - q * q; sign('heart', CX + Math.cos(a) * (96 + (i % 3) * 22), 230 - q * 130 + Math.sin(a) * 26, 9 + (i % 3) * 3); g.globalAlpha = 1; }
     const f = Math.min(1, after / 260), lk = resolveFace(dex, p.shiny, 'Joyous'), y = 92, X = CX - 128;
     if (lk.face && getFace(dex, p.shiny)) { const q = 88 * f; fillRound(X - q / 2, y + 88 - q, q, q, 16 * f, '#fff'); strokeRound(X - q / 2, y + 88 - q, q, q, 16 * f, UI.UI_INK, 2); if (f === 1) drawFace(dex, p.shiny, lk.face, X - 40, y + 4, 2); }
   }
   // the energy it gives
-  const was = p.energy - r.energy, v = was + r.energy * Math.max(0, Math.min(1, (t - SIP.from) / (SIPPED - SIP.from)));
+  const was = p.energy - r.energy, v = was + r.energy * drunk;
   meter('bolt', CX - 84, 50, 146, v, 20, '#eda21b');
   if (after > 0) text(`+${r.energy}`, CX + 90, 42, 1.8, UI.UI_INK);
   if (after > 0 && r.loved) { const w = textW('FAVORITE!', 2) + 44; fillRound(CX - w / 2, 416, w, 32, 16, '#fff'); sign('heart', CX - w / 2 + 20, 432, 11); text('FAVORITE!', CX - w / 2 + 36, 423, 2, '#d0486f'); }
@@ -2535,15 +2524,13 @@ function renderTrip(now) {
     if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 6, 1.4, '#fff');
   }
 
-  // top: clock, where this is, HP and energy
-  const clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  ctext(clock, 24, 2.4, 'rgba(0,0,0,0.35)', CX + 1.5); ctext(clock, 22, 2.4, '#fff');
+  // top: where this is, HP and energy
   const nw = textW(A.name, 1.45) + 22;
-  fillRound(CX - nw / 2, 47, nw, 21, 10, 'rgba(30,50,40,0.6)'); ctext(A.name, 52, 1.45, '#fff');
+  fillRound(CX - nw / 2, 22, nw, 21, 10, 'rgba(30,50,40,0.6)'); ctext(A.name, 27, 1.45, '#fff');
   const hpMax = maxHp(p), hp = Math.min(t.hp, hpMax) / hpMax, low = p.energy <= RULES.explore.lowEnergy;
-  fillRound(CX - 104, 72, 208, 17, 8, 'rgba(30,50,40,0.6)');
-  tripBar(CX - 96, 76, 70, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.25 ? UI.UI_BAR_WARN : Math.floor(now / 350) % 2 ? UI.UI_BAR_BAD : '#ffb0a0', 'HP');
-  tripBar(CX + 6, 76, 70, p.energy / 100, low ? (Math.floor(now / 350) % 2 ? UI.UI_BAR_BAD : '#ffb0a0') : UI.UI_BAR_WARN, 'EN');
+  fillRound(CX - 104, 47, 208, 17, 8, 'rgba(30,50,40,0.6)');
+  tripBar(CX - 96, 51, 70, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.25 ? UI.UI_BAR_WARN : Math.floor(now / 350) % 2 ? UI.UI_BAR_BAD : '#ffb0a0', 'HP');
+  tripBar(CX + 6, 51, 70, p.energy / 100, low ? (Math.floor(now / 350) % 2 ? UI.UI_BAR_BAD : '#ffb0a0') : UI.UI_BAR_WARN, 'EN');
   if (!low && hp <= 0.25) { const s = 'Low HP: a berry from the bag helps'; const w = textW(s, 1.2) + 20; fillRound(CX - w / 2, 93, w, 18, 9, 'rgba(160,50,40,0.8)'); ctext(s, 97, 1.2, '#fff'); }
   if (low) { const s = 'Getting tired: it will head home soon'; const w = textW(s, 1.2) + 20; fillRound(CX - w / 2, 93, w, 18, 9, 'rgba(160,50,40,0.8)'); ctext(s, 97, 1.2, '#fff'); }
 

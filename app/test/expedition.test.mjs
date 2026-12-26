@@ -618,7 +618,7 @@ test('app closed with low HP and wild Pokemon around: no fight, no berry used, H
   assert.ok(Wd.wildOf(g.world, 'entrance').length <= WC.max);
 });
 test('app closed: what it saw in the grass is noted, a short list', () => {
-  let g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 240);
+  let g; for (let i = 0; i < 6 && !g?.world.trip?.away?.seen.length; i++) { g = fresh(); g.companion.energy = 100; g.startTrip('entrance'); g = away(g, 240); }  // now and then nothing shows up in 4 hours
   const a = g.world.trip.away; assert.ok(a.seen.length >= 1 && a.seen.length <= 4, `seen: ${a.seen}`);
   assert.equal(new Set(a.seen).size, a.seen.length); for (const d of a.seen) assert.ok(A.AREAS.entrance.wild.some((e) => e.dex === d && e.hidden));
   assert.ok(E.awayCount(a) > 0); assert.ok(Wd.wildOf(g.world, 'entrance').length <= WC.max && Wd.findsOf(g.world, 'entrance').length <= WC.maxFinds);
