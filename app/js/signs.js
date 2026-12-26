@@ -1,7 +1,8 @@
-// Signs instead of words (DESIGN.md §13): drawn in code, for players who can't read yet. A word next
-// to them stays for everybody else.
+// Signs instead of words (DESIGN.md §13), for players who can't read yet. A word next to them stays
+// for everybody else. Most have a drawn picture (icons.js); the rest, and the stand-ins, are code.
 import { g, CX, fillRect, fillRound, fillCircle, fillEllipse, fillTri, line, text, textW } from './gfx.js';
 import { UI } from './data.js';
+import { art, artReady } from './icons.js';
 
 export const GOOD = '#2f9a55', BAD = '#d0483a', FAIR = '#e39a1c', INK = UI.UI_INK;
 const poly = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = c; g.fill(); };
@@ -22,19 +23,20 @@ const SIGNS = {
   ball: (x, y, r) => { fillCircle(x, y, r * 0.85, '#f2c14e'); g.save(); g.beginPath(); g.arc(x, y, r * 0.85, 0, 7); g.clip(); fillRect(x - r, y - r * 0.25, r * 2, r * 0.5, '#3fa58e'); g.restore(); },
   moon: (x, y, r, c = '#6d6fc4') => { fillCircle(x, y, r * 0.85, c); fillCircle(x + r * 0.42, y - r * 0.25, r * 0.7, '#fff'); },
   star: (x, y, r, c = '#ffc93c') => poly(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.45 : r; return [x + Math.cos(a) * q, y + Math.sin(a) * q]; }), c),
-  sword: (x, y, r, c = '#6c7a8e') => { stroke([[x - r * 0.25, y + r * 0.25], [x + r * 0.7, y - r * 0.7]], c, r * 0.36); stroke([[x - r * 0.65, y - r * 0.05], [x + r * 0.05, y + r * 0.65]], '#8a552c', r * 0.28); stroke([[x - r * 0.4, y + r * 0.4], [x - r * 0.75, y + r * 0.75]], '#8a552c', r * 0.3); },
-  shield: (x, y, r, c = '#4f7fc4') => { g.beginPath(); g.moveTo(x - r * 0.75, y - r * 0.75); g.lineTo(x + r * 0.75, y - r * 0.75); g.lineTo(x + r * 0.75, y); g.quadraticCurveTo(x + r * 0.65, y + r * 0.65, x, y + r); g.quadraticCurveTo(x - r * 0.65, y + r * 0.65, x - r * 0.75, y); g.closePath(); g.fillStyle = c; g.fill(); fillRect(x - r * 0.12, y - r * 0.5, r * 0.24, r * 1, 'rgba(255,255,255,0.75)'); },
   up: (x, y, r, c) => { fillTri(x, y - r * 0.9, x - r * 0.8, y, x + r * 0.8, y, c); fillRect(x - r * 0.3, y - r * 0.1, r * 0.6, r * 0.9, c); },
   down: (x, y, r, c) => { fillTri(x, y + r * 0.9, x - r * 0.8, y, x + r * 0.8, y, c); fillRect(x - r * 0.3, y - r * 0.8, r * 0.6, r * 0.9, c); },
-  same: (x, y, r, c) => { fillRect(x - r * 0.65, y - r * 0.45, r * 1.3, r * 0.32, c); fillRect(x - r * 0.65, y + r * 0.13, r * 1.3, r * 0.32, c); },
 };
-export const sign = (name, x, y, r, c) => SIGNS[name](x, y, r, c);
+const ART = { check: 'sign_yes', cross: 'sign_no', back: 'sign_back', heart: 'sign_heart', bolt: 'sign_energy', star: 'sign_star', berry: 'need_food', bubbles: 'need_bath', ball: 'need_play', moon: 'need_sleep', evolve: 'need_evolve' };
+SIGNS.evolve = SIGNS.star;
+// c: the color where it is drawn in code. flat: always that way (a star that isn't earned)
+export const sign = (name, x, y, r, c, flat) => { if (flat || !ART[name] || !art(ART[name], x, y, r * 2.3)) SIGNS[name](x, y, r, c); };
 
 // a button with a sign, and the word small beside it
 export function signButton(b, name, word, col, ink = '#fff') {
   fillRound(b.x, b.y + 2, b.w, b.h, 13, 'rgba(0,0,0,0.2)'); fillRound(b.x, b.y, b.w, b.h, 13, col);
   const r = Math.min(b.h * 0.3, 15), room = b.w - r * 2 - 26, n = word ? Math.min(1.5, (1.5 * room) / textW(word, 1.5)) : 0, w = r * 2 + (word ? 8 + textW(word, n) : 0), x = b.x + (b.w - w) / 2, y = b.y + b.h / 2;
-  sign(name, x + r, y, r, ink);
+  if ((name === 'check' || name === 'cross') && artReady()) { fillCircle(x + r, y, r * 1.2, '#fffdf4'); sign(name, x + r, y, r * 0.78, ink); }  // green on green, red on red: on a white disc
+  else sign(name, x + r, y, r, ink);
   if (word) text(word, x + r * 2 + 8, y - 4.25 * n, n, ink);
 }
 export const yesButton = (b, word = 'YES') => signButton(b, 'check', word, GOOD);
@@ -47,7 +49,7 @@ export function backSign(y, word = 'BACK') {
 export function goOn(y) { sign('next', CX, y, 9, '#a9a294'); }  // "tap to continue"
 // a need or a store of something: a sign and a thick bar
 export function meter(name, x, y, w, v, h = 18, col = v >= 50 ? GOOD : v >= 25 ? FAIR : BAD) {
-  sign(name, x, y, h * 0.75);
+  sign(name, x, y, h * 0.66);
   fillRound(x + 22, y - h / 2, w, h, h / 2, '#ddd5c3');
   if (v > 0) fillRound(x + 22, y - h / 2, Math.max(h, (w * Math.min(100, v)) / 100), h, h / 2, col);
 }
@@ -56,19 +58,12 @@ export function signRow(list, y, n = 1.7, r = 10) {
   const wide = list.map((q) => r * 2 + 5 + textW(q.t, n)), gap = 16; let x = CX - (wide.reduce((a, b) => a + b, 0) + gap * (list.length - 1)) / 2;
   list.forEach((q, i) => { if (q.draw) q.draw(x + r, y); else sign(q.s, x + r, y, r); text(q.t, x + r * 2 + 5, y - 4.25 * n, n, q.c || INK); x += wide[i] + gap; });
 }
-// how a type works on another, as arrows. onMe: seen from the one that is hit
-export const ARROWS = { super: ['up'], neutral: ['same'], weak: ['down'], immune: ['down', 'down'] };
-export function strength(kind, x, y, r, onMe = false) {
-  const good = onMe ? { super: BAD, neutral: '#6c6a72', weak: GOOD, immune: GOOD } : { super: GOOD, neutral: '#6c6a72', weak: BAD, immune: BAD };
-  fillCircle(x, y, r, good[kind]); const l = ARROWS[kind];
-  l.forEach((s, i) => sign(s, x + (i - (l.length - 1) / 2) * r * 0.8, y, r * (l.length > 1 ? 0.45 : 0.62), '#fff'));
-}
 // how a fight will probably go: stars and a word
 export const EASE = { easy: { word: 'EASY', stars: 3, col: GOOD }, fair: { word: 'FAIR', stars: 2, col: FAIR }, hard: { word: 'HARD', stars: 1, col: BAD } };
 export function easeSign(ease, cx, y, w = 220, h = 48, n = 2.3) {
   const e = EASE[ease], r = h * 0.27;
   fillRound(cx - w / 2, y, w, h, h / 2, e.col);
-  for (let i = 0; i < 3; i++) sign('star', cx - w / 2 + h * 0.5 + i * r * 2.3, y + h / 2 + 1, r, i < e.stars ? '#ffe27a' : 'rgba(0,0,0,0.22)');
+  for (let i = 0; i < 3; i++) sign('star', cx - w / 2 + h * 0.5 + i * r * 2.3, y + h / 2 + 1, r, i < e.stars ? '#ffe27a' : 'rgba(0,0,0,0.22)', i >= e.stars);
   const x0 = cx - w / 2 + h * 0.5 + r * 6, x1 = cx + w / 2 - h * 0.2;
   text(e.word, (x0 + x1 - textW(e.word, n)) / 2, y + h / 2 - 4.25 * n, n, '#fff');
 }

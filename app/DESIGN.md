@@ -1041,3 +1041,8 @@ Playtest: a five-year-old could do most of it, but there is much small text. One
 - Mart rows: picture, name, price; the rest is in the closer look.
 - A drink for one of the player's own: it is seen close up, takes three sips, the energy bar fills, then it
   shows how happy it is (more hearts and FAVORITE! for its favorite).
+
+Art: the icon and cafe pack V1 (37 pictures, 2026-12-26). The big pictures are in `tools/icon_src/`;
+`tools/icon_sheets.py` makes the sheets `icons/<px>.png`, and `js/icons.js` draws from the one that fits
+the screen. `art(name, x, y, size)` says false while a sheet isn't there; the caller then draws its simple
+stand-in in code. Yes and no stand on a white disc on their green and red buttons.

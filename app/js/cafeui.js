@@ -1,22 +1,32 @@
 // Draws the cafe (DESIGN.md §12): the room, the drinks, and making one close up (brew.js).
-// Only drawing: what happens is in cafe.js, brew.js and main.js. All art here is drawn in code.
-import { g, W, CX, CY, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext, drawIcon } from './gfx.js';
+// Only drawing: what happens is in cafe.js, brew.js and main.js. The drinks and signs are pictures
+// (icons.js); the rest is drawn in code.
+import { g, W, CX, CY, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext } from './gfx.js';
 import { ITEMS } from './items.js';
 import { RECIPES } from './cafe.js';
 import { STEPS, CUP } from './brew.js';
-import { signButton, GOOD } from './signs.js';
+import { sign, signButton, GOOD } from './signs.js';
+import { art, drinkArt } from './icons.js';
+import { itemIcon } from './itemicon.js';
 
 const INK = '#3a2a24', WOOD = '#a56d3f', WOOD_D = '#84532d', WOOD_L = '#c58c58', CREAM = '#fff6e4', GREY = '#6c6a72';
 const hash = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return n - Math.floor(n); };
 export const MACHINE = { x: 262, y: 96, w: 62, h: 56 }, BARISTA = { x: 200, y: 150 };
 
 // ---- a drink from the side: (x, y) is the middle of its foot, s its size (1 = about 26 px high)
+// (the stand-ins; the cup's color is also the one seen from above while making it)
 const LOOK = {
-  espresso: { cup: '#ffffff', small: true, top: '#7a4a26' }, latte: { cup: '#7fb7d8', top: '#e9cfa6' }, cappuccino: { cup: '#e58a6a', top: '#fffaf0', foam: true },
-  mocha: { cup: '#5b7fd0', top: '#a9743f', foam: true, dot: '#3f63c0' }, coldbrew: { glass: true, body: '#6b3d1f', dot: '#ffd34d' }, pecha: { cup: '#f2a0bd', top: '#ffe0ea', foam: true, dot: '#ee6f9d' },
+  espresso: { cup: '#f0dcb8', small: true, top: '#7a4a26' }, latte: { cup: '#5f9a94', top: '#e9cfa6' }, cappuccino: { cup: '#b9512f', top: '#fffaf0', foam: true },
+  mocha: { cup: '#34457f', top: '#a9743f', foam: true, dot: '#3f63c0' }, coldbrew: { glass: true, body: '#6b3d1f', dot: '#ffd34d' }, pecha: { cup: '#e88ca0', top: '#ffe0ea', foam: true, dot: '#ee6f9d' },
 };
+function steamOver(x, y, s, now) {
+  g.save(); g.globalAlpha *= 0.6; g.strokeStyle = '#fff'; g.lineWidth = 1.4 * s;
+  for (const q of [-3, 3]) { g.beginPath(); for (let i = 0; i < 6; i++) g[i ? 'lineTo' : 'moveTo'](x + (q + Math.sin(now / 350 + i * 0.9 + q) * 1.6) * s, y - i * 2.2 * s); g.stroke(); }
+  g.restore();
+}
 export function drawDrink(id, x, y, s = 1, now = 0) {
   const k = LOOK[id], p = (v) => v * s;
+  if (drinkArt(id, x, y, s)) { if (now && !k.glass) steamOver(x, y - p(k.small ? 24 : 31), s, now); return; }
   g.save(); g.translate(x, y);
   if (k.glass) {
     fillRound(p(-8), p(-26), p(16), p(26), p(3), 'rgba(225,240,248,0.95)'); fillRound(p(-6.5), p(-20), p(13), p(18.5), p(2), k.body);
@@ -40,6 +50,7 @@ export function drawDrink(id, x, y, s = 1, now = 0) {
 export function drawStars(n, x, y, r, of = 3) {
   for (let i = 0; i < of; i++) {
     const cx = x + (i - (of - 1) / 2) * r * 2.4;
+    if (i < n && art('sign_star', cx, y, r * 2.3)) continue;
     g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.45 : r; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath();
     g.fillStyle = i < n ? '#ffc93c' : '#d9d2c4'; g.fill(); g.strokeStyle = INK; g.lineWidth = Math.max(1, r / 7); g.stroke();
   }
@@ -216,11 +227,11 @@ export function drawCard(id, i, o) {
   fillRound(r.x, r.y + 3, r.w, r.h, 12, 'rgba(0,0,0,0.25)'); fillRound(r.x, r.y, r.w, r.h, 12, o.known && !o.off ? CREAM : '#d9cbb5');
   if (o.mark) strokeRound(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 14, '#ffc93c', 4);
   const cx = r.x + r.w / 2;
-  if (!o.known) { ctext('?', r.y + 22, 4, '#8f7c62', cx); drawIcon(berry.icon, cx - 12, r.y + 72, 2); ctext('add this', r.y + 99, 1.05, GREY, cx); return; }
+  if (!o.known) { ctext('?', r.y + 22, 4, '#8f7c62', cx); itemIcon(k.berry, cx - 12, r.y + 72, 2); ctext('add this', r.y + 99, 1.05, GREY, cx); return; }
   g.globalAlpha = o.off ? 0.45 : 1; drawDrink(id, cx - (k.milk ? 2 : 1), r.y + 52, 1.55); g.globalAlpha = 1;
   const words = k.name.split(' '), last = words.pop(), two = words.length > 0; if (two) ctext(words.join(' '), r.y + 59, 1.05, INK, cx); ctext(last, r.y + (two ? 71 : 65), k.name.length > 9 && !two ? 1.2 : 1.3, INK, cx);
-  drawStars(o.stars, cx, r.y + 90, 6); if (berry) { drawIcon(berry.icon, r.x + r.w - 30, r.y + 5, 1); text(`${o.have}`, r.x + r.w - 17, r.y + 6, 1.1, o.have ? INK : '#d9483b'); }
-  if (o.pay) { const w = textW(`${o.pay}+`, 1.15); fillCircle(cx - w / 2 - 2, r.y + 106, 5, INK); fillCircle(cx - w / 2 - 2, r.y + 106, 4, '#ffc93c'); text(`${o.pay}+`, cx - w / 2 + 6, r.y + 101, 1.15, '#2f8a4f'); }
+  drawStars(o.stars, cx, r.y + 90, 6); if (berry) { itemIcon(k.berry, r.x + r.w - 32, r.y + 4, 1.2); text(`${o.have}`, r.x + r.w - 17, r.y + 6, 1.1, o.have ? INK : '#d9483b'); }
+  if (o.pay) { const w = textW(`${o.pay}+`, 1.15); if (!art('sign_coin', cx - w / 2 - 3, r.y + 106, 13)) { fillCircle(cx - w / 2 - 2, r.y + 106, 5, INK); fillCircle(cx - w / 2 - 2, r.y + 106, 4, '#ffc93c'); } text(`${o.pay}+`, cx - w / 2 + 6, r.y + 101, 1.15, '#2f8a4f'); }
   if (o.mark) { const w = textW(o.mark, 1) + 12; fillRound(cx - w / 2, r.y - 9, w, 15, 7, '#ffc93c'); ctext(o.mark, r.y - 6, 1, INK, cx); }
 }
 export function drawDone(b, now, title, lines, isNew) {

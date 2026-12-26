@@ -1,7 +1,7 @@
 // Items and the shared bag (DESIGN.md §7c). The bag belongs to the player, not to a pet:
 // one plain object {itemId: quantity} in the save. Pure functions: no drawing, no storage.
 //
-// An item: name, description, icon (a 12x12 pixel map, drawn by itemui.js), category, the
+// An item: name, description, icon (a 12x12 pixel map, the stand-in for its picture, itemicon.js), category, the
 // contexts it can be used in, and what it does. More items, categories or contexts (shops,
 // stones, TMs, equipment) only need data here plus the code for their effect.
 //

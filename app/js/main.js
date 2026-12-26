@@ -12,7 +12,9 @@ import { Game } from './game.js';
 import { ATTRS, TRAINED_BY, evolveLevel } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
-import { sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, strength, easeSign, EASE, GOOD, BAD } from './signs.js';
+import { art } from './icons.js';
+import { itemIcon } from './itemicon.js';
+import { sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
@@ -47,7 +49,7 @@ import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './geara
 import { price, sellPrice, canSell } from './economy.js';
 import {
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
-  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawIcon, drawPixels,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawPixels,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
@@ -194,9 +196,9 @@ function drawSymbol(name, cx, cy, disc = true) {
     case 'bang': mark('#e8912d', '!'); break;
     case 'ask': mark('#4a7fc0', '?'); break;
     case 'warn': fillTri(cx, cy - 11, cx - 11.5, cy + 8.5, cx + 11.5, cy + 8.5, '#fff'); fillTri(cx, cy - 8, cx - 8.8, cy + 7, cx + 8.8, cy + 7, '#d9483b'); ctext('!', cy - 5.5, 1.45, '#fff', cx); break;
-    case 'heart': drawMap('HEART', cx - 15.5, cy - 13.5, 1); break;
-    case 'food': plate(); drawMap('ICON_FOOD', cx - 8, cy - 8, 1); break;
-    case 'bath': plate(); drawMap('ICON_CLEAN', cx - 8.5, cy - 8.5, 1); break;
+    case 'heart': heartPic(cx, cy, 20); break;
+    case 'food': plate(); carePic('ICON_FOOD', cx - 8, cy - 8, 1); break;
+    case 'bath': plate(); carePic('ICON_CLEAN', cx - 8, cy - 8, 1); break;
     case 'toy': plate(); drawToy(cx, cy, 6.5, 0.4); break;
     case 'zz': plate(); ctext('Zz', cy - 6, 1.25, '#4a5fb0', cx); break;
     case 'note': plate(); ctext('\u266a', cy - 8, 1.7, '#2f9a8a', cx); break;
@@ -370,8 +372,9 @@ function giveToy(p) {
   sfx('play');
   return true;
 }
-// a simple two-tone toy ball, drawn in code
+// the toy ball; a simple two-tone one, drawn in code, is its stand-in
 function drawToy(x, y, r, roll = 0) {
+  if (art('need_play', x, y, r * 2.15, roll)) return;
   fillCircle(x, y, r, '#f2c14e');
   g.save(); g.translate(x, y); g.rotate(roll);
   g.beginPath(); g.arc(0, 0, r, -0.5, 0.5); g.arc(0, 0, r, Math.PI - 0.5, Math.PI + 0.5); g.closePath();
@@ -529,7 +532,7 @@ function drawHearts(p, a, now) {  // three hearts floating up
   const k = 1 - timeLeft(p.heartUntil) / 1500;
   for (let i = 0; i < 3; i++) {
     const t = k * 1.4 - i * 0.2;
-    if (t > 0 && t < 1) drawMap('HEART', a.x - 24 + i * 18 + 4 * Math.sin(now / 160 + i), a.y - 62 - t * 44, 1);
+    if (t > 0 && t < 1) heartPic(a.x - 8 + i * 18 + 4 * Math.sin(now / 160 + i), a.y - 48 - t * 44, 17);
   }
 }
 
@@ -560,7 +563,7 @@ function drawSnack(p, a, now, far) {
     for (const [bx, by] of BITES.slice(0, bites)) {
       g.beginPath(); g.rect(x, y, 16 * s, 16 * s); g.arc(x + bx * s, y + by * s, 4.5 * s, 0, Math.PI * 2); g.clip('evenodd');
     }
-    drawMap(a.snack || 'ICON_FOOD', x, y, s);
+    carePic(a.snack || 'ICON_FOOD', x, y, s);
     g.restore();
   }
   const t = k % 1;  // crumbs fly after each bite
@@ -863,21 +866,24 @@ const HUD_TRIP = [{ x: CX - 74, y: 14, w: 148, h: 32 }, { x: CX - 108, y: 44, w:
 const DOCK_APPS = { x: CX, y: 408, r: 30 };
 const DOCK_NEST = { x: CX - 78, y: 394, r: 24 };
 const DOCK_GO = { x: CX + 78, y: 394, r: 22 };  // to the other place, like swiping
+// the picture for one of these, or the emoji itself
+const PICS = { '📖': 'app_pokedex', '🌳': 'app_pasture', '🎒': 'app_bag' };
+function pic(e, x, y, d) { if (!PICS[e] || !art(PICS[e], x, y, d)) emoji(e, x, y, Math.round(d * 0.85)); }
 function drawDock(now) {
   fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)');
   fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1');
   strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
   for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
   if (ui.home === 'cafe') {
-    fillCircle(BOOK.x, BOOK.y + 2, BOOK.r - 2, 'rgba(0,0,0,0.25)'); fillCircle(BOOK.x, BOOK.y, BOOK.r - 2, 'rgba(242,239,225,0.92)'); emoji('📖', BOOK.x, BOOK.y + 1, 22);
+    fillCircle(BOOK.x, BOOK.y + 2, BOOK.r - 2, 'rgba(0,0,0,0.25)'); fillCircle(BOOK.x, BOOK.y, BOOK.r - 2, 'rgba(242,239,225,0.92)'); pic('📖', BOOK.x, BOOK.y + 1, 26);
   } else if (game.nestReady()) {
     const b = 3 * Math.sin(now / 250);
     fillCircle(DOCK_NEST.x, DOCK_NEST.y, DOCK_NEST.r + b / 2, 'rgba(255,220,120,0.9)');
-    drawMap('EGG', DOCK_NEST.x - 16, DOCK_NEST.y - 18, 1);
+    if (!art('app_nest', DOCK_NEST.x, DOCK_NEST.y, 28)) drawMap('EGG', DOCK_NEST.x - 16, DOCK_NEST.y - 18, 1);
   }
   fillCircle(DOCK_GO.x, DOCK_GO.y + 2, DOCK_GO.r, 'rgba(0,0,0,0.25)');
   fillCircle(DOCK_GO.x, DOCK_GO.y, DOCK_GO.r, 'rgba(242,239,225,0.92)');
-  emoji(ui.home === 'world' ? '🌳' : '🏠', DOCK_GO.x, DOCK_GO.y + 1, 22);
+  pic(ui.home === 'world' ? '🌳' : '🏠', DOCK_GO.x, DOCK_GO.y + 1, 26);
 }
 function drawPlaceDots() {  // which of the places this is
   const all = places();
@@ -964,6 +970,11 @@ const CARE = [
   { icon: 'ICON_LIGHT', need: 'energy' }, { icon: 'ICON_CLEAN', need: 'hygiene' },
 ];
 const FOODS = ['ICON_FOOD', 'ICON_BERRY_B', 'ICON_BERRY_G', 'ICON_CANDY'];
+const PIC = { ICON_FOOD: 'need_food', ICON_BERRY_B: 'berry_oran', ICON_BERRY_G: 'berry_green', ICON_CANDY: 'candy', ICON_LIGHT: 'need_sleep', ICON_CLEAN: 'need_bath' };
+// a food or care picture in a box of 16 x s at (x, y)
+function carePic(name, x, y, s) { if (!art(PIC[name], x + 8 * s, y + 8 * s, 16 * s)) drawMap(name, x, y, s); }
+// a heart around its middle, w wide
+function heartPic(x, y, w) { if (!art('sign_heart', x, y, w)) drawMap('HEART', x - 0.91 * w, y - 0.79 * w, w / 17); }
 const SNACK_COL = { ICON_FOOD: PAL.r, ICON_BERRY_B: PAL.b, ICON_BERRY_G: PAL.g, ICON_CANDY: PAL.p };
 const CARE_MS = 10000;  // they close by themselves
 const DECIDE = { x: CX - 128, y: 372, w: 256, h: 48 };  // evolve / goodbye, at the bottom of the screen
@@ -1007,9 +1018,9 @@ function drawCare(p, now) {
     const x = mx + (bx - mx) * k, y = my + (by - my) * k, off = p.sleeping && i !== 2, v = p[CARE[i].need];
     fillCircle(x, y + 2, BTN_R, 'rgba(0,0,0,0.25)');
     fillCircle(x, y, BTN_R, '#fffdf4');
-    if (ui.feeding) { drawMap(FOODS[i], x - 16, y - 16, 2); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
+    if (ui.feeding) { carePic(FOODS[i], x - 15, y - 15, 1.875); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
     g.globalAlpha = off ? 0.3 : 1;
-    if (i === 1) drawToy(x, y, 12, 0.4); else drawMap(CARE[i].icon, x - 16, y - 16, 2);
+    if (i === 1) drawToy(x, y, 12, 0.4); else carePic(CARE[i].icon, x - 14, y - 14, 1.75);
     g.globalAlpha = 1;
     strokeCircle(x, y, BTN_R - 2.5, UI.UI_TRACK, 5);
     if (v > 0) {
@@ -1033,7 +1044,7 @@ function drawCare(p, now) {
 }
 // what the companion needs most: its framed face, as in every other bubble, with the thing it needs big on the
 // corner. It stays until it is helped; a tap on it goes straight there
-const NEED = { hungry: 'berry', dirty: 'bubbles', tired: 'moon', bored: 'ball', evolve: 'star' };
+const NEED = { hungry: 'berry', dirty: 'bubbles', tired: 'moon', bored: 'ball', evolve: 'evolve' };
 let needAt = null;  // { uid, kind, x, y } while it is on the screen
 function drawNeed(p, x, top, now, w = 60) {
   if (p !== game.companion || p.isEgg() || p.sleeping || p.away || p.ceremony || p.eating() || ui.sel || ui.arrange || playground.toys.has(p.uid)) return false;
@@ -1047,7 +1058,7 @@ function drawNeed(p, x, top, now, w = 60) {
     g.save(); g.beginPath(); g.roundRect(u - 21, y + 4, 42, 42, 8); g.clip(); drawFace(p.speciesId, p.shiny, lk.face, u - 20, y + 5, 1); g.restore();
   }
   const [a, b, q] = lk.face ? [u + 27, y + 6, 18 + pulse] : [u, y + 25, 25 + pulse];
-  fillCircle(a, b, q, '#fff'); strokeCircle(a, b, q, col, 3); sign(NEED[kind], a, b, q * 0.62);
+  fillCircle(a, b, q, '#fff'); strokeCircle(a, b, q, col, 3); sign(NEED[kind], a, b, q * 0.68);
   needAt = { uid: p.uid, kind, x: u + 8, y: y + 25 };
   return true;
 }
@@ -1316,7 +1327,7 @@ function renderDrink(now) {
     ctext('ADD A BERRY?', 40, 2.1, '#fff6e4'); ctext('You might discover something', 64, 1.2, '#f0d9b8');
     berryChoices().forEach((q) => {
       fillRound(q.x, q.y, q.w, q.h, 14, '#fff6e4');
-      if (q.id) { drawIcon(ITEMS[q.id].icon, q.x + q.w / 2 - 18, q.y + 6, 3); ctext(ITEMS[q.id].name.split(' ')[0], q.y + 47, 1.2, UI.UI_INK, q.x + q.w / 2); } else ctext('NO, SERVE IT PLAIN', q.y + 11, 1.4, UI.UI_INK);
+      if (q.id) { itemIcon(q.id, q.x + q.w / 2 - 18, q.y + 6, 3); ctext(ITEMS[q.id].name.split(' ')[0], q.y + 47, 1.2, UI.UI_INK, q.x + q.w / 2); } else ctext('NO, SERVE IT PLAIN', q.y + 11, 1.4, UI.UI_INK);
     });
     return;
   }
@@ -1383,7 +1394,7 @@ function drawEnjoy(s, now) {
   // the table in front of it, with its cup: lifted for every sip
   fillEllipse(CX, 384, 160, 36, '#7a4d2e'); fillEllipse(CX, 378, 160, 36, '#d6a16d'); fillEllipse(CX, 376, 144, 29, '#e2b480');
   if (after < 0) { const n = Math.floor((t - SIP.from) / SIP.each); if (t > SIP.from && n >= s.sips) { s.sips = n + 1; sfx('cafe_drip'); } } else if (!s.glad) { s.glad = 1; sfx(r.loved ? 'heart' : 'ex_pos'); }
-  g.save(); g.translate(CX + 74 - sip * 62, 388 - sip * Math.max(40, (s.tall || 120) * 0.3)); g.rotate(-sip * 0.3); drawDrink(id, 0, 0, 2.1, now); g.restore();
+  g.save(); g.translate(CX + 74 - sip * 62, 388 - sip * Math.max(40, (s.tall || 120) * 0.3)); g.rotate(-sip * 0.3); drawDrink(id, 0, 0, 2.6, now); g.restore();
   if (after > 0) {
     for (let i = 0; i < (r.loved ? 9 : 5); i++) { const q = (after / 1700 + i * 0.37) % 1, a = i * 2.4; g.globalAlpha = 1 - q * q; sign('heart', CX + Math.cos(a) * (96 + (i % 3) * 22), 230 - q * 130 + Math.sin(a) * 26, 9 + (i % 3) * 3); g.globalAlpha = 1; }
     const f = Math.min(1, after / 260), lk = resolveFace(dex, p.shiny, 'Joyous'), y = 92, X = CX - 128;
@@ -1441,7 +1452,7 @@ function renderCeremony(p, now) {
     for (let i = 0; i < 16; i++) {
       const px = (i * 71 + 28) % W, py = 410 - ((Math.floor(now / 8) + i * 70) % 360);
       if (py < 30) continue;
-      if (i % 4 === 0) drawMap('HEART', px - 8, py - 8, 1);
+      if (i % 4 === 0) heartPic(px, py, 17);
       else fillRect(px, py, 4, 4, i % 2 ? C(0xff, 0xe7, 0x9f) : C(0xff, 0x9a, 0xc0));
     }
     if (m) {
@@ -1514,7 +1525,8 @@ function renderApps() {
     fillRound(r.x, r.y + 3, r.w, r.h, 20, 'rgba(0,0,0,0.15)');
     fillRound(r.x, r.y, r.w, r.h, 20, a.col);
     if ((a.id === 'nest' || a.id === 'more') && game.nestReady()) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 23, UI.UI_BAR_WARN, 4);
-    if (a.id === 'toy') drawToy(mx, my, P.icon * 0.6, 0.4);
+    if (a.id !== 'more' && art(`app_${a.id === 'gallery' ? 'pokedex' : a.id === 'card' ? 'stats' : a.id}`, mx, my, r.w - 14)) { /* drawn */ }
+    else if (a.id === 'toy') drawToy(mx, my, P.icon * 0.6, 0.4);
     else if (a.id === 'more') sign('dots', mx, my, 26, '#fff');
     else if (a.id === 'items') drawArtIn(g, 'cushion', r.x + 8, r.y + 10, r.w - 16, r.h - 20, 3);
     else emoji(a.icon, mx, my + 2, P.icon);
@@ -1556,7 +1568,7 @@ function renderBag() {
   if (!game.tripPet()) drawMoney(game.purse.money, CX, 62, 1.6);
   const list = contents(game.bag);
   if (!list.length) {
-    emoji('🎒', CX, 190, 44);
+    pic('🎒', CX, 190, 60);
     ctext('Your bag is empty', 232, 1.8, UI.UI_INK);
     ctext('Berries are found on expeditions.', 262, 1.4, GREY);
     ctext('They belong to you, not to one Pokemon.', 282, 1.4, GREY);
@@ -1566,7 +1578,7 @@ function renderBag() {
   list.slice(0, 4).forEach((it, i) => {
     const r = bagRow(i), usable = p && !whyCantUse(game.world, p, game.bag, it.id);
     fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, usable ? UI.UI_BAR_OK : UI.UI_TRACK);
-    drawIcon(it.icon, r.x + 12, r.y + 11, 4);
+    itemIcon(it.id, r.x + 12, r.y + 11, 4);
     text(it.name, r.x + 72, r.y + 9, 1.7, UI.UI_INK);
     const q = `x${it.n}`; text(q, r.x + r.w - 14 - textW(q, 1.9), r.y + 8, 1.9, UI.UI_INK);
     it.desc.forEach((l, k) => text(l, r.x + 72, r.y + 32 + k * 16, 1.25, GREY));
@@ -1577,7 +1589,7 @@ function renderBag() {
     const it = ITEMS[ui.bagAsk], max = maxHp(p), to = Math.min(max, Math.round(t.hp) + healOf(p, ui.bagAsk));
     fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
     fillRound(84, 146, 298, 170, 18, '#fff'); strokeRound(84, 146, 298, 170, 18, UI.UI_INK);
-    drawIcon(it.icon, CX - 18, 156, 3);
+    itemIcon(ui.bagAsk, CX - 18, 156, 3);
     ctext(`Give ${petName(p)} the ${title(it.name)}?`, 202, 1.4, UI.UI_INK);
     ctext(`HP ${Math.round(t.hp)} -> ${to} of ${max}`, 224, 1.5, UI.UI_BAR_OK);
     yesButton(ASK_YES); noButton(ASK_NO);
@@ -1616,7 +1628,7 @@ const SELL_ONE = { x: 81, y: 326, w: 96, h: 42 }, SELL_ALL = { x: 185, y: 326, w
 function drawMoney(n, cx, y, size = 1.9, col = UI.UI_INK) {
   const t = String(n), tw = textW(t, size), cs = Math.max(2, Math.round(size));
   const w = 11 * cs + 6 + tw, x = cx - w / 2;
-  drawArt(g, 'coin', x + (11 * cs) / 2, y + 11 * cs - 1 + (8.5 * size - 11 * cs) / 2, cs, { shadow: false });
+  if (!art('sign_coin', x + (11 * cs) / 2, y + 4.25 * size, 12 * cs)) drawArt(g, 'coin', x + (11 * cs) / 2, y + 11 * cs - 1 + (8.5 * size - 11 * cs) / 2, cs, { shadow: false });
   text(t, x + 11 * cs + 6, y, size, col);
 }
 function openMart() { ui.screen = 'mart'; ui.mart = { tab: 'buy', page: 0, ask: '', sold: '' }; }
@@ -1647,7 +1659,7 @@ function renderMart() {
     list.slice(0, 3).forEach((it, i) => {
       const r = martRow(i);
       fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
-      drawIcon(it.icon, r.x + 12, r.y + 7, 4);
+      itemIcon(it.id, r.x + 12, r.y + 7, 4);
       text(it.name, r.x + 72, r.y + 10, 1.5, UI.UI_INK); text(`x${it.n} in the bag`, r.x + 72, r.y + 34, 1.2, GREY);
       drawMoney(sellPrice(it.id), r.x + r.w - 52, r.y + 12, 1.45); text('each', r.x + r.w - 68, r.y + 38, 1.1, GREY);
     });
@@ -1661,7 +1673,7 @@ function renderMart() {
   fillRound(B.x, B.y, B.w, B.h, 18, '#fff'); strokeRound(B.x, B.y, B.w, B.h, 18, UI.UI_INK);
   if (M.ask.startsWith('sell:')) {
     const id = M.ask.slice(5), it = ITEMS[id], n = count(game.bag, id);
-    drawIcon(it.icon, CX - 24, 108, 4);
+    itemIcon(id, CX - 24, 108, 4);
     ctext(`Sell ${title(it.name)}?`, 168, 1.6, UI.UI_INK);
     ctext(`You have ${n}`, 196, 1.4, GREY);
     drawMoney(sellPrice(id), CX, 222, 1.7); ctext('each', 252, 1.2, GREY);
@@ -1877,7 +1889,7 @@ function renderBattle(now) {
 }
 
 // "+45 XP" or "+45 XP   LEVEL UP! Lv.12"
-const coin = (x, y) => drawArt(g, 'coin', x, y + 10, 2, { shadow: false });
+const coin = (x, y) => art('sign_coin', x, y, 23) || drawArt(g, 'coin', x, y + 10, 2, { shadow: false });
 // the experience it got: a number and the bar that fills up to the next level
 function drawGain(r, p, y) {
   if (r.gained) { sign('star', CX - 92, y + 9, 13); ctext(`LEVEL ${r.level}!`, y, 2.3, GOOD, CX + 8); } else ctext(p && !p.xpNeeded() ? 'TOP LEVEL' : `+${r.amount} XP`, y, 2, UI.UI_INK);
@@ -2181,7 +2193,7 @@ function renderSwap() {
     text(`${petName(p).slice(0, 11)} Lv.${p.level()}`, r.x + 60, r.y + 8, 1.45, UI.UI_INK);
     if (p.ctype) typeChip(p.ctype, r.x + 60, r.y + 26); else text('type not chosen', r.x + 60, r.y + 29, 1.2, UI.UI_BAR_BAD);
     if (p.sleeping) text('Zz', r.x + 262, r.y + 6, 1.6, GREY);
-    if (p.ctype) for (let k = 0; k < 3; k++) sign('star', r.x + 214 + k * 24, r.y + 35, 10, k < ease.stars ? '#ffc93c' : '#e4dccb');
+    if (p.ctype) for (let k = 0; k < 3; k++) sign('star', r.x + 214 + k * 24, r.y + 35, 10, k < ease.stars ? '#ffc93c' : '#e4dccb', k >= ease.stars);
   });
   if (!list.length) ctext('Nobody else has hatched yet', 200, 1.6, UI.UI_INK);
   backSign(424);
@@ -2475,12 +2487,12 @@ function drawMob(mb, now) {
   const wd = wildById(game.world, mb.id);
   if (wd && wantsToJoin(wd)) {  // it would like to come along: a heart that stays
     const b = 2.5 * Math.sin(now / 200);
-    fillCircle(mb.x, top - 9 + b, 10, 'rgba(255,255,255,0.92)'); strokeCircle(mb.x, top - 9 + b, 10, '#e2557a', 1.5); drawMap('HEART', mb.x - 6, top - 15 + b, 1);
+    fillCircle(mb.x, top - 9 + b, 10, 'rgba(255,255,255,0.92)'); strokeCircle(mb.x, top - 9 + b, 10, '#e2557a', 1.5); heartPic(mb.x, top - 8.5 + b, 13);
   }
 }
 function roundButton(b, icon, col = 'rgba(242,239,225,0.94)') {
   fillCircle(b.x, b.y + 2, b.r, 'rgba(0,0,0,0.25)'); fillCircle(b.x, b.y, b.r, col); strokeCircle(b.x, b.y, b.r, UI.UI_INK, 1.5);
-  emoji(icon, b.x, b.y + 1, 22);
+  pic(icon, b.x, b.y + 1, 26);
 }
 function tripBar(x, y, w, share, col, label) {
   text(label, x, y + 1, 1.05, '#fff');
@@ -2519,7 +2531,7 @@ function renderTrip(now) {
   for (const mb of trek.mobs.values()) if (mb.top) drawExpression(wk(mb.id), mb.dex, false, { x: mb.x, top: mb.top + 4, bottom: mb.y, w: mb.wide }, now, blocked);
   if (ui.gain && now < ui.gain.until) {
     const k = 1 - (ui.gain.until - now) / 1400, gx = ui.gain.x, gy = ui.gain.y - tall - 20 - k * 26;
-    fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); drawIcon(ITEMS[ui.gain.item].icon, gx - 12, gy, 2);
+    fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); itemIcon(ui.gain.item, gx - 12, gy, 2);
     if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 6, 1.4, '#fff');
   }
 
@@ -2601,7 +2613,7 @@ function drawMeet(now) {
   typeChip(x.type, b.x + 160, b.y + 37, 84, 19);
   fillRound(b.x + 104, b.y + 64, textW(mood.label, 1.2) + 18, 19, 9, mood.col); text(mood.label, b.x + 113, b.y + 69, 1.2, '#fff');
   if (canBefriend(x)) {  // friendship: of this one, while it is around
-    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; drawMap('HEART', b.x + 226 + i * 22, b.y + 62, 1.5); }
+    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(b.x + 238 + i * 22, b.y + 74, 20); }
     g.globalAlpha = 1;
   }
   // what can be done with it (a fact of the game, not something it says)
@@ -2611,7 +2623,7 @@ function drawMeet(now) {
     const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
     button(MEET_C, wait ? 'IN A MOMENT' : 'PLAY', wait ? UI.UI_TRACK : '#3f8a5a', wait ? 1.3 : 1.8, wait ? GREY : '#fff');
     button(MEET_D, '', noFeed ? UI.UI_TRACK : '#d9689a', 1.4);
-    drawIcon(ITEMS.pecha.icon, MEET_D.x + 10, MEET_D.y + 9, 2);
+    itemIcon('pecha', MEET_D.x + 10, MEET_D.y + 9, 2);
     text(noFeed && n ? 'ENOUGH' : `GIVE  x${n}`, MEET_D.x + 42, MEET_D.y + 15, 1.4, noFeed ? GREY : '#fff');
   }
   button(MEET_A, 'BATTLE', UI.UI_BAR_BAD, 1.7); button(MEET_B, 'LEAVE IT', UI.UI_TRACK, 1.6, UI.UI_INK);
@@ -2681,7 +2693,7 @@ function joinHearts(s, ax, ay, bx, by, now, top) {
     const k = (t / len) * 1.5 - i * 0.18;
     if (k <= 0 || k >= 1) continue;
     const x = (ax + bx) / 2 + (i - 1.5) * 12 + 5 * Math.sin(now / 170 + i), y = Math.min(ay, by) - top * 0.5 - k * 46;
-    g.globalAlpha = 1 - k * k * k; drawMap('HEART', x - 12, y - 10, 0.75); g.globalAlpha = 1;
+    g.globalAlpha = 1 - k * k * k; heartPic(x, y, 13); g.globalAlpha = 1;
   }
 }
 // The friend that came home with a tired companion: it is there beside it, both pleased,
@@ -2829,7 +2841,7 @@ function foundCard(head, lines, items) {
   ctext(head, y + 18, 1.8, UI.UI_INK);
   lines.forEach((l, i) => ctext(l, y + 50 + i * 20, 1.35, i ? GREY : UI.UI_INK));
   const iy = y + 58 + lines.length * 20, step = 78, x0 = CX - ((ids.length - 1) * step) / 2;
-  ids.forEach((id, i) => { drawIcon(ITEMS[id].icon, x0 + i * step - 30, iy, 3); text(`x${items[id]}`, x0 + i * step + 10, iy + 10, 1.7, UI.UI_INK); });
+  ids.forEach((id, i) => { itemIcon(id, x0 + i * step - 30, iy, 3); text(`x${items[id]}`, x0 + i * step + 10, iy + 10, 1.7, UI.UI_INK); });
   goOn(y + h - 20);
 }
 // the companion is home again: why, how long it was out, what it brought
@@ -3278,7 +3290,7 @@ function cardTap(x, y) {
 function renderPastureNews() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext('NEW: THE PASTURE', 48, 2.4, UI.UI_INK);
-  emoji('🌳', CX, 104, 40);
+  pic('🌳', CX, 100, 54);
   const p = game.companion, n = game.pasture.length;
   [p ? `${petName2(p)} is your companion` : 'Choose a companion',
     n ? `${n} live${n > 1 ? '' : 's'} in the pasture now` : 'and has the habitat for itself'].forEach((l, i) => ctext(l, 142 + i * 24, 1.7, UI.UI_INK));
@@ -3304,7 +3316,7 @@ function renderCapNews() {
   const above = game.player.news.above || [], top = RULES.growth.maxLevel;
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext(`NEW: TOP LEVEL ${top}`, 48, 2.3, UI.UI_INK);
-  emoji('🎒', CX, 104, 36);
+  pic('🎒', CX, 100, 48);
   ['Every level and all XP are kept.', 'Later levels need a bit more XP.', 'The ladder has the same 30 opponents,', `with levels up to ${top}.`].forEach((l, i) => ctext(l, 136 + i * 20, 1.4, UI.UI_INK));
   if (above.length) {
     ctext(`Above Lv.${top}: nothing was taken away.`, 226, 1.35, UI.UI_BAR_BAD);
