@@ -26,7 +26,7 @@ async function start() {
   };
   const chosen = () => game.pets.find((p) => p.uid === +who.value) || null;
   const tell = (text) => { say.textContent = text || 'Done'; fill(); };
-  const busy = () => ui.train || ui.bath || ui.join || ui.screen === 'battle';
+  const busy = () => ui.train || ui.bath || ui.cafe || ui.join || ui.screen === 'battle';
   const btn = (label, fn, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: () => { if (busy()) { tell('Finish what is on the screen first'); return; } tell(fn()); } });
   const sure = (label, fn) => { const b = btn(label, () => {
     if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000); return 'Tap again to confirm'; }
@@ -52,6 +52,7 @@ async function start() {
     box('Add a Pokemon', dex, el('label', {}, 'Level ', lv), el('label', {}, shiny, ' shiny'), btn('Add', () => T.addPokemon(game, +dex.value, +lv.value, shiny.checked)), btn('Egg in the nest', () => T.addEgg(game))),
     box('Equipment', btn('Everyone ready to use it', () => T.readyForGear(game)), btn('Next habitat set', () => { home(); return T.placeSet(game, 'home'); }), btn('Next pasture set', () => { home('pasture'); return T.placeSet(game, 'yard'); }),
       btn('Own 3 of each', () => T.giveGear(game)), btn('Feeder full', () => T.feeder(game, 1)), btn('Feeder half', () => T.feeder(game, 0.5)), btn('Feeder empty', () => T.feeder(game, 0))),
+    box('Cafe', btn('Go to the cafe', () => { home('cafe'); return 'Tap a customer, or the coffee machine'; }), btn('Three customers', () => T.callGuests(game)), btn('Know all recipes', () => T.learnRecipes(game)), btn('New day', () => T.newCafeDay(game)), btn('Start it over', () => T.resetCafe(game))),
     box('Expeditions', btn('Open all areas', () => T.openAreas(game)), btn('Berries on every bush', () => T.growBushes(game)), btn('Call wild Pokemon', () => T.callWild(game)), btn('One wants to join', () => T.makeFriend(game)), btn('Full HP and energy', () => T.healTrip(game))),
     box('Money and progress', btn('+1000 money', () => T.giveMoney(game, 1000)), btn('Money 0', () => T.noMoney(game)), btn('+10 berries', () => T.giveBerries(game)), btn('Full Pokedex', () => T.fillDex(game)), el('label', {}, 'Ladder stage ', stage), btn('Go to stage', () => T.setStage(game, +stage.value))),
     box('Time', skip('+10 minutes', 1 / 6), skip('+1 hour', 1), skip('+8 hours', 8), skip('+1 day', 24), until('Morning', 9), until('Evening', 19), until('Night', 22)),

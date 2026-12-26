@@ -176,9 +176,9 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   const still = `(()=>{const P=__tp.game.pasture;P.forEach((p,i)=>{p.sleeping=false;const a=__tp.actors.get(p.uid);if(!a)return;a.mode=0;a.until=Date.now()+6e5;[a.x,a.y]=[[150,320],[230,330],[310,320],[230,270],[360,270],[90,300]][i]})})()`;
   await swipe(...L); assert.deepEqual(await at(), ['pasture', 1, 0]);
   await swipe(...R); assert.deepEqual(await at(), ['world', 1, 0]);
-  await swipe(...R); await sleep(200); await ev(still); assert.equal((await at())[0], 'pasture');
-  await swipe(400, 310, 90, 310); assert.equal((await at())[0], 'world', 'swiping across pets still turns the page');
-  await swipe(...L); await sleep(200); await ev(still);
+  await swipe(...R); assert.equal((await at())[0], 'cafe', 'the third place'); await swipe(...R); await sleep(200); await ev(still); assert.equal((await at())[0], 'pasture');
+  await swipe(400, 310, 90, 310); assert.equal((await at())[0], 'cafe', 'swiping across pets still turns the page');
+  await swipe(...R); await sleep(200); await ev(still);
   // look at one, see its card, come back to the pasture
   const second = await ev('__tp.game.pasture[1].uid'); await tap(230, 315); assert.deepEqual(await at(), ['pasture', 1, second]);
   await tap(140, 396); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardUid]'), ['card', second]);
@@ -190,7 +190,7 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   await sleep(200); await ev(`(()=>{const a=__tp.actors.get(${second});a.x=233;a.y=260;a.mode=0;a.until=Date.now()+6e5})()`);
   await tap(233, 245); await tap(233, 404); await sleep(300);
   assert.deepEqual(await at(), ['pasture', 0, 0]); assert.equal(await ev('__tp.game.pasture.length'), 6);
-  await swipe(...L); assert.equal((await at())[0], 'world'); await tap(233, 234); assert.equal((await at())[0], 'pasture', 'CHOOSE A COMPANION');
+  await swipe(...R); assert.equal((await at())[0], 'world'); await tap(233, 234); assert.equal((await at())[0], 'pasture', 'CHOOSE A COMPANION');
   for (const id of ['train', 'card', 'battle']) {  // Train, Stats and Battle lead to choosing one
     await ev(`__tp.goTo('world');__tp.ui.screen='apps'`); await tap(...await app(id)); assert.equal((await at())[0], 'pasture');
   }
@@ -272,7 +272,7 @@ test('a new choice of types opens by itself after evolving, once', opt, async ()
 });
 test('the bag: every app tile is on the round screen, the bag lists what is in it and keeps it over a reload', opt, async () => {
   await seed(v3()); await open(); await okNews();
-  const tiles = await ev(`['pasture','explore','bag','gallery','nest','train','battle','card','toy','scenes','settings'].map((id)=>__tp.appSpot(id))`);
+  const tiles = await ev(`['pasture','cafe','explore','bag','mart','items','gallery','nest','train','battle','card','toy','scenes','settings'].map((id)=>__tp.appSpot(id))`);
   for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('bag')); assert.equal(await ev('__tp.ui.screen'), 'bag');
   await tap(233, 424); assert.equal(await ev('__tp.ui.screen'), 'world');
@@ -280,6 +280,29 @@ test('the bag: every app tile is on the round screen, the bag lists what is in i
   await ev(`__tp.ui.screen='bag'`); await sleep(300);
   await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
   assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save7')).v`), 7);
+});
+test('cafe: a drink made by hand for a customer pays; a berry makes a new recipe; one for the companion gives energy', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const T=__tp,G=T.game,p=G.companion,n=Date.now()/1000|0;Object.assign(p,{sleeping:false,energy:50});Object.assign(G.cafe,{next:n+9999,came:3,guests:[{id:901,seat:0,dex:1,want:'espresso',at:n-900},{id:902,seat:2,dex:133,want:'latte',at:n-900}]});G.bag={oran:1}})()`);
+  await ev(`__tp.ui.screen='apps'`); await tap(...await app('cafe')); assert.equal(await ev('__tp.ui.screen'), 'cafe'); await sleep(500);
+  const C = (k) => ev(`__tp.ui.cafe&&__tp.ui.cafe.${k}`), circle = (n, r0) => Array.from({ length: n * 24 + 1 }, (_, i) => [233 + r0 * Math.cos((i * Math.PI) / 12), 236 + r0 * Math.sin((i * Math.PI) / 12)]);
+  const point = async () => { const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), k = w / 466; return (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + x * k, y: t + y * k, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); };
+  const make = async () => {  // espresso: grind, shot, pour
+    await rub(circle(3.2, 70)); await until(`__tp.ui.cafe.brew.phase==='shot'`); const m = await point();
+    await m('mousePressed', 210, 280); await until('__tp.ui.cafe.brew.shot>0.45'); await m('mouseReleased', 210, 280); await until(`__tp.ui.cafe.brew.phase==='pour'`);
+    await m('mousePressed', 233, 236); await until(`__tp.ui.cafe.step!=='brew'`); await m('mouseReleased', 233, 236);
+  };
+  // the swipe of a hand is not a page turn; STOP: nothing happened, it still waits
+  await tap(112, 230); assert.equal(await C('step'), 'menu'); await tap(132, 170); assert.equal(await C('step'), 'brew'); await swipe(90, 236, 400, 236); assert.equal(await ev('__tp.ui.screen'), 'cafe');
+  await tap(233, 430); assert.deepEqual(await ev('[__tp.ui.cafe,__tp.game.cafe.guests.length,__tp.game.purse.money]'), [null, 2, 250]);
+  await tap(112, 230); await tap(132, 170); await make(); assert.equal(await C('step'), 'berry');
+  await tap(233, 300); assert.deepEqual([await C('step'), await C('fresh')], ['done', true]); const paid = await C('result.money');
+  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save7'));return [o.purse.money,o.cafe.guests.length,o.bag.oran||0,o.cafe.book.mocha>0]})()`), [250 + paid, 1, 0, true], 'written at once');
+  await sleep(600); await tap(233, 395); assert.equal(await ev('__tp.ui.cafe'), null); assert.equal(await ev('__tp.cafeFloor.list.get(901).phase'), 'drink'); await until('!__tp.cafeFloor.list.has(901)');
+  // the machine: who for; the companion
+  await tap(293, 125); assert.equal(await C('step'), 'who'); await tap(200, 125); assert.equal(await C('step'), 'menu'); await tap(132, 170); await make(); assert.equal(await C('step'), 'done');
+  assert.deepEqual(await ev('[__tp.game.companion.energy>=64,__tp.game.companion.drinks]'), [true, 1]); await sleep(600); await tap(233, 395);
+  await swipe(400, 330, 90, 330); assert.equal(await ev('__tp.ui.screen'), 'world');
 });
 test('explore: setting out, pointing at a bush, the empty habitat, and coming home', opt, async () => {
   await seed(v3()); await open(); await okNews();
@@ -308,7 +331,7 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   await tap(233, 234); assert.equal((await st())[0], 'trip', 'GO TO THE EXPEDITION');
   for (const id of ['train', 'battle', 'toy']) { await ev(`__tp.ui.screen='apps'`); await tap(...await app(id)); assert.deepEqual(await ev('[__tp.ui.screen,!!__tp.ui.train,!!__tp.ui.bt&&__tp.ui.bt.phase==="fight"]'), ['trip', false, false], id); }
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('explore')); assert.equal((await st())[0], 'trip', 'Explore resumes it');
-  await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'world'); await swipe(350, 250, 120, 250); await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'trip', 'the third place');
+  await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'world'); for (let i = 0; i < 3; i++) await swipe(350, 250, 120, 250); assert.equal((await st())[0], 'trip', 'the fourth place');
   // the pathway: pointed at, it is found and the question comes; "stay" stays, "go" goes
   await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
   await tap(344, 108); assert.deepEqual(await ev('[__tp.trek.goal.kind,__tp.trek.goal.id]'), ['path', 'trail']);

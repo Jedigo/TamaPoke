@@ -274,6 +274,15 @@ export const RULES = {
     lockMs: 450,              // after a purchase or sale the shop ignores taps this long (no double buys)
   },
 
+  // ---- the cafe (APPROVED 2026-12-26; first playtest values): js/cafe.js, js/brew.js
+  cafe: {
+    seats: 3, perDay: 10, everyMin: [20, 40],   // customers at once, a day, and the minutes between two
+    pay: { espresso: 8, latte: 9, cappuccino: 9, mocha: 12, pecha: 14, coldbrew: 17 }, starPay: 2, matchPay: 2,  // each star above the first; what it asked for
+    ownPerDay: 2, energy: [15, 20, 25], favJoy: 10,  // drinks for one's own Pokemon, by stars
+    turns: 3, shotMs: 3600, steamPx: 1500, pourMs: 3000, least: 0.18, near: 0.12,  // making it: turns of the grinder, ms and px for a full gauge
+    walkPx: 62, drinkMs: 4200,
+  },
+
   // ---- equipment in the habitat and the pasture (same milestone; first playtest values).
   // What each item is and does: js/gear.js. Pokemon decide by themselves once a minute; the
   // same rule runs on screen, on other screens and with the app closed.

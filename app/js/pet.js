@@ -87,7 +87,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
-  'pt', 'ptFrac', 'gearCd', 'mealWait'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
+  'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -102,7 +102,7 @@ export class Pet {
     this.uid = 0;
     this.finished = false;  // ceremony over: the Game removes it
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
-    this.poops = 0; this.mealWait = 0; this.weight = 0;
+    this.poops = 0; this.mealWait = 0; this.weight = 0; this.drinks = 0; this.drinkDay = 0;  // coffee (cafe.js)
     this.resetGrowth();
     this.legacy = null;  // what the pet had before the v4 save upgrade (kept, not used)
     this.berryKnown = false; this.shiny = false;

@@ -2,6 +2,7 @@
 // no page. Never used by the real game.
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
+import { newCafe, arrivals, RECIPE_IDS } from './cafe.js';
 import { SPECIES_TYPES } from './types.js';
 import { evolveLevel, noTraining } from './growth.js';
 import { GEAR_IDS, noCooldowns, place } from './gear.js';
@@ -129,6 +130,16 @@ export function setStage(game, n) {
   return `The battle ladder is at stage ${game.player.challengeStage}`;
 }
 
+// ---- the cafe
+export function callGuests(game) {
+  const c = game.cafe; c.came = Math.min(c.came, RULES.cafe.perDay - RULES.cafe.seats);
+  for (let i = 0; i < RULES.cafe.seats; i++) { c.next = epoch(); arrivals(c, epoch()); }
+  game.flush(); return `${c.guests.length} customers in the cafe`;
+}
+export function learnRecipes(game) { for (const id of RECIPE_IDS) game.cafe.book[id] ||= 1; game.flush(); return 'You know all recipes'; }
+export function newCafeDay(game) { game.cafe.came = 0; for (const p of game.pets) p.drinks = 0; game.flush(); return 'Customers and drinks: a new day'; }
+export function resetCafe(game) { game.cafe = newCafe(epoch()); game.flush(); return 'The cafe is new again'; }
+
 // ---- expeditions
 export function openAreas(game) {
   game.world.areas = [...AREA_IDS];
@@ -176,7 +187,7 @@ export function everything(game) {
   for (const [dex, lv] of TEAM) addPokemon(game, dex, lv);
   game.companionUid = game.pets[0].uid;
   game.pets[0].resumeClock();
-  game.purse.money = 5000;
+  game.purse.money = 5000; resetCafe(game); callGuests(game);
   game.gear.home.fill(null); game.gear.yard.fill(null);
   giveBerries(game); openAreas(game); placeSet(game, 'home'); placeSet(game, 'yard'); readyForGear(game);
   game.yard.food = RULES.pasture.meals;

@@ -32,6 +32,9 @@ import { followDraft } from './studiodata.js';
 import { Bath } from './bath.js';
 import { BATH_DONE, bathBody, drawBathScreen, drawBig, smudged } from './bathui.js';
 import { SPECIES_TYPES } from './types.js';
+import { RECIPES, RECIPE_IDS, TABLES, Floor, knows, whyNot as whyNotDrink, whyNoDrink, drinksLeft, favoriteOf, canTry, withBerry, payFor } from './cafe.js';
+import { Brew } from './brew.js';
+import { MACHINE, BARISTA, STOP, BACK, CARD, panel, backButton, drawRoom, drawCounter, drawTable, drawCafeLight, drawWish, drawDrink, drawBrew, drawDone, drawCard, drawArtCup } from './cafeui.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
@@ -76,6 +79,7 @@ const ui = {
   screen: 'world',        // world (the habitat) | pasture | trip | apps | scenes | nest | gallery | card | settings...
   home: 'world',          // the place to go back to from the other screens: world | pasture | trip (the expedition)
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
+  cafe: null,             // choosing or making a drink: { step, for: { guest | pet }, brew }
   puffs: [],              // where a pile was just cleared away
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
@@ -97,11 +101,12 @@ const ui = {
 };
 const petByUid = (uid) => game.pets.find((p) => p.uid === uid) || null;
 const selected = () => petByUid(ui.sel);
-const here = () => (ui.home === 'pasture' ? game.pasture : game.companion && !game.companion.away ? [game.companion] : []);  // pets on screen
+const here = () => (ui.home === 'cafe' ? [] : ui.home === 'pasture' ? game.pasture : game.companion && !game.companion.away ? [game.companion] : []);  // pets on screen
 const inPasture = (p) => p.uid !== game.companionUid;
-function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; ui.arrange = null; closeCare(); }
-// the places one can swipe between: the expedition is the third while there is one
-const places = () => (game.world.trip ? ['world', 'pasture', 'trip'] : ['world', 'pasture']);
+const brewing = () => !!ui.cafe && ui.cafe.step === 'brew' && ui.screen === 'cafe';
+function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; ui.arrange = null; ui.cafe = null; closeCare(); }
+// the places one can swipe between: the expedition is the fourth while there is one
+const places = () => ['world', 'pasture', 'cafe', ...(game.world.trip ? ['trip'] : [])];
 const goHome = () => { ui.screen = ui.home; };
 // Stats, Train, Battle and Toy are about the companion. Without one: off to the pasture to
 // choose (a hint there says how). Returns null then.
@@ -859,20 +864,23 @@ function drawDock(now) {
   fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1');
   strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
   for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
-  if (game.nestReady()) {
+  if (ui.home === 'cafe') {
+    fillCircle(BOOK.x, BOOK.y + 2, BOOK.r - 2, 'rgba(0,0,0,0.25)'); fillCircle(BOOK.x, BOOK.y, BOOK.r - 2, 'rgba(242,239,225,0.92)'); emoji('📖', BOOK.x, BOOK.y + 1, 22);
+  } else if (game.nestReady()) {
     const b = 3 * Math.sin(now / 250);
     fillCircle(DOCK_NEST.x, DOCK_NEST.y, DOCK_NEST.r + b / 2, 'rgba(255,220,120,0.9)');
     drawMap('EGG', DOCK_NEST.x - 16, DOCK_NEST.y - 18, 1);
   }
   fillCircle(DOCK_GO.x, DOCK_GO.y + 2, DOCK_GO.r, 'rgba(0,0,0,0.25)');
   fillCircle(DOCK_GO.x, DOCK_GO.y, DOCK_GO.r, 'rgba(242,239,225,0.92)');
-  emoji(ui.home === 'pasture' ? '🏠' : '🌳', DOCK_GO.x, DOCK_GO.y + 1, 22);
+  emoji(ui.home === 'world' ? '🌳' : '🏠', DOCK_GO.x, DOCK_GO.y + 1, 22);
 }
 function drawPlaceDots() {  // which of the places this is
   const all = places();
   for (const [i, place] of all.entries()) {
     const x = CX - (all.length - 1) * 8 + i * 16;
-    if (ui.home === place) fillCircle(x, 453, 4, '#fff'); else strokeCircle(x, 453, 3.5, 'rgba(255,255,255,0.8)', 1.5);
+    if (ui.home === place) fillCircle(x, 453, 4, '#fff');
+    else { if (place === 'cafe' && game.cafe.guests.length) fillCircle(x, 453, 3.5, UI.UI_BAR_WARN); strokeCircle(x, 453, 3.5, 'rgba(255,255,255,0.8)', 1.5); }  // orange: somebody waits there
   }
 }
 // nobody in the habitat: how to choose somebody
@@ -1161,6 +1169,187 @@ function drawFlies(x, y, h, now) {
   }
 }
 
+// ---------------------------------------------------------------- the cafe (cafe.js, brew.js, cafeui.js; DESIGN.md §12)
+const cafeFloor = new Floor();
+let cafeSeen = 0, cafeReact = null;  // when the player was last looking at the room; the companion likes its drink
+const COOK = () => { const p = game.companion; return p && !p.isEgg() && !p.away ? p : null; };  // the companion helps behind the counter
+const BOOK = { x: CX - 78, y: 394, r: 24 };
+const guestScale = (m) => worldScale(m, true);
+const monTop = (m) => (m && m.acts[PMD_IDLE] ? (m.acts[PMD_IDLE].base || m.acts[PMD_IDLE].h) * guestScale(m) : 44);
+const secs = () => Date.now() / 1000;
+
+function renderCafe(now) {
+  if (ui.cafe) { renderDrink(now); return; }
+  const c = game.cafe, hour = sceneHour(), away = now - cafeSeen > 1500;
+  cafeSeen = now;
+  cafeFloor.sync(c.guests, (q) => away && secs() - q.at > 4);
+  cafeFloor.step(now);
+  drawRoom(now, hour);
+  const p = COOK(), pm = p && monOf(p);
+  if (pm) {
+    const react = cafeReact && cafeReact.uid === p.uid && now - cafeReact.t0 < 1600 ? cafeReact : null;
+    const pr = p.sleeping ? present(p.speciesId, pm, 'doze', 0, { now }) : react ? present(p.speciesId, pm, 'happy', now - react.t0, { now, way: 'down', n: 0 }) : { act: PMD_IDLE, t: now, loop: true };
+    drawShown(cafeFloor, p.speciesId, p.shiny, pm, p.sleeping ? 'sleep' : react ? 'pet' : 'idle', pr, BARISTA.x, BARISTA.y, guestScale(pm), now, { dir: 0, dirt: smudgesOf(p) });
+  }
+  drawCounter(now, true);
+  const items = [...TABLES.map((t, seat) => ({ y: t.y, draw: () => drawTable(t, [...cafeFloor.list.values()].find((a) => a.seat === seat && a.phase === 'drink')?.cup, now) })),
+    ...[...cafeFloor.list.values()].map((a) => ({ y: a.y, draw: () => drawCustomer(a, now) }))].sort((a, b) => a.y - b.y);
+  for (const it of items) it.draw();
+  drawCafeLight(hour, [...TABLES.map((t) => [t.x, t.y - 14, 84]), [CX, 130, 130]]);
+  const blocked = [...HUD_HOME];
+  for (const a of cafeFloor.list.values()) {
+    const m = getMon(a.dex, false), top = a.y - monTop(m) - 2;
+    if (a.phase === 'sit') drawWish(a.want, a.x, top, now);
+    else if (a.phase === 'drink') { drawExpression(`c${a.id}`, a.dex, false, { x: a.x, top, bottom: a.y, w: 44 }, now, blocked); drawCoins(a, now); }
+  }
+  if (p && pm) { if (p.sleeping) text('Zz', BARISTA.x + 14, 92, 2, UI.UI_INK); drawExpression(pk(p), p.speciesId, p.shiny, { x: BARISTA.x, top: BARISTA.y - monTop(pm), bottom: BARISTA.y, w: 50 }, now, blocked); }
+  const clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  fillRound(CX - 62, 16, 124, 56, 16, 'rgba(58,42,36,0.72)'); ctext(clock, 22, 2.1, '#fff'); drawMoney(game.purse.money, CX, 48, 1.6, '#fff');
+  if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'All served for today. See you tomorrow!' : 'No customers yet. Tap the coffee machine!', w = textW(s, 1.25) + 24; fillRound(CX - w / 2, 212, w, 24, 12, 'rgba(58,42,36,0.85)'); ctext(s, 218, 1.25, '#fff'); }
+  drawDock(now);
+  drawPlaceDots();
+}
+function drawCustomer(a, now) {
+  const m = getMon(a.dex, false);
+  g.save(); g.globalAlpha = a.fade;
+  fillEllipse(a.x, a.y, 16, 5, 'rgba(60,30,15,0.25)');
+  if (!m) ctext('...', a.y - 30, 2, INK_K, a.x);
+  else {
+    const t = now - (a.t0 || 0), pr = a.moving ? { act: walkAct(m, a.way), t: now * profileOf(a.dex).stride, loop: true } : a.phase === 'drink' ? (t < 2200 ? present(a.dex, m, 'eat', 0, { now }) : present(a.dex, m, 'happy', t - 2200, { now, way: 'down', n: 0 })) : { act: PMD_IDLE, t: now, loop: true };
+    drawShown(a, a.dex, false, m, a.moving ? 'walk' : a.phase !== 'drink' ? 'idle' : t < 2200 ? 'eat' : 'pet', pr, a.x, a.y, guestScale(m), now, { dir: a.moving ? facing(a.way) : 0 });
+  }
+  g.restore();
+}
+function drawCoins(a, now) {  // what it paid
+  const k = (now - a.t0) / 1900;
+  if (!a.paid || k > 1) return;
+  g.globalAlpha = 1 - k * k; fillRound(a.x + 14, a.y - 34 - k * 26, 60, 22, 11, 'rgba(58,42,36,0.85)'); drawMoney(`+${a.paid}`, a.x + 44, a.y - 29 - k * 26, 1.35, '#ffe9a8'); g.globalAlpha = 1;
+}
+function cafeTap(x, y) {
+  if (ui.cafe) { drinkTap(x, y); return; }
+  if (Math.hypot(x - BOOK.x, y - BOOK.y) <= BOOK.r + 6) { sfx('tap'); ui.cafe = { step: 'menu', for: {} }; return; }
+  if (dockTap(x, y)) return;
+  let hit = null;
+  for (const a of cafeFloor.list.values()) {
+    const top = a.y - monTop(getMon(a.dex, false)) - 52;
+    if ((a.phase === 'sit' || a.phase === 'in') && Math.abs(x - a.x) < 42 && y > top && y < a.y + 40 && (!hit || a.y > hit.y)) hit = a;
+  }
+  if (hit) { sfx('tap'); ui.cafe = { step: 'menu', for: { guest: hit.id } }; return; }
+  const p = COOK();
+  if (p && Math.abs(x - BARISTA.x) < 44 && y > 72 && y < 192) { drinkFor(p); return; }
+  if (inBox({ x: MACHINE.x - 12, y: MACHINE.y - 10, w: MACHINE.w + 24, h: 104 }, x, y)) { sfx('tap'); ui.cafe = { step: 'who', for: {} }; }
+}
+function drinkFor(p) {
+  const e = whyNoDrink(p, secs());
+  if (e) { toast(e); sfx('deny'); return; }
+  sfx('tap'); ui.cafe = { step: 'menu', for: { pet: p.uid } };
+}
+
+// ---- choosing: who for, which drink (without anybody: the recipe book), a berry at the end
+const cafePets = () => [...(game.companion ? [game.companion] : []), ...game.pasture].filter((p) => !p.isEgg()).slice(0, 6);
+const whoRow = (i, n) => ({ x: 88, y: 106 + i * Math.min(66, 264 / n), w: 290, h: Math.min(60, 264 / n - 5) });
+function cafeFor() {  // { guest } or { pet }, or null if that one is gone
+  const f = ui.cafe.for, guest = f.guest && game.cafe.guests.find((q) => q.id === f.guest), pet = f.pet && petByUid(f.pet);
+  return guest ? { guest } : pet ? { pet } : null;
+}
+function renderDrink(now) {
+  const s = ui.cafe, c = game.cafe;
+  if (s.step !== 'done' && (s.for.guest || s.for.pet) && !cafeFor()) { ui.cafe = null; return; }
+  if (s.step === 'brew') {
+    const b = s.brew, e = b.tick(now);
+    if (b.marks[b.steps[b.steps.indexOf(b.phase) - 1]] !== undefined && b.saidAt !== s.told) { s.told = b.saidAt; sfx('cafe_step'); } else if (e === 'step') sfx('cafe_step');
+    if (b.finger && (b.phase === 'shot' || b.phase === 'pour') && now - (s.sang || 0) > 230) { s.sang = now; sfx('cafe_drip'); }
+    if (e === 'done') { if (!b.r.berry && canTry(c, game.bag).length) { s.step = 'berry'; sfx('cafe_step'); } else drinkReady(now); }
+    if (ui.cafe === s && s.step === 'brew') { drawBrew(b, now); return; }
+    renderDrink(now); return;
+  }
+  if (s.step === 'done') { drawDone(s.brew, now, s.title, s.lines, s.fresh); backButton(s.gone ? 'OK' : 'SERVE'); return; }
+  panel();
+  if (s.step === 'who') {
+    ctext('A DRINK FOR...', 58, 2.2, '#fff6e4');
+    const list = cafePets();
+    list.forEach((p, i) => {
+      const r = whoRow(i, list.length), e = whyNoDrink(p, secs()), m = getFace(p.speciesId, p.shiny), h = r.h;
+      fillRound(r.x, r.y, r.w, h, 12, e ? '#d9cbb5' : '#fff6e4');
+      if (!m || !drawFace(p.speciesId, p.shiny, resolveFace(p.speciesId, p.shiny, 'Normal').face, r.x + 8, r.y + (h - 40) / 2, 1)) drawDrink('latte', r.x + 28, r.y + h / 2 + 10, 1);
+      text(petName(p), r.x + 58, r.y + h / 2 - 17, 1.6, UI.UI_INK);
+      if (e) text(e, r.x + 58, r.y + h / 2 + 4, 1.2, '#a5483a');
+      else { fillRound(r.x + 58, r.y + h / 2 + 5, 110, 9, 4, UI.UI_TRACK); fillRound(r.x + 58, r.y + h / 2 + 5, Math.max(9, 1.1 * p.energy), 9, 4, UI.UI_BAR_OK); text('energy', r.x + 174, r.y + h / 2 + 4, 1.05, GREY); }
+      for (let k = 0; k < RULES.cafe.ownPerDay; k++) { g.globalAlpha = k < drinksLeft(p, secs()) ? 1 : 0.22; drawDrink('espresso', r.x + r.w - 24 - k * 28, r.y + h / 2 + 8, 1.05); g.globalAlpha = 1; }
+    });
+    if (!list.length) ctext('Your egg has to hatch first', 220, 1.5, '#fff6e4');
+    backButton('BACK'); return;
+  }
+  if (s.step === 'berry') {
+    drawArtCup(s.brew, CX, 172, 62);
+    ctext('ADD A BERRY?', 40, 2.1, '#fff6e4'); ctext('You might discover something', 64, 1.2, '#f0d9b8');
+    berryChoices().forEach((q) => {
+      fillRound(q.x, q.y, q.w, q.h, 14, '#fff6e4');
+      if (q.id) { drawIcon(ITEMS[q.id].icon, q.x + q.w / 2 - 18, q.y + 6, 3); ctext(ITEMS[q.id].name.split(' ')[0], q.y + 47, 1.2, UI.UI_INK, q.x + q.w / 2); } else ctext('NO, SERVE IT PLAIN', q.y + 11, 1.4, UI.UI_INK);
+    });
+    return;
+  }
+  // the menu, and the recipe book
+  const f = cafeFor(), dex = f && (f.guest ? f.guest.dex : f.pet.speciesId), fav = f && f.pet && c.fav[dex] ? favoriteOf(dex) : '';
+  ctext(!f ? 'RECIPES' : f.guest ? DEX[dex].name : petName(f.pet), 42, 2.1, '#fff6e4');
+  ctext(!f ? `${RECIPE_IDS.filter((id) => knows(c, id)).length} of ${RECIPE_IDS.length} discovered` : f.guest ? `would like a ${RECIPES[f.guest.want].name}` : fav ? `loves ${RECIPES[fav].name}` : 'Which one will it love?', 68, 1.3, '#f0d9b8');
+  RECIPE_IDS.forEach((id, i) => {
+    const k = RECIPES[id], known = knows(c, id);
+    drawCard(id, i, { known, off: known ? whyNotDrink(c, game.bag, id) : '', stars: c.book[id] || 0, have: k.berry ? count(game.bag, k.berry) : 0, mark: f && f.guest && f.guest.want === id ? 'WANTED' : fav === id ? 'FAVORITE' : '',
+      pay: f && f.pet ? 0 : payFor(id, 1, false) });
+  });
+  backButton('BACK');
+}
+function berryChoices() {
+  const l = canTry(game.cafe, game.bag);
+  return [...l.map((id, i) => ({ id, x: CX + (i - l.length / 2) * 92 + 4, y: 270, w: 84, h: 66 })), { id: '', x: CX - 96, y: 348, w: 192, h: 34 }];
+}
+function drinkTap(x, y) {
+  const s = ui.cafe, now = millis();
+  if (s.step === 'done') { if (now - s.brew.t0 > 500) closeDrink(now); return; }
+  if (s.step === 'berry') {
+    const q = berryChoices().find((b) => inBox(b, x, y));
+    if (!q) return;
+    if (q.id) s.brew.recipe = withBerry(q.id);
+    s.brew.t0 = now; drinkReady(now); return;
+  }
+  if (inBox({ x: BACK.x - 8, y: BACK.y - 4, w: BACK.w + 16, h: BACK.h + 14 }, x, y)) { sfx('tap'); ui.cafe = null; return; }
+  if (s.step === 'who') { const l = cafePets(), i = l.findIndex((_, k) => inBox(whoRow(k, l.length), x, y)); if (i >= 0) drinkFor(l[i]); return; }
+  const i = RECIPE_IDS.findIndex((_, k) => inBox(CARD(k), x, y));
+  if (i < 0) return;
+  const id = RECIPE_IDS[i], e = whyNotDrink(game.cafe, game.bag, id);
+  if (!knows(game.cafe, id)) { toast(`Add ${RECIPES[id].berry === 'oran' ? 'an' : 'a'} ${ITEMS[RECIPES[id].berry].name.toLowerCase()} to a drink`); sfx('tap'); return; }
+  if (!s.for.guest && !s.for.pet) { toast(RECIPES[id].name); sfx('tap'); return; }  // the book: only to look at
+  if (e) { toast(e); sfx('deny'); return; }
+  sfx('tap'); s.brew = new Brew(id, now); s.step = 'brew';
+}
+// it is made: it counts at once (money, energy, the berry), whatever happens to the page afterwards
+function drinkReady(now) {
+  const s = ui.cafe, b = s.brew, f = cafeFor(), id = b.recipe, stars = b.stars(), name = RECIPES[id].name;
+  const r = !f ? { error: 'It is gone' } : f.guest ? game.serveGuest(f.guest.id, id, stars) : game.giveDrink(f.pet, id, stars);
+  if (r.error) { ui.cafe = null; toast(r.error); sfx('deny'); return; }
+  Object.assign(s, { step: 'done', result: r, fresh: r.fresh, title: r.fresh ? 'NEW RECIPE!' : name, lines: [r.fresh ? name : r.best ? 'Your best one so far!' : ['A simple one', 'Nicely done', 'Perfect!'][stars - 1]] });
+  sfx(r.fresh ? 'medal' : 'ex_pos');
+}
+function closeDrink(now) {
+  const s = ui.cafe, r = s.result, id = s.brew.recipe;
+  ui.cafe = null; cafeSeen = now;
+  if (r.guest) {
+    cafeFloor.sync([...game.cafe.guests, r.guest], () => true);
+    cafeFloor.served(r.guest.id, id, now); cafeFloor.list.get(r.guest.id).paid = r.money;
+    expr.show(`c${r.guest.id}`, r.match || s.brew.stars() === 3 ? 'fed' : 'liked', now, { ms: 3000 }); sfx('cafe_coins');
+    return;
+  }
+  const p = petByUid(s.for.pet); if (!p) return;
+  toast(r.loved ? `${petName(p)} loves it! +${r.energy} energy` : `${petName(p)}: +${r.energy} energy`); sfx(r.loved ? 'heart' : 'ex_pos');
+  if (p === COOK()) { cafeReact = { uid: p.uid, t0: now }; expr.show(pk(p), r.loved ? 'fed' : 'liked', now); }
+}
+function brewMove(x, y) {
+  const s = ui.cafe, now = millis(), was = s.brew.phase;
+  if (s.brew.move(x, y) && now - (s.sang || 0) > 110) { s.sang = now; sfx(was === 'grind' ? 'cafe_grind' : 'cafe_steam'); }
+}
+function brewLift() { ui.cafe.brew.lift(millis()); }
+
 // ---------------------------------------------------------------- ceremony (one pet leaving)
 function renderCeremony(p, now) {
   g.drawImage(sceneCanvas(sceneOf(p)), 0, 0);
@@ -1227,6 +1416,7 @@ function renderStarterSelect() {
 // ---------------------------------------------------------------- apps grid
 const APPS = [
   { id: 'pasture', label: 'PASTURE', icon: '🌳', col: '#3fa58e' },
+  { id: 'cafe', label: 'CAFE', icon: '☕', col: '#a5673f' },
   { id: 'explore', label: 'EXPLORE', icon: '🧭', col: '#3f8a5a' },
   { id: 'bag', label: 'BAG', icon: '🎒', col: '#b0783f' },
   { id: 'mart', label: 'MART', icon: '🏪', col: '#4f7fc4' },
@@ -1240,27 +1430,27 @@ const APPS = [
   { id: 'scenes', label: 'SCENES', icon: '🏞️', col: '#4f93c4' },
   { id: 'settings', label: 'SETTINGS', icon: '⚙️', col: '#787e8c' },
 ];
-// rows of four, five in the middle where the round screen is widest; each row centered
-const APP_ROWS = [4, 5, 4], APP_W = 72, APP_PITCH = 86;
+// four rows, longer in the middle where the round screen is widest; each row centered
+const APP_ROWS = [3, 4, 4, 3], APP_W = 60, APP_PITCH = 84;
 function appRect(i) {
   let row = 0, first = 0;
   while (row < APP_ROWS.length - 1 && i >= first + APP_ROWS[row]) first += APP_ROWS[row++];
   const inRow = Math.min(APP_ROWS[row], APPS.length - first), k = i - first;
-  return { x: CX - (inRow * APP_PITCH - (APP_PITCH - APP_W)) / 2 + k * APP_PITCH, y: 88 + row * 100, w: APP_W, h: APP_W };
+  return { x: CX - (inRow * APP_PITCH - (APP_PITCH - APP_W)) / 2 + k * APP_PITCH, y: 74 + row * 86, w: APP_W, h: APP_W };
 }
 const appSpot = (id) => { const r = appRect(APPS.findIndex((a) => a.id === id)); return [r.x + r.w / 2, r.y + r.h / 2]; };
 function renderApps() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('APPS', 44, 2.4, UI.UI_INK);
+  ctext('APPS', 38, 2.2, UI.UI_INK);
   APPS.forEach((a, i) => {
     const r = appRect(i);
-    fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.15)');
-    fillRound(r.x, r.y, r.w, r.h, 18, a.col);
+    fillRound(r.x, r.y + 3, r.w, r.h, 16, 'rgba(0,0,0,0.15)');
+    fillRound(r.x, r.y, r.w, r.h, 16, a.col);
     if (a.id === 'nest' && game.nestReady()) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 20, UI.UI_BAR_WARN, 3);
     if (a.id === 'toy') drawToy(r.x + r.w / 2, r.y + r.h / 2, 18, 0.4);
     else if (a.id === 'items') drawArtIn(g, 'cushion', r.x + 8, r.y + 10, r.w - 16, r.h - 20, 3);
-    else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 34);
-    ctext(a.label, r.y + r.h + 8, 1.4, UI.UI_INK, r.x + r.w / 2);
+    else emoji(a.icon, r.x + r.w / 2, r.y + r.h / 2 + 2, 30);
+    ctext(a.label, r.y + r.h + 6, 1.35, UI.UI_INK, r.x + r.w / 2);
   });
 }
 function appsTap(x, y) {
@@ -1268,7 +1458,7 @@ function appsTap(x, y) {
   if (i < 0) { goHome(); return; }
   sfx('tap');
   const id = APPS[i].id;
-  if (id === 'pasture') goTo('pasture');
+  if (id === 'pasture' || id === 'cafe') goTo(id);
   else if (id === 'gallery') { ui.screen = 'gallery'; ui.galleryPage = 0; ui.galleryDetail = 0; }
   else if (id === 'battle' || id === 'card' || id === 'toy' || id === 'train') {
     const p = needCompanion(id === 'card');
@@ -1913,7 +2103,7 @@ function typeTap(x, y) {
 }
 // right after hatching or evolving, once things are quiet
 function offerType() {
-  if (ui.screen !== ui.home || joining() || ui.train || ui.bath || ui.choiceKind || ui.confirmUntil || touch || game.player.news || game.starterPet() || game.activeCeremony() || game.pets.some((p) => p.evolving())) return;
+  if (ui.screen !== ui.home || joining() || ui.train || ui.bath || ui.cafe || ui.choiceKind || ui.confirmUntil || touch || game.player.news || game.starterPet() || game.activeCeremony() || game.pets.some((p) => p.evolving())) return;
   const p = game.pets.find((q) => q.askType);
   if (!p) return;
   if (p.needsType()) { closeCare(); openType(p); } else p.askType = false;
@@ -3177,6 +3367,7 @@ function render(now) {
   else if (ui.screen === 'card') renderCard(now);
   else if (ui.screen === 'settings') renderSettings();
   else if (ui.screen === 'faces') renderFaces();
+  else if (ui.screen === 'cafe') renderCafe(now);
   else renderPlace(now);
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   if (timeLeft(ui.toastUntil)) {
@@ -3225,8 +3416,8 @@ function pastureTap(x, y) {
 }
 function dockTap(x, y) {
   if (Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); ui.screen = 'apps'; return true; }
-  if (game.nestReady() && Math.hypot(x - DOCK_NEST.x, y - DOCK_NEST.y) <= DOCK_NEST.r + 6) { sfx('tap'); ui.screen = 'nest'; return true; }
-  if (Math.hypot(x - DOCK_GO.x, y - DOCK_GO.y) <= DOCK_GO.r + 6) { sfx('tap'); goTo(ui.home === 'pasture' ? 'world' : 'pasture'); return true; }
+  if (ui.home !== 'cafe' && game.nestReady() && Math.hypot(x - DOCK_NEST.x, y - DOCK_NEST.y) <= DOCK_NEST.r + 6) { sfx('tap'); ui.screen = 'nest'; return true; }
+  if (Math.hypot(x - DOCK_GO.x, y - DOCK_GO.y) <= DOCK_GO.r + 6) { sfx('tap'); goTo(ui.home === 'world' ? 'pasture' : 'world'); return true; }
   return false;
 }
 
@@ -3313,12 +3504,13 @@ function onTap(x, y) {
     case 'faces': return facesTap(x, y);
     case 'card': return cardTap(x, y);
     case 'pasture': return pastureTap(x, y);
+    case 'cafe': return cafeTap(x, y);
     default: return worldTap(x, y);
   }
 }
 
 function onSwipeV(dir) {  // dir +1 = down
-  if (ui.bath) return;
+  if (ui.bath || ui.cafe) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
@@ -3330,7 +3522,7 @@ function onSwipeV(dir) {  // dir +1 = down
 }
 
 function onSwipe(dir) {  // dir +1 = right
-  if (ui.bath) return;
+  if (ui.bath || ui.cafe) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'mart') { martPage(dir > 0 ? -1 : 1); return; }
@@ -3367,12 +3559,17 @@ canvas.addEventListener('pointerdown', (e) => {
     if (ui.bath.phase !== 'done' && inBox(BATH_DONE, x, y)) { sfx('tap'); endBath(); } else ui.bath.press(x, y);
     ui.lastTouch = millis(); touch = null; return;
   }
+  if (brewing()) {
+    if (inBox(STOP, x, y)) { sfx('tap'); ui.cafe = null; } else ui.cafe.brew.press(x, y);
+    ui.lastTouch = millis(); touch = null; return;
+  }
   touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
   const s = ui.screen === 'world' ? selected() : null, onMenu = s && (careButtonAt(s, x, y) >= 0 || inDecide(s, x, y) || inBox(TO_PASTURE, x, y));
   if (ui.screen === 'world' && canStroke() && !onMenu) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
   if (ui.train) { trainingPress(x, y); touch = null; }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (brewing()) { ui.lastTouch = millis(); if (ui.cafe.brew.finger) for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) brewMove(...toLogical(q)); return; }
   if (ui.bath) { ui.lastTouch = millis(); if (ui.bath.finger) for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) bathMove(...toLogical(q)); return; }
   if (!touch) return;
   const [x, y] = toLogical(e);
@@ -3389,6 +3586,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => {
   audio.unlock();
   if (ui.bath) ui.bath.lift();
+  if (brewing()) brewLift();
   if (!touch) return;
   const dx = touch.x - touch.x0, dy = touch.y - touch.y0, dt = millis() - touch.t0;
   if (!touch.held && !touch.stroked) {
@@ -3398,7 +3596,7 @@ canvas.addEventListener('pointerup', () => {
   }
   touch = null;
 });
-canvas.addEventListener('pointercancel', () => { touch = null; if (ui.bath) ui.bath.lift(); });
+canvas.addEventListener('pointercancel', () => { touch = null; if (ui.bath) ui.bath.lift(); if (brewing()) brewLift(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.bath) endBath(); });  // what was done counts
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -3479,7 +3677,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);
@@ -3489,7 +3687,7 @@ requestAnimationFrame(frame);
 // (installed apps are usually resumed, not restarted) and every half hour. It is
 // applied with one reload at a quiet moment, never in the middle of a fight or session.
 let swReg = null, updateReady = false, lastCheck = 0;
-const quiet = () => document.hidden || (!ui.train && !ui.bath && !ui.join && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
+const quiet = () => document.hidden || (!ui.train && !ui.bath && !ui.cafe && !ui.join && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') &&
   document.getElementById('rename').hidden && !game.activeCeremony() && !game.pets.some((p) => p.evolving()));
 function applyUpdate() {
   if (!updateReady || !quiet()) return;

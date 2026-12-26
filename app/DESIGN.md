@@ -972,7 +972,7 @@ nothing on. Running it again changes nothing.
    Later: personalities
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
-7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). Later: café, fishing, biomes, treasure, upgrades
+7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). **The cafe: V1 built 2026-12-26** (§12). Later: fishing, biomes, treasure, upgrades
 8. Catching, collection and legacy progression
 9. ESP32 device integration
 
@@ -998,3 +998,23 @@ The earlier economy-first plan is superseded.
 15. Economy numbers (§10): prices, rewards, the ₽250 start, berry prices.
 16. Passive training (§10d-e): ~25% and ~10% of interactive; the 5-hour wait; no XP for it.
 17. Equipment art: ✅ drawn sprites (built and published 2026-12-25).
+
+## 12. The cafe V1 (APPROVED 2026-12-26, implemented; all numbers first playtest values, `RULES.cafe`)
+Code: `js/cafe.js` (rules, the room's walking), `js/brew.js` (making a drink), `js/cafeui.js` (all art, drawn
+in code; the user may send drawn art later), `js/main.js` (screens). Kept in the v7 save as `cafe`; a save without it gets a new one.
+
+- The third place to swipe to: habitat, pasture, cafe (and the expedition while there is one). Its dot is
+  orange while somebody waits. Also an app tile.
+- Customers: wild Pokemon that did not evolve from another, no legendary or very long ones. One at the start, then one every 20
+  to 40 minutes, app open or closed, three at once, ten a day. They wait as long as it takes and never get upset.
+- Making a drink: grind (three turns), espresso (hold, let go in the green), steam (rub up and down, let go in the
+  green; not for black ones), pour (over the cup, what is drawn stays in the drink). No timer, no failing: one to
+  three stars. STOP costs nothing.
+- Recipes: espresso, latte, cappuccino. Oran Mocha, Sitrus Cold Brew and Pecha Latte are found by
+  adding the berry to a basic drink; from then on they are on the menu and use one berry each.
+- Pay: 8 to 17 by recipe, +2 for each star above the first, +2 for what it asked for. Any drink is welcome. A day of
+  ten customers brings about 120 to 150 with the basic ones.
+- Own Pokemon (tap the machine, or the companion behind the counter): 15, 20 or 25 energy by stars, two a
+  day each. Every species has one favorite: joy 10, and the menu remembers it.
+- It counts the moment the drink is ready, before it is served on screen.
+- Not in V1: regulars, joining through the cafe, decoration, upgrades, snacks.

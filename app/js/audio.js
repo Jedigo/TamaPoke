@@ -34,6 +34,8 @@ const SOFT = {
   ex_neg: [[494, 70], [415, 120]],            // let down
   ex_join: [[784, 70], [988, 70], [1175, 90], [0, 30], [1319, 70], [1568, 160]],  // a friend joins: no ball, softer than a capture
   bath_rub: [[620, 22], [0, 18], [700, 22]], bath_water: [[1180, 25], [980, 25], [1260, 30]],  // the sponge, the shower
+  cafe_grind: [[180, 14], [0, 10], [150, 14]], cafe_drip: [[420, 18], [0, 30], [380, 16]], cafe_steam: [[1500, 12], [1700, 12]],
+  cafe_step: [[784, 45], [1047, 80]], cafe_coins: [[1319, 45], [1760, 110]],
   scoop: [[520, 40], [0, 20], [880, 60]],
   gear_music: [[1047, 110], [1319, 110], [1568, 110], [1319, 110], [1175, 220]],  // the music box starts, once per listener
 };

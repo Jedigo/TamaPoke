@@ -17,6 +17,7 @@ import { pastureMinutes } from './pasture.js';
 import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
 import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
 import { applyResult } from './battle.js';
+import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
 
 const SAVE_KEY = 'tp.save7';
 const V6_SAVE_KEY = 'tp.save6';  // read once, never written again
@@ -55,6 +56,7 @@ export class Game {
     this.notes = [];     // one-off messages for the UI (e.g. what a migration did)
     this.purse = newPurse();  // the player's money (economy.js)
     this.gear = newGear();    // equipment owned, and where it stands (gear.js)
+    this.cafe = newCafe(nowEpoch());  // customers, recipes (cafe.js); a save from before it gets a new one
     this.homeVisible = false; // set by the UI: the habitat is on screen (its equipment is played out there)
     this.catch = null;        // while catching up on time nobody watched: what they did with the equipment
     this.lastUpdate = 0;
@@ -115,6 +117,7 @@ export class Game {
       // a v7 save without a purse (damaged) gets none: the starting money is given only once
       this.purse = o.purse ? cleanPurse(o.purse) : { money: 0, ladderPaid: Math.max(0, this.player.challengeStage - 1) };
       this.gear = cleanGear(o.gear);
+      this.cafe = cleanCafe(o.cafe, nowEpoch());
     }
     this.explainCombat();
     this.normalize();
@@ -197,7 +200,7 @@ export class Game {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
       companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
-      purse: this.purse, gear: this.gear,
+      purse: this.purse, gear: this.gear, cafe: this.cafe,
     }));
     this.dirty = false;
     this.lastWrite = millis();
@@ -210,6 +213,7 @@ export class Game {
     if (gap >= 180) this.startCatch(gap / 60);
     if (this.companion) this.companion.update(now);
     this.updatePasture();
+    if (at >= this.cafe.next && !this.starterPet() && arrivals(this.cafe, at).length) this.save();
     if (this.catch) this.endCatch();
     for (const p of this.pasture) if (p.ceremony !== CER_NONE) p.update(now);  // a goodbye in the pasture
     // a finished release frees the slot
@@ -286,6 +290,10 @@ export class Game {
     this.flush();
     return r;
   }
+
+  // ---- the cafe: a drink for a customer (it pays), or for one of the player's own
+  serveGuest(id, recipe, stars) { const r = serve(this.cafe, this.purse, this.bag, id, recipe, stars, nowEpoch()); if (!r.error) this.flush(); return r; }
+  giveDrink(p, recipe, stars) { const r = drink(this.cafe, p, this.bag, recipe, stars, nowEpoch()); if (!r.error) this.flush(); return r; }
 
   // Fill the feeder. Counts as care for the streak, but only if something was missing.
   refillFeeder() {
