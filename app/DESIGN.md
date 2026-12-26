@@ -911,7 +911,8 @@ unsmoothed). Size on screen, spots and use are as before. They have their own gr
   fro between two: it turns exactly as far as it goes; the doll is pushed and rocks; up to three listen to the music box (notes, a soft
   tune if sound is on); the bag (hit from the side it hangs on; only the bag moves) sways after spaced attacks; the dummy is braced against; the
   course is run up and back, twice, at 1.5x, with the native Hop over both bars, whatever the species'
-  profile says about hopping (user, 2026-12-25; an animation chosen for the course itself wins); the mat with exercise gestures; the cushion with sleep, the
+  profile says about hopping (user, 2026-12-25; an animation chosen for the course itself wins); the mat with its own gestures, or
+  (89 species without any) small hops and marching on the spot; those that never jump march and brace; the cushion with sleep, the
   middle of the body on the middle of the cushion, two side by side (energy only: it doesn't replace
   sleep); the basin with bubbles over it and over the Pokemon. In the pasture an idle
   Pokemon sometimes comes to watch a training session (nothing given for it).

@@ -90,9 +90,9 @@ test('the species set in slice 6 are conservative: no grounded hop poses, heavy 
       const p = present(dex, m, k, t, { way: 'right', now: t, n: 0, turn: 0, total: 3600, pick: t / 3600, sure: 1 });
       assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}`);
     }
-    if (G.hop === 1) for (const k of MEANINGS.filter((x) => x !== 'celebrate')) for (let t = 0; t < 3600; t += 130) {
+    if (G.hop === 1) for (const k of MEANINGS.filter((x) => x !== 'celebrate' && x !== 'exercise')) for (let t = 0; t < 3600; t += 130) {
       const p = present(dex, m, k, t, { way: 'right', now: t, n: 0, turn: 0, total: 3600, pick: t / 3600, sure: 1 });
-      assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}: hop 1 is only to celebrate`);
+      assert.notEqual(p.act, PMD_HOP, `#${dex} ${k}: hop 1 is only to celebrate (and, small, on the mat: user, 2026-12-26)`);
     }
   }
   // huge bodies never leave the ground
@@ -133,6 +133,22 @@ test('no species is ever shown with the drawings from behind (Sit, LookUp), what
     for (const k of MEANINGS) for (const way of ['down', 'up', 'left']) for (const pick of [0, 0.3, 0.6, 0.99]) for (const n of [0, 1]) for (const t of [0, 400, 1500]) {
       const { act } = present(dex, m, k, t, { way, pick, n, sure: true, now: t });
       assert.ok(act !== PMD_SIT && act !== S.PMD_LOOKUP, `#${dex} ${k} ${way}`);
+    }
+  }
+});
+test('the exercise mat: every species moves, in both halves of the routine; those that never jump stay on the ground', () => {
+  for (let dex = 1; dex <= 151; dex++) {
+    const m = mon(dex), own = gesturesOf(dex, m).length;
+    for (const n of [0, 1]) {
+      let moving = 0;
+      for (let t = 0; t < 2200; t += 50) {
+        const pr = present(dex, m, 'exercise', t, { way: 'down', now: t, n, pick: n * 0.53 });
+        if (pr.act !== PMD_IDLE) moving += 50;
+        if (!own && !profileOf(dex).hop) assert.notEqual(pr.act, PMD_HOP, `#${dex}`);
+        assert.ok(m.has(pr.act));
+        if (!own && pr.act === PMD_HOP) assert.ok(pr.lift <= 0.5, 'a small hop');
+      }
+      assert.ok(moving >= (own ? 200 : 700), `#${dex} ${n}: ${moving}`);
     }
   }
 });

@@ -43,7 +43,7 @@ export function usedNow(dex, set) {
   for (const a of ACTIVITIES) {
     if (a.id in FIGHT_ACT) { add(FIGHT_ACT[a.id], a.id); continue; }
     if (a.id === 'gear.course') add(8, a.id);  // over the bars
-    for (const act of [a.meaning]) for (const way of ['down', 'up']) for (const n of [0, 1]) for (const pick of act === 'gesture' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
+    for (const act of [a.meaning]) for (const way of ['down', 'up']) for (const n of [0, 1]) for (const pick of act === 'gesture' || act === 'exercise' ? [0, 0.2, 0.4, 0.6, 0.8, 0.99] : [0]) for (const t of [0, 700, 1400, 2600]) add(present(dex, m, act, t, { now: t, way, n, pick, sure: true }).act, a.id);
   }
   for (const l of by.values()) l.sort((p, q) => (p === 'Idle') - (q === 'Idle'));  // standing in between is not what it is about
   out.by = by;

@@ -54,7 +54,7 @@ export const ACTIVITIES = [
 
   A('gear.bag', 'Equipment', 'Punching bag', { meaning: 'strike', gear: 'bag' }),
   A('gear.dummy', 'Equipment', 'Training dummy', { meaning: 'warn', gear: 'dummy' }),
-  A('gear.mat', 'Equipment', 'Exercise mat', { meaning: 'gesture', gear: 'mat' }),
+  A('gear.mat', 'Equipment', 'Exercise mat', { meaning: 'exercise', gear: 'mat' }),
   A('gear.course', 'Equipment', 'Obstacle course', { meaning: 'right', gear: 'course', like: 'walk' }),
   A('gear.ball', 'Equipment', 'Playing with ball', { meaning: 'happy', gear: 'ball' }),
   A('gear.doll', 'Equipment', 'Playing with plush toy', { meaning: 'happy', gear: 'doll' }),

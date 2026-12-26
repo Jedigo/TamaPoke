@@ -218,9 +218,9 @@ export class GearLife {
         const into = k % 2800;
         return into < 1100 ? { act: 'warn', t: into, way } : { act: 'stand', t: k, way, lean: into < 1500 ? (way === 'left' ? 2 : -2) : 0 };
       }
-      case 'mat': {  // stretches and exercises: its own gestures, standing still between
+      case 'mat': {  // stretches and exercises: its own gestures, or what its body can do (motion.js); standing still between
         const into = k % 3400, c = Math.floor(k / 3400);
-        return c % 3 < 2 && into < 2200 ? { act: 'gesture', t: into, way: 'down', sure: true, pick: (c * 0.53) % 1 } : { act: 'stand', t: k, way: 'down' };
+        return c % 3 < 2 && into < 2200 ? { act: 'exercise', t: into, way: 'down', n: c % 3, pick: (c * 0.53) % 1 } : { act: 'stand', t: k, way: 'down' };
       }
       case 'rest': return { act: 'doze', t: k, way };
       case 'wash': return { act: 'wash', t: k, way };

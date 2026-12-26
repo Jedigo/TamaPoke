@@ -9,7 +9,7 @@ import { NativeSet } from './native.js';
 const OF = {
   left: 'walk', right: 'walk', up: 'walk', down: 'walk', idle: 'idle', stand: 'look', investigate: 'investigate', discover: 'look', greet: 'greet',
   socialize: 'social', happy: 'happy', celebrate: 'celebrate', refuse: 'refuse', disappointed: 'sad', tired: 'tired', rest: 'tired', eat: 'eat',
-  wash: 'bath', gesture: 'idle', warn: 'trip.warn', wake: 'wake', doze: 'sleep',
+  wash: 'bath', gesture: 'idle', warn: 'trip.warn', wake: 'wake', doze: 'sleep', exercise: 'gear.mat',
 };
 export const whatOf = (pose) => (pose ? pose.what || OF[pose.act] : 'idle');
 

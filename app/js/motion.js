@@ -208,7 +208,7 @@ export function profileOf(dex) {
 
 // what the game may ask for
 export const MEANINGS = ['idle', 'stand', 'investigate', 'discover', 'greet', 'socialize', 'happy', 'celebrate', 'refuse', 'disappointed',
-  'tired', 'rest', 'eat', 'wash', 'gesture', 'warn', 'wake', 'strike', 'doze'];
+  'tired', 'rest', 'eat', 'wash', 'gesture', 'warn', 'wake', 'strike', 'doze', 'exercise'];
 const WALK = { left: PMD_WALKL, right: PMD_WALKR, up: PMD_WALKU, down: PMD_WALKD };
 export const isWay = (s) => s in WALK;
 // eight directions (dNNN.bin): way8 is drawn only when it agrees with the four-way `way`
@@ -321,6 +321,16 @@ export function present(dex, m, meaning, t = 0, o = {}) {
       if (!o.sure && ((o.pick || 0) * 7.919) % 1 >= G.gesture * 2) return st();
       const list = gesturesOf(dex, m, !!o.sad), act = list.length ? list[Math.min(list.length - 1, Math.floor((o.pick || 0) * list.length))] : -1;
       return (act >= 0 && once(m, act, t, act === PMD_HOP ? { lift: G.lift } : null)) || st();
+    }
+    // on the exercise mat: its own gestures; one that has none does two small hops or marches on the
+    // spot, and those that never jump march and brace themselves (n: they take turns)
+    case 'exercise': {
+      if (gesturesOf(dex, m).length) return present(dex, m, 'gesture', t, { ...o, sure: true });
+      const odd = (o.n | 0) % 2 === 1, len = lenOf(m, PMD_HOP);
+      if (t < 0 || t >= 2200) return st();
+      if (G.hop && len && !odd) return t < 2 * (len + 200) && t % (len + 200) < len ? { act: PMD_HOP, t: t % (len + 200), loop: false, lift: Math.min(G.lift, 0.5) } : st();
+      if (!G.hop && odd && m.has(PMD_CHARGE)) return t < 1300 ? { act: PMD_CHARGE, t, loop: true } : st();
+      return m.has(PMD_WALKD) ? { act: PMD_WALKD, t: t * G.stride, loop: true } : st();
     }
     default: throw new Error(`no such meaning: ${meaning}`);
   }
