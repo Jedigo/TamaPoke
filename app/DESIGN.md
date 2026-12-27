@@ -219,7 +219,7 @@ won; wild fights are in the forest area that fits best, 80% won. With only the f
   at the height the game works with).
   Two shapes (tall fence, long log) and a short landing pause, so jumps must be timed.
   60% cleared Good, 85% Excellent.
-- **Guard Practice (Defense): implemented.** Twelve balls from the left, top or right; tap that
+- **Guard Practice (Defense): implemented.** Twelve Pokeballs (the one of the capture scene, 36 px; user, 2026-12-27) from the left, top or right; tap that
   side as the ball arrives. A wrong or early guard leaves the pet open. 50% / 85%.
 - **Endurance (HP): implemented.** Tap on the beat, 16 beats, faster in the second half. Extra
   taps cost points. 50% / 80%.

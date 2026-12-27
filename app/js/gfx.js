@@ -83,6 +83,18 @@ export function drawIcon(rows, x, y, s) {
   }
   g.drawImage(c, Math.round(x), Math.round(y), c.width * s, c.height * s);
 }
+// the Pokeball of the capture scene and of guard practice: 12x12 pixels, painted once
+const BALL = ['....KKKK....', '..KKRRRRKK..', '.KRRRRRRHHK.', '.KRRRRRRRHK.', 'KRRRRRRRRRRK', 'KKKKKWWKKKKK',
+  'KWWWKWWKWWWK', 'KWWWWKKWWWWK', '.KWWWWWWWWK.', '.KWWWWWWWSK.', '..KKSSSSKK..', '....KKKK....'];
+const BALL_COL = { K: '#22222c', R: '#e0433a', H: '#ff9a8a', W: '#f4f4f0', S: '#c9c9cf' }, balls = [];
+export function drawBall(x, y, ang = 0, s = 2, glow = 0) {  // x, y: its centre
+  const k = glow ? 1 : 0;
+  if (!balls[k]) {
+    const c = balls[k] = document.createElement('canvas'); c.width = c.height = 12; const q = c.getContext('2d');
+    BALL.forEach((row, j) => { for (let i = 0; i < 12; i++) if (row[i] !== '.') { q.fillStyle = k && row[i] === 'W' && j >= 5 && j <= 7 && i >= 5 && i <= 6 ? '#fff27a' : BALL_COL[row[i]]; q.fillRect(i, j, 1, 1); } });
+  }
+  g.save(); g.translate(x, y); if (ang) g.rotate(ang); g.drawImage(balls[k], -6 * s, -6 * s, 12 * s, 12 * s); g.restore();
+}
 export function drawThumb(t, x, y, s, sil, cell = 80) {
   g.drawImage(sil ? t.sil : t.normal, x + (cell - t.w * s) / 2, y + (cell - t.h * s) / 2, t.w * s, t.h * s);
 }

@@ -609,6 +609,12 @@ test('explore: the app was closed: one summary on the expedition; a wild friend 
   await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.pets.length,__tp.game.world.report,__tp.game.world.trip]'), [4, null, null]);
 });
 
+test('pasture: guard practice with Pokeballs: a guarded side stops the ball, the other one hits', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const T=__tp,p=T.game.companion;p.energy=90;p.sleeping=false;T.startTraining(p,'def');const q=T.ui.train.game;q.balls.forEach((b,i)=>{b.side=['left','top','right'][i%3]});q.state='play';q.t=0})()`);
+  await until(`__tp.ui.train.game.t>1200`, 4000); await shot('guard'); await tap(60, 230); await until(`__tp.ui.train.game.balls[1].result!==''`, 4000);
+  assert.deepEqual(await ev('__tp.ui.train.game.balls.slice(0,2).map((b)=>b.result)'), ['block', 'miss']); await sleep(60); await shot('guard-hit');
+});
 test('capture: the offer card after a reload plays the capture too; closing the app in the middle keeps the Pokemon, once', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');G.world.trip.offer={id:'w9',dex:19,lv:3};G.flush()})()`);

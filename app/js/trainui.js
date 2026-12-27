@@ -1,7 +1,7 @@
 // Drawing for the training minigames. `s` is the session from main.js:
 // { game (minigames.js), mon (right-facing sprite), front (habitat sprite), now }.
 import { UI } from './data.js';
-import { W, CX, g, C, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, ctext } from './gfx.js';
+import { W, CX, g, C, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, ctext, drawBall } from './gfx.js';
 import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT, PMD_HOP, frameAt } from './sprites.js';
 
 const FLOOR = 290;
@@ -94,9 +94,11 @@ export function drawObstacleCourse(s) {
   ctext(`${gm.cleared}/${left}`, 66, 3, '#fff');
 }
 
-// ---- Guard Practice: front view, balls from three sides
+// ---- Guard Practice: front view, Pokeballs from three sides, rolling as they fly
 export const GUARD_AT = { x: CX, y: 262 };
+const BALL_S = 3, BALL_R = 6 * BALL_S;
 const FROM = { left: [-1, 0], right: [1, 0], top: [0, -1] };
+const spin = (b, k) => (b.side === 'right' ? 1 : -1) * (1 - k) * 7;  // upright when it arrives
 export function drawGuardPractice(s) {
   const gm = s.game, c = gm.cfg, { x, y } = GUARD_AT, body = 34, reach = 58;
   for (const [dx, dy] of Object.values(FROM)) fillCircle(x + dx * 150, y - body + dy * 128, 17, 'rgba(255,255,255,0.28)');
@@ -114,14 +116,13 @@ export function drawGuardPractice(s) {
     if (b.result) {  // bounces off, or bursts on the pet
       const e = (gm.t - b.endT) / 300;
       if (e > 1) continue;
-      if (b.result === 'block') { const d = reach + 10 + e * 70; g.globalAlpha = 1 - e; fillCircle(x + dx * d + dy * e * 30, y - body + dy * d - e * 24, 11, UI.UI_BAR_WARN); g.globalAlpha = 1; }
+      if (b.result === 'block') { const d = reach + BALL_R + e * 70; g.globalAlpha = 1 - e; drawBall(x + dx * d + dy * e * 30, y - body + dy * d - e * 24, spin(b, 1) - e * 5, BALL_S); g.globalAlpha = 1; }
       else strokeCircle(x + dx * 24, y - body + dy * 24, 10 + e * 26, UI.UI_BAR_BAD, 3);
       continue;
     }
     if (k < 0 || gm.state === 'ready') continue;
-    const d = reach + 10 + (1 - k) * 160;
-    fillCircle(x + dx * d, y - body + dy * d, 11, UI.UI_BAR_WARN);
-    strokeCircle(x + dx * d, y - body + dy * d, 11, UI.UI_INK, 2);
+    const d = reach + BALL_R + (1 - k) * 160;
+    drawBall(x + dx * d, y - body + dy * d, spin(b, k), BALL_S);
   }
   ctext(`${gm.blocked}/${c.balls}`, 350, 2.6, '#fff');
 }

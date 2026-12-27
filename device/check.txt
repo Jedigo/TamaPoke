@@ -278,3 +278,11 @@ js (()=>{const G=__tp.game;G.endTrip('fainted');G.world.report=null;__tp.goTo('w
 tick 30
 lit
 shot SHOTS/home-after-full.ppm
+js (()=>{const p=__tp.game.companion;__tp.ui.sel=0;Object.assign(p,{sleeping:false,energy:90});__tp.game.player.news=null;__tp.startTraining(p,'def');const b=__tp.ui.train.game.balls;b.forEach((q,i)=>{q.side=['left','top','right'][i%3]});return __tp.ui.train.stat})()
+tick 57
+shot SHOTS/guard1.ppm
+tap 60 230
+tick 1
+shot SHOTS/guard2.ppm
+tick 5
+shot SHOTS/guard3.ppm

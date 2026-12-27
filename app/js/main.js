@@ -53,7 +53,7 @@ import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyN
 import { GearLife, tiltOf, BLOWS } from './gearlife.js';
 import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './gearart.js';
 import { price, sellPrice, canSell } from './economy.js';
-import {
+import { drawBall,
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
   fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawPixels,
 } from './gfx.js';
@@ -2237,15 +2237,6 @@ function startCapture(id) {
   getMon(r.pet.speciesId, false, 'b'); getFace(r.pet.speciesId, false);
   return true;
 }
-// a programmatic ball, 12x12 pixel art
-const BALL = ['....KKKK....', '..KKRRRRKK..', '.KRRRRRRHHK.', '.KRRRRRRRHK.', 'KRRRRRRRRRRK', 'KKKKKWWKKKKK',
-  'KWWWKWWKWWWK', 'KWWWWKKWWWWK', '.KWWWWWWWWK.', '.KWWWWWWWSK.', '..KKSSSSKK..', '....KKKK....'];
-const BALL_COL = { K: '#22222c', R: '#e0433a', H: '#ff9a8a', W: '#f4f4f0', S: '#c9c9cf' };
-function drawBall(x, y, ang = 0, s = 2, glow = 0) {  // x, y: its centre
-  g.save(); g.translate(x, y); g.rotate(ang);
-  BALL.forEach((row, j) => { for (let i = 0; i < 12; i++) { const c = row[i]; if (c !== '.') fillRect((i - 6) * s, (j - 6) * s, s, s, glow && c === 'W' && j >= 5 && j <= 7 && i >= 5 && i <= 6 ? '#fff27a' : BALL_COL[c]); } });
-  g.restore();
-}
 // a sprite as a white silhouette (the sprite code has black ones): tinted once per frame
 const whiteOf = new WeakMap();
 function drawWhite(m, act, cx, groundY, s, mirror) {
@@ -4227,7 +4218,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { testBattle: (mine, foes, o) => startBattle(mine, foes, { free: true, ...o }), buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { startTraining, testBattle: (mine, foes, o) => startBattle(mine, foes, { free: true, ...o }), buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);
