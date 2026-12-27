@@ -10,8 +10,8 @@ import { line, unlocked, learnset, BOOK, autoKit, slotsOk } from './movebook.js'
 
 // ways to fight: the kinds of moves (movebook.js roles) they pick, in this order, and the tendency they fight with
 export const STYLES = {
-  speed: { word: 'FAST', roles: ['quick', 'build'], nature: 'playful' }, wall: { word: 'TOUGH', roles: ['guard', 'heal'], nature: 'shy' },
-  status: { word: 'TRICKY', roles: ['status'], nature: 'sleepy' }, power: { word: 'STRONG', roles: ['power', 'focus'], nature: 'brave' },
+  speed: { word: 'QUICK', roles: ['quick', 'build'], nature: 'playful' }, wall: { word: 'GUARDED', roles: ['guard', 'heal'], nature: 'shy' },
+  status: { word: 'TRICKY', roles: ['status'], nature: 'sleepy' }, power: { word: 'HEAVY HITTER', roles: ['power', 'focus'], nature: 'brave' },
   heal: { word: 'LASTING', roles: ['heal', 'guard'], nature: 'hungry' }, team: { word: 'TEAMWORK', roles: ['team'], nature: 'cuddly' }, mix: { word: 'BALANCED', roles: ['steady', 'focus', 'status'], nature: '' },
 };
 // stage: 'kind name style team [again]': team in the order it fights, the strongest last; dex or dex/type.
