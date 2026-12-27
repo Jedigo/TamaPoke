@@ -7,6 +7,7 @@
 // + pasture, 6 = the bag and the explored world, top level 50, 7 = money, equipment and passive
 // training (migrate.js). Older saves are upgraded on load and nothing is deleted: v4 to v7 have
 // their own keys, so the save each came from stays in storage as a backup.
+import { newPals, cleanPals, keepOnly, together } from './friends.js';
 import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, migrateV6, aboveCap } from './migrate.js';
@@ -55,6 +56,7 @@ export class Game {
     this.notes = [];     // one-off messages for the UI (e.g. what a migration did)
     this.purse = newPurse();  // the player's money (economy.js)
     this.gear = newGear();    // equipment owned, and where it stands (gear.js)
+    this.pals = newPals();    // who is friends with whom (friends.js)
     this.cafe = newCafe(nowEpoch());  // customers, recipes (cafe.js); a save from before it gets a new one
     this.homeVisible = false; // set by the UI: the habitat is on screen (its equipment is played out there)
     this.catch = null;        // while catching up on time nobody watched: what they did with the equipment
@@ -117,6 +119,7 @@ export class Game {
       this.purse = o.purse ? cleanPurse(o.purse) : { money: 0, ladderPaid: Math.max(0, this.player.challengeStage - 1) };
       this.gear = cleanGear(o.gear);
       this.cafe = cleanCafe(o.cafe, nowEpoch());
+      this.pals = cleanPals(o.pals); keepOnly(this.pals, this.pets.map((p) => p.uid));
     }
     this.explainCombat();
     this.normalize();
@@ -199,7 +202,7 @@ export class Game {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
       companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
-      purse: this.purse, gear: this.gear, cafe: this.cafe,
+      purse: this.purse, gear: this.gear, cafe: this.cafe, pals: this.pals,
     }));
     this.dirty = false;
     this.lastWrite = millis();
@@ -251,6 +254,8 @@ export class Game {
       // on screen the equipment is used in front of the player (gearlife.js); else by this rule
       if (!watching) gearMinute(pets, this.gear, 'yard', Math.round(from + (i + 1) * step), Math.random, this.catch && this.catch.log);
     }
+    keepOnly(this.pals, this.pets.map((p) => p.uid));
+    together(this.pals, pets.filter((p) => !p.isEgg() && !p.ceremony).map((p) => p.uid), n);
     for (const p of pets) { p.lastSeenEpoch = now; if (mins < 3) p.checkMedals(); }
     this.hatched.push(...eggs.filter((p) => !p.isEgg()));
     this.save();

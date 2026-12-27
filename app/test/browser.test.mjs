@@ -32,7 +32,7 @@ async function until(expression, ms = 15000) {
   throw new Error(`timed out: ${expression}`);
 }
 const READY = `document.readyState==='complete'&&!!window.__tp&&__tp.game.ownedCount()>0`;
-async function open(query = '') { await send('Page.navigate', { url: `${base}?hour=13${query}` }); await sleep(300); await until(READY); }
+async function open(query = '') { await send('Page.navigate', { url: `${base}?hour=13${query}` }); await sleep(300); await until(READY); await ev(`for(const p of __tp.game.pets)p.nature='hungry'`); }  // the same personality every time, not by chance
 async function seed(save) {
   await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300);
   await ev(`localStorage.clear();localStorage.setItem('tp.sound','0');localStorage.setItem('tp.world',${JSON.stringify(JSON.stringify(save))})`);
@@ -562,6 +562,7 @@ test('pasture: no words; a petted Pokemon shows a face, and two that meet to pla
   const uid = await ev(`__tp.game.pasture.find((p)=>!p.isEgg()&&!p.sleeping)?.uid`);
   assert.ok(uid, 'somebody awake in the pasture');
   await ev(`(()=>{const p=__tp.game.pets.find((q)=>q.uid===${'${uid}'});p.sleeping=false;const a=__tp.actors.get(p.uid);a.mode=0;a.tx=a.x;a.ty=a.y;a.until=Date.now()+60000})()`.replace('${uid}', uid));
+  await ev(`(()=>{const G=__tp.game;let i=0;for(const p of G.pasture){Object.assign(p,{fullness:90,hygiene:90,energy:90,joy:90});__tp.yardLife.drop(p.uid);const a=__tp.actors.get(p.uid),[x,y]=p.uid===${uid}?[290,300]:[100+30*i++,260];Object.assign(a,{x,y,tx:x,ty:y,mode:0,until:Date.now()+60000})}})()`);  // nobody walks in front of it
   const [x, y] = await ev(`(()=>{const a=__tp.actors.get(${uid});return [a.x,a.y-20]})()`);
   await tap(x, y); await tap(x, y);
   assert.ok(['petted', 'liked'].includes(await ev(`__tp.expr.of('p${uid}',Date.now())?.kind`)), 'a face, in the pasture too');
@@ -870,4 +871,17 @@ test('personality: habits on screen, the discovery card once, its picture by the
   assert.deepEqual(await ev('__tp.game.pets.map((p)=>[p.xp,JSON.stringify(p.train),p.bond])'), await ev('window.was'));
   for (const n of ['playful', 'sleepy', 'hungry']) { await ev(`(()=>{const p=__tp.game.pasture[0];p.nature='${n}';p.natCare=8;p.natKnown=false})()`); await until('!!__tp.ui.found', 15000); await sleep(1000); await shot(`found-${n}`); await tap(233, 357); await sleep(300); }
   assert.deepEqual(errors, []);
+});
+
+test('best friends: the card once, a walk together, the friend on the stat card', opt, async () => {
+  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
+  await seed(v3()); await open(); await okNews();
+  await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);for(const p of G.pets){p.fullness=p.joy=p.energy=p.hygiene=90;p.gearCd={fun:2e9,rest:2e9,wash:2e9,train:2e9};}__tp.RULES.friends.everySec=[1,1.5];__tp.meadow.nextTry=1e12;__tp.goTo('pasture')})`);
+  await sleep(1500); assert.equal(await ev('!!__tp.ui.found'), false); await ev('T.makeBuddies(__tp.game,null)'); await until('!!__tp.ui.found?.mate', 10000); await sleep(1100); await shot('pals');
+  await tap(233, 357); await sleep(400); assert.deepEqual(await ev('[!!__tp.ui.found,Object.values(__tp.game.pals.best)]'), [false, [true]]);
+  await until('!!__tp.buddies.task', 20000); await ev(`__tp.buddies.task.kind='walk'`); await until(`__tp.buddies.task?.phase==='walk'&&__tp.buddies.task.t>2500`, 20000); await shot('pals-walk');
+  await until(`__tp.expr.active(performance.now()).filter((e)=>e.kind==='bestie').length===2`, 30000); await sleep(300); await shot('pals-share');
+  await until('!!__tp.buddies.task', 20000); await ev(`Object.assign(__tp.buddies.task,{phase:'nap',t:0})`); await sleep(900); await shot('pals-nap');
+  await ev(`__tp.ui.cardUid=__tp.game.pasture[0].uid;__tp.ui.cardPage=0;__tp.ui.screen='card'`); await sleep(300); await tap(102, 150); assert.match(await ev('__tp.ui.toast'), /Best friends with/); await sleep(2400); await shot('pals-card');
+  await ev(`__tp.goTo('world')`); await sleep(200); assert.equal(await ev('__tp.buddies.task'), null); assert.deepEqual(errors, []);
 });

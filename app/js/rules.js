@@ -15,6 +15,13 @@ export const RULES = {
     minNeeds: 30,           // with a need below this it has other things on its mind
   },
 
+  // ---- best friends (APPROVED 2026-12-26, DESIGN.md §15; first playtest values): only for show
+  friends: {
+    needMin: 1440,          // minutes together in the pasture, app open or closed: about a day
+    playMin: 45,            // playing together counts as this many
+    everySec: [30, 60],     // on screen: from one thing they do together to the next
+  },
+
   // ---- the shared pasture (APPROVED 2026-12-13; first playtest values)
   pasture: {
     drainEveryMin: 6,   // hunger, hygiene and joy each lose 1 this often

@@ -15,6 +15,7 @@ import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_CO
 import { art } from './icons.js';
 import { itemIcon } from './itemicon.js';
 import { NATURES, natureOf, knownNature, movesLike, mindOf, discoverable, Habits } from './nature.js';
+import { Buddies, friendOf, played as playedTogether, news as palNews, told } from './friends.js';
 import { natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
@@ -289,7 +290,7 @@ const playground = new Playground();  // the habitat: toys
 // equipment used in front of the player (gearlife.js); one decision a game minute, like the minute rule
 const homeGear = new GearLife('home', Math.random, PET_TICK_MS), yardGear = new GearLife('yard', Math.random, PET_TICK_MS);
 const meadow = new Playground(), yardLife = new YardLife();  // the pasture: friends, feeder, pond
-const homeHabits = new Habits(), yardHabits = new Habits();  // what each does by itself, by its personality
+const homeHabits = new Habits(), yardHabits = new Habits(), buddies = new Buddies();  // what each does by itself, by its personality
 meadow.isFree = (uid) => !yardLife.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid;
 const PASTURE_FIELD = {
   walkable: (x, y) => walkable(PASTURE, x, y), clearPath: (...q) => clearPath(PASTURE, ...q), randomSpot: () => randomSpot(PASTURE), ...PASTURE_SPOTS,
@@ -342,10 +343,11 @@ function updatePlay(now) {
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
   if (sc !== habitScene) { stopGear(homeHabits); habitScene = sc; }
   if (ui.sel) for (const h of [homeHabits, yardHabits]) h.drop(ui.sel, actors.get(ui.sel), now);  // the player looks at it
+  if (ui.sel && buddies.busy(ui.sel)) buddies.clear(actors);
   gearItems('home'); gearItems('yard');
   const homeOn = watching('world') && game.companion && !game.companion.away && !joining();
   if (!homeOn) { stopGear(homeGear); stopGear(homeHabits); }
-  if (!watching('pasture')) { stopGear(yardGear); stopGear(yardHabits); }
+  if (!watching('pasture')) { stopGear(yardGear); stopGear(yardHabits); buddies.clear(actors); }
   // places that aren't on screen are paused
   if (homeOn) {
     const p = game.companion, a = actorOf(p);
@@ -365,11 +367,13 @@ function updatePlay(now) {
     for (const e of meadow.update(pets, yard, PASTURE_FIELD, now, dt)) {
       // two friends meet and then play: they show it in their faces, both at once
       const A = pk(e.a), B = pk(e.b);
-      if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); }
+      if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); playedTogether(game.pals, e.a.uid, e.b.uid); game.save(); }
     }
     yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid);
     gearEvents(yardGear.update(pets, yard, gearNow.yard, PASTURE_FIELD, now, dt, epochNow(), (uid) => !meadow.busy(uid) && !yardLife.busy(uid) && ui.sel !== uid), now);
-    habitEvents(yardHabits.update(pets, yard, PASTURE_FIELD, habitPlace('yard'), now, dt, (uid) => !busy(uid) && ui.sel !== uid && !ui.arrange && !(yard.get(uid).react && now < yard.get(uid).react.until)), now);
+    const idle = (uid) => !busy(uid) && ui.sel !== uid && !ui.arrange && !(yard.get(uid).react && now < yard.get(uid).react.until);
+    for (const e of buddies.update(game.pals, pets, yard, PASTURE_FIELD, now, dt, (uid) => idle(uid) && !yardHabits.busy(uid))) for (const [u, v] of [[e.a, e.b], [e.b, e.a]]) expr.show(pk({ uid: u }), e.mind, now, { with: pk({ uid: v }) });
+    habitEvents(yardHabits.update(pets, yard, PASTURE_FIELD, habitPlace('yard'), now, dt, (uid) => idle(uid) && !buddies.busy(uid)), now);
   }
 }
 let habitScene = -1;
@@ -383,7 +387,7 @@ function habitEvents(evs, now) { for (const { p, mind } of evs) if (mind) expr.s
 function touchGround(where, x, y) {
   const far = where === 'yard', H = far ? yardHabits : homeHabits, field = far ? PASTURE_FIELD : homeField();
   for (const p of here()) {
-    if (p.isEgg() || meadow.busy(p.uid) || yardLife.busy(p.uid) || yardGear.busy(p.uid) || homeGear.busy(p.uid) || playground.busy(p.uid)) continue;
+    if (p.isEgg() || meadow.busy(p.uid) || yardLife.busy(p.uid) || yardGear.busy(p.uid) || homeGear.busy(p.uid) || playground.busy(p.uid) || buddies.busy(p.uid)) continue;
     H.touched(p, actorOf(p), x, y, field, here().filter((q) => q !== p).map((q) => actorOf(q)));
   }
 }
@@ -3086,7 +3090,7 @@ function trainingPress(x, y) {
 // Pages: 0 identity, 1 care, 2 combat stats + training, 3 type + attacks, 4 progress, 5 battle record, 6 medals
 // the stat card's pages, in order (swipe between them)
 const PG = { main: 0, care: 1, stats: 2, auto: 3, attacks: 4, progress: 5, battle: 6, medals: 7, about: 8 };
-const NAT = { x: 364, y: 150 };
+const NAT = { x: 364, y: 150 }, PAL_AT = { x: 102, y: 150 };
 const CARD_PAGES = 9, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, RELEASE_BTN = { x: 138, y: 338, w: 190, h: 30 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
@@ -3188,7 +3192,14 @@ function renderCard(now) {
     drawPmd(g, monOf(p), PMD_IDLE, CX, 212, now, true, false, 4);
     const kn = knownNature(p);  // its personality, or that there is something to find out
     if (kn) { natureSign(p.nature, NAT.x, NAT.y, 19); ctext(kn.word, NAT.y + 25, 1.25, kn.col, NAT.x); }
-    else { fillCircle(NAT.x, NAT.y, 19, UI.UI_TRACK); ctext('?', NAT.y - 10, 2.2, GREY, NAT.x); }
+    const pal = petByUid(friendOf(game.pals, p.uid));  // its best friend
+    if (pal) {
+      const lk = lookOf(pal.speciesId, pal.shiny, 'bestie', !!getFace(pal.speciesId, pal.shiny));
+      fillRound(PAL_AT.x - 23, PAL_AT.y - 23, 46, 46, 9, '#fff'); strokeRound(PAL_AT.x - 23, PAL_AT.y - 23, 46, 46, 9, UI.UI_INK, 1.6);
+      if (!lk.face || !drawFace(pal.speciesId, pal.shiny, lk.face, PAL_AT.x - 20, PAL_AT.y - 20, 1)) { const th = thumbs.get(pal.speciesId); if (th) drawThumb(th, PAL_AT.x - 20, PAL_AT.y - 20, 1, false, 40); }
+      heartPic(PAL_AT.x + 21, PAL_AT.y - 20, 19); ctext('FRIEND', PAL_AT.y + 28, 1.25, PAL_COL, PAL_AT.x);
+    }
+    if (!kn) { fillCircle(NAT.x, NAT.y, 19, UI.UI_TRACK); ctext('?', NAT.y - 10, 2.2, GREY, NAT.x); }
     [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 130, 240 + i * 34, 196, v, 20));
   } else if (ui.cardPage === PG.about) {
     const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
@@ -3301,6 +3312,8 @@ function cardTap(x, y) {
   if (ui.confirmUntil) { if (confirmTap(p, x, y)) goHome(); return; }
   if (ui.cardPage === PG.about && RULES.allowRelease && onRelease(x, y)) { toast('Keep holding to release'); return; }
   if (ui.cardPage === PG.about && y < 84) { openRename(p); return; }
+  const pal = ui.cardPage === PG.main && petByUid(friendOf(game.pals, p.uid));
+  if (pal && Math.hypot(x - PAL_AT.x, y - PAL_AT.y - 6) < 40) { toast(`Best friends with ${petName(pal)}!`); sfx('tap'); return; }
   if (ui.cardPage === PG.main && Math.hypot(x - NAT.x, y - NAT.y - 8) < 36) { toast(knownNature(p)?.line || 'Care for it to find out!'); sfx('tap'); return; }
   if (ui.cardPage === PG.attacks && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
   if (ui.cardPage === PG.auto && autoTap(p, x, y)) return;
@@ -3569,20 +3582,39 @@ function render(now) {
 // ---- the player has got to know one: its personality, once, big and with a picture
 function findOut(now) {
   const f = ui.found;
-  if (f) { if (ui.screen !== ui.home || !here().some((p) => p.uid === f.uid)) ui.found = null; return; }  // it waits for the next time
+  if (f) { if (ui.screen !== ui.home || ![f.uid, f.mate || f.uid].every((u) => here().some((p) => p.uid === u))) ui.found = null; return; }  // it waits for the next time
   if (!(watching('world') || watching('pasture')) || ui.sel || ui.arrange || joining() || game.world.report || ui.choiceKind || ui.confirmUntil || touch || timeLeft(ui.toastUntil)) return;
   const p = here().find((q) => discoverable(q) && canPlay(q) && !playground.busy(q.uid) && !(expr.of(pk(q), now) && now - ui.lastTouch < 3000));
-  if (p) { ui.found = { uid: p.uid, t0: now }; closeCare(); sfx('medal'); }
+  if (p) { ui.found = { uid: p.uid, t0: now }; closeCare(); sfx('medal'); return; }
+  const two = watching('pasture') && palNews(game.pals, here().filter((q) => canPlay(q)).map((q) => q.uid));  // two have become best friends
+  if (two) { ui.found = { uid: two[0], mate: two[1], t0: now }; closeCare(); sfx('medal'); }
 }
 const FOUND = { x: 73, y: 74, w: 320, h: 318 }, FOUND_OK = { x: CX - 70, y: 336, w: 140, h: 42 };
+// a framed portrait, d wide (2 px for each of its own)
+function bigFace(p, kind, x, y) {
+  fillRound(x, y, 92, 92, 16, '#fff'); strokeRound(x, y, 92, 92, 16, UI.UI_INK, 2);
+  const face = lookOf(p.speciesId, p.shiny, kind, !!getFace(p.speciesId, p.shiny)).face;
+  if (!face || !drawFace(p.speciesId, p.shiny, face, x + 6, y + 6, 2)) { const th = thumbs.get(p.speciesId); if (th) drawThumb(th, x + 6, y + 6, 2, false, 80); }
+}
+const PAL_COL = '#e0527e';
+function drawBestFriends(f, now) {
+  const p = petByUid(f.uid), q = petByUid(f.mate); if (!p || !q) return;
+  const t = now - f.t0, B = FOUND, near = 1 - Math.min(1, t / 500);  // they come together, then the heart
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.5)');
+  fillRound(B.x, B.y, B.w, B.h, 24, '#fffdf4'); strokeRound(B.x, B.y, B.w, B.h, 24, PAL_COL, 5);
+  bigFace(p, 'bestie', Math.round(CX - 108 - near * 24), 98); bigFace(q, 'bestie', Math.round(CX + 16 + near * 24), 98);
+  if (t > 400) heartPic(CX, 146, 44 * Math.min(1, (t - 400) / 200) + 3 * Math.sin(now / 220));
+  const name = `${petName(p)} and ${petName(q)}`; ctext(name, 214, Math.min(1.8, (1.8 * 280) / textW(name, 1.8)), UI.UI_INK);
+  ctext('BEST FRIENDS!', 246, 2.9, PAL_COL); ctext('They like to be together.', 292, 1.5, GREY);
+  yesButton(FOUND_OK, 'OK');
+}
 function drawDiscovery(now) {
+  if (ui.found && ui.found.mate) { drawBestFriends(ui.found, now); return; }
   const f = ui.found, p = f && petByUid(f.uid), n = p && natureOf(p); if (!n) return;
   const t = now - f.t0, B = FOUND, pop = Math.min(1, t / 260), k = 1 + 0.12 * Math.sin(pop * Math.PI);
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.5)');
   fillRound(B.x, B.y, B.w, B.h, 24, '#fffdf4'); strokeRound(B.x, B.y, B.w, B.h, 24, n.col, 5);
-  const face = lookOf(p.speciesId, p.shiny, n.mind, !!getFace(p.speciesId, p.shiny)).face;
-  fillRound(CX - 46, 92, 92, 92, 16, '#fff'); strokeRound(CX - 46, 92, 92, 92, 16, UI.UI_INK, 2);
-  if (!face || !drawFace(p.speciesId, p.shiny, face, CX - 40, 98, 2)) { const th = thumbs.get(p.speciesId); if (th) drawThumb(th, CX - 40, 98, 2, false, 80); }
+  bigFace(p, n.mind, CX - 46, 92);
   natureSign(p.nature, CX + 50, 176, 27 * pop * k);
   const name = `${petName(p)} is`; ctext(name, 212, Math.min(1.9, (1.9 * 270) / textW(name, 1.9)), UI.UI_INK);
   ctext(`${n.word}!`, 240, 3.6, n.col); ctext(n.line, 292, 1.5, GREY);
@@ -3688,7 +3720,7 @@ function onTap(x, y) {
   }
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
-  if (ui.found) { if (millis() - ui.found.t0 > 900) { const p = petByUid(ui.found.uid); if (p) { p.natKnown = true; p.save(); } ui.found = null; sfx('tap'); } return; }
+  if (ui.found) { if (millis() - ui.found.t0 > 900) { const p = petByUid(ui.found.uid); if (ui.found.mate) { told(game.pals, ui.found.uid, ui.found.mate); game.save(); } else if (p) { p.natKnown = true; p.save(); } ui.found = null; sfx('tap'); } return; }
   if (game.world.report && ui.screen === ui.home) {
     const j = ui.join && ui.join.kind === 'guest' ? ui.join : null;
     if (j && j.phase === 'arrive') { j.scene.skip(millis(), 'ask'); return; }  // a tap: the card at once
@@ -3886,7 +3918,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

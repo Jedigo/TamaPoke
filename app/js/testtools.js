@@ -1,5 +1,6 @@
 // What the buttons of the test version do (test.html, testlab.js): changes to the Game's state,
 // no page. Never used by the real game.
+import { befriend, newPals } from './friends.js';
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
 import { newCafe, arrivals, RECIPE_IDS } from './cafe.js';
@@ -82,6 +83,15 @@ export function discover(game, p) {
   return 'Look at it in the habitat or the pasture';
 }
 export function setBond(game, p, v) { const e = only(p); if (e) return e; p.bond = v; game.flush(); return `${nameOf(p)}: bond ${v}${p.nature !== 'shy' || !p.natKnown ? '' : v < RULES.nature.warmBond ? ', still wary of you' : ', it trusts you'}`; }
+// the chosen one and another, both in the pasture (the companion isn't there)
+export function makeBuddies(game, p) {
+  const here = game.pasture.filter((q) => !q.isEgg()), a = here.includes(p) ? p : here[0], b = here.find((q) => q !== a);
+  if (!b) return 'Two Pokemon have to be in the pasture';
+  befriend(game.pals, a.uid, b.uid); for (const q of [a, b]) Object.assign(q, { sleeping: false, energy: Math.max(q.energy, 60) });
+  game.flush();
+  return `${nameOf(a)} and ${nameOf(b)}: look in the pasture`;
+}
+export function noBuddies(game) { game.pals = newPals(); game.flush(); return 'Nobody is best friends any more (test only)'; }
 const NEEDS = {
   good: { fullness: 100, joy: 100, energy: 100, hygiene: 100, poops: 0, weight: 0, sleeping: false },
   low: { fullness: 15, joy: 15, energy: 20, hygiene: 15, sleeping: false },

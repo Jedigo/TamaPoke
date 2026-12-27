@@ -971,7 +971,7 @@ nothing on. Running it again changes nothing.
 3. Automatic battles: ✅ first version
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
-   Personalities: ✅ **built 2026-12-26 (§14), in playtesting**. Next, after playtesting: best friends
+   Personalities: ✅ **built 2026-12-26 (§14), in playtesting**. Best friends: ✅ **built 2026-12-26 (§15), in playtesting**
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
 7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). **The cafe: V1 built 2026-12-26** (§12). Later: fishing, biomes, treasure, upgrades
@@ -1071,4 +1071,19 @@ Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.
   before, a card says it once. From then on its picture stands by its name and on the stat card.
 - Saved per Pokemon: `nature`, `natCare`, `natAt`, `natKnown`. The save version stays 7.
 - Test page: "Its personality" sets it, discovers it, and sets the bond.
-- Later (step two, not built): best friends in the pasture. Nobody ever dislikes anybody.
+- Step two: best friends, §15.
+
+## 15. Best friends (APPROVED 2026-12-26, implemented; numbers are first playtest values, `RULES.friends`)
+Code: `js/friends.js` (rules and what they do together); card and stat page in `js/main.js`.
+
+- Two that are in the pasture together get closer every minute, app open or closed; playing together counts as
+  45 minutes. At 1440 minutes (about a day) they are best friends. It never goes down; nobody dislikes anybody.
+- One best friend each. Of several pairs that are close enough at once, one is picked at random. When one is
+  released, the other may find a new one.
+- A card tells it once, in the pasture, with both faces and a heart. From then on the friend's face is on the
+  first stat page.
+- Every 30 to 60 s on screen: a walk side by side; a nap side by side; or just being pleased with
+  each other. Needs, play, equipment and the player come first; habits (§14) wait for it.
+- Only for show, as personalities. Kept when one becomes the companion; they meet again in the pasture.
+- Saved with the game as `pals`. The save version stays 7.
+- Test page: "Make two best friends", "Start over".

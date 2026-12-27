@@ -56,6 +56,7 @@ export const EXPR = {
   foodie: { face: 'Happy', sym: 'food', style: S, ms: 2600, rank: 0 },
   cuddle: { face: 'Joyous', sym: 'heart', style: S, ms: 2200, rank: 0 },
   bashful: { face: 'Surprised', sym: 'dots', style: S, ms: 2200, rank: 0 },
+  bestie: { face: 'Joyous', sym: 'heart', style: S, ms: 3400, rank: 2 },       // two best friends, both at once
   peek: { face: 'Happy', sym: 'blush', style: S, ms: 2400, rank: 0 },          // a shy one that trusts the player
   proud: { face: 'Determined', sym: 'star', alone: 'star', style: S, ms: 2400, rank: 0 },
   ack: { face: 'Normal', sym: 'bang', style: S, ms: 900, rank: 0 },          // "going there": always just the symbol
