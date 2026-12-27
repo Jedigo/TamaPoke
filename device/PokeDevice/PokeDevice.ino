@@ -127,10 +127,12 @@ static void prof() {
   if (!pcs) pcs = (uint32_t *)heap_caps_malloc(16000, MALLOC_CAP_INTERNAL); if (!pcs) return; if (!pcTimer) { pcN = 0; pcTimer = timerBegin(1000000); timerAttachInterrupt(pcTimer, onPc); timerAlarm(pcTimer, 1000, true, 0); return; }
   if (pcN < 4000) return; timerEnd(pcTimer); pcTimer = nullptr; for (int i = 0; i < pcN; i++) { Serial.printf(i % 16 ? " %x" : "\nPC %x", pcs[i]); if (i % 64 == 63) delay(4); } Serial.println("\nPROF done"); heap_caps_free(pcs); pcs = nullptr;
 }
-// PUT a.pak <bytes> <crc32>: a new a.pak, 2 KB at a time, each answered with a dot (../send.py). The old one goes only when the new one is whole
+// PUT a.pak <bytes> <crc32>: a new a.pak, 2 KB at a time, each answered with a dot (../send.py). The old one goes when the new one is whole, if there is room for both
 static void putPak(const String &w) {
   uint32_t size = 0, crc = 0; if (sscanf(w.c_str(), "PUT a.pak %u %x", &size, &crc) != 2) { Serial.println("ERR put"); return; }
-  size_t room = LittleFS.totalBytes() - LittleFS.usedBytes(); if (size + 300000 > room) { Serial.printf("ERR put: room for %u\n", room); return; }  // the save needs its own room
+  size_t room = LittleFS.totalBytes() - LittleFS.usedBytes(), old = paks[1].f ? paks[1].f.size() : 0;
+  if (size + 300000 > room && size + 300000 <= room + old) { paks[1].f.close(); paks[1].n = 0; LittleFS.remove("/a.pak"); room += old; }  // no room for both: the old one goes first. If this fails, fights are from the side until it is sent again
+  if (size + 300000 > room) { Serial.printf("ERR put: room for %u\n", room); return; }  // the save needs its own room
   saveWait(); File f = LittleFS.open("/a.new", "w"); uint8_t *b = (uint8_t *)BIG_ALLOC(2048); uint32_t at = 0, sum = 0, t = millis(); bool good = f && b; Serial.println("PUT go");
   while (good && at < size) { size_t want = std::min<uint32_t>(2048, size - at), n = 0; while (n < want && millis() - t < 5000) { int k = Serial.read(b + n, want - n); if (k > 0) { n += k; t = millis(); } else delay(1); } good = n == want && f.write(b, n) == n; sum = mz_crc32(sum, b, n); at += n; Serial.write('.'); }
   if (f) f.close(); if (b) BIG_FREE(b); xSemaphoreGive(saveDone); if (!good || sum != crc) { LittleFS.remove("/a.new"); Serial.println("\nERR put: not whole"); return; }

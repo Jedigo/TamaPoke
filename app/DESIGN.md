@@ -1184,7 +1184,7 @@ personalities 48-53%; best friends +0-3 (more with x1.5 types); moves chosen for
 
 **On the device** (user, 2026-12-27): V2 and fights at an angle are on there; the web game still has V2 off. `device/pack.py` switches
 V2 on in the device's copy. The sprites at an angle are their own file on its flash drive (`device/nativepack.py`, sent by `device/send.py`, the save
-is not touched; without that file fights are from the side). It clears its memory itself when little is left (`shim.js` keepRoom).
+is not touched; without that file fights are from the side); the animations chosen in the studio (`anims.json`, published 2026-12-27) are in it too. It clears its memory itself when little is left (`shim.js` keepRoom).
 
 ### 18a. Later (recorded from the brief, NOT to be built yet)
 - One species-appropriate expedition move or passive effect per Pokemon.
