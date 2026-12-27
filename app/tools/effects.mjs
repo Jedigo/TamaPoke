@@ -114,6 +114,26 @@ const DO = {
     out.sort((x, y) => y.now - x.now); console.log(`strongest: ${out.slice(0, 8).map(show).join('; ')}`); console.log(`weakest: ${out.slice(-5).map(show).join('; ')}`);
     out.sort((x, y) => (y.now - y.base) - (x.now - x.base)); console.log(`won most: ${out.slice(0, 6).map(show).join('; ')}`);
   },
+  plain() {  // everything without styles: only types, effects and the order
+    const P = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], three = () => [any(), any(), any()];
+    for (const [n, o] of [['effects off', OFF], ['effects on', ON]]) {
+      again(); const all = finals.flatMap((d) => SPECIES_TYPES[d].map((type) => [rate(2500, () => one(fighter(d, 50, type), any(), rand, luck, o).winner), `${DEX[d].name} (${type})`])).sort((x, y) => y[0] - x[0]);
+      console.log(`${n}: strongest ${all.slice(0, 5).map((x) => `${x[1]} ${pct(x[0]).trim()}`).join(', ')}; above 80%: ${all.filter((x) => x[0] > 0.8).length}, below 20%: ${all.filter((x) => x[0] < 0.2).length} of ${all.length}`);
+      const K = 1500, R = 24, w = [0, 0];
+      again(3); for (let k = 0; k < K; k++) {
+        const foe = three(), me = three(), best = P.map((p) => { const t = p.map((i) => me[i]), l = rng(k), m = rng(k + 1); let v = 0; for (let q = 0; q < 20; q++) v += teams(t, foe, l, m, o).winner === 0; return [v, t]; }).sort((x, y) => y[0] - x[0])[0][1];
+        [me, best].forEach((t, i) => { w[i] += rate(R, () => teams(t, foe, rand, luck, o).winner); });
+      }
+      console.log(`  teams of three: any order ${pct(w[0] / K).trim()}, the best order against a team one can see ${pct(w[1] / K).trim()}`);
+      // three picked out of six as well
+      again(4); const v = [0, 0]; for (let k = 0; k < K; k++) {
+        const foe = three(), six = [...three(), ...three()], tries = Array.from({ length: 40 }, () => { const b = [...six]; return [0, 1, 2].map(() => b.splice(Math.floor(rand() * b.length), 1)[0]); });
+        const best = tries.map((t) => { const l = rng(k), m = rng(k + 1); let c = 0; for (let q = 0; q < 20; q++) c += teams(t, foe, l, m, o).winner === 0; return [c, t]; }).sort((x, y) => y[0] - x[0])[0][1];
+        [tries[0], best].forEach((t, i) => { v[i] += rate(R, () => teams(t, foe, rand, luck, o).winner); });
+      }
+      console.log(`  choosing three of six and their order: ${pct(v[0] / K).trim()} -> ${pct(v[1] / K).trim()}`);
+    }
+  },
   sweep() {  // how big the bonus should be
     const S = ['attack', 'defend', 'tricky'];
     for (const x of [1, 1.06, 1.12, 1.18, 1.25]) { EDGE.x = x; console.log(`bonus x${x}: ${S.map((a) => { again(); return `${a} beats ${EDGE.beats[a]} ${pct(rate(20000, () => one(any(undefined, a), any(undefined, EDGE.beats[a]), rand, luck, ON).winner)).trim()}`; }).join(', ')}`); }

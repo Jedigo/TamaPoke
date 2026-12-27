@@ -986,6 +986,7 @@ nothing on. Running it again changes nothing.
    - Styles: changing damage and defence alone gave one best style (Defend) and no circle. With +12% for the right one, Attack > Tricky > Defend > Attack each win 54 to 57%. Tricky doubles the chance of effects; those without such an attack get more critical hits.
    - Teams of three, one after the other, effects and HP stay: against a team one can see, the right styles win 57% instead of 49%, with the right order 66%. "A poisoner goes first" makes no difference by itself; the order matters through the matchups.
 10f. Later (the user, 2026-12-26): the project gets a new name; none chosen yet. Best changed together with the web address, once
+   - Without styles (`effects.mjs plain`, 2026-12-27): against a team one can see, the best order wins 58% instead of 50%, choosing three of six and their order 78% (perfect choices). Strongest: Dragonite 89%, Alakazam 88%. Recommended: no styles for now; the user has not decided yet
 10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
