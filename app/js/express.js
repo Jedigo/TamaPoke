@@ -56,11 +56,12 @@ export const EXPR = {
   foodie: { face: 'Happy', sym: 'food', style: S, ms: 2600, rank: 0 },
   cuddle: { face: 'Joyous', sym: 'heart', style: S, ms: 2200, rank: 0 },
   bashful: { face: 'Surprised', sym: 'dots', style: S, ms: 2200, rank: 0 },
+  peek: { face: 'Happy', sym: 'blush', style: S, ms: 2400, rank: 0 },          // a shy one that trusts the player
   proud: { face: 'Determined', sym: 'star', alone: 'star', style: S, ms: 2400, rank: 0 },
   ack: { face: 'Normal', sym: 'bang', style: S, ms: 900, rank: 0 },          // "going there": always just the symbol
   trained: { face: 'Determined', sym: null, alone: 'bang', style: S, ms: 2200, rank: 2 },  // a session on training equipment done
 };
-export const SYMBOLS = ['food', 'bath', 'zz', 'toy', 'heart', 'bang', 'ask', 'warn', 'note', 'dots', 'hurt', 'dizzy', 'star'];
+export const SYMBOLS = ['food', 'bath', 'zz', 'toy', 'heart', 'bang', 'ask', 'warn', 'note', 'dots', 'hurt', 'dizzy', 'star', 'blush'];
 
 // What is drawn for a situation: { face: 'Worried' | null, sym: 'food' | null, style, how }
 // faceOk false = its portraits could not be loaded: the symbol alone.

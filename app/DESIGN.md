@@ -1063,8 +1063,9 @@ Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.
 - It shows in: how it strolls (on top of its species, §9); a habit every 20 to 45 s while on screen (dashes and
   the ball, a nap at the cushion, the feeder, coming close, keeping apart, blows at the bag); what is on its
   mind when content (§8). Any need, friend, equipment session or the player comes first.
-- A touch on the ground: a cuddly one comes to the finger; a shy one steps back until the bond is 25, then it
-  comes too. Petting a cuddly one: hearts all around. A brave one is proud after a ladder fight, won or lost.
+- A touch on the ground: a cuddly one comes to the finger; a shy one steps back. From bond 25 it
+  trusts the player: it waits, tiptoes closer and stops about 80 px away, blushing. It never acts like a cuddly one
+  (it did at first, and the user took a shy one for cuddly). Petting a cuddly one: hearts all around. A brave one is proud after a ladder fight, won or lost.
 - Found out: not told at first ("?" on the stat card). After 8 cares, each at least 15 minutes after the one
   before, a card says it once. From then on its picture stands by its name and on the stat card.
 - Saved per Pokemon: `nature`, `natCare`, `natAt`, `natKnown`. The save version stays 7.

@@ -43,7 +43,7 @@ test('found out by caring, at most one step every so often', () => {
 });
 test('a shy one warms up', () => {
   const p = pet('shy'); assert.ok(!warm(p)); assert.equal(mindOf(p), 'bashful');
-  p.bond = RULES.nature.warmBond; assert.ok(warm(p)); assert.equal(mindOf(p), 'cuddle');
+  p.bond = RULES.nature.warmBond; assert.ok(warm(p)); assert.equal(mindOf(p), 'peek', 'still shy, never like a cuddly one');
 });
 test('it changes the stroll, not the species', () => {
   const G = profileOf(25), was = JSON.stringify(G), m = movesLike(G, pet('sleepy'));
@@ -80,8 +80,8 @@ test('a piece somebody uses, a need, sleep or anything else going on comes first
   H.start(p, a, f, [], here); p.sleeping = true; H.update([p], new Map([[1, a]]), f, here, 1000, 40, () => true); assert.ok(!H.busy(1));
   assert.equal(live(pet('brave', { fullness: 10 }), here, 120000).n, 0, 'hungry: it has no time for that');
 });
-test('a touch on the ground: cuddly comes, shy steps back until it is warm, the others do not mind', () => {
+test('a touch on the ground: cuddly comes, shy steps back and later only comes closer, the others do not mind', () => {
   const go = (p, x = 200) => { const H = new Habits(seq()), a = { x: 233, y: 280 }; const did = H.touched(p, a, x, 300, world(seq(5)), []), t = H.tasks.get(1); return did ? Math.hypot(t.path[0].x - x, t.path[0].y - 300) : -1; };
-  assert.ok(go(pet('cuddly')) < 40); assert.ok(go(pet('shy')) > 90); assert.ok(go(pet('shy', { bond: 60 })) < 40);
+  assert.ok(go(pet('cuddly')) < 40); assert.ok(go(pet('shy')) > 90); for (const x of [130, 200, 330]) { const d = go(pet('shy', { bond: 60 }), x); assert.ok(d > 50 && d < 120, `it stops at a distance: ${d}`); }
   for (const id of ['playful', 'sleepy', 'hungry', 'brave']) assert.equal(go(pet(id)), -1);
 });

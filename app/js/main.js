@@ -14,7 +14,7 @@ import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { art } from './icons.js';
 import { itemIcon } from './itemicon.js';
-import { NATURES, natureOf, knownNature, movesLike, mindOf, warm, discoverable, Habits } from './nature.js';
+import { NATURES, natureOf, knownNature, movesLike, mindOf, discoverable, Habits } from './nature.js';
 import { natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
@@ -204,6 +204,7 @@ function drawSymbol(name, cx, cy, disc = true) {
     case 'zz': plate(); ctext('Zz', cy - 6, 1.25, '#4a5fb0', cx); break;
     case 'note': plate(); ctext('\u266a', cy - 8, 1.7, '#2f9a8a', cx); break;
     case 'dots': plate(); for (const d of [-5, 0, 5]) fillCircle(cx + d, cy + 1, 1.8, '#6c6a72'); break;
+    case 'blush': plate(); for (const d of [-1, 1]) { fillEllipse(cx + d * 4.8, cy + 2, 3.1, 2.2, '#f29bb4'); fillCircle(cx + d * 3, cy - 3, 1.3, '#4a4652'); } break;
     case 'star': plate(); sign('star', cx, cy, 7); break;
     case 'hurt': plate(); for (let i = 0; i < 4; i++) { const an = Math.PI / 4 + (i * Math.PI) / 2; line(cx + Math.cos(an) * 2.5, cy + Math.sin(an) * 2.5, cx + Math.cos(an) * 7.5, cy + Math.sin(an) * 7.5, '#d9483b', 2.2); } break;
     case 'dizzy': plate(); g.beginPath(); for (let i = 0; i <= 40; i++) { const an = i * 0.42, r = 0.9 + i * 0.16; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(an) * r, cy + Math.sin(an) * r); } g.strokeStyle = '#7a5fb0'; g.lineWidth = 1.6; g.stroke(); break;
@@ -406,12 +407,12 @@ function drawToy(x, y, r, roll = 0) {
   strokeCircle(x, y, r, UI.UI_INK, 1.8);
 }
 // its bubble already answers a stroke: more strokes don't start it again (anything else it showed gives way)
-const beingPetted = (p, now) => { const e = expr.of(pk(p), now); return !!e && (e.kind === 'petted' || e.kind === 'liked'); };
+const beingPetted = (p, now) => { const e = expr.of(pk(p), now); return !!e && ['petted', 'liked', 'bashful', 'peek'].includes(e.kind); };
 function petPet(p) {  // stroke or tap
   if (p.sleeping) return;
   const joy = p.caress(), now = millis();
   const a = actorOf(p);
-  if (!beingPetted(p, now)) expr.show(pk(p), warm(p) ? (joy ? 'petted' : 'liked') : 'bashful', now);
+  if (!beingPetted(p, now)) expr.show(pk(p), p.nature === 'shy' ? mindOf(p) : joy ? 'petted' : 'liked', now);
   if (p.nature === 'cuddly') a.love = now;  // it can't get enough: more hearts
   // pleased: what that looks like depends on the species (motion.js); most just stand and show it in their face
   if (!a.pose && !(a.react && now < a.react.until)) a.react = { kind: 'happy', t0: now, until: now + 1100, n: (a.pets = (a.pets || 0) + 1) };

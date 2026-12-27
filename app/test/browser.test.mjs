@@ -861,6 +861,9 @@ test('personality: habits on screen, the discovery card once, its picture by the
   await tap(...await it()); await until('__tp.ui.sel===__tp.game.companionUid'); await sleep(400); await shot('tag');
   await tap(...await it()); await until('__tp.actors.get(__tp.game.companionUid).love>0', 3000); await sleep(500); await shot('love');
   await ev(`__tp.ui.cardUid=__tp.game.companionUid;__tp.ui.cardPage=0;__tp.ui.screen='card'`); await sleep(300); await shot('card'); await tap(364, 150); assert.match(await ev('__tp.ui.toast'), /petted/); await shot('card2');
+  // a shy one that trusts the player: a little closer, never up to the finger, and no hearts
+  await ev(`(()=>{const p=__tp.game.companion,a=__tp.actors.get(p.uid);__tp.goTo('world');Object.assign(p,{nature:'shy',bond:100});a.x=130;a.y=330;a.tx=130;a.ty=330;a.mode=0;a.until=1e12;a.react=null})()`);
+  await sleep(2500); await tap(300, 335); await until(`__tp.expr.active(performance.now()).some((e)=>e.kind==='peek')`, 15000); const far = await ev(`(()=>{const a=__tp.actors.get(__tp.game.companionUid);return Math.hypot(a.x-300,a.y-335)})()`); assert.ok(far > 45, `${far}`); await sleep(300); await shot('shy');
   // the pasture: one habit after the other, and nothing given for it
   await ev(`(()=>{const G=__tp.game;__tp.goTo('pasture');__tp.RULES.nature.everySec=[1,2];__tp.yardHabits.next.clear();window.was=G.pets.map((p)=>[p.xp,JSON.stringify(p.train),p.bond])})()`);
   await until('__tp.yardHabits.tasks.size>0', 15000); await until(`[...__tp.yardHabits.tasks.values()].some((t)=>t.t>300)`, 20000); await shot('yard'); await sleep(2500); await shot('yard2');

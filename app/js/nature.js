@@ -21,10 +21,11 @@ export const NATURE_IDS = Object.keys(NATURES);
 export const randomNature = (rand = Math.random) => NATURE_IDS[Math.floor(rand() * NATURE_IDS.length)];
 export const natureOf = (p) => (p.isEgg() ? null : NATURES[p.nature] || null);
 export const knownNature = (p) => (p.natKnown ? natureOf(p) : null);
-// a shy one keeps its distance until the bond is strong enough
+// a shy one keeps its distance until the bond is strong enough. Then it dares to come a little closer,
+// slowly and never all the way: it stays shy, and is never like a cuddly one
 export const warm = (p) => p.nature !== 'shy' || p.bond >= RULES.nature.warmBond;
 // what is on its mind when it is content
-export const mindOf = (p) => (natureOf(p) ? (p.nature === 'shy' && warm(p) ? 'cuddle' : NATURES[p.nature].mind) : null);
+export const mindOf = (p) => (natureOf(p) ? (p.nature === 'shy' && warm(p) ? 'peek' : NATURES[p.nature].mind) : null);
 // how its species moves, its own way
 const mixed = new Map();
 export function movesLike(G, p) {
@@ -44,7 +45,7 @@ export const discoverable = (p) => !p.isEgg() && !p.natKnown && p.natCare >= RUL
 
 // ---- habits: what it does by itself on screen now and then. The lowest of all: anything else
 // (a need, a friend, equipment, the player) ends it, and nothing is ever given for it.
-const RUN = 78, SLOW = 24, STRIKE = 1600;
+const RUN = 78, SLOW = 24, STRIKE = 1600, PEEK = 80;  // px/s, ms, and how near a shy one comes
 export class Habits {
   constructor(rand = Math.random) { this.rand = rand; this.tasks = new Map(); this.next = new Map(); }
   busy(uid) { return this.tasks.has(uid); }
@@ -78,7 +79,7 @@ export class Habits {
   start(p, a, field, others, here) {
     const front = () => { const path = this.front(a, field, others); return path && { path }; };
     let t = null;
-    switch (warm(p) ? (p.nature === 'shy' ? 'cuddly' : p.nature) : 'shy') {
+    switch (p.nature) {
       case 'playful': {
         const legs = []; let at = a;  // a dash here and there, then to the ball if there is one
         for (let i = 0; i < 2; i++) { const path = this.spot(at, field, others, () => this.rand()); if (path) { legs.push(...path); at = path[path.length - 1]; } }
@@ -106,14 +107,15 @@ export class Habits {
     return true;
   }
 
-  // The player touched the ground at (x, y). A cuddly one comes to the finger, a shy one that
-  // doesn't know the player well yet moves away from it. True if it does something.
+  // The player touched the ground at (x, y). A cuddly one runs to the finger. A shy one moves
+  // away from it; once it trusts the player it waits, tiptoes closer and stops at a distance. True if it does something.
   touched(p, a, x, y, field, others) {
     if (!canPlay(p)) return false;
-    const comes = p.nature === 'cuddly' || (p.nature === 'shy' && warm(p));
-    if (!comes && !(p.nature === 'shy' && Math.hypot(a.x - x, a.y - y) < 120)) return false;
-    const path = this.spot(a, field, others, (u, v) => { const d = Math.hypot(u - x, v - y); return comes ? -d : d; });
+    const comes = p.nature === 'cuddly', peeks = p.nature === 'shy' && warm(p);
+    if (!comes && !peeks && !(p.nature === 'shy' && Math.hypot(a.x - x, a.y - y) < 120)) return false;
+    const path = this.spot(a, field, others, (u, v) => { const d = Math.hypot(u - x, v - y); return comes ? -d : peeks ? -Math.abs(d - PEEK) : d; });
     if (!path) return false;
+    if (peeks) { this.tasks.set(p.uid, { path, act: 'stand', ms: 2600, speed: SLOW, wait: 1000, face: x < path[0].x ? 'left' : 'right', mind: 'peek', t: 0, said: false }); return true; }
     this.tasks.set(p.uid, { path, act: comes ? 'happy' : 'stand', ms: comes ? 1700 : 1500, speed: RULES.pasture.walkSpeed * 1.3, mind: comes ? 'cuddle' : 'bashful', t: 0, said: false });
     return true;
   }
@@ -139,6 +141,7 @@ export class Habits {
     return out;
   }
   step(p, a, t, now, dt, out) {
+    if (t.wait > 0) { t.wait -= dt; a.pose = { act: 'stand', t: 0, way: a.way || 'down' }; return; }  // does it dare?
     if (t.path.length) { if (walk(a, t.path[0], t.speed, dt)) t.path.shift(); return; }
     if (!t.said) { t.said = true; out.push({ p, mind: t.mind }); }
     t.t += dt;
