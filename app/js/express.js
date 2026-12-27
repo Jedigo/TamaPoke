@@ -50,10 +50,17 @@ export const EXPR = {
   hurt: { face: 'Pain', sym: null, alone: 'hurt', style: S, ms: 2000, rank: 3 },
   fainted: { face: 'Dizzy', sym: null, alone: 'dizzy', style: S, ms: 2400, rank: 3 },
   content: { face: 'Happy', sym: null, alone: 'note', style: S, ms: 2200, rank: 0 },
+  // what is on its mind, by its personality (nature.js): never a need, always a pleased or shy face
+  wantsPlay: { face: 'Joyous', sym: 'toy', style: S, ms: 2400, rank: 0 },
+  dreamy: { face: 'Happy', sym: 'zz', style: S, ms: 2600, rank: 0 },
+  foodie: { face: 'Happy', sym: 'food', style: S, ms: 2600, rank: 0 },
+  cuddle: { face: 'Joyous', sym: 'heart', style: S, ms: 2200, rank: 0 },
+  bashful: { face: 'Surprised', sym: 'dots', style: S, ms: 2200, rank: 0 },
+  proud: { face: 'Determined', sym: 'star', alone: 'star', style: S, ms: 2400, rank: 0 },
   ack: { face: 'Normal', sym: 'bang', style: S, ms: 900, rank: 0 },          // "going there": always just the symbol
   trained: { face: 'Determined', sym: null, alone: 'bang', style: S, ms: 2200, rank: 2 },  // a session on training equipment done
 };
-export const SYMBOLS = ['food', 'bath', 'zz', 'toy', 'heart', 'bang', 'ask', 'warn', 'note', 'dots', 'hurt', 'dizzy'];
+export const SYMBOLS = ['food', 'bath', 'zz', 'toy', 'heart', 'bang', 'ask', 'warn', 'note', 'dots', 'hurt', 'dizzy', 'star'];
 
 // What is drawn for a situation: { face: 'Worried' | null, sym: 'food' | null, style, how }
 // faceOk false = its portraits could not be loaded: the symbol alone.
@@ -123,7 +130,7 @@ export class Expressions {
     const needs = needsOf(p, o.dirtyAt);
     let kind = needs.find((k) => this.ready(who, k, now));
     if (!kind && !needs.length && Math.min(p.fullness, p.hygiene, p.energy, p.joy) >= FEEL.contentAbove && now >= f.happy) {
-      kind = this.rand() < 0.7 ? 'content' : 'investigate';
+      kind = this.rand() < 0.7 ? (o.mind && this.rand() < 0.6 ? o.mind : 'content') : 'investigate';
     }
     if (!kind) return null;
     const entry = this.show(who, kind, now, o);

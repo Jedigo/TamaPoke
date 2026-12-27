@@ -14,7 +14,8 @@ import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { art } from './icons.js';
 import { itemIcon } from './itemicon.js';
-import { sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
+import { NATURES, natureOf, knownNature, movesLike, mindOf, warm, discoverable, Habits } from './nature.js';
+import { natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
@@ -44,7 +45,7 @@ import {
   gearSlots, setSolids,
 } from './scenes.js';
 import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
-import { GearLife } from './gearlife.js';
+import { GearLife, tiltOf, BLOWS } from './gearlife.js';
 import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './gearart.js';
 import { price, sellPrice, canSell } from './economy.js';
 import {
@@ -203,6 +204,7 @@ function drawSymbol(name, cx, cy, disc = true) {
     case 'zz': plate(); ctext('Zz', cy - 6, 1.25, '#4a5fb0', cx); break;
     case 'note': plate(); ctext('\u266a', cy - 8, 1.7, '#2f9a8a', cx); break;
     case 'dots': plate(); for (const d of [-5, 0, 5]) fillCircle(cx + d, cy + 1, 1.8, '#6c6a72'); break;
+    case 'star': plate(); sign('star', cx, cy, 7); break;
     case 'hurt': plate(); for (let i = 0; i < 4; i++) { const an = Math.PI / 4 + (i * Math.PI) / 2; line(cx + Math.cos(an) * 2.5, cy + Math.sin(an) * 2.5, cx + Math.cos(an) * 7.5, cy + Math.sin(an) * 7.5, '#d9483b', 2.2); } break;
     case 'dizzy': plate(); g.beginPath(); for (let i = 0; i <= 40; i++) { const an = i * 0.42, r = 0.9 + i * 0.16; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(an) * r, cy + Math.sin(an) * r); } g.strokeStyle = '#7a5fb0'; g.lineWidth = 1.6; g.stroke(); break;
     default: break;
@@ -286,6 +288,7 @@ const playground = new Playground();  // the habitat: toys
 // equipment used in front of the player (gearlife.js); one decision a game minute, like the minute rule
 const homeGear = new GearLife('home', Math.random, PET_TICK_MS), yardGear = new GearLife('yard', Math.random, PET_TICK_MS);
 const meadow = new Playground(), yardLife = new YardLife();  // the pasture: friends, feeder, pond
+const homeHabits = new Habits(), yardHabits = new Habits();  // what each does by itself, by its personality
 meadow.isFree = (uid) => !yardLife.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid;
 const PASTURE_FIELD = {
   walkable: (x, y) => walkable(PASTURE, x, y), clearPath: (...q) => clearPath(PASTURE, ...q), randomSpot: () => randomSpot(PASTURE), ...PASTURE_SPOTS,
@@ -336,10 +339,12 @@ function updatePlay(now) {
   playLast = now;
   if (sc !== playScene) { playground.clear(); stopGear(homeGear); playScene = sc; }
   const settle = (p) => { const a = p && actors.get(p.uid); if (a) a.until = 0; };
+  if (sc !== habitScene) { stopGear(homeHabits); habitScene = sc; }
+  if (ui.sel) for (const h of [homeHabits, yardHabits]) h.drop(ui.sel, actors.get(ui.sel), now);  // the player looks at it
   gearItems('home'); gearItems('yard');
   const homeOn = watching('world') && game.companion && !game.companion.away && !joining();
-  if (!homeOn) stopGear(homeGear);
-  if (!watching('pasture')) stopGear(yardGear);
+  if (!homeOn) { stopGear(homeGear); stopGear(homeHabits); }
+  if (!watching('pasture')) { stopGear(yardGear); stopGear(yardHabits); }
   // places that aren't on screen are paused
   if (homeOn) {
     const p = game.companion, a = actorOf(p);
@@ -347,11 +352,13 @@ function updatePlay(now) {
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
     for (const e of playground.update([p], new Map([[p.uid, a]]), field, now, dt)) { if (e.kind === 'toyDone' && expr.show(pk(e.a), 'played', now)) sfx('ex_pos'); settle(e.a); }
     if (!p.isEgg()) gearEvents(homeGear.update([p], new Map([[p.uid, a]]), gearNow.home, field, now, dt, epochNow(), (uid) => !playground.busy(uid) && !held(p)), now);
+    habitEvents(homeHabits.update([p], new Map([[p.uid, a]]), field, habitPlace('home'), now, dt, (uid) => !playground.busy(uid) && !homeGear.busy(uid) && !held(p) && !ui.arrange && !(a.react && now < a.react.until)), now);
+    if (ui.cheer === p.uid) { ui.cheer = 0; if (p.nature === 'brave' && canPlay(p)) { a.react = { kind: 'celebrate', t0: now, until: now + 1600 }; expr.show(pk(p), 'proud', now); } }  // back from a fight
   } else if (watching('pasture')) {
     const pets = game.pasture, yard = new Map(pets.map((p) => [p.uid, actorOf(p)]));
     const busy = (uid) => meadow.busy(uid) || yardLife.busy(uid) || yardGear.busy(uid);
     if (ui.sel && busy(ui.sel)) {  // what it was doing waits while the player looks at it
-      for (const p of pets) if (busy(p.uid)) yard.get(p.uid).pose = { act: 'idle' };
+      for (const p of pets) if (busy(p.uid) || yardHabits.busy(p.uid)) yard.get(p.uid).pose = { act: 'idle' };
       return;
     }
     for (const e of meadow.update(pets, yard, PASTURE_FIELD, now, dt)) {
@@ -361,6 +368,22 @@ function updatePlay(now) {
     }
     yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid);
     gearEvents(yardGear.update(pets, yard, gearNow.yard, PASTURE_FIELD, now, dt, epochNow(), (uid) => !meadow.busy(uid) && !yardLife.busy(uid) && ui.sel !== uid), now);
+    habitEvents(yardHabits.update(pets, yard, PASTURE_FIELD, habitPlace('yard'), now, dt, (uid) => !busy(uid) && ui.sel !== uid && !ui.arrange && !(yard.get(uid).react && now < yard.get(uid).react.until)), now);
+  }
+}
+let habitScene = -1;
+// what is around for the habits: pieces nobody uses, a free place at the feeder
+function habitPlace(where) {
+  const far = where === 'yard', life = far ? yardGear : homeGear, eating = far ? [...yardLife.tasks.values()].filter((t) => t.kind === 'eat').map((t) => t.slot) : [];
+  return { items: gearNow[where], taken: (it) => life.users(it.slot) > 0, feeder: far ? PASTURE_FIELD.feeder.filter((_, i) => !eating.includes(i)) : [], feederX: FEEDER.x };
+}
+function habitEvents(evs, now) { for (const { p, mind } of evs) if (mind) expr.show(pk(p), mind, now); }
+// a touch on the ground: some come to the finger, some step back
+function touchGround(where, x, y) {
+  const far = where === 'yard', H = far ? yardHabits : homeHabits, field = far ? PASTURE_FIELD : homeField();
+  for (const p of here()) {
+    if (p.isEgg() || meadow.busy(p.uid) || yardLife.busy(p.uid) || yardGear.busy(p.uid) || homeGear.busy(p.uid) || playground.busy(p.uid)) continue;
+    H.touched(p, actorOf(p), x, y, field, here().filter((q) => q !== p).map((q) => actorOf(q)));
   }
 }
 function giveToy(p) {
@@ -387,8 +410,9 @@ const beingPetted = (p, now) => { const e = expr.of(pk(p), now); return !!e && (
 function petPet(p) {  // stroke or tap
   if (p.sleeping) return;
   const joy = p.caress(), now = millis();
-  if (!beingPetted(p, now)) expr.show(pk(p), joy ? 'petted' : 'liked', now);
   const a = actorOf(p);
+  if (!beingPetted(p, now)) expr.show(pk(p), warm(p) ? (joy ? 'petted' : 'liked') : 'bashful', now);
+  if (p.nature === 'cuddly') a.love = now;  // it can't get enough: more hearts
   // pleased: what that looks like depends on the species (motion.js); most just stand and show it in their face
   if (!a.pose && !(a.react && now < a.react.until)) a.react = { kind: 'happy', t0: now, until: now + 1100, n: (a.pets = (a.pets || 0) + 1) };
   sfx('heart');
@@ -446,7 +470,7 @@ function restOf(dex, m, a, now) {
 
 function behNext(p, a, m, now) {
   a.t0 = now;
-  const G = profileOf(p.speciesId), low = p.mood() === MOOD_SAD;  // a need unmet: it moves about less
+  const G = movesLike(profileOf(p.speciesId), p), low = p.mood() === MOOD_SAD;  // a need unmet: it moves about less
   const r = rand(100);
   if (r < (a.scene === PASTURE ? 30 : 45) * G.roam * (low ? 0.5 : 1) && m && (m.has(PMD_WALKL) || m.has(PMD_WALKR))) {
     const sc = a.scene, others = neighbors(p, sc);
@@ -462,7 +486,7 @@ function behNext(p, a, m, now) {
 }
 
 function stepActor(p, a, m, now) {
-  if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now, inPasture(p) ? {} : { dirtyAt: RULES.dirt.shows });  // what it feels, now and then (the habitat and the pasture alike)
+  if (!held(p) && !a.pose && !p.eating()) expr.feel(pk(p), p, now, { mind: mindOf(p), ...(inPasture(p) ? {} : { dirtyAt: RULES.dirt.shows }) });  // what it feels, now and then (the habitat and the pasture alike)
   if (p.isEgg() || !m) return PMD_IDLE;
   if (a.slept && !p.sleeping) a.react = { kind: 'wake', t0: now, until: now + 1400 };  // it gets up (its own Wake, if it has one)
   a.slept = p.sleeping;
@@ -485,7 +509,7 @@ function stepActor(p, a, m, now) {
     if (d < 3) { a.faceUntil = now + 1800 + rand(1500); behNext(p, a, m, now); return PMD_IDLE; }  // it keeps looking the way it went
     const dt = Math.min(a.walkLast ? now - a.walkLast : 16, 100);
     a.walkLast = now;
-    const step = Math.min((32 * profileOf(p.speciesId).speed * dt) / 1000, d);  // strolling is only for show: each species at its own pace
+    const step = Math.min((32 * movesLike(profileOf(p.speciesId), p).speed * dt) / 1000, d);  // strolling is only for show: each species at its own pace
     a.x += (dx / d) * step; a.y += (dy / d) * step;
     a.way = heading(dx, dy, a.way);
     a.way8 = heading8(dx, dy, a.way8);
@@ -533,6 +557,14 @@ function drawHearts(p, a, now) {  // three hearts floating up
   for (let i = 0; i < 3; i++) {
     const t = k * 1.4 - i * 0.2;
     if (t > 0 && t < 1) heartPic(a.x - 8 + i * 18 + 4 * Math.sin(now / 160 + i), a.y - 48 - t * 44, 17);
+  }
+}
+
+function drawLove(a, now) {  // a cuddly one, petted: hearts all around it
+  const k = (now - a.love) / 1800;
+  for (let i = 0; i < 7; i++) {
+    const t = k * 1.5 - (i % 4) * 0.12, side = (i - 3) * 15; if (t <= 0 || t >= 1) continue;
+    g.globalAlpha = 1 - t * t; heartPic(a.x + side + 5 * Math.sin(now / 170 + i * 2), a.y - 14 - (i % 3) * 14 - t * 52, 12 + (i % 3) * 3); g.globalAlpha = 1;
   }
 }
 
@@ -634,6 +666,7 @@ function renderPlace(now) {  // the habitat or the pasture
     if (!far && p.hygiene < RULES.dirt.shows && !p.sleeping) drawFlies(x, y, (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far), now);
     if (a.pose?.what === 'gear.basin') drawSplash({ x, y }, { kind: 'wash' }, now + 450);  // it gets the bubbles too
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
+    if (now - (a.love || -9999) < 1800) drawLove(a, now);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
   }
   while (gi < items.length) drawGearItem(items[gi++], now, far);
@@ -687,7 +720,8 @@ function drawGearItem(it, now, far) {
   const life = far ? yardGear : homeGear, user = hands.any && [...life.tasks].find(([, t]) => t.slot === it.slot && t.phase === 'do');
   const pl = user && hands.place(petByUid(user[0])?.speciesId, `gear.${it.id}`), look = life.look(it, now, pl ? pl.hit : -1), s = it.s;
   if (it.id === 'ball' && look.ball) { drawArt(g, 'ball', look.ball.x, look.ball.y, s, { roll: look.ball.roll }); return; }
-  drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || 0, flip: it.flip });
+  const blow = BLOWS[it.id] ? (far ? yardHabits : homeHabits).blowAt(it.slot) : -1;
+  drawArt(g, it.id, it.x, it.y, s, { tilt: look.tilt || (blow >= 0 ? tiltOf(it.id, blow) : 0), flip: it.flip });
   const [, h] = artSize(it.id);
   if (look.notes) for (let i = 0; i < 3; i++) {  // a little tune: notes drift up
     const k = (now / 1600 + i / 3) % 1, x = it.x + Math.sin(now / 500 + i * 2) * 10 + (i - 1) * 8, y = it.y - h * s - 4 - k * 40;
@@ -923,12 +957,12 @@ function tripNote(t) {
 // a pasture pet was tapped: its name, and what can be done
 const VISIT = { stats: { x: CX - 138, y: 374, w: 92, h: 44 }, choose: { x: CX - 38, y: 374, w: 176, h: 44 } };
 function drawVisit(p) {
-  const name = careTag(p), tw = textW(name, 1.7) + 20, a = actorOf(p), m = monOf(p);
+  const name = careTag(p), kn = knownNature(p), tw = textW(name, 1.7) + 20 + (kn ? TAG_SIGN : 0), a = actorOf(p), m = monOf(p);
   const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, true) : 48), half = tw / 2;
   const ty = Math.max(74, top - TAG_H - 6), room = Math.sqrt(Math.max(0, 226 ** 2 - (ty - CY) ** 2)) - half;
   const tx = Math.max(CX - room, Math.min(CX + room, a.x));
   fillRound(tx - half, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
-  ctext(name, ty + 5, 1.7, '#fff', tx);
+  ctext(name, ty + 5, 1.7, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - half + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
   for (const [k, label, col] of [['stats', 'STATS', '#6f7cb8'], ['choose', 'MAKE COMPANION', UI.UI_BAR_OK]]) {
     const b = VISIT[k];
@@ -974,6 +1008,7 @@ function drawWeight(x, y) {  // a little kettlebell: this pet is overweight
   strokeCircle(x, y - 3, 3.5, UI.UI_BAR_WARN, 2);
   fillCircle(x, y + 2, 5, UI.UI_BAR_WARN);
 }
+const TAG_SIGN = 22;  // room for the picture of its personality, once it is known
 function careTag(p) {
   if (!p.isEgg()) return fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
   const r = p.eggRarity();
@@ -981,7 +1016,7 @@ function careTag(p) {
 }
 function careSpots(p) {
   const a = actorOf(p), m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1;
-  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20, (deciding(p) ? DECIDE.y : TO_PASTURE.y) - 8);
+  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20 + (knownNature(p) ? TAG_SIGN : 0), (deciding(p) ? DECIDE.y : TO_PASTURE.y) - 8);
 }
 function careButtonAt(p, x, y) {  // 0..3, or -1
   if (p.isEgg()) return -1;
@@ -991,9 +1026,9 @@ const inDecide = (p, x, y) => deciding(p) && x >= DECIDE.x && x <= DECIDE.x + DE
 
 function drawCare(p, now) {
   if (ui.choiceKind || ui.confirmUntil) return;  // a question is on top
-  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), tw = textW(name, 1.8) + 20;
+  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), kn = knownNature(p), tw = textW(name, 1.8) + 20 + (kn ? TAG_SIGN : 0);
   fillRound(tx - tw / 2, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
-  ctext(name, ty + 5, 1.8, '#fff', tx);
+  ctext(name, ty + 5, 1.8, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
   if (!deciding(p)) {
     const b = TO_PASTURE;
@@ -2285,7 +2320,7 @@ function battleTap(x, y) {
     return;
   }
   if (bt.phase === 'end' && bt.clock - bt.endAt > OUTRO_MS) {  // result shown: back to the ladder
-    endEffort(petByUid(bt.uid), 'battles');
+    endEffort(petByUid(bt.uid), 'battles'); ui.cheer = bt.uid;
     ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
     return;
   }
@@ -3050,6 +3085,7 @@ function trainingPress(x, y) {
 // Pages: 0 identity, 1 care, 2 combat stats + training, 3 type + attacks, 4 progress, 5 battle record, 6 medals
 // the stat card's pages, in order (swipe between them)
 const PG = { main: 0, care: 1, stats: 2, auto: 3, attacks: 4, progress: 5, battle: 6, medals: 7, about: 8 };
+const NAT = { x: 364, y: 150 };
 const CARD_PAGES = 9, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, RELEASE_BTN = { x: 138, y: 338, w: 190, h: 30 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
@@ -3149,6 +3185,9 @@ function renderCard(now) {
     const name = `${p.shiny ? '*' : ''}${petName(p)}`;
     ctext(name, 34, Math.min(3, (3 * 230) / textW(name, 3)), d.accent); ctext(`Lv ${p.level()}`, 66, 1.8, GREY);
     drawPmd(g, monOf(p), PMD_IDLE, CX, 212, now, true, false, 4);
+    const kn = knownNature(p);  // its personality, or that there is something to find out
+    if (kn) { natureSign(p.nature, NAT.x, NAT.y, 19); ctext(kn.word, NAT.y + 25, 1.25, kn.col, NAT.x); }
+    else { fillCircle(NAT.x, NAT.y, 19, UI.UI_TRACK); ctext('?', NAT.y - 10, 2.2, GREY, NAT.x); }
     [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 130, 240 + i * 34, 196, v, 20));
   } else if (ui.cardPage === PG.about) {
     const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
@@ -3261,6 +3300,7 @@ function cardTap(x, y) {
   if (ui.confirmUntil) { if (confirmTap(p, x, y)) goHome(); return; }
   if (ui.cardPage === PG.about && RULES.allowRelease && onRelease(x, y)) { toast('Keep holding to release'); return; }
   if (ui.cardPage === PG.about && y < 84) { openRename(p); return; }
+  if (ui.cardPage === PG.main && Math.hypot(x - NAT.x, y - NAT.y - 8) < 36) { toast(knownNature(p)?.line || 'Care for it to find out!'); sfx('tap'); return; }
   if (ui.cardPage === PG.attacks && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
   if (ui.cardPage === PG.auto && autoTap(p, x, y)) return;
   goHome();
@@ -3516,12 +3556,36 @@ function render(now) {
   else if (ui.screen === 'cafe') renderCafe(now);
   else renderPlace(now);
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
+  drawDiscovery(now);
   if (timeLeft(ui.toastUntil)) {
     const w = textW(ui.toast, 1.7) + 28;
     fillRound(CX - w / 2, 54, w, 32, 16, 'rgba(42,42,54,0.9)');
     ctext(ui.toast, 62, 1.7, '#fff');
   }
   g.restore();
+}
+
+// ---- the player has got to know one: its personality, once, big and with a picture
+function findOut(now) {
+  const f = ui.found;
+  if (f) { if (ui.screen !== ui.home || !here().some((p) => p.uid === f.uid)) ui.found = null; return; }  // it waits for the next time
+  if (!(watching('world') || watching('pasture')) || ui.sel || ui.arrange || joining() || game.world.report || ui.choiceKind || ui.confirmUntil || touch || timeLeft(ui.toastUntil)) return;
+  const p = here().find((q) => discoverable(q) && canPlay(q) && !playground.busy(q.uid) && !(expr.of(pk(q), now) && now - ui.lastTouch < 3000));
+  if (p) { ui.found = { uid: p.uid, t0: now }; closeCare(); sfx('medal'); }
+}
+const FOUND = { x: 73, y: 74, w: 320, h: 318 }, FOUND_OK = { x: CX - 70, y: 336, w: 140, h: 42 };
+function drawDiscovery(now) {
+  const f = ui.found, p = f && petByUid(f.uid), n = p && natureOf(p); if (!n) return;
+  const t = now - f.t0, B = FOUND, pop = Math.min(1, t / 260), k = 1 + 0.12 * Math.sin(pop * Math.PI);
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.5)');
+  fillRound(B.x, B.y, B.w, B.h, 24, '#fffdf4'); strokeRound(B.x, B.y, B.w, B.h, 24, n.col, 5);
+  const face = lookOf(p.speciesId, p.shiny, n.mind, !!getFace(p.speciesId, p.shiny)).face;
+  fillRound(CX - 46, 92, 92, 92, 16, '#fff'); strokeRound(CX - 46, 92, 92, 92, 16, UI.UI_INK, 2);
+  if (!face || !drawFace(p.speciesId, p.shiny, face, CX - 40, 98, 2)) { const th = thumbs.get(p.speciesId); if (th) drawThumb(th, CX - 40, 98, 2, false, 80); }
+  natureSign(p.nature, CX + 50, 176, 27 * pop * k);
+  const name = `${petName(p)} is`; ctext(name, 212, Math.min(1.9, (1.9 * 270) / textW(name, 1.9)), UI.UI_INK);
+  ctext(`${n.word}!`, 240, 3.6, n.col); ctext(n.line, 292, 1.5, GREY);
+  yesButton(FOUND_OK, 'OK');
 }
 
 // ---------------------------------------------------------------- input
@@ -3556,7 +3620,7 @@ function pastureTap(x, y) {
   }
   const hit = petAt(x, y), item = !hit && gearAt('yard', x, y);
   if (item) { suggestGear('yard', item); return; }  // a piece of equipment: somebody may go and use it
-  if (!hit) { closeCare(); return; }
+  if (!hit) { if (!p) touchGround('yard', x, y); closeCare(); return; }
   if (hit.isEgg()) { hit.eggTap(); sfx('tap'); openCare(hit); } else if (hit.uid === ui.sel) petPet(hit);
   else { openCare(hit); sfx('tap'); }
 }
@@ -3609,6 +3673,7 @@ function worldTap(x, y) {
     else { openCare(hit); sfx('tap'); }
     return;
   }
+  if (!p) touchGround('home', x, y);
   closeCare();  // tapped the ground
 }
 
@@ -3622,6 +3687,7 @@ function onTap(x, y) {
   }
   if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
+  if (ui.found) { if (millis() - ui.found.t0 > 900) { const p = petByUid(ui.found.uid); if (p) { p.natKnown = true; p.save(); } ui.found = null; sfx('tap'); } return; }
   if (game.world.report && ui.screen === ui.home) {
     const j = ui.join && ui.join.kind === 'guest' ? ui.join : null;
     if (j && j.phase === 'arrive') { j.scene.skip(millis(), 'ask'); return; }  // a tap: the card at once
@@ -3654,7 +3720,7 @@ function onTap(x, y) {
 }
 
 function onSwipeV(dir) {  // dir +1 = down
-  if (ui.bath || ui.cafe) return;
+  if (ui.bath || ui.cafe || ui.found) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
@@ -3666,7 +3732,7 @@ function onSwipeV(dir) {  // dir +1 = down
 }
 
 function onSwipe(dir) {  // dir +1 = right
-  if (ui.bath || ui.cafe) return;
+  if (ui.bath || ui.cafe || ui.found) return;
   ui.confirmUntil = 0;
   if (ui.arrange) return;
   if (ui.screen === 'mart') { martPage(dir > 0 ? -1 : 1); return; }
@@ -3688,7 +3754,7 @@ function onSwipe(dir) {  // dir +1 = right
 let touch = null;
 // petting by stroking works on the plain habitat view, with no menu on top. Not in the
 // pasture: with several pets around, swipes would turn into strokes (there: tap twice)
-const canStroke = () => !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
+const canStroke = () => !ui.found && !game.starterPet() && !game.player.news && !ui.train && !game.activeCeremony() &&
   !ui.choiceKind && !ui.confirmUntil && !ui.bath;
 function toLogical(e) {
   const r = canvas.getBoundingClientRect();
@@ -3801,6 +3867,7 @@ function frame() {
   offerType();
   if (ui.screen !== exprScreen) { exprScreen = ui.screen; expr.clear(); ui.tripWas = ''; }
   updatePlay(now);
+  findOut(now);
   updateGuest(now);
   updateTrip(now);
   render(now);
@@ -3818,7 +3885,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

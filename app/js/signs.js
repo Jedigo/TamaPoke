@@ -2,6 +2,7 @@
 // for everybody else. Most have a drawn picture (icons.js); the rest, and the stand-ins, are code.
 import { g, CX, fillRect, fillRound, fillCircle, fillEllipse, fillTri, line, text, textW } from './gfx.js';
 import { UI } from './data.js';
+import { NATURES } from './nature.js';
 import { art, artReady } from './icons.js';
 
 export const GOOD = '#2f9a55', BAD = '#d0483a', FAIR = '#e39a1c', INK = UI.UI_INK;
@@ -30,6 +31,17 @@ const ART = { check: 'sign_yes', cross: 'sign_no', back: 'sign_back', heart: 'si
 SIGNS.evolve = SIGNS.star;
 // c: the color where it is drawn in code. flat: always that way (a star that isn't earned)
 export const sign = (name, x, y, r, c, flat) => { if (flat || !ART[name] || !art(ART[name], x, y, r * 2.3)) SIGNS[name](x, y, r, c); };
+
+// a personality (nature.js): a white picture on its color
+const FACE = {
+  playful: (x, y, r, c) => { fillCircle(x, y, r * 0.62, '#fff'); g.lineWidth = Math.max(1, r * 0.11); g.strokeStyle = c; for (const k of [-1, 1]) { g.beginPath(); g.arc(x + k * r * 0.72, y, r * 0.5, k > 0 ? 2.25 : -0.9, k > 0 ? 4.03 : 0.9); g.stroke(); } },
+  sleepy: (x, y, r, c) => { fillCircle(x - r * 0.05, y, r * 0.6, '#fff'); fillCircle(x + r * 0.26, y - r * 0.18, r * 0.5, c); },
+  hungry: (x, y, r) => { for (const [k, d] of [[-0.3, 0.26], [0.32, 0.34]]) { line(x + k * r, y + d * r, x + r * 0.08, y - r * 0.6, '#fff', Math.max(1, r * 0.11)); fillCircle(x + k * r, y + d * r, r * 0.29, '#fff'); } fillEllipse(x + r * 0.34, y - r * 0.52, r * 0.28, r * 0.13, '#fff'); },  // cherries
+  cuddly: (x, y, r) => SIGNS.heart(x, y + r * 0.06, r * 0.6, '#fff'),
+  shy: (x, y, r, c) => { fillCircle(x, y, r * 0.62, '#fff'); for (const k of [-1, 1]) { fillCircle(x + k * r * 0.2, y - r * 0.08, r * 0.1, c); fillCircle(x + k * r * 0.36, y + r * 0.2, r * 0.15, '#f29bb4'); } },
+  brave: (x, y, r) => poly([[x, y - r * 0.64], [x + r * 0.54, y - r * 0.42], [x + r * 0.46, y + r * 0.2], [x, y + r * 0.66], [x - r * 0.46, y + r * 0.2], [x - r * 0.54, y - r * 0.42]], '#fff'),
+};
+export function natureSign(id, x, y, r) { const c = NATURES[id].col; fillCircle(x, y, r + Math.max(1, r * 0.1), '#fff'); fillCircle(x, y, r, c); FACE[id](x, y, r, c); }
 
 // a button with a sign, and the word small beside it
 export function signButton(b, name, word, col, ink = '#fff') {

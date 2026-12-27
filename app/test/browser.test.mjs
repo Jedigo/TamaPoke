@@ -845,3 +845,26 @@ test('studio: "Use" replaces what was set; a second one only when asked; Mewtwo 
   await pressIn('#anims', 'Shoot'); await click('addmore'); assert.deepEqual((await mine()).map((e) => e[0]), ['Punch', 'Shoot']);
   await studio(); assert.equal((await mine()).length, 2, 'only once'); assert.deepEqual(errors, []); await ev(`localStorage.clear()`);
 });
+
+test('personality: habits on screen, the discovery card once, its picture by the name', opt, async () => {
+  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
+  await seed(v3()); await open(); await okNews();
+  await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);[['cuddly',0],['shy',1],['brave',2]].forEach(([n,i])=>T.setNature(G,G.pets[i],n));for(const p of G.pets){p.fullness=p.joy=p.energy=p.hygiene=90;p.gearCd={fun:2e9,rest:2e9,wash:2e9,train:2e9};}__tp.goTo('world')})`);
+  // a touch on the ground: the cuddly one comes to the finger
+  await sleep(400); const [x, y] = await ev(`(()=>{const a=__tp.actors.get(__tp.game.companionUid);a.x=170;a.y=330;a.tx=170;a.ty=330;a.mode=0;a.until=1e12;return [300,335]})()`);
+  await tap(x, y); assert.ok(await ev('__tp.homeHabits.busy(__tp.game.companionUid)')); await until(`Math.abs(__tp.actors.get(__tp.game.companionUid).x-300)<70`, 8000); await until(`__tp.expr.active(performance.now()).some((e)=>e.kind==='cuddle')||!__tp.homeHabits.busy(__tp.game.companionUid)`, 8000); await shot('come');
+  // enough care: the card, once
+  assert.equal(await ev('!!__tp.ui.found'), false); await ev('T.discover(__tp.game,__tp.game.companion)'); await until('!!__tp.ui.found', 8000); await sleep(1000); await shot('found');
+  await swipe(350, 233, 100, 233); assert.equal(await ev('__tp.ui.screen'), 'world', 'it waits for the tap'); await tap(233, 357); await sleep(300);
+  assert.deepEqual(await ev('[!!__tp.ui.found,__tp.game.companion.natKnown]'), [false, true]); await sleep(1500); assert.equal(await ev('!!__tp.ui.found'), false);
+  const it = () => ev(`(()=>{const a=__tp.actors.get(__tp.game.companionUid);return [a.x,a.y-25]})()`);
+  await tap(...await it()); await until('__tp.ui.sel===__tp.game.companionUid'); await sleep(400); await shot('tag');
+  await tap(...await it()); await until('__tp.actors.get(__tp.game.companionUid).love>0', 3000); await sleep(500); await shot('love');
+  await ev(`__tp.ui.cardUid=__tp.game.companionUid;__tp.ui.cardPage=0;__tp.ui.screen='card'`); await sleep(300); await shot('card'); await tap(364, 150); assert.match(await ev('__tp.ui.toast'), /petted/); await shot('card2');
+  // the pasture: one habit after the other, and nothing given for it
+  await ev(`(()=>{const G=__tp.game;__tp.goTo('pasture');__tp.RULES.nature.everySec=[1,2];__tp.yardHabits.next.clear();window.was=G.pets.map((p)=>[p.xp,JSON.stringify(p.train),p.bond])})()`);
+  await until('__tp.yardHabits.tasks.size>0', 15000); await until(`[...__tp.yardHabits.tasks.values()].some((t)=>t.t>300)`, 20000); await shot('yard'); await sleep(2500); await shot('yard2');
+  assert.deepEqual(await ev('__tp.game.pets.map((p)=>[p.xp,JSON.stringify(p.train),p.bond])'), await ev('window.was'));
+  for (const n of ['playful', 'sleepy', 'hungry']) { await ev(`(()=>{const p=__tp.game.pasture[0];p.nature='${n}';p.natCare=8;p.natKnown=false})()`); await until('!!__tp.ui.found', 15000); await sleep(1000); await shot(`found-${n}`); await tap(233, 357); await sleep(300); }
+  assert.deepEqual(errors, []);
+});

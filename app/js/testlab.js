@@ -1,5 +1,6 @@
 // The test version's page (test.html): starts the game on its own save (testboot.js) and adds the
 // panel of buttons. What they do is in testtools.js.
+import { NATURES, NATURE_IDS } from './nature.js';
 import * as T from './testtools.js';
 import { DEX } from './data.js';
 
@@ -48,6 +49,7 @@ async function start() {
       btn('Level +1', () => T.setLevel(game, chosen(), (chosen()?.lv || 0) + 1)), btn('Level +10', () => T.setLevel(game, chosen(), (chosen()?.lv || 0) + 10)), btn('Level 50', () => T.setLevel(game, chosen(), 50)),
       btn('Ready to evolve', () => T.readyToEvolve(game, chosen())), btn('Choose type again', () => T.askType(game, chosen())),
       btn('Training full', () => T.setTraining(game, chosen(), true)), btn('Training 0', () => T.setTraining(game, chosen(), false)), sure('Remove', () => T.removePokemon(game, chosen()))),
+    box('Its personality', ...NATURE_IDS.map((id) => btn(NATURES[id].word[0] + NATURES[id].word.slice(1).toLowerCase(), () => T.setNature(game, chosen(), id))), btn('Discover it now', () => { const p = chosen(); if (p) home(p.uid === game.companionUid ? 'world' : 'pasture'); return T.discover(game, p); }), btn('Bond 0', () => T.setBond(game, chosen(), 0)), btn('Bond 100', () => T.setBond(game, chosen(), 100))),
     box('Its needs', need('All full', 'good'), need('All low', 'low'), need('Hungry', 'hungry'), need('Bored', 'bored'), need('Tired', 'tired'), need('Dirty', 'dirty'), need('Droppings', 'piles'), need('Heavy', 'heavy'), need('Asleep', 'asleep')),
     box('Add a Pokemon', dex, el('label', {}, 'Level ', lv), el('label', {}, shiny, ' shiny'), btn('Add', () => T.addPokemon(game, +dex.value, +lv.value, shiny.checked)), btn('Egg in the nest', () => T.addEgg(game))),
     box('Equipment', btn('Everyone ready to use it', () => T.readyForGear(game)), btn('Next habitat set', () => { home(); return T.placeSet(game, 'home'); }), btn('Next pasture set', () => { home('pasture'); return T.placeSet(game, 'yard'); }),

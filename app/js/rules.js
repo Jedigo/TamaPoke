@@ -7,6 +7,14 @@ export const RULES = {
   nestHours: 12,       // from one free egg to the next; the first one comes this long after the starter was chosen
   maxOwned: 4,         // eggs included. Saves from when it was 6 keep everyone they have; nobody new until there is room
 
+  // ---- personalities (APPROVED 2026-12-26, DESIGN.md §14; first playtest values): only for show
+  nature: {
+    cares: 8, gapMin: 15,   // discovered after this many cares, each at least so long after the one before
+    warmBond: 25,           // a shy one keeps its distance below this bond
+    everySec: [20, 45],     // on screen: from one habit to the next
+    minNeeds: 30,           // with a need below this it has other things on its mind
+  },
+
   // ---- the shared pasture (APPROVED 2026-12-13; first playtest values)
   pasture: {
     drainEveryMin: 6,   // hunger, hygiene and joy each lose 1 this often

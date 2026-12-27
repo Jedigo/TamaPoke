@@ -1,6 +1,6 @@
 // How each species moves and reacts (DESIGN.md §9). Cosmetic only: nothing here changes
-// what happens in the game, when it happens, or what it costs. There is no personality
-// and nothing is saved: every Pokemon of a species moves the same way.
+// what happens in the game, when it happens, or what it costs. Its personality
+// (nature.js) comes on top of this.
 //
 // Two parts:
 //   1. MOTION: a few presets and, per species, a preset plus its own overrides. A species

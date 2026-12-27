@@ -5,6 +5,7 @@
 //  - A browser tab gets frozen in the background, so a big gap between live
 //    ticks is applied with the firmware's offline-progression rules (as if the
 //    device had been powered off) instead of replaying live minutes.
+import { NATURE_IDS, randomNature, learn } from './nature.js';
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
 import { RULES } from './rules.js';
@@ -87,7 +88,8 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
-  'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay'];  // passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
+  'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay',
+  'nature', 'natCare', 'natAt', 'natKnown'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -110,6 +112,7 @@ export class Pet {
     this.careMistakes = 0; this.sleeping = false; this.lastSeenEpoch = 0;
     this.ceremony = CER_NONE;
     this.bond = 0; this.nick = '';
+    this.newNature();        // a save from before personalities gets one this way too
     this.battleWins = 0; this.battleLosses = 0; this.battleReadyAt = 0;
     this.ctype = '';         // the one type it fights with; '' = egg, or two types and not chosen yet
     this.askType = false;    // it just got a choice of types: the UI offers it once
@@ -130,6 +133,9 @@ export class Pet {
     this.pt = noPrefs(); this.ptFrac = noFrac(); this.gearCd = noCooldowns();
     this.onMinute = null;    // set by the Game: (pet, epoch, live) after each minute of its own clock
   }
+
+  // one for life, evolving included; not known to the player yet
+  newNature() { this.nature = randomNature(); this.natCare = 0; this.natAt = 0; this.natKnown = false; }
 
   // level and XP, training points (see growth.js), ladder stages this pet has beaten,
   // and the effort spent so far (to balance the pace: seconds and taps are measured)
@@ -163,6 +169,7 @@ export class Pet {
     this.prevSpeciesId = -1;
     this.eggTarget = this.pickEggSpecies(owned);
     this.starterPick = this.pl.registeredCount() === 0;
+    this.newNature();
     let shinyBase = (this.pl.lastEnd === CER_FAREWELL ? 24 : 48) - this.careBonus();
     if (shinyBase < 8) shinyBase = 8;
     this.eggShiny = random(shinyBase) === 0;
@@ -373,6 +380,7 @@ export class Pet {
   registerCare() {
     if (this.isEgg() || this.ceremony !== CER_NONE) return;
     this.lastSeenEpoch = nowEpoch();
+    learn(this, this.lastSeenEpoch);
     const d = this.pl.careToday();
     if (d > this.pl.lastBondDay) {  // the first pet cared for each day gets a little extra
       this.pl.lastBondDay = d;
@@ -702,6 +710,7 @@ export class Pet {
     this.poops = Math.min(RULES.poop.max, this.poops || 0);  // it was 3 at most before 2026-12-26
     this.pt = cleanPrefs(o.pt); this.ptFrac = cleanFrac(o.ptFrac); this.gearCd = cleanCooldowns(o.gearCd);
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
+    if (!NATURE_IDS.includes(this.nature)) this.newNature();
     this.settleType();  // saves from before types, and never a type the species doesn't have
   }
 }

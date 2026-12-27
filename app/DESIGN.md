@@ -377,8 +377,8 @@ decorations, independent play and training.
 Principle: autonomous behavior should reflect real needs, personality or environment
 rather than pure randomness.
 
-Today: what a Pokemon shows comes from its needs (§8), how it moves from its species (§9),
-and where it wanders is random.
+Today: what a Pokemon shows comes from its needs (§8), how it moves from its species (§9) and its
+personality (§14), and where it wanders is random.
 
 ## 7. Expeditions V1 (APPROVED 2026-12-14; numbers, names and tables are first playtest values)
 
@@ -755,8 +755,8 @@ All times are PROVISIONAL, for playtesting.
 ## 9. Movement by species (APPROVED 2026-12-14; slice 3 built for 27 species)
 
 Cosmetic only. Nothing here changes combat, stats, energy, encounters, finds, care,
-friendship or what happens while nobody watches. No personality: every Pokemon of a species
-moves the same way. Code: `js/motion.js`.
+friendship or what happens while nobody watches. Every Pokemon of a species
+moves the same way, with its personality (§14) on top. Code: `js/motion.js`.
 
 - **Profiles**: a few presets (steady, lively, heavy, lazy, floaty, serpent) and per species
   a preset plus its own overrides. Properties: speed (strolling), stride (how fast the walk
@@ -971,7 +971,7 @@ nothing on. Running it again changes nothing.
 3. Automatic battles: ✅ first version
 4. Growth, training and evolution: ✅ **milestone complete (2026-12-12), in phone playtesting**. Only bug fixes and approved balance changes until that is done. Built: data model, save upgrade, stats screens, evolution, joy and play, the four training activities, egg duplicates, first balance
 5. One companion, the shared pasture and quality of life: ✅ **built (2026-12-13), in phone playtesting**
-   Later: personalities
+   Personalities: ✅ **built 2026-12-26 (§14), in playtesting**. Next, after playtesting: best friends
 6. Expeditions and exploration: **built 2026-12-14 (V1, phone playtesting)**. Built: top level 50, save v6, the bag, the Explore app, the three forest areas with pathways and travel, wild Pokemon with fights, lasting HP and berries, capture and friendship, exploring while nobody watches
 6b. Expression and Animation V1: **slices 1-8 built 2026-12-14**: portraits, bubbles everywhere, movement for all 151 species, the capture scene, peaceful joining scenes, no Pokemon dialogue left. Approved next: species walking speeds on expeditions without changing timing or outcomes (option B), 8-direction walking and standing, extra native animations (Charge, Rotate, Faint, Wake, Laying, LookUp and the species-specific ones from the audit)
 7. Economy, items and habitat customization: **V1 built 2026-12-14** (money, the Poke Mart, nine items, placing, using them by themselves, passive training; §10). **The cafe: V1 built 2026-12-26** (§12). Later: fishing, biomes, treasure, upgrades
@@ -1053,3 +1053,20 @@ stand-in in code. Yes and no stand on a white disc on their green and red button
 
 No clock and no streak at the top of the habitat, pasture, cafe and expedition (2026-12-26). The time is in
 Settings, the streak on the last page of the stat card.
+
+## 14. Personalities (APPROVED 2026-12-26, implemented; numbers are first playtest values, `RULES.nature`)
+Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.js`, the card in `js/main.js`.
+
+- Six: playful, sleepy, hungry, cuddly, shy, brave. One per Pokemon, for life, kept when it evolves. Picked
+  fully at random (the user's choice: no leaning by species). A save from before gets them on loading.
+- Only for show: never needs, joy, XP, points, money or fights. None is a bad one to have.
+- It shows in: how it strolls (on top of its species, §9); a habit every 20 to 45 s while on screen (dashes and
+  the ball, a nap at the cushion, the feeder, coming close, keeping apart, blows at the bag); what is on its
+  mind when content (§8). Any need, friend, equipment session or the player comes first.
+- A touch on the ground: a cuddly one comes to the finger; a shy one steps back until the bond is 25, then it
+  comes too. Petting a cuddly one: hearts all around. A brave one is proud after a ladder fight, won or lost.
+- Found out: not told at first ("?" on the stat card). After 8 cares, each at least 15 minutes after the one
+  before, a card says it once. From then on its picture stands by its name and on the stat card.
+- Saved per Pokemon: `nature`, `natCare`, `natAt`, `natKnown`. The save version stays 7.
+- Test page: "Its personality" sets it, discovers it, and sets the bond.
+- Later (step two, not built): best friends in the pasture. Nobody ever dislikes anybody.

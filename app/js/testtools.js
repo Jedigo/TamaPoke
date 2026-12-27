@@ -69,6 +69,19 @@ export function askType(game, p) {
   game.flush();
   return 'It will ask for its type again';
 }
+export function setNature(game, p, id) {
+  const e = only(p); if (e) return e;
+  Object.assign(p, { nature: id, natCare: 0, natAt: 0, natKnown: false, sleeping: false });
+  game.flush();
+  return `${nameOf(p)} is ${id} (not discovered yet)`;
+}
+export function discover(game, p) {
+  const e = only(p); if (e) return e;
+  Object.assign(p, { natCare: RULES.nature.cares, natKnown: false, sleeping: false });
+  game.flush();
+  return 'Look at it in the habitat or the pasture';
+}
+export function setBond(game, p, v) { const e = only(p); if (e) return e; p.bond = v; game.flush(); return `${nameOf(p)}: bond ${v}`; }
 const NEEDS = {
   good: { fullness: 100, joy: 100, energy: 100, hygiene: 100, poops: 0, weight: 0, sleeping: false },
   low: { fullness: 15, joy: 15, energy: 20, hygiene: 15, sleeping: false },
