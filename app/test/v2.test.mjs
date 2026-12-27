@@ -99,6 +99,10 @@ test('the journey: thirty trainers, five gyms, the rival grows, the final at the
   for (const t of all) for (const size of [1, 2, 3]) { const q = J.trainerTeam(t.n, size); assert.equal(q.length, size); assert.equal(q.at(-1).dex, J.trainerTeam(t.n, 3).at(-1).dex); for (const f of q) { assert.equal(f.level, B.stageLevel(t.n)); assert.ok(SPECIES_TYPES[f.dex].includes(f.type), `${t.n} ${f.name} ${f.type}`); assert.ok(f.moves.length && f.moves.some((m) => m.kind === 'basic' && !m.job)); } if (t.kind === 'gym') assert.ok(q.every((f) => f.type === t.type), t.name); }
   const early = J.trainerTeam(3, 3).map((f) => f.dex), late = J.trainerTeam(28, 3).map((f) => f.dex); assert.ok(late.every((d) => !early.includes(d)));
 }));
+test('a rematch is a fair one at any level: forms of that level, neither hopeless nor a gift', on(() => {
+  const pl = { challengeStage: 31, journey: J.newJourney() }, dex = (n, lv) => J.trainerTeam(n, 3, pl, lv).map((f) => f.dex); assert.deepEqual(dex(10, 12), [134, 131, 120]); assert.deepEqual(dex(20, 50), [71, 47, 3]); assert.ok(!dex(5, 20).includes(76));
+  for (const n of [5, 10, 15, 20, 25]) for (const lv of [20, 30, 50]) for (const f of J.trainerTeam(n, 3, pl, lv)) { assert.ok(SPECIES_TYPES[f.dex].includes(f.type)); assert.ok(f.moves.length); assert.equal(f.level, Math.max(lv, B.stageLevel(n))); }
+}));
 test('nobody starts over; a rematch can earn one star; the title is defended against somebody new', on(() => {
   const g = game(); g.player.challengeStage = 13; assert.equal(J.trainerAt(5, g.player).goal, 'same'); assert.equal(J.trainerAt(13, g.player).goal, ''); assert.equal(J.trainerAt(5, g.player, 30).level, 30); assert.equal(J.trainerAt(7, g.player, 30).level, B.stageLevel(7)); assert.notDeepEqual(J.trainerTeam(5, 3, g.player, 30).map((f) => f.dex), J.trainerTeam(5, 3).map((f) => f.dex));
   const [a] = g.pets.filter((p) => !p.isEgg()), slot = { f: { type: 'rock' }, out: false }, money = g.purse.money, t = J.trainerAt(5, g.player, 30), won = () => g.teamResult([a], true, 5, { trainer: J.trainerAt(5, g.player, 30), team: [slot], sent: [slot], helped: false });

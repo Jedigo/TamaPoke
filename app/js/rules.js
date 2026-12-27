@@ -304,9 +304,11 @@ export const RULES = {
     // choosing between the two basic moves: weight = worth^sharp, worth x likes for what its personality prefers
     choose: { sharp: 2.2, likes: 1.3, least: 0.06 },
     tiresAfter: 22, tires: 0.12,  // very long fights: every turn after this many adds this much damage
-    // the journey (journey.js): trainers know a basic move this many levels early; a rematch is this much stronger; money for a
+    // the journey (journey.js): trainers know a basic move this many levels early; rematch: teams at the player's level, about 60% for a usual team
+    // (title: 50%), see tools/v2tune.mjs rematch; star: money for a
     // star; every stage's strength x this, so it is about as hard as the same stage was (gyms and the title a little harder)
-    trainerAhead: 6, again: 1.03, star: 80, 
+    trainerAhead: 6, star: 80,
+    rematch: { training: 25, fullAt: 18, tune: { 5: 0.89, 10: 0.85, 15: 0.86, 20: 1.09, 25: 0.92, cup0: 0.89, cup1: 1, cup2: 1.03, cup3: 0.92, cup4: 0.92 } }, 
     tune: { 1: 0.89, 2: 0.99, 3: 0.87, 4: 1.01, 5: 0.8, 6: 1.01, 7: 0.79, 8: 0.86, 9: 1.02, 10: 1.01, 11: 0.84, 12: 0.99, 13: 0.88, 14: 1.03, 15: 1.12, 16: 1.23, 17: 1.13, 18: 0.95, 19: 1.33, 20: 1.31, 21: 0.99, 22: 1.05, 23: 0.9, 24: 1.03, 25: 1.03, 26: 1.05, 27: 1.05, 28: 0.96, 29: 0.98, 30: 0.96 },
     // friends in the same team (friends.js): close from this share of the minutes on
     friends: { close: 0.5, charge: 10, cheer: { hit: 1.1, turns: 2 }, battleMin: 45 },

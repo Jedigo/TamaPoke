@@ -2390,7 +2390,7 @@ function renderBattlePick(now) {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   const best = Math.min(game.player.challengeStage, b.stages), cleared = bt.stage < game.player.challengeStage;
   const stageHead = () => {
-    const s = trainer ? (trainer.kind === 'cup' ? (trainer.again ? 'TITLE DEFENCE' : 'FINAL') : `${bt.stage} ${V2.KIND[trainer.kind][0]}`.trim().replace(/^(\d+)$/, 'STAGE $1')) : `STAGE ${bt.stage}${boss ? ' BOSS' : ''}`, w = textW(s, 2) + (cleared ? 62 : 34);
+    const s = trainer ? (trainer.kind === 'cup' ? (trainer.again ? 'TITLE DEFENCE' : 'FINAL') : trainer.again ? `${bt.stage} REMATCH` : `${bt.stage} ${V2.KIND[trainer.kind][0]}`.trim().replace(/^(\d+)$/, 'STAGE $1')) : `STAGE ${bt.stage}${boss ? ' BOSS' : ''}`, w = textW(s, 2) + (cleared ? 62 : 34);
     fillRound(CX - w / 2, 18, w, 34, 17, 'rgba(255,255,255,0.94)'); ctext(s, 26, 2, boss ? '#c2701a' : UI.UI_INK, CX - (cleared ? 12 : 0)); if (cleared) sign('check', CX + w / 2 - 20, 35, 9, GOOD);
     for (const [on, x, k] of [[bt.stage > 1, 122, -1], [bt.stage < best, 344, 1]]) if (on) { fillCircle(x, 42, 17, 'rgba(255,255,255,0.94)'); fillTri(x + k * 9, 42, x - k * 5, 33, x - k * 5, 51, UI.UI_INK); }
   };

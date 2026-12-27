@@ -5,7 +5,8 @@ import { RULES } from './rules.js';
 import { DEX } from './data.js';
 import { SPECIES_TYPES, SPECIAL } from './types.js';
 import { makeFighter, stageLevel, stageTraining } from './battle.js';
-import { unlocked, learnset, BOOK, autoKit, slotsOk } from './movebook.js';
+import { evolveLevel } from './growth.js';
+import { line, unlocked, learnset, BOOK, autoKit, slotsOk } from './movebook.js';
 
 // ways to fight: the kinds of moves (movebook.js roles) they pick, in this order, and the tendency they fight with
 export const STYLES = {
@@ -22,10 +23,10 @@ const STAGES = [null,
   T('gym', 'LEADER FLINT', 'wall', '74/rock 111/rock 95/rock', { type: 'rock', badge: 'BOULDER', again: '76/rock 139/rock 142/rock' }),
   T('trainer', 'FISHERMAN DALE', 'power', '129 98 118'), T('trainer', 'JUGGLER IRWIN', 'team', '100 63 122'),
   T('rival', 'RIVAL KAI', 'speed', '17/flying 63 133'), T('trainer', 'HIKER MARCOS', 'wall', '74/ground 66 95/ground'),
-  T('gym', 'LEADER MARINA', 'heal', '60 118 120', { type: 'water', badge: 'CASCADE', again: '134 131/water 121/water' }),
+  T('gym', 'LEADER MARINA', 'heal', '60 118 120', { type: 'water', badge: 'CASCADE', again: '134/water 131/water 121/water' }),
   T('trainer', 'CHANNELER HOPE', 'status', '92/ghost 96 93/ghost'), T('trainer', 'BIKER LUKAS', 'speed', '109 88 110'),
   T('rival', 'RIVAL KAI', 'status', '17/flying 64 58'), T('trainer', 'PICNICKER ISABEL', 'team', '69/grass 113 114'),
-  T('gym', 'LEADER VOLTA', 'speed', '100 25 26', { type: 'electric', badge: 'THUNDER', again: '101 125 135' }),
+  T('gym', 'LEADER VOLTA', 'speed', '100 25 26', { type: 'electric', badge: 'THUNDER', again: '101 125 135/electric' }),
   T('trainer', 'BLACK BELT KOICHI', 'power', '66 56 106'), T('trainer', 'BIRD KEEPER ROBIN', 'speed', '22/flying 84/flying 123/flying'),
   T('rival', 'RIVAL KAI', 'power', '18/flying 64 135'), T('trainer', 'NURSE EVELYN', 'heal', '35 40/fairy 113'),
   T('gym', 'LEADER FLORA', 'status', '70/grass 114 45/grass', { type: 'grass', badge: 'RAINBOW', again: '71/grass 47/grass 3/grass' }),
@@ -67,11 +68,19 @@ export function styleKit(dex, level, type, style) {
   const out = [hit.id, second && val(second) ? second.id : auto[1], big && val(big) ? big.id : auto.find((id) => BOOK[id].kind === 'charged')].filter(Boolean);
   return slotsOk(out) ? out : auto;
 }
+// the form somebody has at a level: a rematch at Lv 20 isn't against what evolves at 40
+function formAt(dex, level, type) {
+  const l = line(dex); let i = l.length - 1;
+  while (i > 0 && evolveLevel(l[i - 1]) > level && (!type || SPECIES_TYPES[l[i - 1]].includes(type))) i--;
+  return l[i];
+}
 // as many as the player brings, the strongest one last
 export function trainerTeam(n, size, pl, level) {
-  const t = trainerAt(n, pl, level), tr = stageTraining(n), k = (t.redo ? RULES.v2.again : 1) * (RULES.v2.tune[n] || 1), list = t.spec.split(' ');
+  const t = trainerAt(n, pl, level), v = RULES.v2, r = v.rematch,
+    // a rematch team has the training and the strength of its own level, not of the stage
+    tr = t.redo ? Math.round(r.training * Math.min(1, t.level / r.fullAt)) : stageTraining(n), k = t.redo ? r.tune[n === last() ? `cup${(pl.journey ? pl.journey.cups : 0) % TITLE.length}` : n] || 1 : v.tune[n] || 1, list = t.spec.split(' ');
   return list.slice(-size).map((s) => {
-    const [d, ty] = s.split('/'), dex = +d, type = ty || SPECIES_TYPES[dex][0], f = makeFighter(dex, t.level, { hp: tr, atk: tr, def: tr, spe: tr }, { boss: k, type });
+    const [d, ty] = s.split('/'), dex = t.redo ? formAt(+d, t.level, ty) : +d, type = ty || SPECIES_TYPES[dex][0], f = makeFighter(dex, t.level, { hp: tr, atk: tr, def: tr, spe: tr }, { boss: k, type });
     f.moves = styleKit(dex, t.level, type, t.style).map((id) => BOOK[id]);
     return { ...f, name: DEX[dex].name, shiny: false, cond: 0, nature: STYLES[t.style].nature, trained: tr, stage: { n, dex, level: t.level, type, boss: t.kind !== 'trainer', last: n === last() } };
   });

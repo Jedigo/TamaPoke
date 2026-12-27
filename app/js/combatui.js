@@ -175,9 +175,9 @@ export const KIND = { gym: ['GYM', '#c2701a'], rival: ['RIVAL', '#d0483a'], cup:
 // who waits here, over the picture of the two: name, way of fighting; a rematch: what earns its star
 export const MAP_BTN = { x: 41, y: 92, w: 48, h: 48 };
 export function drawTrainer(t) {
-  const n = Math.min(1.5, (1.5 * 190) / textW(t.name, 1.5)), w = textW(t.name, n) + 68;
+  const lv = ` Lv.${t.level}`, n = Math.min(1.5, (1.5 * 200) / textW(t.name + lv, 1.5)), w = textW(t.name + lv, n) + 68;
   fillRound(CX - w / 2, 57, w, 28, 14, 'rgba(255,255,255,0.95)'); if (t.kind === 'gym') badge({ type: t.type }, CX - w / 2 + 17, 71, 11); else if (t.kind === 'cup') cup(CX - w / 2 + 17, 71, 12); else if (t.kind === 'rival') mark('power', CX - w / 2 + 17, 71, 10); else fillCircle(CX - w / 2 + 17, 71, 6, '#e0483a');
-  text(t.name, CX - w / 2 + 34, 71 - 4.25 * n, n, KIND[t.kind][1]); styleSign(t.style, CX + w / 2 - 16, 71, 10);
+  text(t.name, CX - w / 2 + 34, 71 - 4.25 * n, n, KIND[t.kind][1]); text(lv, CX - w / 2 + 34 + textW(t.name, n), 71 - 4.25 * n, n, INK); styleSign(t.style, CX + w / 2 - 16, 71, 10);
   if (t.goal) { const s = GOALS[t.goal].line, m = textW(s, 1.25) + 36; fillRound(CX - m / 2, 89, m, 22, 11, '#fff3c4'); sign('star', CX - m / 2 + 14, 100, 8, '#c9c2ae', true); text(s, CX - m / 2 + 27, 95, 1.25, INK); } else if (t.star) sign('star', CX, 100, 11, '#ffc93c', true);
   const b = MAP_BTN; fillCircle(b.x + 24, b.y + 24, 22, '#fff'); badge({ type: 'rock' }, b.x + 24, b.y + 24, 13);
 }
