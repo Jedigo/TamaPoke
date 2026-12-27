@@ -33,8 +33,9 @@
   G.document = target({ hidden: false, body: dummy(), createElement: (t) => (t === 'canvas' ? new Canvas() : dummy()), getElementById: (id) => (byId[id] ||= dummy()), querySelector: () => dummy() });
   G.Image = class { constructor() { this.width = this.height = 0; this._c = null; } set src(v) { this._s = v; setTimeout(() => { this._c = dev.picture(v); if (this._c) this.onload?.(); else this.onerror?.(new Error('no such picture')); }, 0); } get src() { return this._s; } };
   // big backgrounds take 0.4 MB each: only the last three are kept, two if memory is short (pack.py puts these calls into the game's files)
-  const bigs = [], lrus = [];
-  const dropOldest = (age) => { let from = null, old, t = dev.ms() - age; for (const m of lrus) for (const [q, o] of m.entries()) if (o && typeof o === 'object' && o.__t < t) { t = o.__t; old = q; from = m; } if (from) from.delete(old); return !!from; };
+  const bigs = [], lrus = []; let frameNo = 0; const look = (v) => { if (v && typeof v === 'object') { v.__t = dev.ms(); v.__f = frameNo; } return v; };
+  const dropOldest = (age) => { let from = null, old, t = dev.ms() - age;  // never what is on the screen: looked at in this frame or the last two
+    for (const m of lrus) for (const [q, o] of m.entries()) if (o && typeof o === 'object' && o.__t < t && !(o.__f > frameNo - 3)) { t = o.__t; old = q; from = m; } if (from) from.delete(old); return !!from; };
   // before a big picture is made: room for it in one piece. First sprites nobody has looked at for a while, then a background
   // scraps that point at each other (every simulated fight leaves some) only go when they are looked for. The engine would
   // do so by itself once its memory has grown by half, which is more than there is
@@ -49,8 +50,8 @@
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
   G.__Lru = class extends Map {
     constructor() { super(); lrus.push(this); }
-    get(k) { const v = super.get(k); if (v && typeof v === 'object') v.__t = dev.ms(); return v; }
-    set(k, v) { if (v && typeof v === 'object') v.__t = dev.ms(); super.set(k, v); while (dev.room() < 1500 && dropOldest(8000)); while (dev.room() < 900 && dropOldest(300)); return this; }
+    get(k) { return look(super.get(k)); }
+    set(k, v) { look(v); super.set(k, v); while (dev.room() < 1500 && dropOldest(8000)); while (dev.room() < 900 && dropOldest(300)); return this; }
   };
   G.__mem = () => `${dev.room()} KB free, least ${low}, ${dev.room(true)} in one piece | ${dev.mem()} | kept ${lrus.map((m) => m.size)}, big ${bigs.map(([, k]) => k)}`;
   const small = new Map();  // the Scenes menu: little copies
@@ -79,7 +80,7 @@
   G.clearTimeout = G.clearInterval = (i) => { timers.delete(i); };
   G.requestAnimationFrame = (f) => { frames.push(f); return 1; };
   G.__tick = () => {
-    const now = dev.ms(); keepRoom();
+    const now = dev.ms(); frameNo++; keepRoom();
     if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); t.f(); }
     const f = frames; frames = [];
     for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game

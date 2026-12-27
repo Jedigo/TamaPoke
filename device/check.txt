@@ -253,3 +253,15 @@ tick 115
 shot SHOTS/v2-g18.ppm
 tick 116
 shot SHOTS/v2-g19.ppm
+js __tp.ui.bt=null,__tp.goTo('world'),__bath()
+tick 30
+js (()=>{if(__tp.ui.bath?.phase!=='scrub')throw new Error('the bath closed by itself')})()
+shot SHOTS/bath1.ppm
+tick 60
+js (()=>{if(!__tp.ui.bath)throw new Error('the bath closed by itself')})()
+shot SHOTS/bath2.ppm
+tick 400
+js (()=>{if(__tp.ui.bath||__tp.game.companion.hygiene<95)throw new Error('the bath did not end clean')})()
+js (()=>{const p=__tp.game.companion;__tp.ui.sel=p.uid;__tp.ui.selT0=Date.now()-900;__tp.ui.lastTouch=Date.now();p.sleeping=false})()
+tick 2
+shot SHOTS/care.ppm

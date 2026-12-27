@@ -1186,6 +1186,9 @@ personalities 48-53%; best friends +0-3 (more with x1.5 types); moves chosen for
 V2 on in the device's copy. The sprites at an angle are their own file on its flash drive (`device/nativepack.py`, sent by `device/send.py`, the save
 is not touched; without that file fights are from the side); the animations chosen in the studio (`anims.json`, published 2026-12-27) are in it too. It clears its memory itself when little is left (`shim.js` keepRoom).
 
+**Small fingers** (playtest on the device, 2026-12-27): the four care buttons are 76 px wide (were 48; 7.3 mm on the 1.75 inch screen), the
+nearest one counts up to 14 px beside it. The bath waits for a missing sprite instead of ending.
+
 ### 18a. Later (recorded from the brief, NOT to be built yet)
 - One species-appropriate expedition move or passive effect per Pokemon.
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.

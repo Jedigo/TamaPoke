@@ -1,7 +1,7 @@
 // Where the care buttons go around a tapped pet (DESIGN.md §5f). Pure geometry on the
 // round screen: no drawing, so it can be tested and ported to the firmware.
 const C = 233;          // center (and radius) of the 466 px screen
-export const BTN_R = 24;
+export const BTN_R = 38;  // was 24: too small for small fingers on the 1.75 inch screen (2026-12-27)
 const REACH = C - BTN_R - 4;  // how far from the center a button may be
 const TOP = 74;         // the clock and the streak live above this
 export const TAG_H = 24;
@@ -11,7 +11,7 @@ export const TAG_H = 24;
 // bottom left, bottom right. Near an edge the group slides toward the middle, and its
 // rows open up so the pet stays visible between them.
 export function careLayout(x, y, w, h, tagW, bottom = 2 * C) {
-  const dx = Math.max(54, Math.min(84, w / 2 + 22)), dy0 = Math.max(36, Math.min(48, h / 2 - 6));
+  const dx = Math.max(66, Math.min(98, w / 2 + 32)), dy0 = Math.max(44, Math.min(52, h / 2 - 2));
   const px = x, py = y - h / 2;
   let cx = px, cy = py, dy, tagY;
   const inside = (u, v, r) => (u - C) ** 2 + (v - C) ** 2 <= r * r;

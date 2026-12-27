@@ -1032,7 +1032,8 @@ function careSpots(p) {
 }
 function careButtonAt(p, x, y) {  // 0..3, or -1
   if (p.isEgg()) return -1;
-  return careSpots(p).spots.findIndex(([bx, by]) => Math.hypot(x - bx, y - by) <= BTN_R + 5);
+  const far = careSpots(p).spots.map(([bx, by]) => Math.hypot(x - bx, y - by)), i = far.indexOf(Math.min(...far));  // the nearest one, also a little beside it: small fingers
+  return far[i] <= BTN_R + 14 ? i : -1;
 }
 const inDecide = (p, x, y) => deciding(p) && x >= DECIDE.x && x <= DECIDE.x + DECIDE.w && y >= DECIDE.y && y <= DECIDE.y + DECIDE.h;
 
@@ -1053,14 +1054,14 @@ function drawCare(p, now) {
     const x = mx + (bx - mx) * k, y = my + (by - my) * k, off = p.sleeping && i !== 2, v = p[CARE[i].need];
     fillCircle(x, y + 2, BTN_R, 'rgba(0,0,0,0.25)');
     fillCircle(x, y, BTN_R, '#fffdf4');
-    if (ui.feeding) { carePic(FOODS[i], x - 15, y - 15, 1.875); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
+    if (ui.feeding) { carePic(FOODS[i], x - 24, y - 24, 3); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
     g.globalAlpha = off ? 0.3 : 1;
-    if (i === 1) drawToy(x, y, 12, 0.4); else carePic(CARE[i].icon, x - 14, y - 14, 1.75);
+    if (i === 1) drawToy(x, y, 19, 0.4); else carePic(CARE[i].icon, x - 22, y - 22, 2.75);
     g.globalAlpha = 1;
-    strokeCircle(x, y, BTN_R - 2.5, UI.UI_TRACK, 5);
+    strokeCircle(x, y, BTN_R - 3, UI.UI_TRACK, 6);
     if (v > 0) {
-      g.beginPath(); g.arc(x, y, BTN_R - 2.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(100, v)) / 100);
-      g.strokeStyle = v >= 50 ? UI.UI_BAR_OK : v >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD; g.lineWidth = 5; g.stroke();
+      g.beginPath(); g.arc(x, y, BTN_R - 3, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(100, v)) / 100);
+      g.strokeStyle = v >= 50 ? UI.UI_BAR_OK : v >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD; g.lineWidth = 6; g.stroke();
     }
   });
   if (p.overweight()) {
@@ -1194,7 +1195,8 @@ function endBath() {  // finished, or stopped: as clean as it got
 const bathMood = (dex) => { const t = SPECIES_TYPES[dex]; return t.includes('water') ? 'Joyous' : t.some((x) => ['fire', 'rock', 'ground'].includes(x)) ? 'Worried' : 'Happy'; };
 function renderBath(now) {
   const b = ui.bath, p = petByUid(b.uid), m = p && monOf(p);
-  if (!m || p.sleeping || p.ceremony || p.speciesId !== b.dex) { endBath(); renderPlace(now); return; }
+  if (!p || p.sleeping || p.ceremony || p.speciesId !== b.dex) { endBath(); renderPlace(now); return; }
+  if (!m) { fillRect(0, 0, W, W, '#d8ecf4'); ctext('...', 220, 3, UI.UI_INK); return; }  // its sprite is on its way (again): the bath goes on
   const f = b.finger, news = b.tick(now);
   if (news === 'rinse') sfx('ex_pos'); else if (news === 'done') sfx('heart');
   if (news === 'end') { endBath(); renderPlace(now); return; }
