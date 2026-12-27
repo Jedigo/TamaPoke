@@ -18,6 +18,7 @@ import { pastureMinutes } from './pasture.js';
 import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
 import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
 import { applyResult, payFight } from './battle.js';
+import { wonStage } from './journey.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
 
 const SAVE_KEY = 'tp.save7';
@@ -296,10 +297,13 @@ export class Game {
   removeGear(where, slot) { const ok = remove(this.gear, where, slot); if (ok) this.flush(); return ok; }
   // a ladder battle (teams.js): everyone pays when it is sent in; at the end all who fought get their share, the money comes once
   sendIn(p) { payFight(p); this.flush(); }
-  teamResult(pets, won, stage) {
-    const list = pets.map((p) => ({ uid: p.uid, ...applyResult(p, won, stage, true) })), pay = won ? payLadder(this.purse, stage) : { money: 0, first: 0 };
+  // v2 (Combat V2 only): { trainer, team, sent, helped }: a rematch can earn a star, and fighting side by side makes friends
+  teamResult(pets, won, stage, v2 = null) {
+    const list = pets.map((p) => ({ uid: p.uid, ...applyResult(p, won, stage, true, v2 ? v2.trainer.level : undefined) })), pay = won ? payLadder(this.purse, stage) : { money: 0, first: 0 }, more = v2 && won ? wonStage(this.player, stage, v2.trainer, v2) : {};
+    if (more.star) { this.purse.money += RULES.v2.star; pay.money += RULES.v2.star; }
+    if (v2 && pets.length > 1) together(this.pals, pets.map((p) => p.uid), RULES.v2.friends.battleMin);
     this.flush();
-    return { list, ...pay };
+    return { list, ...pay, ...more };
   }
 
   // ---- the cafe: a drink for a customer (it pays), or for one of the player's own

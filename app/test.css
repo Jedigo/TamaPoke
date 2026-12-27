@@ -30,6 +30,8 @@ main { justify-content: flex-start; padding-top: max(10px, env(safe-area-inset-t
 .tester #lab-say { font-size: 17px; }
 .tester .mon { display: grid; grid-template-columns: 1fr 62px 104px 44px; gap: 6px; margin-bottom: 8px; }
 #lab .mon input, #lab .mon select { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 6px; }
+.tester .kit { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: -2px 0 14px; }
+#lab .kit select { width: 100%; min-width: 0; font-size: 14px; padding: 6px 4px; min-height: 40px; }
 #lab input[type=text] { font: inherit; font-size: 16px; min-height: 44px; border-radius: 10px; border: 1px solid #3a3e4c; background: #2a2d39; color: #f2f2f6; }
 #lab input:invalid, #lab input.wrong { border-color: #d8402f; }
 .tester .row label { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; }

@@ -326,6 +326,25 @@ test('test version: battles seen at an angle, switched during a fight; the game 
   }
   await ev(`__tp.ui.angled=true;__tp.game.pets.forEach((p)=>{p.energy=100;p.sleeping=false});__tp.ui.bt={phase:'pick',stage:12};__tp.ui.screen='battle'`); await sleep(2500); await shot('angle-pick');
 });
+test('combat v2: moves, journey, a gym from start to badge and the switches, only in the test version', opt, async () => {
+  await seed(v3()); await open(); await okNews(); assert.equal(await ev('__tp.RULES.v2.on'), false); await ev('__tp.game.flush()'); const real = await ev(`localStorage['tp.save7']`), errs = errors.length;
+  const page = async () => { await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); }; await page(); assert.equal(await ev('__tp.RULES.v2.on'), true);
+  const press = (label) => ev(`[...document.querySelectorAll('#lab button')].find((x)=>x.textContent.startsWith(${JSON.stringify(label)})).click()`);
+  await ev(`(()=>{const G=__tp.game;[6,9,3].forEach((d,i)=>{const p=G.pets[i];if(!p)return;p.joinWild(d,45);if(!p.ctype)p.chooseType(p.typeChoices()[0]);p.askType=false;p.away=false});G.player.challengeStage=10;G.flush()})()`);
+  await press('Its moves'); await sleep(300); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardPage]'), ['card', 4]); await tap(233, 195); await sleep(200); assert.equal(await ev('__tp.ui.kit.slot'), 1); await shot('v2-moves'); await tap(233, 105); await sleep(200); assert.equal(await ev('__tp.ui.kit'), null); assert.equal(await ev('__tp.game.companion.kit.length'), 3, 'the choice is kept');
+  await press('Everyone ready to fight'); await ev(`(()=>{const s=[...document.querySelectorAll('#lab select')].find((x)=>x.ariaLabel==='Where to');s.value=10})()`); await press('Go there'); await sleep(1500); assert.equal(await ev('__tp.ui.bt.stage'), 10); await shot('v2-gym');
+  await tap(65, 116); await sleep(200); assert.equal(await ev('__tp.ui.bt.map'), true); await shot('v2-journey'); await tap(233, 424); await sleep(200); assert.equal(await ev('__tp.ui.bt.map'), false);
+  await tap(289, 387); await until(`__tp.ui.bt.phase==='fight'`); assert.equal(await ev('__tp.ui.bt.trainer.type'), 'water'); await ev('__tp.ui.bt.fast=true');
+  for (const end = Date.now() + 40000; Date.now() < end; await sleep(150)) { const q = await ev(`[__tp.ui.bt.phase,!!__tp.ui.bt.final,__tp.ui.bt.team&&__tp.ui.bt.team.findIndex((x)=>!x.out),!!__tp.ui.bt.prizeAt]`); if (q[0] === 'choose') { await sleep(400); await tap(125 + q[2] * 108, 300); } if (q[3]) break; }
+  assert.equal(await ev('__tp.ui.bt.won&&__tp.ui.bt.reward.badge.type'), 'water'); await sleep(900); await shot('v2-badge'); await tap(233, 300); await sleep(300); await shot('v2-result'); assert.equal(await ev('__tp.ui.bt.prizeSeen'), true); await tap(233, 300); await sleep(300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.player.challengeStage]'), ['pick', 11]);
+  await press('New combat'); await sleep(200); assert.equal(await ev('__tp.RULES.v2.on'), false); await press('Go to the battles'); await sleep(900); await shot('v2-off'); await press('New combat'); await press('Types count less'); assert.equal(await ev('__tp.RULES.battle.effect.super'), 1.5); await page(); assert.deepEqual(await ev('[__tp.RULES.v2.on,__tp.RULES.battle.effect.super]'), [true, 1.5], 'remembered'); await press('Types count less');
+  await ev(`localStorage.setItem('v2','1')`); await open(); assert.deepEqual(await ev('[__tp.RULES.v2.on,__tp.RULES.battle.effect.super]'), [false, 2], 'never in the game'); assert.equal(await ev(`JSON.parse(localStorage['tp.save7']).pets.length`), JSON.parse(real).pets.length); assert.equal(errors.length, errs, errors.slice(errs).join());
+});
+test('combat v2: every move and every tactic draws without errors', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const n = await ev(`(async()=>{const {BOOK}=await import('./js/movebook.js'),V=await import('./js/combatui.js'),{drawMove}=await import('./js/battlefx.js'),a={x:150,y:300},b={x:300,y:180};let n=0;for(const m of Object.values(BOOK))for(const kind of ['hit','dodge'])for(let t=0;t<1800;t+=60){const e={kind,move:m.id,crit:true,eff:'super'};if(m.job)V.drawTactic(m,a,b,t,e);else{drawMove(m,a,b,t,kind==='dodge');V.drawAccent(m,a,b,t,e)}if(!V.tell(m))throw new Error(m.id);n++}return n})()`);
+  assert.ok(n > 10000);
+});
 test('every attack of the library draws without errors', opt, async () => {
   await seed(v3()); await open(); await okNews();
   const n = await ev(`(async()=>{const {MOVES}=await import('./js/moves.js'),{drawMove,TIMING}=await import('./js/battlefx.js');let n=0;for(const m of Object.values(MOVES))for(const miss of [false,true])for(let t=0;t<TIMING[m.kind].end;t+=40){drawMove(m,{x:160,y:310},{x:306,y:170},t,miss);n++}return n})()`);

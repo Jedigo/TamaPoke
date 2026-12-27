@@ -7,6 +7,10 @@ import { combatStats, noTraining, battleXp } from './growth.js';
 import { SPECIES_TYPES, CHART } from './types.js';
 import { movesAt, movePower, moveAcc, moveCharge, learnedBetween } from './moves.js';
 
+// Combat V2 (combat.js) puts itself in here; used only while RULES.v2.on (the test version)
+let engine2 = null;
+export const useEngine = (f) => { engine2 = f; };
+
 const B = () => RULES.battle;
 const nowEpoch = () => Math.floor(Date.now() / 1000);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -62,13 +66,13 @@ export function matchup(me, foe) {
 
 // A fighter from species + level + training + chosen type; k scales everything but HP
 // (care), boss scales everything. The same of all these = the same fighter.
-export function makeFighter(dex, level, training = noTraining(), { k = 1, boss = 1, type = SPECIES_TYPES[dex][0] } = {}) {
+export function makeFighter(dex, level, training = noTraining(), { k = 1, boss = 1, type = SPECIES_TYPES[dex][0], kit = null } = {}) {
   const s = combatStats(dex, level, training), hp = Math.round(s.hp * boss), q = k * boss;
-  return { dex, level, type, moves: movesAt(dex, level), atk: s.atk * q, def: s.def * q, spa: s.spa * q, spd: s.spd * q, spe: s.spe * q, hp, maxHp: hp };
+  return { dex, level, type, moves: movesAt(dex, level, type, kit), atk: s.atk * q, def: s.def * q, spa: s.spa * q, spd: s.spd * q, spe: s.spe * q, hp, maxHp: hp };
 }
 export function fighterFromPet(p) {
   const cond = condition(p);
-  return { ...makeFighter(p.speciesId, p.level(), p.train, { k: 1 + cond, type: p.ctype }), name: p.nick || DEX[p.speciesId].name, shiny: p.shiny, cond };
+  return { ...makeFighter(p.speciesId, p.level(), p.train, { k: 1 + cond, type: p.ctype, kit: p.kit }), name: p.nick || DEX[p.speciesId].name, shiny: p.shiny, cond, ...(RULES.v2.on ? { nature: p.nature } : {}) };
 }
 
 // ---- the challenge ladder
@@ -124,6 +128,7 @@ export function wildFighter(n) {
 // Events: {who: 0|1, kind: 'hit'|'dodge', move, eff, stab, dmg, crit, hp: [a, b], charge: [a, b]}
 // start: how full the meters are (somebody who already fought keeps its charge)
 export function simulate(a, b, rand = Math.random, start = [0, 0]) {
+  if (RULES.v2.on && engine2) return engine2(a, b, rand, start);
   const cfg = B(), known = [a, b];
   // form on the day: each fighter is a bit better or worse this time (upsets happen)
   const form = (x) => { const k = 1 - cfg.form + rand() * 2 * cfg.form; return { ...x, atk: x.atk * k, def: x.def * k, spa: x.spa * k, spd: x.spd * k, spe: x.spe * k }; };
@@ -180,7 +185,7 @@ export function whyCantFight(p) {
 // ---- results: costs always, rewards by outcome; returns what changed for the UI
 const c100 = (v) => clamp(v, 0, 100);
 export function payFight(p) { const c = B().cost; p.energy = c100(p.energy - c.energy); p.fullness = c100(p.fullness - c.fullness); }
-export function applyResult(p, won, stageN, paid = false) {  // paid: the costs were taken when it was sent in
+export function applyResult(p, won, stageN, paid = false, foeLevel = stageLevel(stageN)) {  // paid: the costs were taken when it was sent in
   const b = B(), r = won ? b.win : b.lose;
   if (!paid) payFight(p);
   p.joy = c100(p.joy + r.joy);
@@ -190,6 +195,6 @@ export function applyResult(p, won, stageN, paid = false) {  // paid: the costs 
   p.battleReadyAt = nowEpoch() + b.cooldownMin * 60;
   if (won) p.clearStage(stageN);
   if (won && stageN === p.pl.challengeStage) p.pl.challengeStage = Math.min(b.stages + 1, stageN + 1);
-  const from = p.lv, xp = p.gainXp(battleXp(stageLevel(stageN), won));  // saves
+  const from = p.lv, xp = p.gainXp(battleXp(foeLevel, won));  // saves
   return { ...xp, learned: learnedBetween(p.speciesId, from, p.lv).map((m) => m.name), bond: r.bond, joy: r.joy };
 }

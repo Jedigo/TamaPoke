@@ -285,6 +285,33 @@ export const RULES = {
     cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
   },
 
+  // ---- Combat V2 (DESIGN.md §18): EXPERIMENT, off in the game; only the test version turns it on (testlab.js).
+  // movebook.js: what moves do · combat.js: the fight · journey.js: the trainers. Every number is a first value
+  v2: {
+    on: false,
+    softTypes: { super: 1.5, weak: 0.75, immune: 0.75 },  // another way for types to count, a switch in the test version
+    // when a species learns what: its three attacks as before, and more
+    learn: { first: 1, second: 5, trick: 8, charged: 10, basic2: 15, charged2: 20, tactic: 25, basic3: 30, charged3: 40, mastery: 50 },
+    charge: { hit: 20, taken: 15, tactic: 30 },  // a move without damage charges too
+    // conditions: one at a time, never refreshed; when one is over nobody can give it another for `rest` of its turns
+    poison: { share: 0.075, turns: 4 }, burn: { atk: 0.55, share: 0.03, turns: 4 }, para: { speed: 0.5, turns: 4 }, sleep: { turns: [1, 2] }, rest: 3,
+    // on itself: not while it lasts, and each such move at most `uses` times in a battle
+    guard: { taken: 0.55, turns: 3 }, focus: { hit: 1.6, turns: 3 }, heal: { share: 0.3 }, uses: 2,
+    endure: { turns: 4 }, decoy: { cost: 0.1, takes: 0.32 }, rested: { share: 0.6 }, drum: { cost: 0.18, hit: 2, turns: 4 },
+    // for the next one: one gift waits at a time, each Pokemon leaves one in a battle
+    team: { relay: 0.8, relayPlus: 80, cover: { taken: 0.55, turns: 3 }, mend: 0.4, cheer: { hit: 1.4, turns: 3 }, hazard: 0.18, jam: 90, jamTo: -70, tempo: 1,  // such a move costs no turn: whoever used it goes on at once
+      ahead: 0.6 },  // left by a side that has more Pokemon standing: this much of it, so a lead doesn't grow by itself
+    // choosing between the two basic moves: weight = worth^sharp, worth x likes for what its personality prefers
+    choose: { sharp: 2.2, likes: 1.3, least: 0.06 },
+    tiresAfter: 22, tires: 0.12,  // very long fights: every turn after this many adds this much damage
+    // the journey (journey.js): trainers know a basic move this many levels early; a rematch is this much stronger; money for a
+    // star; every stage's strength x this, so it is about as hard as the same stage was (gyms and the title a little harder)
+    trainerAhead: 6, again: 1.03, star: 80, 
+    tune: { 1: 0.89, 2: 0.99, 3: 0.87, 4: 1.01, 5: 0.8, 6: 1.01, 7: 0.79, 8: 0.86, 9: 1.02, 10: 1.01, 11: 0.84, 12: 0.99, 13: 0.88, 14: 1.03, 15: 1.12, 16: 1.23, 17: 1.13, 18: 0.95, 19: 1.33, 20: 1.31, 21: 0.99, 22: 1.05, 23: 0.9, 24: 1.03, 25: 1.03, 26: 1.05, 27: 1.05, 28: 0.96, 29: 0.98, 30: 0.96 },
+    // friends in the same team (friends.js): close from this share of the minutes on
+    friends: { close: 0.5, charge: 10, cheer: { hit: 1.1, turns: 2 }, battleMin: 45 },
+  },
+
   // ---- money (Habitat Items, Economy and Passive Training V1, APPROVED 2026-12-14; every
   // number is a first playtest value). One currency, Poke Dollars. Nothing for care.
   economy: {

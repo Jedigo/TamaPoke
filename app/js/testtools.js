@@ -1,6 +1,7 @@
 // What the buttons of the test version do (test.html, testlab.js): changes to the Game's state,
 // no page. Never used by the real game.
-import { befriend, newPals } from './friends.js';
+import { befriend, newPals, setClose } from './friends.js';
+import { stageLevel } from './battle.js';
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
 import { newCafe, arrivals, RECIPE_IDS } from './cafe.js';
@@ -229,3 +230,14 @@ export function everything(game) {
   game.flush();
   return 'Ready: three Pokemon, all equipment, all areas';
 }
+
+// ---- Combat V2 (DESIGN.md §18)
+export function setFriends(game, a, b, k) {
+  const e = only(a) || only(b); if (e) return e; if (a === b) return 'Choose two different ones';
+  if (k >= 1) befriend(game.pals, a.uid, b.uid); else setClose(game.pals, a.uid, b.uid, k);
+  game.flush();
+  return `${nameOf(a)} and ${nameOf(b)}: ${k >= 1 ? 'best friends' : k ? 'friends' : 'strangers'}`;
+}
+// a stage can be played (never back: what was beaten stays beaten)
+export function reach(game, n) { game.player.challengeStage = Math.max(game.player.challengeStage, n); game.flush(); }
+export function matchLevel(game, n) { const lv = stageLevel(n); for (const p of game.pets) if (!p.isEgg()) { p.lv = lv; p.xp = 0; } game.flush(); return `Everyone is level ${lv}, like stage ${n}`; }

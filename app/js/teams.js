@@ -5,18 +5,36 @@
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
 import { SPECIES_TYPES } from './types.js';
+import './movebook.js';
+import { fight2, arrive, calm, fresh } from './combat.js';
 import { simulate, effectMult, makeFighter, wildFighter, stageRoster, whyCantFight, rng } from './battle.js';
 
-export const newTeam = (fighters) => fighters.map((f) => ({ f, hp: f.hp, charge: 0, out: false, sent: false }));
+export const newTeam = (fighters) => {
+  const t = fighters.map((f) => ({ f, hp: f.hp, charge: 0, out: false, sent: false }));
+  if (RULES.v2.on) for (const x of t) Object.assign(x, { st: fresh(), side: t });
+  return t;
+};
 export const standing = (team) => team.filter((x) => !x.out);
 
 // one fight between two of them: simulated at once, HP and charge written back, the loser is out.
 // `me` and `foe` are how they were when it began (for showing it)
 export function bout(a, b, rand = Math.random) {
+  if (RULES.v2.on) return bout2(a, b, rand);
   const me = { ...a.f, hp: a.hp }, foe = { ...b.f, hp: b.hp }, start = [a.charge, b.charge], sim = simulate(me, foe, rand, start), last = sim.events[sim.events.length - 1];
   [a, b].forEach((x, i) => { x.sent = true; x.hp = last.hp[i]; x.charge = last.charge[i]; });
   (sim.winner ? a : b).out = true;
   return { me, foe, start, sim };
+}
+
+// Combat V2: what was left for whoever comes in (arrive), then the fight with everybody's condition.
+// `came`: what happened to each of the two on coming in
+function bout2(a, b, rand) {
+  const two = [a, b], teams = two.map((x) => x.side || [x]), came = two.map((x, i) => { const t = teams[i], from = t.cur || null; t.cur = x; return from === x ? [] : arrive(x, from, t); });
+  const me = { ...a.f, hp: a.hp }, foe = { ...b.f, hp: b.hp }, start = [a.charge, b.charge], left = teams.map((t) => standing(t).length);
+  const st = two.map((x) => (x.st ||= fresh())), had = st.map((s) => s.cond), sim = fight2(me, foe, rand, start, { st, next: left.map((n) => n > 1), ahead: [left[0] > left[1], left[1] > left[0]], team: teams }), last = sim.events[sim.events.length - 1];
+  two.forEach((x, i) => { x.sent = true; x.hp = last.hp[i]; x.charge = sim.charge[i]; calm(x.st); });
+  (sim.winner ? a : b).out = true;
+  return { me, foe, start, sim, came, had };
 }
 
 // ways to pick the next one: by type alone (what one can see), or anybody

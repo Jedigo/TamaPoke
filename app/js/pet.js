@@ -6,6 +6,7 @@
 //    ticks is applied with the firmware's offline-progression rules (as if the
 //    device had been powered off) instead of replaying live minutes.
 import { NATURE_IDS, randomNature, learn } from './nature.js';
+import { cleanJourney } from './journey.js';
 import { DEX, CLASSIC_DEX, DEX_EEVEE, R_COMUN, R_RARO, R_LEGENDARIO } from './data.js';
 import { sfx } from './audio.js';
 import { RULES } from './rules.js';
@@ -42,12 +43,13 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay', 'combat'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay', 'combat', 'journey'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
     this.streak = 0; this.bestStreak = 0; this.lastCareDay = 0; this.lastMilestone = 0;
     this.gameHi = 0; this.strHi = 0; this.totalMedals = 0; this.lastEnd = CER_NONE;
+    this.journey = { stars: {}, cups: 0 };  // Combat V2 (journey.js): rematches; the stages themselves are challengeStage
     this.challengeStage = 1;  // next battle-ladder stage to beat
     this.scene = -1;        // background scene (-1 = follow the first pet's biome)
     this.nestReadyAt = 0;   // epoch when the nest offers its next free egg
@@ -65,6 +67,7 @@ export class Player {
   load(o) {
     for (const k of PLAYER_FIELDS) if (k in o) this[k] = o[k];
     if (!('combat' in o)) this.combat = 0;
+    this.journey = cleanJourney(o.journey);
     if (!('lastBondDay' in o)) this.lastBondDay = this.lastCareDay;
   }
   // Any care counts for the daily streak, once per day. Returns the day (0 = no valid clock).
@@ -89,7 +92,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
   'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay',
-  'nature', 'natCare', 'natAt', 'natKnown'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
+  'nature', 'natCare', 'natAt', 'natKnown', 'kit'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -102,6 +105,7 @@ export class Pet {
     this.pl = player;
     this.onSave = onSave;
     this.uid = 0;
+    this.kit = null;  // Combat V2 (movebook.js): the moves the player chose, by id; null: by itself
     this.finished = false;  // ceremony over: the Game removes it
     this.fullness = 80; this.joy = 80; this.energy = 80; this.hygiene = 100;
     this.poops = 0; this.mealWait = 0; this.weight = 0; this.drinks = 0; this.drinkDay = 0;  // coffee (cafe.js)
@@ -711,6 +715,7 @@ export class Pet {
     this.pt = cleanPrefs(o.pt); this.ptFrac = cleanFrac(o.ptFrac); this.gearCd = cleanCooldowns(o.gearCd);
     if (this.speciesId >= 1) this.registerSpecies(this.speciesId);
     if (!NATURE_IDS.includes(this.nature)) this.newNature();
+    if (!Array.isArray(this.kit) || !this.kit.every((x) => typeof x === 'string')) this.kit = null;  // what no longer fits is filled in by movebook.js
     this.settleType();  // saves from before types, and never a type the species doesn't have
   }
 }

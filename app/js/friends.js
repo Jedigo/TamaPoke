@@ -35,6 +35,16 @@ export function befriend(pals, a, b) { for (const k of Object.keys(pals.best)) i
 export function news(pals, uids) { const k = Object.keys(pals.best).find((q) => !pals.best[q] && both(q).every((u) => uids.includes(u))); return k ? both(k) : null; }
 export function told(pals, a, b) { if (keyOf(a, b) in pals.best) pals.best[keyOf(a, b)] = true; }
 
+// how close two are, 0 to 1; and Combat V2 (combat.js): who of a team is somebody's friend: { uid, best } or null
+export const closeness = (pals, a, b) => (keyOf(a, b) in pals.best ? 1 : Math.min(1, (pals.min[keyOf(a, b)] || 0) / C().needMin));
+export function setClose(pals, a, b, k) { const key = keyOf(a, b); delete pals.best[key]; pals.min[key] = Math.min(C().needMin - 1, Math.round(k * C().needMin)); }  // tests only
+export function friendIn(pals, uid, uids) {
+  const others = uids.filter((u) => u !== uid), best = others.find((u) => keyOf(u, uid) in pals.best);
+  if (best) return { uid: best, best: true };
+  const near = others.filter((u) => closeness(pals, uid, u) >= RULES.v2.friends.close).sort((x, y) => closeness(pals, uid, y) - closeness(pals, uid, x))[0];
+  return near ? { uid: near, best: false } : null;
+}
+
 // ---- what best friends do together on screen: a walk, a nap side by side, or just being happy
 const GAP = 56, WALK = 34;
 export class Buddies {
