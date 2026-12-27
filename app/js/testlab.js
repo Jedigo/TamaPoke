@@ -16,6 +16,10 @@ async function start() {
   const home = (place = 'world') => { ui.sel = 0; ui.type = null; ui.confirmUntil = 0; ui.join = null; goTo(place); };
   if (first) { T.everything(game); home(); }
 
+  // an experiment: both face each other at an angle in battles. Can be switched during a fight
+  const flips = [], turn = (on) => { ui.angled = on; localStorage.setItem('angled', on ? '1' : '0'); for (const b of flips) b.textContent = `View in battles: ${on ? 'at an angle' : 'from the side'}`; };
+  const flip = () => { const b = el('button', { type: 'button', onclick: () => turn(!ui.angled) }); flips.push(b); return b; };
+
   const who = el('select', { ariaLabel: 'Pokemon to change' });
   const fill = () => {
     const key = game.pets.map((p) => `${p.uid}:${p.speciesId}:${p.lv}:${p.nick}:${p.uid === game.companionUid}`).join();
@@ -60,16 +64,16 @@ async function start() {
     box('Expeditions', btn('Open all areas', () => T.openAreas(game)), btn('Berries on every bush', () => T.growBushes(game)), btn('Call wild Pokemon', () => T.callWild(game)), btn('One wants to join', () => T.makeFriend(game)), btn('Full HP and energy', () => T.healTrip(game))),
     box('Money and progress', btn('+1000 money', () => T.giveMoney(game, 1000)), btn('Money 0', () => T.noMoney(game)), btn('+10 berries', () => T.giveBerries(game)), btn('Full Pokedex', () => T.fillDex(game)), el('label', {}, 'Ladder stage ', stage), btn('Go to stage', () => T.setStage(game, +stage.value))),
     box('Time', skip('+10 minutes', 1 / 6), skip('+1 hour', 1), skip('+8 hours', 8), skip('+1 day', 24), until('Morning', 9), until('Evening', 19), until('Night', 22)),
-    box('Battles', btn('Go to the battles', () => { home(); ui.screen = 'battle'; ui.bt = { phase: 'pick', stage: Math.min(30, game.player.challengeStage) }; return 'TEAM: who comes along'; }), btn('Everyone ready to fight', () => { for (const p of game.pets) T.setNeeds(game, p, 'good'); return 'Everyone is fit'; }), el('a', { href: 'battle.html', textContent: 'Open the Battle Tester' })),
+    box('Battles', flip(), btn('Go to the battles', () => { home(); ui.screen = 'battle'; ui.bt = { phase: 'pick', stage: Math.min(30, game.player.challengeStage) }; return 'TEAM: who comes along'; }), btn('Everyone ready to fight', () => { for (const p of game.pets) T.setNeeds(game, p, 'good'); return 'Everyone is fit'; }), el('a', { href: 'battle.html', textContent: 'Open the Battle Tester' })),
     box('Animations', el('a', { href: 'studio.html', textContent: 'Open the Animation Studio' })),
     box('Start over', sure('Fill with everything', () => { const r = T.everything(game); home(); return r; }),
       sure('New game from the first egg', () => { game.reset(); localStorage.clear(); localStorage.setItem('tp.fresh', '1'); location.reload(); return 'Starting over'; })),
   );
   panel.addEventListener('keydown', (e) => e.stopPropagation());  // the arrow keys are swipes in the game
-  fill(); setInterval(fill, 1000);
+  turn(localStorage.getItem('angled') !== '0'); fill(); setInterval(fill, 1000);
   say.textContent = 'This is a test save. Your real game is not touched.';
   // sent here by the Battle Tester (testbattle.js) to watch one battle; nobody of this save takes part
   let sent = null; try { sent = JSON.parse(sessionStorage.getItem('test:battle')); sessionStorage.removeItem('test:battle'); } catch { /* none */ }
-  if (sent) { home(); game.player.news = null; Object.assign(window.__tp.RULES.battle.effect, sent.effect); window.__tp.testBattle(sent.a, sent.b); say.replaceChildren('A test battle. ', el('a', { href: 'battle.html', textContent: 'Back to the Battle Tester' })); }
+  if (sent) { home(); game.player.news = null; Object.assign(window.__tp.RULES.battle.effect, sent.effect); window.__tp.testBattle(sent.a, sent.b); say.replaceChildren('A test battle. ', el('a', { href: 'battle.html', textContent: 'Back to the Battle Tester' })); say.after(el('div', { id: 'lab-turn' }, flip())); turn(ui.angled); }
 }
 start().catch((e) => { say.textContent = `The test version could not start: ${e.message}`; });

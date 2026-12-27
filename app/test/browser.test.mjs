@@ -312,6 +312,16 @@ test('battle tester: teams, results, and one battle watched in the test game; th
   await sleep(2500); await shot('tester-watch'); assert.equal(await ev('JSON.stringify(__tp.game.purse)+__tp.game.pets.map((p)=>p.battleWins)'), en);
   await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300); assert.equal(await real(), was); assert.equal(errors.length, errs, errors.slice(errs).join());
 });
+test('test version: battles seen at an angle, switched during a fight; the game itself never does', opt, async () => {
+  await seed(v3()); await open(); await okNews(); assert.ok(!(await ev('__tp.ui.angled'))); const errs = errors.length;
+  await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); assert.equal(await ev('__tp.ui.angled'), true);
+  await ev(`Promise.all([import('./js/battle.js'),import('./js/data.js')]).then(([B,D])=>{const f=(d)=>({...B.makeFighter(d,30),hp:900,maxHp:900,name:D.DEX[d].name,shiny:false});__tp.testBattle([f(6)],[f(9)])})`);
+  await until(`__tp.ui.bt.clock>1700`); for (let i = 0; i < 6; i++) { await sleep(450); await shot(`angle${i}`); }
+  const c0 = await ev('__tp.ui.bt.clock'); await ev(`[...document.querySelectorAll('#lab button')].find((b)=>b.textContent.startsWith('View in battles')).click()`); assert.equal(await ev('__tp.ui.angled'), false);
+  await sleep(400); await shot('angle-side'); assert.ok(await ev('__tp.ui.bt.clock') > c0); assert.equal(errors.length, errs, errors.slice(errs).join());
+  await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); assert.equal(await ev('__tp.ui.angled'), false, 'remembered');
+  await ev(`__tp.ui.angled=true;__tp.game.pets.forEach((p)=>{p.energy=100;p.sleeping=false});__tp.ui.bt={phase:'pick',stage:12};__tp.ui.screen='battle'`); await sleep(2500); await shot('angle-pick');
+});
 test('every attack of the library draws without errors', opt, async () => {
   await seed(v3()); await open(); await okNews();
   const n = await ev(`(async()=>{const {MOVES}=await import('./js/moves.js'),{drawMove,TIMING}=await import('./js/battlefx.js');let n=0;for(const m of Object.values(MOVES))for(const miss of [false,true])for(let t=0;t<TIMING[m.kind].end;t+=40){drawMove(m,{x:160,y:310},{x:306,y:170},t,miss);n++}return n})()`);

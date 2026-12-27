@@ -1931,6 +1931,22 @@ function chooseTap(x, y) {
 // a dot for everybody on a side, crossed out once it is beaten
 function teamDots(team, cx, y) { team.forEach((q, i) => { const x = cx + (i - (team.length - 1) / 2) * 22; fillCircle(x, y, 9, '#fff'); fillCircle(x, y, 7, q.out ? '#8b8794' : '#e0483a'); if (!q.out) { fillRect(x - 7, y - 1.5, 14, 3, '#fff'); fillCircle(x, y, 2.6, '#fff'); } }); }
 
+// EXPERIMENT, only in the test version (testlab.js sets ui.angled): in a fight both face each other along
+// the diagonal they stand on, with the native sprites of that way (native.js): mine up-right, seen from
+// behind, the other one down-left. The winner turns to the player
+const NATIVE_ACT = { [PMD_IDLE]: 'Idle', [PMD_ATTACK]: 'Attack', [PMD_CHARGE]: 'Charge', [PMD_HURT]: 'Hurt', [PMD_HOP]: 'Hop', [PMD_FAINT]: 'Faint' };
+function angledSet(f) {  // null until all its pictures are here, so it never changes its view in the middle
+  const set = hands.set(f.dex, !!f.shiny, millis()); let all = !!set;
+  if (set) for (const n of Object.values(NATIVE_ACT)) if (set.has(n) && !set.sheet(n)) all = false;
+  return all ? set : null;
+}
+function drawAngled(f, act, dir, t, loop, x, y, s, o) {
+  const set = angledSet(f); if (!set) return false;
+  const name = set.has(NATIVE_ACT[act]) ? NATIVE_ACT[act] : 'Idle', ticks = set.ticks(name), len = ticks.reduce((a, b) => a + b, 0); let at = (Math.max(0, t) * 60) / 1000, i = 0;
+  if (!loop && at >= len && act !== PMD_FAINT && act !== PMD_IDLE && !o.fade) return drawAngled(f, PMD_IDLE, dir, t, true, x, y, s, o);  // done: it stands again (some attacks are a turn and end the other way)
+  at = loop ? at % len : Math.min(at, len - 0.01); while (i < ticks.length - 1 && at >= ticks[i]) at -= ticks[i++];
+  return drawNative(g, set, name, dir, i, x, y, s, o);
+}
 function renderBattle(now) {
   const bt = ui.bt;
   if (!bt) { goHome(); return; }
@@ -1940,7 +1956,7 @@ function renderBattle(now) {
   // battle clock: pauses until both sprites are loaded; tap for 3x speed
   const mMe = getMon(bt.me.dex, !!bt.me.shiny, 'b'), mFoe = getMon(bt.foe.dex, !!bt.foe.shiny, 'b'), mark = (bt.marks ||= {});
   const dt = now - bt.last; bt.last = now;
-  if (mMe && mFoe) bt.clock += dt * (bt.fast ? 3 : RULES.battle.playSpeed);
+  if (mMe && mFoe && (!ui.angled || (angledSet(bt.me) && angledSet(bt.foe)) || now - (bt.waits ||= now) > 5000)) bt.clock += dt * (bt.fast ? 3 : RULES.battle.playSpeed);
   const evs = bt.sim.events, tFight = bt.clock - INTRO_MS;
   let idx = tFight < 0 ? -1 : tFight >= bt.total ? evs.length : bt.starts.length - 1;
   while (idx > 0 && idx < evs.length && bt.starts[idx] > tFight) idx--;
@@ -1998,12 +2014,13 @@ function renderBattle(now) {
   // battle sprites face right: mine as-is, the opponent mirrored to face left
   const draw = (m, pos, at, s, mirror) => {
     if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
-    const act = m.has(pos.act) ? pos.act : PMD_IDLE;
+    const act = m.has(pos.act) ? pos.act : PMD_IDLE, way = pos.what === 'fight.win' ? (mirror ? 7 : 1) : mirror ? 7 : 3;
     // assigned by hand: its own frames facing the other one, nothing mirrored
-    const who = mirror ? 1 : 0, h = hands.get((bt.shown ||= [{}, {}])[who], dexOf(who), !!(who ? bt.foe : bt.me).shiny, pos.what || 'idle', bt.clock, { dir: who ? 6 : 2, again: idx, hold: pos.what === 'fight.faint' });
+    const who = mirror ? 1 : 0, h = hands.get((bt.shown ||= [{}, {}])[who], dexOf(who), !!(who ? bt.foe : bt.me).shiny, pos.what || 'idle', bt.clock, { dir: ui.angled ? way : who ? 6 : 2, again: idx, hold: pos.what === 'fight.faint' });
     if (h && drawNative(g, h.set, h.anim, h.dir, h.frame, at.x + pos.dx * h.shift, at.y + (pos.what === 'fight.faint' ? 0 : pos.dy * h.shift), pmdScale(m, s), pos.flash ? { tint: PAL.k } : {})) return;
     g.save();
     if (pos.fade) g.globalAlpha = 0.35;
+    if (ui.angled && drawAngled(who ? bt.foe : bt.me, act, way, pos.t, pos.loop, at.x + pos.dx, at.y + pos.dy, pmdScale(m, s), { fade: pos.what === 'fight.faint', ...(pos.flash ? { tint: PAL.k } : {}) })) { g.restore(); return; }
     if (mirror && m.facing === 'right') {
       g.translate(at.x + pos.dx, 0); g.scale(-1, 1);
       drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s, pos.lift !== undefined ? { lift: pos.lift } : undefined);
@@ -2349,8 +2366,8 @@ function drawMatch(p, me, foe, bg, ease) {
     if (!m) ctext('...', GROUND - 50, 2, '#fff', cx);
     else {  // the sprites of the fight, whole pixels, looking at each other
       let z = pmdScale(m, 3); while (z > 2 && idle.w * z > 200) z--;
-      const h = hands.get(standing[who], dex, shiny, 'idle', now, { dir: who ? 6 : 2 });
-      if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, cx, GROUND, z)) {
+      const h = hands.get(standing[who], dex, shiny, 'idle', now, { dir: ui.angled ? (who ? 7 : 1) : who ? 6 : 2 });
+      if ((!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, cx, GROUND, z)) && !(ui.angled && drawAngled({ dex, shiny }, PMD_IDLE, who ? 7 : 1, now, true, cx, GROUND, z, {}))) {
         g.save(); if (who && m.facing === 'right') { g.translate(cx, 0); g.scale(-1, 1); drawPmd(g, m, PMD_IDLE, 0, GROUND, now, true, false, z); } else drawPmd(g, m, PMD_IDLE, cx, GROUND, now, true, false, z); g.restore();
       }
     }
