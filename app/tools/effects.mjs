@@ -45,7 +45,7 @@ export const STYLES = {
 export const fighter = (dex, lv, type, style = 'none', train = 15) => ({ ...makeFighter(dex, lv, T(train), { type }), style });
 
 // one side of a fight as it goes on: HP, charge and effect stay when the next one jumps in
-const enter = (x, rand) => { const k = 1 - RULES.battle.form + rand() * 2 * RULES.battle.form; return { known: x, hp: x.hp, charge: 0, fx: '', n: 0, slept: false, anger: 0, opened: false, held: false, ...Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map((s) => [s, x[s] * k])), level: x.level, maxHp: x.maxHp, type: x.type }; };
+export const enter = (x, rand) => { const k = 1 - RULES.battle.form + rand() * 2 * RULES.battle.form; return { known: x, hp: x.hp, charge: 0, fx: '', n: 0, slept: false, anger: 0, opened: false, held: false, ...Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map((s) => [s, x[s] * k])), level: x.level, maxHp: x.maxHp, type: x.type }; };
 export function fight(A, B, rand, luck, o) {
   const cfg = RULES.battle, S = [A, B], known = [A.known, B.known]; let turns = 0;
   const basics = known.map((x) => x.moves.filter((m) => m.kind === 'basic')), charged = known.map((x) => x.moves.find((m) => m.kind === 'charged'));
