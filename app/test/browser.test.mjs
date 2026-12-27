@@ -264,18 +264,26 @@ test('two types: choosing is offered before a fight, asks to confirm and stays a
   await tap(233, 372); assert.equal(await ev('__tp.ui.type.sure'), true);
   await tap(300, 264); assert.deepEqual(await ev('[__tp.ui.type.sure,__tp.game.companion.ctype]'), [false, '']);  // NO
   await tap(233, 414); assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companion.ctype]'), ['battle', '']);  // later
-  await tap(290, 387); await tap(339, 115); await tap(233, 372); await tap(166, 264);
+  assert.equal(await ev('__tp.ui.bt.phase'), 'pick'); await tap(150, 387); await tap(120, 121); assert.equal(await ev('__tp.ui.screen'), 'type', 'after LATER it is still there, in TEAM');
+  await tap(339, 115); await tap(233, 372); await tap(166, 264);
   assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companion.ctype]'), ['battle', 'poison']);
   await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.companion.ctype,__tp.game.player.news]'), ['poison', null]);
 });
 test('preview: one alone against one, as before', opt, async () => {
   await seed(v3()); await open(); await okNews(); await battle(3); const uid = await ev('__tp.game.companionUid');
-  await ev(`(()=>{const c=__tp.game.companion;c.speciesId=5;c.settleType();c.energy=100;__tp.ui.bt.ids=[c.uid]})()`); await sleep(200);
+  await ev(`(()=>{const c=__tp.game.companion;c.speciesId=5;c.settleType();c.energy=100;__tp.ui.bt.ids=[c.uid];__tp.ui.teamSize=1})()`); await sleep(200);
   await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.companion.energy,__tp.ui.bt.team.length,__tp.ui.bt.foes.length,__tp.game.companionUid]'), ['fight', 85, 1, 1, uid]);
   await tap(233, 233);  // x3
   await until(`__tp.ui.bt.phase==='end'&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300`, 25000); await shot('bt-one');
   const shown = await ev(`(()=>{const b=__tp.ui.bt;return [b.sim.events.length,b.starts.length,b.won,b.sim.winner===0,b.final]})()`); assert.equal(shown[0], shown[1]); assert.equal(shown[2], shown[3]); assert.ok(shown[4]);
   await tap(233, 300); assert.equal(await ev('__tp.ui.bt.phase'), 'pick');
+});
+test('preview: the team fills itself: the sleeping one is woken when sent in, a missing type is asked for first', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await battle(4);
+  const [A, B, C] = await ev(`(()=>{const g=__tp.game,l=[25,16,4],T=[g.companion,...g.pasture.filter((p)=>!p.isEgg())].slice(0,3);g.pets=T;T.forEach((p,i)=>{p.speciesId=l[i];p.ctype='';p.settleType();p.lv=[3,4,1][i];p.energy=60;p.sleeping=i!==1});return T.map((p)=>p.uid)})()`);
+  await sleep(700); await shot('bt-ask'); await tap(150, 387); await sleep(300); await shot('bt-ask-team'); await tap(233, 424); await sleep(100);
+  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.type.uid]'), ['type', B]); await tap(233, 415); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.phase]'), ['battle', 'pick'], 'later'); await sleep(900); await shot('bt-ask-later');
+  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.team.map((x)=>x.f.uid),__tp.game.pets.map((p)=>p.sleeping),__tp.game.companion.energy]'), ['fight', [A, C], [false, false, true], 45], 'without it; only who is sent in wakes up');
 });
 test('preview: a team of three, picked by hand, sent in one after the other, and paid once', opt, async () => {
   await seed(v3()); await open(); await okNews(); await battle(12);

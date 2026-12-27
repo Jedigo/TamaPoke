@@ -86,7 +86,7 @@ export class GearLife {
   suggest(p, a, item, field, epoch) {
     const t = this.tasks.get(p.uid);
     if (t && t.slot === item.slot && t.phase !== 'watch') return '';  // already on its way there
-    const why = whyNot(p, item.id, { place: this.place, epoch });
+    const why = whyNot(p, item.id, { place: this.place, epoch }, { asked: true });
     if (why) return why;
     if (this.room(item) < 1) return 'full';
     this.tasks.delete(p.uid);

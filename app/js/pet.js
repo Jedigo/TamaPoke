@@ -633,6 +633,9 @@ export class Pet {
     this.save();
   }
 
+  // woken for a battle: no holding awake, so when tired it dozes off again soon
+  wakeUp() { if (this.sleeping) { this.sleeping = false; this.lightHold = 0; this.tiredMin = 0; } }
+
   // a while after a meal it leaves a pile (one per meal waiting, never while exploring)
   ate() { const [a, b] = RULES.poop.afterMin; if (!this.mealWait) this.mealWait = a + random(b - a + 1); }
   digest() { if (this.mealWait > 0 && --this.mealWait === 0) this.poops = Math.min(RULES.poop.max, this.poops + 1); }

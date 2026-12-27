@@ -240,7 +240,6 @@ export const RULES = {
     playSpeed: 0.8,  // how fast a fight is shown (1 = the first version); never changes the result
     stages: 30,               // challenge ladder length
     team: 3,                  // teams.js: at most this many on a side; the ladder brings as many as the player
-    teamLag: 4,               // who comes along by itself: at most this many levels below the stage
     // the opponents before the stage's own one: their stats x this, so that three against three with anybody
     // sent in is about as hard as the stage is one against one. Sending the right types is then worth it
     mateTune: { 1: 0.92, 2: 0.9, 3: 0.93, 4: 0.94, 5: 1, 6: 1.13, 7: 1.12, 8: 0.98, 9: 0.94, 10: 1.02, 11: 1.1, 12: 0.96, 13: 0.94, 14: 0.96, 15: 1.3, 16: 1.3, 17: 1.3, 18: 1.12, 19: 1.09, 20: 1.16, 21: 1.07, 22: 1.08, 23: 1.11, 24: 1.03, 25: 1.09, 26: 1.01, 27: 1.02, 28: 0.97, 29: 0.95, 30: 1.02 },
@@ -353,7 +352,7 @@ export const RULES = {
     // until they make a whole point. Tuned with tools/gearsim.mjs: about 3.5 points a day for the
     // companion and 1.4 in the pasture, a quarter and a tenth of a regular player's interactive
     // training (3 sessions a day, ~13.5 points)
-    train: { home: 1.2, yard: 0.45, minEnergy: 40, energy: 8, fullness: 3, minNeeds: 25 },  // minNeeds: below it a need is unmet (express.js FEEL.low); above the app-closed floors
+    train: { home: 1.2, yard: 0.45, minEnergy: 40, energy: 8, fullness: 3, minNeeds: 25 },  // minEnergy: by itself; asked by the player: training.minEnergy, as by hand. minNeeds: below it a need is unmet (express.js FEEL.low); above the app-closed floors
     // on screen: how long it takes (ms, random in the range)
     ms: { fun: [15000, 25000], train: [18000, 28000], rest: [25000, 40000], wash: [9000, 13000] },
     watchChance: 0.35,                 // in the pasture someone may come to watch a session

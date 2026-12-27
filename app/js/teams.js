@@ -69,10 +69,23 @@ export function wildTeam(n, size) {
   }
   return [...out, ace];
 }
-// who comes along when nobody was chosen: the companion first, then the others who can fight and are not far too weak
-export function usualTeam(pets, companion, n) {
-  const least = wildFighter(n).level - RULES.battle.teamLag, me = companion && !companion.isEgg() ? [companion] : [];
-  const rest = pets.filter((p) => p !== companion && !p.away && !whyCantFight(p) && p.level() >= least).sort((x, y) => y.level() - x.level());
-  if (rest.length && me.length && whyCantFight(companion) && !companion.needsType()) me.pop();  // it can't: the others go without it
-  return [...me, ...rest].slice(0, RULES.battle.team);
+// can it join a team? Asleep is fine (it is woken when it is sent in), and so is a type that was
+// never chosen (the screen asks for it), unless the player said LATER: `later`, uids
+export function whyCantJoin(p, later = null) {
+  const e = whyCantFight(p, true);
+  return e === 'Choose its type' && p.needsType() && !(later && later.has(p.uid)) ? (p.energy < RULES.battle.minEnergy ? 'Too tired' : '') : e;
+}
+// who comes along by itself: as many as can. The companion first, then the strongest
+export function usualTeam(pets, companion, later = null, n = RULES.battle.team) {
+  const me = companion && !companion.isEgg() ? [companion] : [];
+  const rest = pets.filter((p) => p !== companion && !p.isEgg() && !p.away && !whyCantJoin(p, later)).sort((x, y) => y.level() - x.level());
+  if (rest.length && me.length && whyCantJoin(companion, later)) me.pop();  // it can't: the others go without it
+  return [...me, ...rest].slice(0, n);
+}
+// the team the player arranged (uids in order), filled up to `size` with whoever can come
+export function pickTeam(pets, companion, ids, size = RULES.battle.team, later = null) {
+  const mine = (ids || []).map((u) => pets.find((p) => p.uid === u)).filter((p) => p && !p.isEgg() && !p.away && !whyCantJoin(p, later));
+  if (!mine.length) return usualTeam(pets, companion, later, size);
+  const more = usualTeam(pets, companion, later, pets.length).filter((p) => !mine.includes(p) && !whyCantJoin(p, later));
+  return [...mine, ...more].slice(0, Math.max(mine.length, size));
 }

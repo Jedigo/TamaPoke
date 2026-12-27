@@ -173,6 +173,7 @@ test('eligibility: eggs, sleep, expeditions, energy, needs, cooldowns, caps; com
   assert.equal(G.whyNot(Object.assign(ok(), { sleeping: true }), 'ball', ctx()), 'sleeping');
   assert.equal(G.whyNot(Object.assign(ok(), { away: true }), 'ball', ctx()), 'away');
   assert.equal(G.whyNot(Object.assign(ok(), { energy: 39 }), 'bag', ctx()), 'tired');
+  assert.equal(G.whyNot(Object.assign(ok(), { energy: 10 }), 'bag', ctx(), { asked: true }), '', 'asked: no more energy than by hand'); assert.equal(G.whyNot(Object.assign(ok(), { energy: 9 }), 'bag', ctx(), { asked: true }), 'tired');
   assert.equal(G.whyNot(Object.assign(ok(), { hygiene: 20 }), 'bag', ctx()), 'needs');
   assert.equal(G.whyNot(Object.assign(ok(), { train: { hp: 0, atk: 50, def: 0, spe: 0 } }), 'bag', ctx()), 'capped');
   assert.equal(G.whyNot(Object.assign(ok(), { train: { hp: 30, atk: 30, def: 30, spe: 10 } }), 'mat', ctx()), 'capped');
@@ -280,7 +281,7 @@ test('player suggestions: accepted when it may, refused with the reason, never p
   const q = pet({ uid: 9, pt: { ...yes } });
   assert.equal(life.suggest(q, actor(), item('bag'), field, NOW()), 'full');
   assert.equal(life.suggest(pet({ uid: 10 }), actor(), item('bag'), field, NOW()), 'off');
-  assert.equal(life.suggest(pet({ uid: 11, pt: { ...yes }, energy: 20 }), actor(), item('bag'), field, NOW()), 'tired');
+  assert.equal(life.suggest(pet({ uid: 11, pt: { ...yes }, energy: 9 }), actor(), item('bag'), field, NOW()), 'tired');
   assert.equal(life.suggest(pet({ uid: 12 }), actor(), item('basin'), field, NOW()), 'clean');
   // two can share the ball
   const b = item('ball', 3);

@@ -172,9 +172,9 @@ export function simulate(a, b, rand = Math.random, start = [0, 0]) {
 
 // ---- who can fight
 export function cooldownLeftS(p) { return Math.max(0, (p.battleReadyAt || 0) - nowEpoch()); }
-export function whyCantFight(p) {
+export function whyCantFight(p, wake = false) {  // wake: it may be asleep, it is woken up for this
   if (p.isEgg()) return 'Still an egg';
-  if (p.sleeping) return 'Sleeping';
+  if (p.sleeping && !wake) return 'Sleeping';
   if (p.ceremony || p.evolving()) return 'Busy';
   if (!p.ctype) return 'Choose its type';
   if (p.energy < B().minEnergy) return 'Too tired';

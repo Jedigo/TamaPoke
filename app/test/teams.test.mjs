@@ -37,11 +37,24 @@ test('sending the right type is worth it, and starting with nobody chosen still 
   const r = B.rng(9), rate = (pick) => { let w = 0; for (let i = 0; i < 3000; i++) w += X.teamBattle([F(6), F(9), F(3, 30, 'grass')], [F(76, 30, 'rock'), F(59), F(130, 30, 'water')], { rand: r, pick }).winner === 0; return w / 3000; };
   assert.ok(rate(X.PICKS.type) > rate(X.PICKS.any) + 0.05);
 });
-test('who comes along by itself: the companion first, nobody who is tired, asleep or much too weak', () => {
-  const g = game(), [c, a, b] = g.pets; for (const p of g.pets) p.lv = 30; const ids = () => X.usualTeam(g.pets, g.companion, 20).map((p) => p.uid);
-  assert.equal(ids()[0], c.uid); assert.equal(ids().length, 3);
-  a.energy = 5; assert.ok(!ids().includes(a.uid)); a.energy = 100; b.lv = 5; assert.ok(!ids().includes(b.uid));
-  c.energy = 5; assert.deepEqual(ids(), [a.uid]); a.sleeping = true; assert.deepEqual(ids(), [c.uid], 'nobody fit: the companion, and the screen says why');
+test('who comes along by itself: as many as can, the companion first; asleep or weak is fine, tired is not', () => {
+  const g = game(), [c, a, b] = g.pets; g.pets = [c, a, b]; for (const p of g.pets) p.lv = 30; const ids = () => X.usualTeam(g.pets, g.companion).map((p) => p.uid);
+  a.lv = 31; assert.deepEqual(ids(), [c.uid, a.uid, b.uid]); b.lv = 1; a.sleeping = true; assert.deepEqual(ids(), [c.uid, a.uid, b.uid]);
+  a.energy = 5; assert.deepEqual(ids(), [c.uid, b.uid]); c.energy = 5; assert.deepEqual(ids(), [b.uid]); b.energy = 5; assert.deepEqual(ids(), [c.uid], 'nobody fit: the companion, and the screen says why');
+});
+test('whoever never got a type comes along too (the screen asks), but not after LATER', () => {
+  const g = game(), [c, a] = g.pets; g.pets = [c, a]; Object.assign(a, { speciesId: 16, ctype: '' }); assert.ok(a.needsType());
+  const ids = (later) => X.usualTeam(g.pets, g.companion, later).map((p) => p.uid);
+  assert.deepEqual(ids(), [c.uid, a.uid]); assert.deepEqual(ids(new Set([a.uid])), [c.uid]); a.energy = 5; assert.deepEqual(ids(), [c.uid]);
+});
+test('an arranged team is filled up when somebody cannot come; a smaller one the player wanted stays small', () => {
+  const g = game(), [c, a, b] = g.pets, d = Object.assign(Object.create(Object.getPrototypeOf(b)), b, { uid: 991 }), all = [c, a, b, d]; all.forEach((p, i) => { p.lv = 30 - i; }); const pick = (ids, size) => X.pickTeam(all, c, ids, size).map((p) => p.uid);
+  assert.deepEqual(pick([b.uid, c.uid], 3), [b.uid, c.uid, a.uid]); assert.deepEqual(pick([b.uid, c.uid], 2), [b.uid, c.uid]); assert.deepEqual(pick(null), [c.uid, a.uid, b.uid]);
+  b.energy = 5; assert.deepEqual(pick([b.uid, c.uid], 2), [c.uid, a.uid]); a.energy = 5; assert.deepEqual(pick([a.uid, b.uid, c.uid], 3), [c.uid, d.uid]);
+});
+test('asleep: woken when it is sent in, and free to doze off again', () => {
+  const g = game(), [a, b] = g.pets; a.toggleLight(); b.toggleLight(); assert.ok(a.sleeping && a.lightHold > 0); g.sendIn(a);
+  assert.deepEqual([a.sleeping, a.lightHold, a.energy, b.sleeping], [false, 0, 85, true]);
 });
 test('costs when sent in, once each; the money and the stage once; written at once', () => {
   const g = game(), [a, b, c] = g.pets, n = 4, e = [a, b, c].map((p) => p.energy); g.player.challengeStage = n; g.purse.ladderPaid = 3; const m = g.purse.money;

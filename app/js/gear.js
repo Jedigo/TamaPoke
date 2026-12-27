@@ -165,7 +165,8 @@ export const allowed = (p, stat) => !!p.pt && p.pt.on && p.pt[stat] === true;
 
 // ---- would it use this? '' = yes, else the reason (a code; WHY says it in words).
 // opt.going: it already started (on screen), so only what can change underneath is checked:
-// the player's choices, the caps, sleep. ctx: { place: 'home' | 'yard', epoch }
+// the player's choices, the caps, sleep. opt.asked: the player wants it, so it takes no more
+// energy than training by hand. ctx: { place: 'home' | 'yard', epoch }
 export const WHY = {
   egg: 'Still an egg', sleeping: 'It is sleeping', busy: 'Busy right now', away: 'It is exploring',
   off: 'Passive training is off', notAllowed: 'Not allowed to train that', capped: 'Training is full',
@@ -188,7 +189,7 @@ export function whyNot(p, id, ctx, opt = {}) {
   if (opt.going) return '';
   if (((p.gearCd || {})[d.kind] || 0) > ctx.epoch) return 'later';
   if (d.kind === 'train') {
-    if (p.energy < c.train.minEnergy) return 'tired';
+    if (p.energy < (opt.asked ? RULES.training.minEnergy : c.train.minEnergy)) return 'tired';
     if (Math.min(p.fullness, p.joy, p.hygiene) < c.train.minNeeds) return 'needs';
   }
   if (d.kind === 'rest' && p.energy > c.rest.below) return 'rested';

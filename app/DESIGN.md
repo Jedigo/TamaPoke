@@ -945,7 +945,8 @@ unsmoothed). Size on screen, spots and use are as before. They have their own gr
   costs 8 energy and 3 food. Same pool and caps as training (50 a stat, 100 in all); no XP.
 - Points: 1.2 a session for the companion, 0.45 in the pasture; parts of a point wait (saved)
   until they make a whole one; a stat that is full drops its part.
-- Suggestions follow exactly the same rules.
+- Suggestions (the player taps an item) follow the same rules, except that energy 10 is enough, as for training by hand
+  (playtest, 2026-12-27: "too tired" there while training by hand worked). By itself it still waits for 40.
 
 ### 10e. Nobody watching, and the numbers
 - The same per-minute rule runs for the habitat when it isn't on screen and the app was closed
@@ -1121,7 +1122,10 @@ Code: `js/teams.js` (all rules), the screens in `js/main.js` (`startBattle`, `re
   side's faints and there is a choice, the player picks who goes next, seeing who stands or comes next with its type.
   The one standing may stay. HP and charge stay as they are. No undoing, no switching during a fight.
 - TEAM on the screen before: who comes and in which order; the companion stays the companion. By itself: the companion,
-  then the others that can fight and are at most 4 levels below the stage. With one Pokemon it is as before.
+  then the strongest others with 20 energy, as many as fit (user, 2026-12-27; before: only up to 4 levels below the stage).
+  Asleep is fine: it wakes when it is sent in and may doze off again after. One without a type comes too and the screen asks for
+  the type first; after LATER it stays out until the app is closed. Taking somebody out makes the team smaller; otherwise it
+  is filled up again when somebody is too tired. With one Pokemon it is as before.
 - Who goes first (user, 2026-12-27): one tap on a face of the team before the fight, or GO FIRST in TEAM; the others keep their
   order. The chosen team is remembered until the app is closed.
 - The stage's own opponent comes last. The ones before it are fixed for each stage, have different types, and are tuned

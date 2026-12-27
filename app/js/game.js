@@ -296,7 +296,7 @@ export class Game {
   placeGear(where, slot, id) { const e = place(this.gear, where, slot, id); if (!e) this.flush(); return e; }
   removeGear(where, slot) { const ok = remove(this.gear, where, slot); if (ok) this.flush(); return ok; }
   // a ladder battle (teams.js): everyone pays when it is sent in; at the end all who fought get their share, the money comes once
-  sendIn(p) { payFight(p); this.flush(); }
+  sendIn(p) { p.wakeUp(); payFight(p); this.flush(); }
   // v2 (Combat V2 only): { trainer, team, sent, helped }: a rematch can earn a star, and fighting side by side makes friends
   teamResult(pets, won, stage, v2 = null) {
     const list = pets.map((p) => ({ uid: p.uid, ...applyResult(p, won, stage, true, v2 ? v2.trainer.level : undefined) })), pay = won ? payLadder(this.purse, stage) : { money: 0, first: 0 }, more = v2 && won ? wonStage(this.player, stage, v2.trainer, v2) : {};
