@@ -1,9 +1,14 @@
 // The device's game on a computer, to look at its pictures: host <mons folder> then commands on stdin:
-//   go <place> | tick <n> | shot <file.ppm> | tap x y | swipe x0 y0 x1 y1 | js <code> | time | compile <folder>
+//   go <place> | tick <n> | shot <file.ppm> | tap x y | full <n> | lit | swipe x0 y0 x1 y1 | js <code> | time | compile <folder>
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <cstdlib>
+static int full_ = 0;  // "full n": the next n whole-screen pictures find no room, as on a board that is short of memory
+static void *hostAlloc(size_t n) { if (n == 466 * 466 * 2 && full_ > 0) { full_--; return nullptr; } return malloc(n); }
+#define BIG_ALLOC(n) hostAlloc(n)
+#define BIG_FREE(p) free(p)
 #include "PokeDevice/gamejs.h"
 static double now_ = 1000; static std::string mons;
 double platMs() { return now_; }
@@ -23,6 +28,8 @@ int main(int, char **v) {
     std::istringstream s(l); std::string c, a; s >> c;
     if (c == "go") { s >> a; std::cout << call(("__go('" + a + "')").c_str()) << "\n"; } else if (c == "tick") { int n; s >> n; ticks(n); }
     else if (c == "js") { std::getline(s, a); std::cout << call(a.c_str()) << "\n"; }
+    else if (c == "full") s >> full_;
+    else if (c == "lit") { int n = 0; for (int y = 60; y < 400; y++) for (int x = 60; x < 400; x++) n += !screenSurf->px[y * 466 + x]; if (n > 340 * 340 / 10) { std::cout << "ERR the background is black (" << n * 100 / (340 * 340) << "%)\n"; } }
     else if (c == "tap") { int x, y; s >> x >> y; touchAt("pointerdown", x, y); ticks(1); touchAt("pointerup", x, y); ticks(1); }
     else if (c == "swipe") { int x, y, X, Y; s >> x >> y >> X >> Y; touchAt("pointerdown", x, y); for (int i = 1; i <= 4; i++) { ticks(1); touchAt("pointermove", x + (X - x) * i / 4, y + (Y - y) * i / 4); } touchAt("pointerup", X, Y); ticks(1); }
     else if (c == "shot") { s >> a; std::ofstream o(a, std::ios::binary); o << "P6 466 466 255\n"; for (int i = 0; i < 466 * 466; i++) { uint16_t p = screenSurf->px[i]; char q[3] = { (char)((p >> 11) * 255 / 31), (char)(((p >> 5) & 63) * 255 / 63), (char)((p & 31) * 255 / 31) }; o.write(q, 3); } }

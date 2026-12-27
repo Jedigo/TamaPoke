@@ -44,9 +44,16 @@
     const free = dev.room(); if (free < low) low = free; if (free > 1000) return;
     sweep(free < 500 ? 500 : 3000); while (dev.room() < 900 && dropOldest(2000)); while (dev.room() < 600 && dropOldest(300)); if (dev.room() < 450 && bigs.length > 1) dropBig();
   };
-  const makeRoom = (kb) => { if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) break; } };
+  const makeRoom = (kb) => { if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) { if (!bigs.length) break; dropBig(); } } };  // the very last one too: it is drawn again if it is still needed
   const dropBig = () => { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; };
-  G.__big = (all, key, c) => { bigs.push([all, key]); while (bigs.length > (dev.room() < 1300 ? 2 : 3)) dropBig(); return c; };
+  // a background there was no room for must not stay (a black screen until the next start): it is forgotten and tried again,
+  // at first with every frame, as the picture before it is only given back once the screen no longer shows it
+  const lost = []; let tries = 0, again = 0;
+  const retry = () => { if (!lost.length) { if (tries && dev.ms() > again + 2000) tries = 0; return; } if (dev.ms() < again) return; while (bigs.length) dropBig(); for (const [m, k] of lost.splice(0)) if (m instanceof Map) m.delete(k); else delete m[k]; };
+  G.__big = (all, key, c) => {
+    if (c._c && c._c.lost) { lost.push([all, key]); again = dev.ms() + (++tries < 5 ? 0 : 500); return c; }
+    bigs.push([all, key]); while (bigs.length > (dev.room() < 1300 ? 2 : 3)) dropBig(); return c;
+  };
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
   G.__Lru = class extends Map {
     constructor() { super(); lrus.push(this); }
@@ -80,7 +87,7 @@
   G.clearTimeout = G.clearInterval = (i) => { timers.delete(i); };
   G.requestAnimationFrame = (f) => { frames.push(f); return 1; };
   G.__tick = () => {
-    const now = dev.ms(); frameNo++; keepRoom();
+    const now = dev.ms(); frameNo++; retry(); keepRoom();
     if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); t.f(); }
     const f = frames; frames = [];
     for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game

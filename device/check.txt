@@ -265,3 +265,16 @@ js (()=>{if(__tp.ui.bath||__tp.game.companion.hygiene<95)throw new Error('the ba
 js (()=>{const p=__tp.game.companion;__tp.ui.sel=p.uid;__tp.ui.selT0=Date.now()-900;__tp.ui.lastTouch=Date.now();p.sleeping=false})()
 tick 2
 shot SHOTS/care.ppm
+js (()=>{const G=__tp.game,p=G.companion;__tp.ui.sel=0;p.sleeping=false;p.energy=90;G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');return 1})()
+tick 5
+js (__tp.game.world.trip.area='trail',__tp.trek.enter('trail'))
+tick 5
+js (__tp.game.world.trip.area='deep',__tp.trek.enter('deep'))
+tick 30
+lit
+shot SHOTS/woods.ppm
+full 3
+js (()=>{const G=__tp.game;G.endTrip('fainted');G.world.report=null;__tp.goTo('world');return 1})()
+tick 30
+lit
+shot SHOTS/home-after-full.ppm
