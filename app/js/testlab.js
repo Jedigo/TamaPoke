@@ -27,7 +27,7 @@ async function start() {
   };
   const chosen = () => game.pets.find((p) => p.uid === +who.value) || null;
   const tell = (text) => { say.textContent = text || 'Done'; fill(); };
-  const busy = () => ui.train || ui.bath || ui.cafe || ui.join || ui.screen === 'battle';
+  const busy = () => ui.train || ui.bath || ui.cafe || ui.join || (ui.screen === 'battle' && !!ui.bt && ui.bt.phase !== 'pick');
   const btn = (label, fn, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: () => { if (busy()) { tell('Finish what is on the screen first'); return; } tell(fn()); } });
   const sure = (label, fn) => { const off = () => { clearTimeout(b.timer); delete b.dataset.armed; b.textContent = label; }; const b = btn(label, () => {
     if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to confirm'; b.timer = setTimeout(off, 3000); return 'Tap again to confirm'; }
@@ -60,6 +60,7 @@ async function start() {
     box('Expeditions', btn('Open all areas', () => T.openAreas(game)), btn('Berries on every bush', () => T.growBushes(game)), btn('Call wild Pokemon', () => T.callWild(game)), btn('One wants to join', () => T.makeFriend(game)), btn('Full HP and energy', () => T.healTrip(game))),
     box('Money and progress', btn('+1000 money', () => T.giveMoney(game, 1000)), btn('Money 0', () => T.noMoney(game)), btn('+10 berries', () => T.giveBerries(game)), btn('Full Pokedex', () => T.fillDex(game)), el('label', {}, 'Ladder stage ', stage), btn('Go to stage', () => T.setStage(game, +stage.value))),
     box('Time', skip('+10 minutes', 1 / 6), skip('+1 hour', 1), skip('+8 hours', 8), skip('+1 day', 24), until('Morning', 9), until('Evening', 19), until('Night', 22)),
+    box('Battles', btn('Go to the battles', () => { home(); ui.screen = 'battle'; ui.bt = { phase: 'pick', stage: Math.min(30, game.player.challengeStage) }; return 'TEAM: who comes along'; }), btn('Everyone ready to fight', () => { for (const p of game.pets) T.setNeeds(game, p, 'good'); return 'Everyone is fit'; }), el('a', { href: 'battle.html', textContent: 'Open the Battle Tester' })),
     box('Animations', el('a', { href: 'studio.html', textContent: 'Open the Animation Studio' })),
     box('Start over', sure('Fill with everything', () => { const r = T.everything(game); home(); return r; }),
       sure('New game from the first egg', () => { game.reset(); localStorage.clear(); localStorage.setItem('tp.fresh', '1'); location.reload(); return 'Starting over'; })),
@@ -67,5 +68,8 @@ async function start() {
   panel.addEventListener('keydown', (e) => e.stopPropagation());  // the arrow keys are swipes in the game
   fill(); setInterval(fill, 1000);
   say.textContent = 'This is a test save. Your real game is not touched.';
+  // sent here by the Battle Tester (testbattle.js) to watch one battle; nobody of this save takes part
+  let sent = null; try { sent = JSON.parse(sessionStorage.getItem('test:battle')); sessionStorage.removeItem('test:battle'); } catch { /* none */ }
+  if (sent) { home(); game.player.news = null; Object.assign(window.__tp.RULES.battle.effect, sent.effect); window.__tp.testBattle(sent.a, sent.b); say.replaceChildren('A test battle. ', el('a', { href: 'battle.html', textContent: 'Back to the Battle Tester' })); }
 }
 start().catch((e) => { say.textContent = `The test version could not start: ${e.message}`; });

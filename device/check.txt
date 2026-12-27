@@ -120,3 +120,17 @@ shot SHOTS/pc.ppm
 js (()=>{__tp.ui.pc.sel=__tp.game.box[2].uid;return 1})()
 tick 20
 shot SHOTS/pc-one.ppm
+js (()=>{const G=__tp.game,l=[5,8,2];G.pets=G.pets.slice(0,1);while(G.pets.length<3)G.pets.push(G.newPet());G.pets.forEach((p,i)=>{p.joinWild(l[i],12);p.away=false;p.sleeping=false;p.energy=100;p.askType=false;if(p.needsType())p.chooseType(p.typeChoices()[0])});G.companionUid=G.pets[0].uid;G.player.challengeStage=20;__tp.ui.bt={phase:'pick',stage:12};__tp.ui.screen='battle';return G.pets.length})()
+tick 40
+shot SHOTS/battle-pick.ppm
+js (__tp.ui.bt.swap=true,1)
+tick 9
+shot SHOTS/battle-team.ppm
+js (__tp.ui.bt.swap=false,1)
+tick 2
+tap 290 387
+tick 60
+shot SHOTS/battle-fight.ppm
+js (()=>{const b=__tp.ui.bt;b.foes[0].out=true;b.team[1].out=true;b.at=1;b.won=true;b.phase='choose';b.openedAt=0;return 1})()
+tick 20
+shot SHOTS/battle-choose.ppm

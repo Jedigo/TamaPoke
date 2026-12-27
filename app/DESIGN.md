@@ -980,7 +980,7 @@ nothing on. Running it again changes nothing.
 10b. Later (needs a second device; the user has none ready): two devices near each other, directly by radio (ESP-NOW), a Friends screen: visits and gifts first, then battles, trades last (must never lose or copy a Pokemon). First test: does the radio fit in the fast memory
 10c. PC storage: ✅ **built 2026-12-26 (§16), in playtesting**
 10d. Later (the user's idea, 2026-12-26; only noted, nothing decided): a sleeping Snorlax blocks one of the expedition pathways, and the Poke Flute is needed to wake it. Open: which pathway, where the flute comes from, what happens once it is awake
-10e. To plan (the user wants it, 2026-12-26): battles that are more fun than a set of fights in a row. DECIDED: fights stay automatic, simple like Digimon; no tapping, dodging or choosing attacks during a fight. So the fun comes from what is around the fight. Proposals, not decided: gyms with badges instead of 30 numbers, teams of up to three that take turns by themselves, a rival, a challenger of the day, livelier fights to watch
+10e. **Teams of three with picks, types x2: built 2026-12-27 (§17), in playtesting.** Still to plan (the user wants it, 2026-12-26): battles that are more fun than a set of fights in a row. DECIDED: fights stay automatic, simple like Digimon; no tapping, dodging or choosing attacks during a fight. So the fun comes from what is around the fight. Proposals, not decided: gyms with badges instead of 30 numbers, teams of up to three that take turns by themselves, a rival, a challenger of the day, livelier fights to watch
    Simulated 2026-12-26, NOT in the game (`node app/tools/effects.mjs`; without effects it matches the real fight exactly). DECIDED: styles and effects are wanted; each Pokemon keeps its single type; simulations first.
    - Effects come with an attack (poison, fire, electric; psychic and ghost: sleep), 20% basic, 60% charged, one at a time. Tried: poison 4% of max HP growing by 2% a turn up to 12%; burn physical x0.75, special x0.88 and 2% a turn; paralysis speed x0.6; sleep 1-2 turns, once. Each adds 4 to 6 points of win chance, most against tough ones (7 to 8); fights stay at 9 turns. Nobody becomes unbeatable: the top stays Dragonite, Alakazam (highest 90%), Gengar, as before.
    - Styles: changing damage and defence alone gave one best style (Defend) and no circle. With +12% for the right one, Attack > Tricky > Defend > Attack each win 54 to 57%. Tricky doubles the chance of effects; those without such an attack get more critical hits.
@@ -990,7 +990,7 @@ nothing on. Running it again changes nothing.
    - Six effects or nine, and moves that use them (`effects.mjs jobs` and `taught`, 2026-12-27). Measured: how much choosing the attacks for a fight adds over simply the strongest ones. As fights are now +2 points; six stronger effects and a Pokemon that sets up on purpose +5; the same with fights about 1.6 times as long +10. Nine effects: +8, not better. Moves that hit harder because of an effect: no measurable gain (+10 with and without), so only for fun. With fixed attacks effects add nothing to planning. Not checked yet: whether the stronger effects make somebody unbeatable. Attacks were taken from everything a species learns in any way (PokeAPI)
    - Six moves of our own (`tools/tricks.mjs`, 2026-12-27; NOT in the game, nothing decided), with the six stronger effects, setting up on purpose and fights 1.6 times as long. Evened out first; Hand over (+1.8 points) and Burst (+1.6) stay weaker than the others (+2.7 to 3.6) even at high settings. One in a team, thinking about who gets it and where, against giving it to whom it usually suits: a dull "hits 15% harder" +0.3; Hold on, Payback, Opener, Burst +0.6 to 0.7 (all within +-0.4 of the dull one); Hand over +1.6; Spread +3.7. All six, chosen for the team one can see: +7.1 (+-1.7) over the usual ones; without Spread +2.3; Spread for poison only +4.1. So moves that reach the next fight matter, those inside one fight are only flavor.
      Strongest one against one: Venusaur 91%, Arcanine 89%, Dragonite 89%. The best teams found win 97 to 98% against random ones; for three of the four strongest an answer was found that wins 63 to 76%, for one (Venusaur Hold on, Dragonite Spread, Arcanine Opener) only 43%. Styles on top of chosen moves: +1.9 (+-0.7), below the bar of 5: recommended to leave them out
-   - Switching: the user's idea (2026-12-27; NOT built): as in the real games, one stays in until it faints, then the player picks the next one, seeing what is coming next with its type. Fights themselves stay automatic. No switching by themselves. Open: also a pick when the other side's faints (stay or swap)?
+   - Switching: the user's idea (2026-12-27; built, §17: also a pick when the other side's faints): as in the real games, one stays in until it faints, then the player picks the next one, seeing what is coming next with its type. Fights themselves stay automatic. No switching by themselves. Open: also a pick when the other side's faints (stay or swap)?
      Simulated (`tools/picks.mjs`), three against three. Wins with the first one and every later one picked by type alone / knowing how each fight would go: pick only when one's own faints 53% / 56%, when either faints 54% / 58%. With types counting as in the real games (x2 and x0.5 instead of x1.25 and x0.75; own type x1.25; one hit up to 50% instead of 40%): 56% / 59% and 58% / 63%. So for the type hint to help, types must count more. Not checked: what that does to the 30 numbered fights and wild ones
 10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
@@ -1113,3 +1113,22 @@ Code: rules in `js/game.js` (`store`, `takeOut`, `swapPc`, `takeIn`), screen in 
 - Saved as `box` beside `pets`, always written together. The save version stays 7. A game from before the PC
   that opens a save with one would forget who is in it: never go back to an older version.
 - Test page: "10 more in the PC", "Empty the PC".
+
+## 17. Battles of teams (APPROVED 2026-12-27, implemented; numbers are first playtest values, `RULES.battle`)
+Code: `js/teams.js` (all rules), the screens in `js/main.js` (`startBattle`, `renderChoose`, `renderTeam`).
+
+- Up to three on each side; the ladder brings as many as the player. Fights stay automatic, one against one. When either
+  side's faints and there is a choice, the player picks who goes next, seeing who stands or comes next with its type.
+  The one standing may stay. HP and charge stay as they are. No undoing, no switching during a fight.
+- TEAM on the screen before: who comes and in which order; the companion stays the companion. By itself: the companion,
+  then the others that can fight and are at most 4 levels below the stage. With one Pokemon it is as before.
+- The stage's own opponent comes last. The ones before it are fixed for each stage, have different types, and are tuned
+  (`mateTune`) so that three against three with careless picks is about as hard as the stage alone was; picks by type win up to 15 points more.
+- Everybody pays energy and food when first sent in. All who fought get XP, joy and bond; money and the stage once.
+  The result is written when the last fight begins, before it is seen. Closing the app before that: only the costs.
+- Types count as in the real games: x2 and x0.5 (was x1.25 and x0.75), "immune" x0.5; own type x1.25 (was x1.1); one hit
+  takes at most half (was 40%); damage 12% lower so that fights last as long as before. Also in wild fights: how many a companion wins there stayed the same.
+- Wild fights on expeditions stay one against one.
+
+The Battle Tester (`battle.html`, `js/testbattle.js`): two teams, 1000 battles with the game's own rules, a table of
+one against one, other type strengths to try, and WATCH, which plays one in the test game. It only reads the real save (MY POKEMON).

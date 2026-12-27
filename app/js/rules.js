@@ -239,6 +239,11 @@ export const RULES = {
   battle: {
     playSpeed: 0.8,  // how fast a fight is shown (1 = the first version); never changes the result
     stages: 30,               // challenge ladder length
+    team: 3,                  // teams.js: at most this many on a side; the ladder brings as many as the player
+    teamLag: 4,               // who comes along by itself: at most this many levels below the stage
+    // the opponents before the stage's own one: their stats x this, so that three against three with anybody
+    // sent in is about as hard as the stage is one against one. Sending the right types is then worth it
+    mateTune: { 1: 0.92, 2: 0.9, 3: 0.93, 4: 0.94, 5: 1, 6: 1.13, 7: 1.12, 8: 0.98, 9: 0.94, 10: 1.02, 11: 1.1, 12: 0.96, 13: 0.94, 14: 0.96, 15: 1.3, 16: 1.3, 17: 1.3, 18: 1.12, 19: 1.09, 20: 1.16, 21: 1.07, 22: 1.08, 23: 1.11, 24: 1.03, 25: 1.09, 26: 1.01, 27: 1.02, 28: 0.97, 29: 0.95, 30: 1.02 },
     // wild level = 1 + (top level - 1) * ((stage-1)/(stages-1))^levelCurve: small steps early
     levelCurve: 1.6,
     // wilds have no training up to trainingFrom, then an even build that grows to
@@ -250,10 +255,10 @@ export const RULES = {
     conditionMax: 0.15,       // care/bond can change performance by at most +-15%
     form: 0.12,               // each fight, each side is +-12% (good or bad day)
     // damage = power(level) * move power * ATK/DEF (or the special pair) * type * stab * luck
-    power: { base: 3.4, perLevel: 0.34 },  // was 4 + 0.4: charged attacks would shorten fights
+    power: { base: 3, perLevel: 0.3 },  // was 3.4 + 0.34 until types counted x2: fights last about as long as before
     // ---- types and attacks (DESIGN.md §5i)
-    effect: { super: 1.25, neutral: 1, weak: 0.75, immune: 0.5 },  // "immune": never zero here
-    stab: 1.1,                // the attack has the type chosen for this pet
+    effect: { super: 2, neutral: 1, weak: 0.5, immune: 0.5 },  // as in the real games since 2026-12-27 (was 1.25 and 0.75); "immune": never zero here
+    stab: 1.25,               // the attack has the type chosen for this pet
     moveLevels: [1, 5, 10],   // first basic, second basic, charged
     movePower: { basic: 1, charged: 2 },  // a move may set its own (js/moves.js)
     charge: { hit: 20, taken: 15, max: 100 },  // per successful attack / per hit received
@@ -269,7 +274,7 @@ export const RULES = {
     },
     randomness: 0.2,          // damage +-20%
     critChance: 0.1, critMult: 1.5,
-    maxHitShare: 0.4,         // one hit takes at most 40% of max HP
+    maxHitShare: 0.5,         // one hit takes at most half of max HP
     // speed: the faster side goes first, gets a few extra turns and dodges more
     extraTurns: 0.35,         // turns ratio = (speed ratio)^this; 0 = strictly alternating
     dodge: { base: 0.07, bySpeed: 0.3, min: 0.03, max: 0.22 },

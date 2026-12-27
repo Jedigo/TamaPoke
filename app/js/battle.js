@@ -89,17 +89,19 @@ export function stageTraining(n) {
   return Math.round(b.trainingMax * Math.pow(f, b.trainingCurve));
 }
 
+// the species around a stage's place in the strength list (bosses: its top end)
+export function stageRoster(n, boss = false) {
+  const f = (n - 1) / (B().stages - 1), len = BY_STRENGTH.length, win = Math.round(len * 0.12), center = Math.round(f * (len - 1));
+  return BY_STRENGTH.slice(Math.max(0, center - (boss ? 0 : win)), Math.min(len - 1, center + win) + 1);
+}
 export function stageInfo(n) {
   const r = rng(n * 7919 + 17), b = B();
   const boss = n % b.bossEvery === 0, last = n >= b.stages;
   let dex;
   if (last) { const leg = ALL.filter(legendary); dex = leg[Math.floor(r() * leg.length)]; }
   else {
-    // a window around this stage's place in the strength list (bosses: its top end)
-    const f = (n - 1) / (b.stages - 1), len = BY_STRENGTH.length, win = Math.round(len * 0.12);
-    const center = Math.round(f * (len - 1));
-    const lo = Math.max(0, center - (boss ? 0 : win)), hi = Math.min(len - 1, center + win);
-    dex = BY_STRENGTH[lo + Math.floor(r() * (hi - lo + 1))];
+    const pool = stageRoster(n, boss);
+    dex = pool[Math.floor(r() * pool.length)];
   }
   return { n, dex, level: stageLevel(n), boss: boss || last, last, type: b.stageTypes[n] || SPECIES_TYPES[dex][0] };
 }
@@ -112,7 +114,7 @@ function stageStrength(s) {
 export function wildFighter(n) {
   const s = stageInfo(n), t = stageTraining(n);
   const f = makeFighter(s.dex, s.level, { hp: t, atk: t, def: t, spe: t }, { boss: stageStrength(s), type: s.type });
-  return { ...f, name: DEX[s.dex].name, shiny: false, cond: 0, stage: s };
+  return { ...f, name: DEX[s.dex].name, shiny: false, cond: 0, stage: s, trained: t };
 }
 
 // ---- the fight
@@ -120,11 +122,12 @@ export function wildFighter(n) {
 // Every turn the attacker picks an attack by itself: the charged one if its meter is full,
 // else one of its basic ones (basicOdds). Hits fill the meters, misses don't.
 // Events: {who: 0|1, kind: 'hit'|'dodge', move, eff, stab, dmg, crit, hp: [a, b], charge: [a, b]}
-export function simulate(a, b, rand = Math.random) {
+// start: how full the meters are (somebody who already fought keeps its charge)
+export function simulate(a, b, rand = Math.random, start = [0, 0]) {
   const cfg = B(), known = [a, b];
   // form on the day: each fighter is a bit better or worse this time (upsets happen)
   const form = (x) => { const k = 1 - cfg.form + rand() * 2 * cfg.form; return { ...x, atk: x.atk * k, def: x.def * k, spa: x.spa * k, spd: x.spd * k, spe: x.spe * k }; };
-  const f = [form(a), form(b)], g = [0, 0], events = [], charge = [0, 0];
+  const f = [form(a), form(b)], g = [0, 0], events = [], charge = [...start];
   const basics = known.map((x) => x.moves.filter((m) => m.kind === 'basic')), charged = known.map((x) => x.moves.find((m) => m.kind === 'charged') || null);
   const odds = [0, 1].map((i) => basicOdds(basics[i], known[i], known[1 - i]));
   const fill = (i, n) => { if (charged[i]) charge[i] = Math.min(cfg.charge.max, charge[i] + n); };
@@ -175,11 +178,11 @@ export function whyCantFight(p) {
 }
 
 // ---- results: costs always, rewards by outcome; returns what changed for the UI
-export function applyResult(p, won, stageN) {
+const c100 = (v) => clamp(v, 0, 100);
+export function payFight(p) { const c = B().cost; p.energy = c100(p.energy - c.energy); p.fullness = c100(p.fullness - c.fullness); }
+export function applyResult(p, won, stageN, paid = false) {  // paid: the costs were taken when it was sent in
   const b = B(), r = won ? b.win : b.lose;
-  const c100 = (v) => clamp(v, 0, 100);
-  p.energy = c100(p.energy - b.cost.energy);
-  p.fullness = c100(p.fullness - b.cost.fullness);
+  if (!paid) payFight(p);
   p.joy = c100(p.joy + r.joy);
   p.bond = c100(p.bond + r.bond);
   p.battleWins = (p.battleWins || 0) + (won ? 1 : 0);

@@ -42,6 +42,7 @@ async function tap(x, y) {
   const p = { x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', clickCount: 1 };
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p }); await sleep(120);
 }
+const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
 const okNews = async () => { for (let i = 0; i < 5; i++) await tap(233, 386); };  // growth, pasture, top level 50, the Poke Mart, types and attacks
 const app = (id) => ev(`(__tp.ui.appsPage=__tp.appPage('${id}'),__tp.appSpot('${id}'))`);  // where an app's tile is
 async function holdAt(x, y, ms) {
@@ -211,7 +212,6 @@ test('stat card in the pasture: care page, no release there', opt, async () => {
   await card(); await ev('__tp.ui.cardPage=8'); await holdAt(233, 353, 3300); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.game.activeCeremony()]'), [0, null]);
 });
 test('the PC: in, out, a swap with a full team, and releasing only there with a hold and a question', opt, async () => {
-  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
   await seed(v3()); await open(); await okNews();
   await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);T.addPokemon(G,143,30);T.fillPc(G,17);G.player.nestReadyAt=9e9;__tp.goTo('world');__tp.ui.screen='apps';__tp.ui.appsPage=1})`);
   await sleep(300); await shot('pc-apps'); await tap(...await app('pc')); assert.equal(await ev('__tp.ui.screen'), 'pc'); await sleep(1200); await shot('pc');
@@ -267,17 +267,50 @@ test('two types: choosing is offered before a fight, asks to confirm and stays a
   assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companion.ctype]'), ['battle', 'poison']);
   await ev('__tp.game.flush()'); await open(); assert.deepEqual(await ev('[__tp.game.companion.ctype,__tp.game.player.news]'), ['poison', null]);
 });
-test('preview: swapping the companion costs nothing, then the fight runs to its end', opt, async () => {
-  await seed(v3()); await open(); await okNews(); await battle(3);
-  const uid = await ev('__tp.game.pasture.filter(p=>!p.isEgg())[0].uid'), e = await ev(`__tp.game.pets.find(p=>p.uid===${uid}).energy`);
-  await tap(150, 387); assert.equal(await ev('__tp.ui.bt.swap'), true);
-  await tap(233, 117); assert.deepEqual(await ev('[__tp.game.companionUid,__tp.ui.bt.swap,__tp.ui.screen,__tp.game.companion.energy,__tp.game.ownedCount()]'), [uid, false, 'battle', e, 6]);
-  await ev(`(()=>{const p=__tp.game.companion;p.energy=100;p.sleeping=false})()`);
-  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.companion.energy]'), ['fight', 85]);
+test('preview: one alone against one, as before', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await battle(3); const uid = await ev('__tp.game.companionUid');
+  await ev(`(()=>{const c=__tp.game.companion;c.speciesId=5;c.settleType();c.energy=100;__tp.ui.bt.ids=[c.uid]})()`); await sleep(200);
+  await tap(290, 387); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.companion.energy,__tp.ui.bt.team.length,__tp.ui.bt.foes.length,__tp.game.companionUid]'), ['fight', 85, 1, 1, uid]);
   await tap(233, 233);  // x3
-  await until(`__tp.ui.bt.phase==='end'&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300`, 25000);
-  const shown = await ev(`(()=>{const b=__tp.ui.bt;return [b.sim.events.length,b.starts.length,b.won,b.sim.winner===0]})()`); assert.equal(shown[0], shown[1]); assert.equal(shown[2], shown[3]);
+  await until(`__tp.ui.bt.phase==='end'&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300`, 25000); await shot('bt-one');
+  const shown = await ev(`(()=>{const b=__tp.ui.bt;return [b.sim.events.length,b.starts.length,b.won,b.sim.winner===0,b.final]})()`); assert.equal(shown[0], shown[1]); assert.equal(shown[2], shown[3]); assert.ok(shown[4]);
   await tap(233, 300); assert.equal(await ev('__tp.ui.bt.phase'), 'pick');
+});
+test('preview: a team of three, picked by hand, sent in one after the other, and paid once', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await battle(12);
+  const uids = await ev(`(()=>{const g=__tp.game,l=[5,8,2],T=[g.companion,...g.pasture.filter((p)=>!p.isEgg())].slice(0,3);g.pets=T;T.forEach((p,i)=>{p.speciesId=l[i];p.ctype='';p.settleType();if(p.needsType())p.chooseType(p.typeChoices()[0]);p.lv=11;p.energy=100;p.sleeping=false;p.piles&&(p.piles=0)});return T.map((p)=>p.uid)})()`);
+  assert.equal(uids.length, 3); await sleep(900); await shot('bt-pick');
+  await tap(150, 387); assert.equal(await ev('__tp.ui.bt.swap'), true); await sleep(200); await shot('bt-team');
+  await tap(233, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), uids.slice(1)); await tap(233, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), [uids[1], uids[2], uids[0]], 'last now'); assert.equal(await ev('__tp.game.companionUid'), uids[0], 'the companion stays the companion');
+  await tap(233, 424); assert.equal(await ev('__tp.ui.bt.swap'), false); await sleep(300);
+  const m0 = await ev('__tp.game.purse.money'); await tap(290, 387); await sleep(200); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.uid,__tp.ui.bt.foes.length]'), ['fight', uids[1], 3]); assert.equal(await ev('__tp.game.purse.money'), m0);
+  let asked = 0;
+  for (let i = 0; i < 8; i++) {
+    await ev('__tp.ui.bt.fast=true'); await until(`__tp.ui.bt.phase==='choose'||(__tp.ui.bt.phase==='end'&&__tp.ui.bt.final&&__tp.ui.bt.clock-__tp.ui.bt.endAt>2300)`, 28000);
+    if (await ev(`__tp.ui.bt.phase==='end'`)) break;
+    asked++; await sleep(500); await shot(`bt-choose${asked}`); const to = await ev(`(()=>{const t=__tp.ui.bt.team;const i=t.findIndex((x)=>!x.out&&x!==__tp.ui.bt.cur);return [i,t[i].f.uid,t.findIndex((x)=>x.out)]})()`);
+    if (to[2] >= 0) { await tap(125 + to[2] * 108, 300); assert.equal(await ev('__tp.ui.bt.phase'), 'choose', 'one that is out can not go'); }
+    const seen = await ev(`__tp.ui.bt.foes[__tp.ui.bt.at].hp`); await tap(125 + to[0] * 108, 300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.uid,__tp.ui.bt.foe.hp]'), ['fight', to[1], seen], 'it goes, against who was shown');
+    if (asked === 1) { await sleep(900); await shot('bt-next'); }
+  }
+  assert.ok(asked >= 1); await shot('bt-end');
+  const r = await ev(`(()=>{const b=__tp.ui.bt,g=__tp.game;return {won:b.won,sent:b.team.filter((x)=>x.sent).length,list:b.reward.list.length,pay:b.reward.money+b.reward.first,money:g.purse.money,en:g.pets.map((p)=>p.energy),n:g.pets.map((p)=>(p.battleWins||0)+(p.battleLosses||0))}})()`);
+  assert.equal(r.list, r.sent); assert.equal(r.money, m0 + r.pay); assert.equal(r.pay > 0, r.won); assert.equal(r.en.filter((e) => e <= 85).length, r.sent);
+  await tap(233, 300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.ids]'), ['pick', [uids[1], uids[2], uids[0]]]);
+});
+test('battle tester: teams, results, and one battle watched in the test game; the real save stays as it is', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await ev('__tp.game.flush()'); await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300); const real = () => ev(`localStorage['tp.save7']`), was = await real(), errs = errors.length;
+  await send('Page.navigate', { url: `${base}battle.html` }); await until(`/wins [0-9]+%/.test(document.getElementById('lab-say').textContent)`);
+  const press = (label) => ev(`[...document.querySelectorAll('#lab button')].find((x)=>x.textContent.includes(${JSON.stringify(label)})).click()`), names = () => ev(`[...document.querySelectorAll('.mon input[type=text]')].map((x)=>x.value)`);
+  assert.equal((await names()).length, 6); await shot('tester');
+  await press('My Pokemon'); await sleep(300); const mine = JSON.parse(was).pets.filter((p) => p.speciesId > 0).slice(0, 3); assert.ok(mine.length); assert.equal((await names()).length, mine.length + 3);
+  await press('Ladder stage'); await sleep(300); assert.equal((await names()).length, mine.length * 2, 'as many as one brings');
+  await ev(`(()=>{const i=document.querySelector('.mon input[type=text]');i.focus();i.value='Mewtwo';i.dispatchEvent(new Event('input'))})()`); await sleep(300); assert.equal((await names())[0].toLowerCase(), 'mewtwo');
+  await ev(`(()=>{const i=document.querySelector('input[type=range]');i.value=1.25;i.dispatchEvent(new Event('input'))})()`); await sleep(300);
+  assert.equal(await ev(`document.documentElement.scrollWidth<=innerWidth`), true); assert.equal(await real(), was); 
+  await press('Watch it'); await sleep(400); await until(`!!window.__tp&&!!__tp.ui.bt&&__tp.ui.bt.free===true`); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.bt.team[0].f.name.toLowerCase(),__tp.RULES.battle.effect.super,__tp.game.pets.length]'), ['battle', 'mewtwo', 1.25, 3]); const en = await ev('JSON.stringify(__tp.game.purse)+__tp.game.pets.map((p)=>p.battleWins)');
+  await sleep(2500); await shot('tester-watch'); assert.equal(await ev('JSON.stringify(__tp.game.purse)+__tp.game.pets.map((p)=>p.battleWins)'), en);
+  await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300); assert.equal(await real(), was); assert.equal(errors.length, errs, errors.slice(errs).join());
 });
 test('every attack of the library draws without errors', opt, async () => {
   await seed(v3()); await open(); await okNews();
@@ -869,7 +902,6 @@ test('studio: "Use" replaces what was set; a second one only when asked; Mewtwo 
 });
 
 test('personality: habits on screen, the discovery card once, its picture by the name', opt, async () => {
-  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
   await seed(v3()); await open(); await okNews();
   await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);[['cuddly',0],['shy',1],['brave',2]].forEach(([n,i])=>T.setNature(G,G.pets[i],n));for(const p of G.pets){p.fullness=p.joy=p.energy=p.hygiene=90;p.gearCd={fun:2e9,rest:2e9,wash:2e9,train:2e9};}__tp.goTo('world')})`);
   // a touch on the ground: the cuddly one comes to the finger
@@ -895,7 +927,6 @@ test('personality: habits on screen, the discovery card once, its picture by the
 });
 
 test('best friends: the card once, a walk together, the friend on the stat card', opt, async () => {
-  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
   await seed(v3()); await open(); await okNews();
   await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);for(const p of G.pets){p.fullness=p.joy=p.energy=p.hygiene=90;p.gearCd={fun:2e9,rest:2e9,wash:2e9,train:2e9};}__tp.RULES.friends.everySec=[1,1.5];__tp.meadow.nextTry=1e12;__tp.goTo('pasture')})`);
   await sleep(1500); assert.equal(await ev('!!__tp.ui.found'), false); await ev('T.makeBuddies(__tp.game,null)'); await until('!!__tp.ui.found?.mate', 10000); await sleep(1100); await shot('pals');

@@ -71,8 +71,8 @@ test('evolution: same types keep the choice, other types ask again, one type is 
 // ---- effectiveness
 test('type matchups: every category, all 324 pairs valid, nothing is immune', () => {
   const x = (a, b) => [B.effectKind(a, b), B.effectMult(a, b)];
-  assert.deepEqual(x('water', 'fire'), ['super', 1.25]); assert.deepEqual(x('normal', 'water'), ['neutral', 1]);
-  assert.deepEqual(x('fire', 'water'), ['weak', 0.75]); assert.deepEqual(x('electric', 'ground'), ['immune', 0.5]);
+  assert.deepEqual(x('water', 'fire'), ['super', 2]); assert.deepEqual(x('normal', 'water'), ['neutral', 1]);
+  assert.deepEqual(x('fire', 'water'), ['weak', 0.5]); assert.deepEqual(x('electric', 'ground'), ['immune', 0.5]);
   for (const [a, b] of [['normal', 'ghost'], ['ghost', 'normal'], ['fighting', 'ghost'], ['poison', 'steel'], ['ground', 'flying'], ['psychic', 'dark'], ['dragon', 'fairy']]) assert.equal(B.effectKind(a, b), 'immune');
   const n = { super: 0, neutral: 0, weak: 0, immune: 0 };
   for (const a of T.TYPES) for (const b of T.TYPES) { n[B.effectKind(a, b)]++; assert.ok(B.effectMult(a, b) >= 0.5); }
@@ -81,8 +81,8 @@ test('type matchups: every category, all 324 pairs valid, nothing is immune', ()
 test('same-type bonus: only when the attack has the chosen type', () => {
   const foe = B.makeFighter(143, 20), as = (type) => B.makeFighter(1, 20, G.noTraining(), { type });
   const whip = M.MOVES['vine-whip'], shock = M.MOVES.venoshock;
-  near(B.moveForce(whip, as('grass'), foe) / B.moveForce(whip, as('poison'), foe), 1.1);
-  near(B.moveForce(shock, as('poison'), foe) / B.moveForce(shock, as('grass'), foe), 1.1);
+  near(B.moveForce(whip, as('grass'), foe) / B.moveForce(whip, as('poison'), foe), 1.25);
+  near(B.moveForce(shock, as('poison'), foe) / B.moveForce(shock, as('grass'), foe), 1.25);
 });
 test('physical attacks use Attack and Defense, special ones the special pair', () => {
   const me = { type: 'dragon', atk: 100, def: 1, spa: 40, spd: 1 }, foe = { type: 'normal', atk: 1, def: 50, spa: 1, spd: 80 };
@@ -116,8 +116,8 @@ test('the choice of basic attack: 50, 60 or 75%, by what is known before the hit
   const me = { type: 'dragon', atk: 100, spa: 100 }, foe = (type) => ({ type, def: 100, spd: 100 });
   assert.deepEqual(B.basicOdds([mv('normal')], me, foe('water')), [1]);
   assert.deepEqual(B.basicOdds([mv('normal'), mv('poison')], me, foe('water')), [0.5, 0.5]);
-  assert.deepEqual(B.basicOdds([mv('normal'), mv('electric')], me, foe('water')), [0.4, 0.6]);               // x1.25
-  assert.deepEqual(B.basicOdds([mv('electric'), mv('fire')], me, foe('water')), [0.75, 0.25]);             // 1.25 / 0.75
+  assert.deepEqual(B.basicOdds([mv('normal'), mv('electric')], me, foe('water')), [0.25, 0.75]);             // x2
+  assert.deepEqual(B.basicOdds([mv('electric'), mv('fire')], me, foe('water')), [0.75, 0.25]);             // 2 / 0.5
   assert.deepEqual(B.basicOdds([mv('normal'), mv('poison')], { ...me, type: 'poison' }, foe('water')), [0.4, 0.6]);  // same-type bonus
   assert.deepEqual(B.basicOdds([mv('normal'), mv('poison', 'special')], { ...me, spa: 200 }, foe('water')), [0.25, 0.75]);
   assert.deepEqual(B.basicOdds([mv('normal'), mv('poison', 'physical', { acc: 0.7 })], me, foe('water')), [0.75, 0.25]);
@@ -165,7 +165,7 @@ test('charged attacks matter without deciding everything', () => {
   const finals = DEXES.filter((d) => !DEX[d].evolvesTo && DEX[d].rarity !== 3), any = () => finals[Math.floor(r() * finals.length)];
   const r = B.rng(12); let with1 = 0, all = 0, ch = 0, n = 0, len = 0;
   for (let i = 0; i < 1500; i++) { const s = B.simulate(B.makeFighter(any(), 50), B.makeFighter(any(), 50), r); n++; len += s.events.length; let c = 0; for (const e of s.events) { all += e.dmg; if (M.MOVES[e.move].kind === 'charged') { c++; ch += e.dmg; } } with1 += c > 0; }
-  assert.ok(with1 / n > 0.6, `${with1 / n}`); assert.ok(ch / all > 0.15 && ch / all < 0.4, `${ch / all}`); assert.ok(len / n > 7 && len / n < 13, `${len / n}`);
+  assert.ok(with1 / n > 0.55, `${with1 / n}`); assert.ok(ch / all > 0.15 && ch / all < 0.4, `${ch / all}`); assert.ok(len / n > 7 && len / n < 13, `${len / n}`);
 });
 
 // ---- opponents, preview
@@ -187,11 +187,12 @@ test('what the preview shows is what the fight does', () => {
     for (const e of B.simulate(me, foe, r).events) { const row = (e.who ? m.theirs : m.mine).find((x) => x.move.id === e.move); assert.deepEqual([row.kind, row.mult], [e.eff, B.effectMult(row.move.type, (e.who ? me : foe).type)]); }
   }
 });
-test('a bad matchup is never hopeless by type alone', () => {
+test('a bad matchup one way is hard, not hopeless; both ways it is close to lost (types count x2 since 2026-12-27)', () => {
   const r = B.rng(3), rate = (a, b) => { let w = 0; for (let i = 0; i < 600; i++) w += B.simulate(a, b, r).winner === 0; return w / 600; };
-  // the same fighter against itself, but every attack it has is resisted and every one it takes is strong
+  // the same fighter against itself; the types of the attacks differ
   const foe = B.makeFighter(134, 50), good = { ...foe, moves: foe.moves.map((m) => ({ ...m, type: 'normal' })) };
-  assert.ok(rate({ ...good, type: 'fighting', moves: good.moves.map((m) => ({ ...m, type: 'fire' })) }, { ...good, moves: good.moves.map((m) => ({ ...m, type: 'psychic' })) }) > 0.02);
+  const as = (t) => good.moves.map((m) => ({ ...m, type: t })), one = rate({ ...good, type: 'fighting', moves: as('normal') }, { ...good, type: 'ground', moves: as('psychic') }), both = rate({ ...good, type: 'fighting', moves: as('fire') }, { ...good, moves: as('psychic') });
+  assert.ok(one > 0.04 && one < 0.35, `${one}`); assert.ok(both < 0.1, `${both}`);
 });
 
 // ---- saves

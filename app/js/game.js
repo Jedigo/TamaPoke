@@ -17,7 +17,7 @@ import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, decli
 import { pastureMinutes } from './pasture.js';
 import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
 import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
-import { applyResult } from './battle.js';
+import { applyResult, payFight } from './battle.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
 
 const SAVE_KEY = 'tp.save7';
@@ -294,13 +294,12 @@ export class Game {
   sellItem(id, n) { const r = sell(this.purse, this.bag, id, n); if (!r.error) this.flush(); return r; }
   placeGear(where, slot, id) { const e = place(this.gear, where, slot, id); if (!e) this.flush(); return e; }
   removeGear(where, slot) { const ok = remove(this.gear, where, slot); if (ok) this.flush(); return ok; }
-  // a ladder fight: the battle's own result, and the money for a win (first clears once)
-  ladderResult(p, won, stage) {
-    const r = applyResult(p, won, stage);
-    r.money = 0; r.first = 0;
-    if (won) Object.assign(r, payLadder(this.purse, stage));
+  // a ladder battle (teams.js): everyone pays when it is sent in; at the end all who fought get their share, the money comes once
+  sendIn(p) { payFight(p); this.flush(); }
+  teamResult(pets, won, stage) {
+    const list = pets.map((p) => ({ uid: p.uid, ...applyResult(p, won, stage, true) })), pay = won ? payLadder(this.purse, stage) : { money: 0, first: 0 };
     this.flush();
-    return r;
+    return { list, ...pay };
   }
 
   // ---- the cafe: a drink for a customer (it pays), or for one of the player's own
