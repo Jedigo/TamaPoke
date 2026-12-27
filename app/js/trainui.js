@@ -2,7 +2,10 @@
 // { game (minigames.js), mon (right-facing sprite), front (habitat sprite), now }.
 import { UI } from './data.js';
 import { W, CX, g, C, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, ctext, drawBall } from './gfx.js';
-import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT, PMD_HOP, frameAt } from './sprites.js';
+import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT, PMD_HOP, PMD_EAT, frameAt } from './sprites.js';
+import { SPOTS } from './minigames.js';
+import { itemIcon } from './itemicon.js';
+import { sign } from './signs.js';
 
 const FLOOR = 290;
 function punchingBag(x, swing) {
@@ -127,25 +130,68 @@ export function drawGuardPractice(s) {
   ctext(`${gm.blocked}/${c.balls}`, 350, 2.6, '#fff');
 }
 
-// ---- Endurance: a ring closes on a circle, on the beat
-export function drawEndurance(s) {
-  const gm = s.game, c = gm.cfg, x = CX, y = 196, R = 46, n = gm.state === 'ready' ? null : gm.next();
-  const since = gm.t - gm.lastT, flash = gm.state !== 'ready' && since < 260;
-  const col = gm.last === 'perfect' ? '#ffd94d' : gm.last === 'good' ? UI.UI_BAR_OK : UI.UI_BAR_BAD;
-  fillCircle(x, y - 52, R, flash ? col : 'rgba(255,255,255,0.5)');
-  strokeCircle(x, y - 52, R, '#fff', 4);
-  if (n) {
-    strokeCircle(x, y - 52, R + (1 - n.k) * 70, n.beat.count ? 'rgba(255,255,255,0.5)' : '#fff', 4);
-    if (n.beat.count) ctext(String(n.beat.count), y - 72, 4.4, UI.UI_INK);
+// ---- Chansey's Snacks: she tosses food, the pet eats what is tapped, the heart fills
+const PIX = {
+  egg: ['....kkkk....', '...kwwwwk...', '..kwwwwwwk..', '..kwwppwwk..', '.kwwwppwwwk.', '.kwwwwwwwwk.', '.kwppwwwpwk.', '.kwppwwwwwk.', '.kwwwwwwwsk.', '..kwwwwwsk..', '...kssssk...', '....kkkk....'],
+  rotten: ['......kk....', '.....kn.....', '..kkkknkkk..', '.kooommoook.', 'koooomoooook', 'kodooooomook', 'koooooookkok', 'kmmoooookkok', 'kommoodooodk', '.koooooooDk.', '..kDDooDDk..', '...kkkkkk...'],
+  bone: ['............', '.k.....kkk..', 'kwk...kwwwk.', 'kwwk.kwkwwwk', '.kwwkwwwwwwk', '..kwwwwwwkwk', '..kwwkwwwwwk', '.kwwkkkwwwk.', 'kwwk.kwkkk..', 'kwk..kk.....', '.k..........', '............'],
+  heart: ['.kkkk...kkkk.', 'krrrrk.krrrrk', 'krhhrrkrrrrrk', 'krhrrrrrrrrrk', 'krrrrrrrrrrrk', 'krrrrrrrrrrdk', '.krrrrrrrrdk.', '..krrrrrrdk..', '...krrrrdk...', '....krrdk....', '.....kdk.....', '......k......'],
+};
+const PIX_COL = { k: '#22222c', w: '#fbf7ee', s: '#ddd2c4', p: '#f79ab8', n: '#6b4a2f', o: '#8a9440', d: '#5f6a2a', D: '#6a5a2c', m: '#b9c46a', r: '#ee4f6b', h: '#ffc3cd' };
+const pics = {};
+function pix(id, empty) {  // painted once; empty: the heart without its red
+  const key = id + (empty ? '0' : '');
+  if (!pics[key]) {
+    const rows = PIX[id], c = pics[key] = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length; const q = c.getContext('2d');
+    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') { q.fillStyle = empty && r[i] !== 'k' ? '#f3ece0' : id === 'heart' && r[i] === 'd' ? '#c93652' : PIX_COL[r[i]]; q.fillRect(i, j, 1, 1); } });
   }
-  if (flash) ctext({ perfect: 'PERFECT', good: 'GOOD', miss: 'MISSED', early: 'TOO FAST' }[gm.last] || '', y - 60, 1.7, gm.last === 'perfect' ? UI.UI_INK : '#fff');
-  // squats: down on the beat, up in between
-  const m = s.front, k = n ? n.k : 0.5, down = Math.pow(Math.abs(Math.cos(k * Math.PI)), 3), fy = 326;
-  fillEllipse(x, fy, 36, 9, 'rgba(0,0,0,0.25)');
-  if (m) { g.save(); g.translate(0, fy); g.scale(1, 1 - 0.2 * down); g.translate(0, -fy); drawPmd(g, m, PMD_IDLE, x, fy, s.now, true, false, 2); g.restore(); }
-  const real = gm.beats.slice(c.countIn);
-  real.forEach((b, i) => fillCircle(x + (i - (real.length - 1) / 2) * 17, 362, 6,
-    b.grade === 'perfect' ? '#ffd94d' : b.grade === 'good' ? UI.UI_BAR_OK : b.grade ? UI.UI_BAR_BAD : 'rgba(255,255,255,0.6)'));
+  return pics[key];
+}
+function food(kind, x, y, s = 1) {  // x, y: its middle
+  if (!PIX[kind]) { const k = 3.6 * s; itemIcon(kind, x - 6 * k, y - 6 * k, k); return; }
+  const n = 42 * s; g.drawImage(pix(kind), x - n / 2, y - n / 2, n, n);
+}
+function stink(x, y, now) {  // green wisps: whatever has them is not good to eat
+  g.lineWidth = 3; g.strokeStyle = '#7f9a2e';
+  for (const i of [-1, 0, 1]) { const a = x + i * 13, b = y - 25 - ((now / 90 + i * 5 + 15) % 9), w = 4 * Math.sin(now / 160 + i); g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo(a + 5 + w, b - 5, a, b - 9); g.quadraticCurveTo(a - 5 - w, b - 13, a, b - 17); g.stroke(); }
+}
+const HELPER = { x: CX, y: 142 }, HEART = { x: CX, y: 340, s: 5 };
+export function drawChanseySnacks(s) {
+  const gm = s.game, c = gm.cfg, { x, y } = GUARD_AT, my = y - 34, now = s.now;
+  // Chansey hops with every throw
+  const h = s.helper, thrown = gm.foods.find((f) => { const q = gm.flight(f); return q > -0.25 && q < 0.6; }), up = thrown ? Math.sin(((gm.flight(thrown) + 0.25) / 0.85) * Math.PI) * 14 : 0;
+  fillEllipse(HELPER.x, HELPER.y, 34 - up / 3, 8, 'rgba(0,0,0,0.22)');
+  if (h) drawPmd(g, h, PMD_IDLE, HELPER.x, HELPER.y - up, now, true, false, 2);
+  // the pet: eats, or feels sick
+  const m = s.front, a = gm.ate, since = a ? gm.t - a.endT : 9999, sick = gm.sick > 0, eats = a && !a.bad && since > 180 && since < 900;
+  fillEllipse(x, y, 36, 9, 'rgba(0,0,0,0.25)');
+  if (m) drawPmd(g, m, sick && m.has(PMD_HURT) ? PMD_HURT : eats && m.has(PMD_EAT) ? PMD_EAT : PMD_IDLE, x + (sick ? 5 * Math.sin(gm.sick / 16) : 0), y, eats ? since : now, true, false, 2);
+  if (sick) for (let i = 0; i < 3; i++) fillCircle(x - 24 + i * 24, my - 22 - ((now / 12 + i * 9) % 26), 6 - i % 2, 'rgba(127,154,46,0.8)');
+  // what lies there, what flies
+  for (const f of gm.foods) {
+    const q = gm.flight(f); if (q < 0 || f.result === 'gone') continue;
+    const [dx, dy] = SPOTS[f.spot], tx = x + dx, ty = my + dy;
+    if (f.result) {  // into the mouth
+      const e = (gm.t - f.endT) / 200; if (e < 1) food(f.kind, tx + (x - tx) * e, ty + (my - ty) * e - Math.sin(e * Math.PI) * 20, 1 - 0.4 * e);
+      continue;
+    }
+    if (q < 1) { const px = HELPER.x + (tx - HELPER.x) * q, py = HELPER.y - 30 + (ty - HELPER.y + 30) * q - Math.sin(q * Math.PI) * 60; food(f.kind, px, py); if (f.bad) stink(px, py, now); continue; }
+    const left = gm.left(f), blink = left < 0.3 && Math.floor(now / 110) % 2;
+    if (!f.bad) fillCircle(tx, ty, 32, 'rgba(255,255,255,0.45)');
+    fillEllipse(tx, ty + 20, 18, 5, 'rgba(0,0,0,0.2)');
+    if (blink) g.globalAlpha = 0.45;
+    food(f.kind, tx, ty - Math.abs(Math.sin((q - 1) * 5)) * 9 * Math.max(0, 1.6 - q)); if (f.bad) stink(tx, ty, now);
+    g.globalAlpha = 1;
+  }
+  // the heart
+  const H = HEART, w = 13 * H.s, k = 12 * H.s, beat = a && !a.bad && since < 420 ? 1 + 0.16 * Math.sin((since / 420) * Math.PI) : 1, W1 = w * beat, H1 = k * beat, X = H.x - W1 / 2, Y = H.y - H1 / 2, rows = gm.fill ? 1 + Math.max(2, Math.round(gm.score() * 11)) : 0;  // the first bite shows too
+  g.drawImage(pix('heart', true), X, Y, W1, H1);
+  if (rows) g.drawImage(pix('heart'), 0, 12 - rows, 13, rows, X, Y + (H1 * (12 - rows)) / 12, W1, (H1 * rows) / 12);
+  if (gm.state === 'ready') {  // the rule as a picture: yes, no
+    for (const [k2, sx, id] of [['check', -84, 'pecha'], ['cross', 84, 'bone']]) {
+      fillRound(x + sx - 38, my - 40, 76, 104, 16, 'rgba(255,255,255,0.92)'); food(id, x + sx, my - 4); if (id === 'bone') stink(x + sx, my, now); sign(k2, x + sx, my + 42, 12, k2 === 'check' ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
+    }
+  }
 }
 
-export const DRAW = { atk: drawPowerStrike, spe: drawObstacleCourse, def: drawGuardPractice, hp: drawEndurance };
+export const DRAW = { atk: drawPowerStrike, spe: drawObstacleCourse, def: drawGuardPractice, hp: drawChanseySnacks };

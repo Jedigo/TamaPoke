@@ -3327,7 +3327,7 @@ function startTraining(p, stat) {
   if (why) { toast(why); sfx('deny'); return; }
   startEffort();
   p.startTraining();  // energy is paid now: leaving early gives nothing back
-  getMon(p.speciesId, p.shiny, 'b');
+  getMon(p.speciesId, p.shiny, 'b'); if (MINIGAMES[stat].helper) getMon(MINIGAMES[stat].helper, false);
   goHome();
   ui.train = { uid: p.uid, stat, game: MINIGAMES[stat].make(), last: millis(), result: null, resultAt: 0 };
 }
@@ -3351,7 +3351,7 @@ function renderTraining(now) {
   const mon = getMon(p.speciesId, p.shiny, 'b'), front = monOf(p), dt = now - t.last;
   t.last = now;
   if (mon && front && !t.result) t.game.update(dt);  // waits for the sprites
-  for (const e of t.game.events.splice(0)) sfx({ tap: 'tap', good: 'eat', perfect: 'play', miss: 'tap' }[e]);
+  for (const e of t.game.events.splice(0)) sfx({ tap: 'tap', good: 'eat', perfect: 'play', miss: 'tap', bad: 'deny' }[e]);
   if (t.game.done && !t.result) {
     t.result = p.finishTraining(t.stat, t.game.rating());
     t.resultAt = now;
@@ -3359,7 +3359,8 @@ function renderTraining(now) {
     sfx(t.result.rating === 'excellent' ? 'medal' : 'play');
   }
   drawPlayground();
-  DRAW[t.stat]({ game: t.game, mon, front, now });
+  const help = MINIGAMES[t.stat].helper;
+  DRAW[t.stat]({ game: t.game, mon, front, now, helper: help ? getMon(help, false) : null });
   if (t.result) {
     trainingResult(t.result, p, `${MINIGAMES[t.stat].name}  ${Math.round(100 * t.game.score())}%`);
     ctext('tap to continue', 292, 1.25, '#6c6a72');

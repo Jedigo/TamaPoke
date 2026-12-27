@@ -143,53 +143,53 @@ export class GuardPractice {
   rating() { return ratingOf(this.score(), this.cfg); }
 }
 
-// Endurance (HP): tap on every beat. Each beat takes one tap; extra taps cost points.
-export class Endurance {
-  constructor() {
-    const c = this.cfg = RULES.training.games.hp;
-    this.state = 'ready'; this.t = 0; this.done = false; this.events = []; this.last = ''; this.lastT = -9999; this.extra = 0;
-    let at = c.beatMs[0];
-    this.beats = Array.from({ length: c.countIn + c.beats }, (_, i) => {
-      const b = { at, gap: 0, count: i < c.countIn ? c.countIn - i : 0, grade: '', rang: false };
-      b.gap = i - c.countIn >= c.beats / 2 - 1 ? c.beatMs[1] : c.beatMs[0];  // ms to the next beat
-      at += b.gap;
-      return b;
+// Chansey's Snacks (HP): Chansey tosses food onto spots around the pet, where it lies for a
+// moment. Tap the good food to eat it, leave the yucky one. Spots: from the middle of the pet.
+export const SPOTS = [[-142, -34], [142, -34], [-128, 58], [128, 58], [-84, 138], [84, 138]];
+export const GOOD = ['oran', 'sitrus', 'pecha'], YUCKY = ['bone', 'rotten'];
+export class ChanseySnacks {
+  constructor(rand = Math.random) {
+    const c = this.cfg = RULES.training.games.hp, pick = (l) => l[Math.floor(rand() * l.length)], n = c.foods + c.yucky;
+    this.state = 'ready'; this.t = 0; this.done = false; this.events = [];
+    this.fill = 0; this.sick = 0; this.ate = null;
+    // never yucky first, never three yucky in a row; the egg comes in the second half
+    let kinds; do { kinds = Array.from({ length: n }, (_, i) => i < c.yucky); for (let i = n - 1; i > 0; i--) { const k = Math.floor(rand() * (i + 1)); [kinds[i], kinds[k]] = [kinds[k], kinds[i]]; } } while (kinds[0] || kinds.some((b, i) => b && kinds[i + 1] && kinds[i + 2]));
+    const late = kinds.map((b, i) => (!b && i >= n / 2 ? i : -1)).filter((i) => i >= 0), egg = pick(late); let at = 200, used = [];
+    this.foods = kinds.map((bad, i) => {
+      const q = i / (n - 1), mix = ([a, b]) => a + (b - a) * q, spot = pick(SPOTS.map((_, k) => k).filter((k) => !used.includes(k)));
+      used = [...used, spot].slice(-3);  // a spot is free again before the next one lands on it
+      const f = { kind: bad ? pick(YUCKY) : i === egg ? 'egg' : pick(GOOD), bad, spot, at, stay: mix(c.stayMs), result: '', endT: 0 };
+      at += mix(c.everyMs); return f;
     });
+    this.total = c.foods - 1 + c.egg;
   }
+  // 0..1 on its way, then lying there
+  flight(f) { return this.state === 'ready' ? -1 : (this.t - f.at) / this.cfg.flyMs; }
+  // how much longer it lies there: 1 = just landed, 0 = gone
+  left(f) { return 1 - (this.t - f.at - this.cfg.flyMs) / f.stay; }
   update(dt) {
     if (this.done) return;
-    this.t += Math.min(dt, 100);
+    dt = Math.min(dt, 100); this.t += dt;
     if (this.state === 'ready') { if (this.t >= this.cfg.readyMs) { this.state = 'play'; this.t = 0; } return; }
-    for (const b of this.beats) {
-      if (!b.rang && this.t >= b.at) { b.rang = true; if (b.count) this.events.push('tap'); }
-      if (!b.count && !b.grade && this.t > b.at + this.cfg.ok) this.#grade(b, 'miss');
-    }
-    if (this.t >= this.beats[this.beats.length - 1].at + this.cfg.endMs) this.done = true;
+    if (this.sick > 0) this.sick -= dt;
+    for (const f of this.foods) if (!f.result && this.left(f) <= 0) { f.result = 'gone'; f.endT = this.t; }
+    if (this.foods.every((f) => f.result && this.t - f.endT >= this.cfg.endMs)) this.done = true;
   }
-  #grade(b, g) { b.grade = g; this.last = g; this.lastT = this.t; this.events.push(g); }
-  tap() {
-    if (this.state !== 'play') return;
-    const near = this.beats.filter((b) => !b.count && Math.abs(b.at - this.t) <= this.cfg.ok);
-    const b = near.find((x) => !x.grade);
-    if (b) this.#grade(b, Math.abs(b.at - this.t) <= this.cfg.perfect ? 'perfect' : 'good');
-    else if (this.t > this.beats[this.cfg.countIn].at - this.cfg.ok) { this.extra++; this.last = 'early'; this.lastT = this.t; this.events.push('miss'); }
+  tap(dx, dy) {
+    if (this.state !== 'play' || this.sick > 0) return;
+    const c = this.cfg, off = (f) => Math.hypot(SPOTS[f.spot][0] - dx, SPOTS[f.spot][1] - dy);
+    const f = this.foods.filter((x) => !x.result && this.flight(x) >= 0.6 && off(x) <= c.reach).sort((a, b) => off(a) - off(b))[0];
+    if (!f) return;
+    f.result = 'eaten'; f.endT = this.t; this.ate = f;
+    if (f.bad) { this.sick = c.sickMs; this.fill = Math.max(0, this.fill - c.bad); this.events.push('bad'); }
+    else { this.fill = Math.min(this.total, this.fill + (f.kind === 'egg' ? c.egg : 1)); this.events.push(f.kind === 'egg' ? 'perfect' : 'good'); }
   }
-  // the beat being approached and how close it is: 1 = now
-  next() {
-    const i = this.beats.findIndex((b) => b.at > this.t), b = this.beats[i];
-    if (!b) return null;
-    const from = i ? this.beats[i - 1].at : 0;
-    return { beat: b, k: (this.t - from) / (b.at - from) };
-  }
-  score() {
-    const v = this.cfg.value, sum = this.beats.reduce((n, b) => n + (v[b.grade] || 0), 0) - this.extra * this.cfg.extraTap;
-    return Math.max(0, Math.min(1, sum / this.cfg.beats));
-  }
+  score() { return this.fill / this.total; }
   rating() { return ratingOf(this.score(), this.cfg); }
 }
 
 export const MINIGAMES = {
-  hp: { name: 'ENDURANCE', hint: 'Tap when the ring meets the circle', make: (r) => new Endurance(r) },
+  hp: { name: 'CHANSEY SNACKS', hint: 'Good food fills the heart!', helper: 113, make: (r) => new ChanseySnacks(r) },
   atk: { name: 'POWER STRIKE', hint: 'Tap when the marker is in the green', make: (r) => new PowerStrike(r) },
   def: { name: 'GUARD PRACTICE', hint: 'Tap the side the ball comes from', make: (r) => new GuardPractice(r) },
   spe: { name: 'OBSTACLE COURSE', hint: 'Tap to jump', make: (r) => new ObstacleCourse(r) },

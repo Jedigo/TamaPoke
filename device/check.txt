@@ -286,3 +286,15 @@ tick 1
 shot SHOTS/guard2.ppm
 tick 5
 shot SHOTS/guard3.ppm
+js (()=>{const p=__tp.game.companion;__tp.ui.train=null;Object.assign(p,{sleeping:false,energy:90});__tp.startTraining(p,'hp');const q=__tp.ui.train.game;q.foods.length=4;[['oran',0],['bone',1],['egg',2],['rotten',3]].forEach(([k,s],i)=>Object.assign(q.foods[i],{kind:k,spot:s,bad:k==='bone'||k==='rotten',at:100+i*150,stay:4000}));return __tp.ui.train.stat})()
+tick 30
+shot SHOTS/hp1.ppm
+tick 35
+shot SHOTS/hp2.ppm
+tick 20
+tap 91 194
+tick 6
+shot SHOTS/hp3.ppm
+tap 375 194
+tick 3
+shot SHOTS/hp4.ppm

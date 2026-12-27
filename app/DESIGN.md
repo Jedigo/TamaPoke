@@ -221,8 +221,10 @@ won; wild fights are in the forest area that fits best, 80% won. With only the f
   60% cleared Good, 85% Excellent.
 - **Guard Practice (Defense): implemented.** Twelve Pokeballs (the one of the capture scene, 36 px; user, 2026-12-27) from the left, top or right; tap that
   side as the ball arrives. A wrong or early guard leaves the pet open. 50% / 85%.
-- **Endurance (HP): implemented.** Tap on the beat, 16 beats, faster in the second half. Extra
-  taps cost points. 50% / 80%.
+- **Chansey Snacks (HP): implemented** (user, 2026-12-27; replaces the tap-on-the-beat Endurance). Chansey tosses 15 foods onto six
+  spots around the pet, a finger apart, where each lies still for 2.3 s, later 1.1 s. Tap the good ones (berries, one egg that counts
+  double) to fill the heart; a yucky one (green wisps) takes 1.5 out and makes sick for a moment. Leaving food costs nothing.
+  About 22 s. 50% / 90%. The rule is shown as a picture first (berry: yes, bone: no).
 - Apps > Train, or the stat card, opens a menu to pick the companion's exercise.
 - Training gives no joy (decided 2026-12-12).
 

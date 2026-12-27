@@ -137,12 +137,12 @@ export const RULES = {
         guardMs: 380, recoverMs: 220,  // how long a guard holds, then the pause before the next
         good: 0.5, excellent: 0.85,
       },
-      hp: {  // Endurance: keep the rhythm; consistency counts, fast tapping costs points
-        beats: 16, countIn: 3, readyMs: 1200, endMs: 700,
-        beatMs: [800, 640],            // first half, second half
-        perfect: 90, ok: 180,          // ms off the beat
-        value: { perfect: 1, good: 0.6 }, extraTap: 0.5,
-        good: 0.5, excellent: 0.8,
+      hp: {  // Chansey's Snacks: good food fills the heart, yucky food empties it. What is left lying costs nothing
+        good: 0.5, excellent: 0.9, readyMs: 2600, endMs: 900,
+        foods: 10, yucky: 5,           // one of the good ones is Chansey's egg
+        egg: 2, bad: 1.5,              // what they count, as good foods
+        everyMs: [1300, 850], flyMs: 650, stayMs: [2300, 1100],  // the first and the last one
+        reach: 56, sickMs: 700,        // px a tap may be off; after yucky food it can't eat for a moment
       },
     },
   },

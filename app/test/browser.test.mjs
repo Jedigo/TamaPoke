@@ -615,6 +615,14 @@ test('pasture: guard practice with Pokeballs: a guarded side stops the ball, the
   await until(`__tp.ui.train.game.t>1200`, 4000); await shot('guard'); await tap(60, 230); await until(`__tp.ui.train.game.balls[1].result!==''`, 4000);
   assert.deepEqual(await ev('__tp.ui.train.game.balls.slice(0,2).map((b)=>b.result)'), ['block', 'miss']); await sleep(60); await shot('guard-hit');
 });
+test('pasture: Chansey tosses snacks: good food fills the heart, yucky food makes sick', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const T=__tp,p=T.game.companion;p.energy=90;p.sleeping=false;T.startTraining(p,'hp')})()`); await until(`__tp.ui.train.game.t>900`, 4000); await shot('hp-ready');
+  await ev(`(()=>{const q=__tp.ui.train.game;q.foods.length=4;[['oran',0],['bone',1],['egg',2],['rotten',3]].forEach(([k,s],i)=>Object.assign(q.foods[i],{kind:k,spot:s,bad:k==='bone'||k==='rotten',at:100+i*150,stay:4000}));q.state='play';q.t=0})()`);
+  await until(`__tp.ui.train.game.t>600`, 3000); await shot('hp-fly'); await until(`__tp.ui.train.game.t>1400`, 3000);
+  await tap(233 - 142, 228 - 34); assert.equal(await ev('__tp.ui.train.game.fill'), 1); await sleep(330); await shot('hp-eat'); await tap(233 - 128, 228 + 58); assert.equal(await ev('__tp.ui.train.game.fill'), 3);
+  await tap(233 + 142, 228 - 34); assert.deepEqual(await ev('[__tp.ui.train.game.fill,__tp.ui.train.game.sick>0]'), [1.5, true]); await sleep(150); await shot('hp-sick');
+});
 test('capture: the offer card after a reload plays the capture too; closing the app in the middle keeps the Pokemon, once', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');G.world.trip.offer={id:'w9',dex:19,lv:3};G.flush()})()`);

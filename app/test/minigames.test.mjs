@@ -1,7 +1,7 @@
 import './env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { PowerStrike, ObstacleCourse, GuardPractice, Endurance, MINIGAMES, ratingOf } = await import('../js/minigames.js');
+const { PowerStrike, ObstacleCourse, GuardPractice, ChanseySnacks, SPOTS, MINIGAMES, ratingOf } = await import('../js/minigames.js');
 const { RULES } = await import('../js/rules.js');
 const { rng } = await import('../js/battle.js');
 
@@ -68,13 +68,27 @@ test('guard practice: right side at the right time; one side, idling or mashing 
   const human = many((s) => new GuardPractice(rng(s)), (s) => { const r = rng(s + 50); let w = 190, cur = null; return (g) => { const b = next(g); if (b !== cur) { cur = b; w = 190 + (r() + r() + r() - 1.5) * 300; } if (b && (1 - g.progress(b)) * b.fly < w) g.tap(...D[b.side]); }; });
   say('guard 150 ms error', human); assert.ok(human.poor < 60 && human.excellent > 20);
 });
-test('endurance: steady rhythm wins, fast tapping scores nothing', () => {
-  const g = new Endurance(); let i = 0;
-  inTime(run(g, (q) => { const b = q.beats.filter((x) => !x.count)[i]; if (b && q.t >= b.at) { q.tap(); i++; } })); assert.equal(g.score(), 1);
-  const mash = new Endurance(); run(mash, (q) => { if (Math.floor(q.t / 150) !== Math.floor((q.t - 16) / 150)) q.tap(); }); assert.equal(mash.rating(), 'poor'); assert.equal(mash.score(), 0);
-  const none = new Endurance(); run(none, () => {}); assert.equal(none.score(), 0);
-  const human = many(() => new Endurance(), (s) => { const r = rng(s); let k = 0, off = 0; return (q) => { const b = q.beats.filter((x) => !x.count)[k]; if (b && q.t >= b.at + off) { q.tap(); k++; off = (r() + r() + r() - 1.5) * 160; } }; });
-  say('endurance 80 ms error', human); assert.ok(human.poor < 20 && human.excellent > 40);
+// plays by hand: each food is noticed after `slow` ms (varying), a yucky one is taken for good with chance `wrong`, a good one overlooked with `skip`
+const eater = (slow, vary, wrong, skip) => (seed) => { const r = rng(seed + 70), plan = new Map(); return (g) => { for (const f of g.foods) { if (g.flight(f) < 0 || f.result) continue; if (!plan.has(f)) plan.set(f, { at: g.t + slow + (r() - 0.5) * 2 * vary, go: r() >= (f.bad ? 1 - wrong : skip) }); const q = plan.get(f); if (q.go && g.t >= q.at) { q.go = false; const [x, y] = SPOTS[f.spot]; g.tap(x + (r() - 0.5) * 40, y + (r() - 0.5) * 40); } } }; };
+test('chansey: the food is fair: spots free, never yucky first, one egg late, nothing overlaps', () => {
+  const c = RULES.training.games.hp;
+  for (let s = 1; s <= 300; s++) {
+    const g = new ChanseySnacks(rng(s)), F = g.foods; assert.equal(F.filter((f) => f.bad).length, c.yucky); assert.equal(F.length, c.foods + c.yucky); assert.ok(!F[0].bad);
+    assert.deepEqual(F.map((f, i) => (f.kind === 'egg' ? i : -1)).filter((i) => i >= 0).map((i) => i >= F.length / 2), [true]);
+    F.forEach((f, i) => { assert.ok(!(f.bad && F[i + 1]?.bad && F[i + 2]?.bad)); for (const o of F.slice(0, i)) if (o.spot === f.spot) assert.ok(o.at + c.flyMs + o.stay <= f.at + c.flyMs, 'the spot is free when it lands'); });
+  }
+  for (const a of SPOTS) for (const b of SPOTS) if (a !== b) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) >= 74, 'a finger apart');
+});
+test('chansey: all the good food fills the heart; doing nothing or tapping everything does not; leaving food costs nothing', () => {
+  const all = new ChanseySnacks(rng(3)), t = run(all, eater(700, 0, 0, 0)(3)); assert.ok(t > 15000 && t < 24000, `${t} ms`); assert.equal(all.score(), 1);
+  assert.equal(many((s) => new ChanseySnacks(rng(s)), () => () => {}).poor, 200);
+  const mash = many((s) => new ChanseySnacks(rng(s)), eater(700, 0, 1, 0)); say('chansey tapping everything', mash); assert.ok(mash.excellent === 0 && mash.good < 60);
+  const g = new ChanseySnacks(rng(5)); g.update(16); g.state = 'play'; g.t = 0; const f = g.foods[0], b = g.foods.find((x) => x.bad); g.foods = [f, b]; b.at = f.at + 1; b.spot = (f.spot + 1) % 6;
+  while (g.flight(b) < 1) g.update(16); g.tap(...SPOTS[f.spot]); assert.equal(g.fill, 1); g.tap(...SPOTS[b.spot]); assert.equal(g.fill, 0); assert.ok(g.sick > 0); assert.deepEqual(g.events, ['good', 'bad']);
+});
+test('chansey: a small child usually gets Good, a grown-up often Excellent', () => {
+  const kid = many((s) => new ChanseySnacks(rng(s)), eater(1300, 500, 0.15, 0.12)), big = many((s) => new ChanseySnacks(rng(s)), eater(650, 200, 0.03, 0.02)); say('chansey child', kid); say('chansey grown-up', big);
+  assert.ok(kid.poor < 60, `${kid.poor}`); assert.ok(big.excellent > 80 && big.poor < 5);
 });
 test('every game starts with a ready moment and pauses when the app freezes', () => {
   for (const [k, m] of Object.entries(MINIGAMES)) { const g = m.make(rng(1)); g.update(600000); assert.equal(g.state, 'ready', k); assert.ok(!g.done); g.tap(0, 0); assert.equal(g.score(), 0); }
