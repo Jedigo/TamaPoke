@@ -1122,6 +1122,8 @@ Code: `js/teams.js` (all rules), the screens in `js/main.js` (`startBattle`, `re
   The one standing may stay. HP and charge stay as they are. No undoing, no switching during a fight.
 - TEAM on the screen before: who comes and in which order; the companion stays the companion. By itself: the companion,
   then the others that can fight and are at most 4 levels below the stage. With one Pokemon it is as before.
+- Who goes first (user, 2026-12-27): one tap on a face of the team before the fight, or GO FIRST in TEAM; the others keep their
+  order. The chosen team is remembered until the app is closed.
 - The stage's own opponent comes last. The ones before it are fixed for each stage, have different types, and are tuned
   (`mateTune`) so that three against three with careless picks is about as hard as the stage alone was; picks by type win up to 15 points more.
 - Everybody pays energy and food when first sent in. All who fought get XP, joy and bond; money and the stage once.

@@ -1875,7 +1875,7 @@ const BT_ME = { x: 160, y: 350 }, BT_FOE = { x: 306, y: 214 };
 function openBattle() {
   startEffort();
   ui.screen = 'battle';
-  ui.bt = { phase: 'pick', stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
+  ui.bt = { phase: 'pick', ids: ui.teamIds, stage: Math.min(game.player.challengeStage, RULES.battle.stages) };
 }
 // A battle of teams (teams.js). Each fight is resolved when it begins, and the battle's result is
 // written as soon as it is decided, before it is seen. o: { stage } on the ladder, { free } to try out
@@ -2363,6 +2363,12 @@ function teamOf(bt) {
   const ids = (bt.ids || []).map(petByUid).filter((p) => p && !p.isEgg() && !p.away && !whyCantFight(p));
   return ids.length ? ids : usualTeam(game.pets, game.companion, bt.stage);
 }
+// the chosen team, in order; kept until the app is closed
+function setTeam(ids) { ui.bt.ids = ui.teamIds = ids; }
+// one tap puts somebody first; the others keep their order
+function leadWith(p) { setTeam([p.uid, ...teamOf(ui.bt).map((q) => q.uid).filter((u) => u !== p.uid)].slice(0, RULES.battle.team)); sfx('play'); }
+// the team's faces on the screen before a fight: the first one has a gold frame
+const teamFace = (i, n) => ({ x: 146 - n * 22 + i * 44, y: 325, w: 32, h: 32 });
 let foesKept = { k: '' };
 const teamLevel = (team) => (team.length ? Math.round(team.reduce((n, p) => n + p.level(), 0) / team.length) : 0);
 function foesOf(stage, size, lv = 0) {
@@ -2392,7 +2398,7 @@ function renderBattlePick(now) {
   if (!p) { ctext('No companion to fight', 200, 1.7, UI.UI_INK); return; }
   const why = whyCantFight(p), me = fighterFromPet(p);
   drawMatch(p, me, foe, sceneCanvas(currentScene()), team.length > 1 && !why ? teamEase(team, foes, bt.stage) : undefined);
-  if (!ui.vsMore) { stageHead(); if (team.length > 1) { team.forEach((q, i) => faceIn(q.speciesId, q.shiny, 140 - team.length * 18 + i * 36 + 4, 329, 0.7)); teamDots(newTeam(foes), 326, 343); } if (trainer) V2.drawTrainer(trainer); }
+  if (!ui.vsMore) { stageHead(); if (team.length > 1) { team.forEach((q, i) => { const r = teamFace(i, team.length); faceIn(q.speciesId, q.shiny, r.x, r.y, 0.8); if (!i) strokeRound(r.x - 4, r.y - 4, r.w + 8, r.h + 8, 9, '#ffc93c', 4); }); teamDots(newTeam(foes), 326, 343); } if (trainer) V2.drawTrainer(trainer); }
   const status = why === 'Resting' ? `Rest ${Math.ceil(cooldownLeftS(p) / 60)}m` : why;
   if (ui.vsMore) ctext(`ENERGY ${p.energy}   a fight uses ${b.cost.energy}`, 336, 1.35, p.energy < b.minEnergy ? UI.UI_BAR_BAD : UI.UI_INK);
   button(BT_SWAP, 'TEAM', '#6f7cb8');
@@ -2487,6 +2493,7 @@ function drawVersus(p, me, foe) {
 }
 // who comes along and in which order: a tap puts somebody in or takes it out. The companion stays the companion
 const teamRow = (i, n) => { const step = n > 4 ? 48 : 60; return { x: 83, y: (n > 4 ? 88 : 96) + i * step, w: 300, h: step - (n > 4 ? 4 : 10) }; };
+const leadBtn = (r) => ({ x: r.x + 146, y: r.y + r.h / 2 - 3, w: 98, h: 26 });
 function renderTeam() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext('YOUR TEAM', 32, 2.4, UI.UI_INK); ctext(`up to ${RULES.battle.team}`, 64, 1.4, GREY);
@@ -2498,6 +2505,7 @@ function renderTeam() {
     text(`${petName(p).slice(0, 11)} Lv.${p.level()}`, r.x + 60, y - 17, 1.45, UI.UI_INK);
     if (p.ctype) typeChip(p.ctype, r.x + 60, y + 1); else text('type not chosen', r.x + 60, y + 4, 1.2, UI.UI_BAR_BAD);
     if (why && p.ctype) text(why, r.x + 146, y + 4, 1.2, UI.UI_BAR_BAD);
+    if (at >= 0 && team.length > 1) { const b = leadBtn(r); fillRound(b.x, b.y, b.w, b.h, 13, at ? '#ece6d6' : '#ffc93c'); ctext(at ? 'GO FIRST' : 'FIRST', b.y + 8, 1.25, UI.UI_INK, b.x + b.w / 2); }
     if (at >= 0) { fillCircle(r.x + 272, y, 17, GOOD); ctext(`${at + 1}`, y - 8, 1.9, '#fff', r.x + 272); } else strokeCircle(r.x + 272, y, 16, UI.UI_TRACK, 3);
   });
   backSign(424);
@@ -2508,8 +2516,9 @@ function teamTap(x, y) {
   const why = whyCantFight(p);
   if (p.needsType()) openType(p);
   else if (why) { toast(why); sfx('deny'); }
-  else if (!ids.includes(p.uid)) { if (ids.length >= RULES.battle.team) { toast(`Only ${RULES.battle.team} can come`); sfx('deny'); return; } bt.ids = [...ids, p.uid]; sfx('play'); }
-  else if (ids.length > 1) { bt.ids = ids.filter((u) => u !== p.uid); sfx('tap'); }
+  else if (ids.length > 1 && ids.includes(p.uid) && inBox(leadBtn(teamRow(list.indexOf(p), list.length)), x, y)) { if (ids[0] !== p.uid) leadWith(p); }
+  else if (!ids.includes(p.uid)) { if (ids.length >= RULES.battle.team) { toast(`Only ${RULES.battle.team} can come`); sfx('deny'); return; } setTeam([...ids, p.uid]); sfx('play'); }
+  else if (ids.length > 1) { setTeam(ids.filter((u) => u !== p.uid)); sfx('tap'); }
   else { toast('Somebody has to fight'); sfx('deny'); }
 }
 
@@ -2579,7 +2588,8 @@ function battleTap(x, y) {
       if (x > 306 && bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages)) { bt.stage++; sfx('tap'); return; }
     }
     if (inBox(BT_SWAP, x, y)) { bt.swap = true; sfx('tap'); return; }
-    const team = teamOf(bt), p = team[0];
+    const team = teamOf(bt), p = team[0], face = ui.vsMore || team.length < 2 ? -1 : team.findIndex((_, i) => { const r = teamFace(i, team.length); return inBox({ x: r.x - 6, y: r.y - 5, w: 44, h: 45 }, x, y); });
+    if (face >= 0) { if (face) leadWith(team[face]); return; }
     if (p && matchTap(p, x, y)) return;
     if (p && inBox(BT_FIGHT, x, y)) {
       const why = whyCantFight(p);

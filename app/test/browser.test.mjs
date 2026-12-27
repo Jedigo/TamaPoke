@@ -281,8 +281,10 @@ test('preview: a team of three, picked by hand, sent in one after the other, and
   const uids = await ev(`(()=>{const g=__tp.game,l=[5,8,2],T=[g.companion,...g.pasture.filter((p)=>!p.isEgg())].slice(0,3);g.pets=T;T.forEach((p,i)=>{p.speciesId=l[i];p.ctype='';p.settleType();if(p.needsType())p.chooseType(p.typeChoices()[0]);p.lv=11;p.energy=100;p.sleeping=false;p.piles&&(p.piles=0)});return T.map((p)=>p.uid)})()`);
   assert.equal(uids.length, 3); await sleep(900); await shot('bt-pick');
   await tap(150, 387); assert.equal(await ev('__tp.ui.bt.swap'), true); await sleep(200); await shot('bt-team');
-  await tap(233, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), uids.slice(1)); await tap(233, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), [uids[1], uids[2], uids[0]], 'last now'); assert.equal(await ev('__tp.game.companionUid'), uids[0], 'the companion stays the companion');
+  await tap(120, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), uids.slice(1)); await tap(120, 121); assert.deepEqual(await ev('__tp.ui.bt.ids'), [uids[1], uids[2], uids[0]], 'last now'); assert.equal(await ev('__tp.game.companionUid'), uids[0], 'the companion stays the companion');
+  const ids = () => ev('__tp.ui.bt.ids'), [A, B, C] = uids; await tap(280, 191); assert.deepEqual(await ids(), [B, C, A], 'FIRST: it already is'); await tap(280, 131); assert.deepEqual(await ids(), [A, B, C], 'GO FIRST'); await sleep(200); await shot('bt-team2');
   await tap(233, 424); assert.equal(await ev('__tp.ui.bt.swap'), false); await sleep(300);
+  await tap(184, 341); assert.deepEqual(await ids(), [C, A, B], 'one tap on a face'); await tap(96, 341); assert.deepEqual(await ids(), [C, A, B]); await sleep(900); await shot('bt-lead'); await tap(184, 341); assert.deepEqual(await ids(), [B, C, A]); await sleep(300);
   const m0 = await ev('__tp.game.purse.money'); await tap(290, 387); await sleep(200); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.uid,__tp.ui.bt.foes.length]'), ['fight', uids[1], 3]); assert.equal(await ev('__tp.game.purse.money'), m0);
   let asked = 0;
   for (let i = 0; i < 8; i++) {
@@ -296,7 +298,7 @@ test('preview: a team of three, picked by hand, sent in one after the other, and
   assert.ok(asked >= 1); await shot('bt-end');
   const r = await ev(`(()=>{const b=__tp.ui.bt,g=__tp.game;return {won:b.won,sent:b.team.filter((x)=>x.sent).length,list:b.reward.list.length,pay:b.reward.money+b.reward.first,money:g.purse.money,en:g.pets.map((p)=>p.energy),n:g.pets.map((p)=>(p.battleWins||0)+(p.battleLosses||0))}})()`);
   assert.equal(r.list, r.sent); assert.equal(r.money, m0 + r.pay); assert.equal(r.pay > 0, r.won); assert.equal(r.en.filter((e) => e <= 85).length, r.sent);
-  await tap(233, 300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.ids]'), ['pick', [uids[1], uids[2], uids[0]]]);
+  await tap(233, 300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.ui.bt.ids]'), ['pick', [uids[1], uids[2], uids[0]]]); await tap(233, 431); await sleep(200); await ev(`__tp.game.pets.forEach((p)=>{p.energy=100})`); await tap(...await ev(`__tp.ui.screen='apps',__tp.ui.appsPage=0,__tp.appSpot('battle')`)); await sleep(200); assert.deepEqual(await ids(), [B, C, A], 'the team is remembered');
 });
 test('battle tester: teams, results, and one battle watched in the test game; the real save stays as it is', opt, async () => {
   await seed(v3()); await open(); await okNews(); await ev('__tp.game.flush()'); await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(300); const real = () => ev(`localStorage['tp.save7']`), was = await real(), errs = errors.length;
