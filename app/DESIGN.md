@@ -981,7 +981,12 @@ nothing on. Running it again changes nothing.
 10c. PC storage: ✅ **built 2026-12-26 (§16), in playtesting**
 10d. Later (the user's idea, 2026-12-26; only noted, nothing decided): a sleeping Snorlax blocks one of the expedition pathways, and the Poke Flute is needed to wake it. Open: which pathway, where the flute comes from, what happens once it is awake
 10e. To plan (the user wants it, 2026-12-26): battles that are more fun than a set of fights in a row. DECIDED: fights stay automatic, simple like Digimon; no tapping, dodging or choosing attacks during a fight. So the fun comes from what is around the fight. Proposals, not decided: gyms with badges instead of 30 numbers, teams of up to three that take turns by themselves, a rival, a challenger of the day, livelier fights to watch
+   Simulated 2026-12-26, NOT in the game (`node app/tools/effects.mjs`; without effects it matches the real fight exactly). DECIDED: styles and effects are wanted; each Pokemon keeps its single type; simulations first.
+   - Effects come with an attack (poison, fire, electric; psychic and ghost: sleep), 20% basic, 60% charged, one at a time. Tried: poison 4% of max HP growing by 2% a turn up to 12%; burn physical x0.75, special x0.88 and 2% a turn; paralysis speed x0.6; sleep 1-2 turns, once. Each adds 4 to 6 points of win chance, most against tough ones (7 to 8); fights stay at 9 turns. Nobody becomes unbeatable: the top stays Dragonite, Alakazam (highest 90%), Gengar, as before.
+   - Styles: changing damage and defence alone gave one best style (Defend) and no circle. With +12% for the right one, Attack > Tricky > Defend > Attack each win 54 to 57%. Tricky doubles the chance of effects; those without such an attack get more critical hits.
+   - Teams of three, one after the other, effects and HP stay: against a team one can see, the right styles win 57% instead of 49%, with the right order 66%. "A poisoner goes first" makes no difference by itself; the order matters through the matchups.
 10f. Later (the user, 2026-12-26): the project gets a new name; none chosen yet. Best changed together with the web address, once
+10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
 The earlier economy-first plan is superseded.
