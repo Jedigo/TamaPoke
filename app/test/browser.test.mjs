@@ -320,6 +320,10 @@ test('test version: battles seen at an angle, switched during a fight; the game 
   const c0 = await ev('__tp.ui.bt.clock'); await ev(`[...document.querySelectorAll('#lab button')].find((b)=>b.textContent.startsWith('View in battles')).click()`); assert.equal(await ev('__tp.ui.angled'), false);
   await sleep(400); await shot('angle-side'); assert.ok(await ev('__tp.ui.bt.clock') > c0); assert.equal(errors.length, errs, errors.slice(errs).join());
   await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); assert.equal(await ev('__tp.ui.angled'), false, 'remembered');
+  for (const [me, foe, hm, hf, n] of [[6, 25, 1, 900, 'mine'], [9, 5, 900, 1, 'foe']]) {  // the end of a fight
+    await ev(`Promise.all([import('./js/battle.js'),import('./js/data.js')]).then(([B,D])=>{const f=(d,hp)=>({...B.makeFighter(d,30),hp,maxHp:900,name:D.DEX[d].name,shiny:false});__tp.ui.angled=true;__tp.testBattle([f(${me},${hm})],[f(${foe},${hf})]);__tp.ui.bt.fast=true})`);
+    await until(`__tp.ui.bt.phase==='end'`); await ev('__tp.ui.bt.fast=false'); for (let i = 0; i < 3; i++) { await shot(`faint-${n}${i}`); await sleep(250); } await sleep(700); await shot(`faint-${n}3`);
+  }
   await ev(`__tp.ui.angled=true;__tp.game.pets.forEach((p)=>{p.energy=100;p.sleeping=false});__tp.ui.bt={phase:'pick',stage:12};__tp.ui.screen='battle'`); await sleep(2500); await shot('angle-pick');
 });
 test('every attack of the library draws without errors', opt, async () => {

@@ -1933,7 +1933,7 @@ function teamDots(team, cx, y) { team.forEach((q, i) => { const x = cx + (i - (t
 
 // EXPERIMENT, only in the test version (testlab.js sets ui.angled): in a fight both face each other along
 // the diagonal they stand on, with the native sprites of that way (native.js): mine up-right, seen from
-// behind, the other one down-left. The winner turns to the player
+// behind, the other one down-left. The winner looks straight at the player
 const NATIVE_ACT = { [PMD_IDLE]: 'Idle', [PMD_ATTACK]: 'Attack', [PMD_CHARGE]: 'Charge', [PMD_HURT]: 'Hurt', [PMD_HOP]: 'Hop', [PMD_FAINT]: 'Faint' };
 function angledSet(f) {  // null until all its pictures are here, so it never changes its view in the middle
   const set = hands.set(f.dex, !!f.shiny, millis()); let all = !!set;
@@ -1945,7 +1945,12 @@ function drawAngled(f, act, dir, t, loop, x, y, s, o) {
   const name = set.has(NATIVE_ACT[act]) ? NATIVE_ACT[act] : 'Idle', ticks = set.ticks(name), len = ticks.reduce((a, b) => a + b, 0); let at = (Math.max(0, t) * 60) / 1000, i = 0;
   if (!loop && at >= len && act !== PMD_FAINT && act !== PMD_IDLE && !o.fade) return drawAngled(f, PMD_IDLE, dir, t, true, x, y, s, o);  // done: it stands again (some attacks are a turn and end the other way)
   at = loop ? at % len : Math.min(at, len - 0.01); while (i < ticks.length - 1 && at >= ticks[i]) at -= ticks[i++];
-  return drawNative(g, set, name, dir, i, x, y, s, o);
+  if (o.lift !== undefined && o.rise && name === 'Hop') y += Math.round((o.rise[Math.min(i, o.rise.length - 1)] || 0) * (1 - o.lift)) * s;  // heavy ones stay on the ground (motion.js)
+  if (name !== 'Faint') return drawNative(g, set, name, dir, i, x, y, s, o);
+  // fainting is only ever drawn to the left: mirrored for the one who looks to the right, and without its first
+  // frame (standing sideways), so nobody turns around before it falls
+  g.save(); if (dir === 3) { g.translate(Math.round(x) * 2, 0); g.scale(-1, 1); }
+  const ok = drawNative(g, set, name, 6, Math.max(1, i), x, y, s, o); g.restore(); return ok;
 }
 function renderBattle(now) {
   const bt = ui.bt;
@@ -2014,13 +2019,13 @@ function renderBattle(now) {
   // battle sprites face right: mine as-is, the opponent mirrored to face left
   const draw = (m, pos, at, s, mirror) => {
     if (!m) { ctext('...', at.y - 40, 2, '#fff', at.x); return; }
-    const act = m.has(pos.act) ? pos.act : PMD_IDLE, way = pos.what === 'fight.win' ? (mirror ? 7 : 1) : mirror ? 7 : 3;
+    const act = m.has(pos.act) ? pos.act : PMD_IDLE, way = pos.what === 'fight.win' ? 0 : mirror ? 7 : 3;
     // assigned by hand: its own frames facing the other one, nothing mirrored
     const who = mirror ? 1 : 0, h = hands.get((bt.shown ||= [{}, {}])[who], dexOf(who), !!(who ? bt.foe : bt.me).shiny, pos.what || 'idle', bt.clock, { dir: ui.angled ? way : who ? 6 : 2, again: idx, hold: pos.what === 'fight.faint' });
-    if (h && drawNative(g, h.set, h.anim, h.dir, h.frame, at.x + pos.dx * h.shift, at.y + (pos.what === 'fight.faint' ? 0 : pos.dy * h.shift), pmdScale(m, s), pos.flash ? { tint: PAL.k } : {})) return;
+    if (h && !(ui.angled && h.anim === 'Faint') && drawNative(g, h.set, h.anim, h.dir, h.frame, at.x + pos.dx * h.shift, at.y + (pos.what === 'fight.faint' ? 0 : pos.dy * h.shift), pmdScale(m, s), pos.flash ? { tint: PAL.k } : {})) return;
     g.save();
     if (pos.fade) g.globalAlpha = 0.35;
-    if (ui.angled && drawAngled(who ? bt.foe : bt.me, act, way, pos.t, pos.loop, at.x + pos.dx, at.y + pos.dy, pmdScale(m, s), { fade: pos.what === 'fight.faint', ...(pos.flash ? { tint: PAL.k } : {}) })) { g.restore(); return; }
+    if (ui.angled && drawAngled(who ? bt.foe : bt.me, act, way, pos.t, pos.loop, at.x + pos.dx, at.y + pos.dy, pmdScale(m, s), { fade: pos.what === 'fight.faint', lift: pos.lift, rise: m.acts[PMD_HOP]?.rise, ...(pos.flash ? { tint: PAL.k } : {}) })) { g.restore(); return; }
     if (mirror && m.facing === 'right') {
       g.translate(at.x + pos.dx, 0); g.scale(-1, 1);
       drawPmd(g, m, act, 0, at.y + pos.dy, pos.t, pos.loop, !!pos.flash, s, pos.lift !== undefined ? { lift: pos.lift } : undefined);

@@ -1135,5 +1135,6 @@ one against one, other type strengths to try, and WATCH, which plays one in the 
 
 EXPERIMENT (the user, 2026-12-27; only in the test version, on by default there, a button switches it): in a fight both face
 each other at an angle, mine up-right seen from behind, the other one down-left, with the native sprites (all 151 have
-them; 122 have no fainting and blink as before). On the screen before the fight: turned towards each other and the player.
+them; 122 have no fainting and blink as before). Fainting is only drawn to the left: mirrored for mine.
+The winner looks straight down. On the screen before the fight: turned towards each other and the player.
 Code: `ui.angled`, `drawAngled` in main.js. Not decided for the game. The device has no native sprites on it: needs its own files.
