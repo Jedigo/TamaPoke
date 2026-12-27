@@ -30,8 +30,11 @@ const JOBS = { x: 1.4, own: 1.3, tough: 0.5,
   cash: { ghost: 'any', dark: 'any', fighting: ['para', 'sleep', 'open'], ice: ['soak'], electric: ['soak'], bug: ['poison', 'seed'], flying: ['burn', 'seed', 'daze'] },
   turn: ['normal', 'dragon'], cure: ['fairy'], hard: ['rock', 'steel', 'ground'] };
 const NINE = { ...SIX, ice: 'chill', fighting: 'open', dark: 'open', ground: 'daze', rock: 'daze' }, KINDS = ['poison', 'burn', 'para', 'sleep', 'seed', 'soak', 'chill', 'open', 'daze'];
-const VARIANTS = { off: { on: null }, four: { on: KINDS }, six: { on: KINDS, causes: { ...SIX, ghost: 'sleep' } }, 'six+jobs': { on: KINDS, causes: SIX, jobs: JOBS },
+export const VARIANTS = { off: { on: null }, four: { on: KINDS }, six: { on: KINDS, causes: { ...SIX, ghost: 'sleep' } }, 'six+jobs': { on: KINDS, causes: SIX, jobs: JOBS },
   nine: { on: KINDS, causes: { ...NINE, ghost: 'sleep' } }, 'nine+jobs': { on: KINDS, causes: NINE, jobs: JOBS } };
+// six moves of our own (tricks.mjs): one per Pokemon, x.trick; plain is only the yardstick
+export const TRICKS = { plain: { x: 1.15 }, handover: { share: 1 }, spread: {}, holdon: { hp: 1 }, payback: { each: 0.17, most: 0.7 }, burst: { x: 2.4, cap: 0.65 }, opener: { x: 2.2, after: 1 } };
+export const STRONG = { chance: { basic: 0.35, charged: 0.9 }, poison: { first: 0.05, more: 0.03, most: 0.17 }, burn: { phys: 0.65, spec: 0.8, hurt: 0.03 }, para: { speed: 0.45, skip: 0.1 }, seed: { share: 0.055 } };
 export const EDGE = { x: 1.12, beats: { attack: 'tricky', tricky: 'defend', defend: 'attack' } };
 export const STYLES = {
   none: { hit: 1, taken: 1, fx: 1 },
@@ -42,7 +45,7 @@ export const STYLES = {
 export const fighter = (dex, lv, type, style = 'none', train = 15) => ({ ...makeFighter(dex, lv, T(train), { type }), style });
 
 // one side of a fight as it goes on: HP, charge and effect stay when the next one jumps in
-const enter = (x, rand) => { const k = 1 - RULES.battle.form + rand() * 2 * RULES.battle.form; return { known: x, hp: x.hp, charge: 0, fx: '', n: 0, slept: false, ...Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map((s) => [s, x[s] * k])), level: x.level, maxHp: x.maxHp, type: x.type }; };
+const enter = (x, rand) => { const k = 1 - RULES.battle.form + rand() * 2 * RULES.battle.form; return { known: x, hp: x.hp, charge: 0, fx: '', n: 0, slept: false, anger: 0, opened: false, held: false, ...Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map((s) => [s, x[s] * k])), level: x.level, maxHp: x.maxHp, type: x.type }; };
 export function fight(A, B, rand, luck, o) {
   const cfg = RULES.battle, S = [A, B], known = [A.known, B.known]; let turns = 0;
   const basics = known.map((x) => x.moves.filter((m) => m.kind === 'basic')), charged = known.map((x) => x.moves.find((m) => m.kind === 'charged'));
@@ -64,14 +67,20 @@ export function fight(A, B, rand, luck, o) {
     let dmg = (cfg.power.base + cfg.power.perLevel * me.level) * moveForce(move, me, foe) * swing * (crit ? cfg.critMult : 1) * burnt * sty(i).hit * sty(j).taken * (EDGE.beats[known[i].style] === known[j].style ? EDGE.x : 1);
     if (me.fx === 'soak') dmg *= o.soak.weak; if (me.fx === 'chill') dmg *= o.chill.weak; if (foe.fx === 'open') dmg *= o.open.taken;
     if (jobs) { const c = jobs.cash[move.type]; if (foe.fx && c && (c === 'any' || c.includes(foe.fx))) { dmg *= jobs.x; if (o.count) o.count.cash = (o.count.cash || 0) + 1; } if (me.fx && jobs.turn.includes(move.type)) dmg *= jobs.own; if (me.fx && jobs.cure.includes(move.type) && luck() < o.chance[move.kind]) me.fx = ''; }
-    dmg = Math.max(1, Math.round(Math.min(dmg, foe.maxHp * cfg.maxHitShare)));
-    foe.hp = Math.max(0, foe.hp - dmg);
+    const t = known[i].trick, burst = t === 'burst' && move.kind === 'charged' && foe.fx;
+    if (t === 'plain') dmg *= TRICKS.plain.x; if (burst) dmg *= TRICKS.burst.x;
+    if (t === 'payback') { dmg *= 1 + Math.min(TRICKS.payback.most, TRICKS.payback.each * me.anger); me.anger = 0; }
+    if (t === 'opener') { dmg *= me.opened ? TRICKS.opener.after : TRICKS.opener.x; me.opened = true; }
+    dmg = Math.max(1, Math.round(Math.min(dmg, foe.maxHp * (burst ? TRICKS.burst.cap : cfg.maxHitShare))));
+    foe.hp = Math.max(0, foe.hp - dmg); foe.anger++;
+    if (!foe.hp && known[j].trick === 'holdon' && !foe.held) { foe.held = true; foe.hp = TRICKS.holdon.hp; }
     if (move.kind === 'basic') fill(i, cfg.charge.hit); fill(j, cfg.charge.taken);
     const e = o.on && causes[move.type];
     if (e && o.on.includes(e) && foe.hp > 0 && !foe.fx && SAFE[foe.type] !== e && !(e === 'sleep' && foe.slept) && luck() < o.chance[move.kind] * sty(i).fx * (jobs && jobs.hard.includes(foe.type) ? jobs.tough : 1)) {
       foe.fx = e; foe.n = 0; o.count && (o.count[e] = (o.count[e] || 0) + 1);
       if (e === 'sleep') { foe.slept = true; foe.n = o.sleep.turns[0] + Math.floor(luck() * (o.sleep.turns[1] - o.sleep.turns[0] + 1)); }
     }
+    if (burst) { foe.fx = ''; foe.n = 0; }
   };
   const after = (i) => { const x = S[i]; if (x.hp <= 0) return;
     if (x.fx === 'poison') { const p = o.poison; x.hp = Math.max(0, x.hp - Math.max(1, Math.round(x.maxHp * Math.min(p.most, p.first + p.more * x.n++)))); }
@@ -90,12 +99,15 @@ export function teams(A, B, rand, luck, o, clean = false) {
   while (at[0] < A.length && at[1] < B.length) {
     const a = q[0][at[0]], b = q[1][at[1]], r = fight(a, b, rand, luck, o); turns += r.turns;
     at[1 - r.winner]++; const w = r.winner ? b : a; w.slept = false; if (clean) { w.fx = ''; w.n = 0; }
+    const l = r.winner ? a : b, next = q[1 - r.winner][at[1 - r.winner]];
+    if (next && l.known.trick === 'handover') next.charge = RULES.battle.charge.max * TRICKS.handover.share;
+    if (next && l.fx && w.known.trick === 'spread' && (!TRICKS.spread.only || TRICKS.spread.only === l.fx) && SAFE[next.type] !== l.fx) { next.fx = l.fx; if (l.fx === 'sleep') { next.n = 1; next.slept = true; } }
   }
   return { winner: at[0] < A.length ? 0 : 1, turns };
 }
 
 const OFF = { ...FX, on: null }, ON = { ...FX, on: ['poison', 'burn', 'para', 'sleep'] };
-const finals = DEX.map((_, i) => i).filter((i) => i && !DEX[i].evolvesTo && DEX[i].rarity !== 3);
+export const finals = DEX.map((_, i) => i).filter((i) => i && !DEX[i].evolvesTo && DEX[i].rarity !== 3);
 let rand = rng(1), luck = rng(2); const again = (s = 1) => { rand = rng(s * 7 + 1); luck = rng(s * 7 + 2); };
 const pick = (a) => a[Math.floor(rand() * a.length)], pct = (x) => `${(100 * x).toFixed(1)}%`.padStart(6);
 const any = (d = pick(finals), style, lv = 50) => fighter(d, lv, pick(SPECIES_TYPES[d]), style);
@@ -180,7 +192,7 @@ const DO = {
     const [name, dir] = process.argv.slice(3), [base, flags = ''] = name.split(':'), strong = flags.includes('strong'), o = { ...FX, ...VARIANTS[base], smart: flags.includes('smart') };
     if (!VARIANTS[base]) throw new Error(`no variant ${base}`);
     if (flags.includes('long')) RULES.battle.power = { base: 3.4 / 1.6, perLevel: 0.34 / 1.6 };  // fights 1.6 times as long
-    if (strong) Object.assign(o, { chance: { basic: 0.35, charged: 0.9 }, poison: { first: 0.05, more: 0.03, most: 0.17 }, burn: { phys: 0.65, spec: 0.8, hurt: 0.03 }, para: { speed: 0.45, skip: 0.1 }, seed: { share: 0.055 }, jobs: o.jobs && { ...o.jobs, x: 1.7 } });
+    if (strong) Object.assign(o, STRONG, { jobs: o.jobs && { ...o.jobs, x: 1.7 } });
     const id = Object.fromEntries(readFileSync(`${dir}/moves.csv`, 'utf8').split('\n').slice(1).map((l) => l.split(',')).map((c) => [c[0], c[1]])), can = DEX.map(() => new Set());
     for (const l of readFileSync(`${dir}/pokemon_moves.csv`, 'utf8').split('\n').slice(1)) { const c = l.split(','); if (+c[0] && +c[0] < 152 && MOVES[id[c[2]]]) can[c[0]].add(id[c[2]]); }
     const list = (d, k) => { const own = makeFighter(d, 50).moves.map((m) => m.id); return [...new Set([...can[d], ...own])].map((m) => MOVES[m]).filter((m) => m.kind === k); };
