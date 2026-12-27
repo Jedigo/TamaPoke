@@ -20,7 +20,7 @@ const only = (p) => (!p ? 'Choose a Pokemon first' : p.isEgg() ? 'It is still an
 // ---- Pokemon
 export function addPokemon(game, dex, lv, shiny = false) {
   if (!(dex >= 1 && dex <= 151)) return 'No such Pokemon';
-  if (game.roomLeft() < 1) return `Full: ${RULES.maxOwned} is the most. Remove one first`;
+  if (!game.canTake()) return 'Full: the team and the PC. Remove one first';
   game.updatePasture();
   const p = game.newPet();
   p.joinWild(dex, Math.max(1, Math.min(RULES.growth.maxLevel, Math.round(lv) || 1)));
@@ -28,17 +28,29 @@ export function addPokemon(game, dex, lv, shiny = false) {
   if (shiny) p.registerSpecies(dex);
   if (!p.ctype) p.chooseType(SPECIES_TYPES[dex][0]);
   p.askType = false;
-  game.pets.push(p);
+  const pc = game.takeIn(p);
   game.flush();
-  return `${nameOf(p)} is in the pasture`;
+  return `${nameOf(p)} is in the ${pc ? 'PC' : 'pasture'}`;
 }
+// the PC: some of different kinds, or everybody gone
+export function fillPc(game, n = 10) {
+  let k = 0;
+  while (k < n && game.pcRoom()) {
+    const p = game.newPet(), dex = 1 + Math.floor(Math.random() * 151);
+    p.joinWild(dex, 1 + Math.floor(Math.random() * 40)); if (!p.ctype) p.chooseType(SPECIES_TYPES[dex][0]);
+    p.askType = false; game.box.push(p); k++;
+  }
+  game.flush();
+  return k ? `${k} more in the PC: MORE, then PC, in the Apps` : 'The PC is full';
+}
+export function emptyPc(game) { game.box = []; game.flush(); return 'The PC is empty'; }
 export function removePokemon(game, p) {
   if (!p) return 'Choose a Pokemon first';
   if (p.away) game.endTrip('home');
   const name = nameOf(p);
   game.pets = game.pets.filter((q) => q !== p);
   if (game.companionUid === p.uid) { const q = game.pets.find((r) => !r.isEgg()); game.companionUid = q ? q.uid : 0; if (q) q.resumeClock(); }
-  if (!game.pets.length) game.firstEgg();
+  if (!game.pets.length) game.nobodyLeft();
   game.flush();
   return `${name} removed`;
 }
@@ -192,7 +204,7 @@ export function makeFriend(game) {
   if (!x) return 'Nobody friendly came: try again';
   x.friend = RULES.explore.friend.max;
   game.flush();
-  return `${DEX[x.dex].name} wants to join${game.roomLeft() < 1 ? ' (but you have no room)' : ''}`;
+  return `${DEX[x.dex].name} wants to join${game.canTake() ? '' : ' (but you have no room)'}`;
 }
 export function healTrip(game) {
   const t = game.world.trip, p = game.tripPet();
@@ -205,7 +217,7 @@ export function healTrip(game) {
 // ---- a whole game with something of everything, and room for one more
 const TEAM = [[5, 36], [25, 22], [95, 25]];  // small, lively and long; room for one more
 export function everything(game) {
-  game.world = newWorld(); game.pets = []; game.companionUid = 0; game.bag = {};
+  game.world = newWorld(); game.pets = []; game.box = []; game.companionUid = 0; game.bag = {};
   Object.assign(game.player, { news: null, combat: 1, nestReadyAt: 0, scene: -1 });
   for (const [dex, lv] of TEAM) addPokemon(game, dex, lv);
   game.companionUid = game.pets[0].uid;

@@ -46,7 +46,7 @@ Why: three active pets felt like a checklist. The aim is to enjoy raising one Po
 rest live together with almost no work. Replaces the old habitat of 3 + frozen reserve of 3.
 
 - **Owned:** up to four, eggs included (`RULES.maxOwned`; six until 2026-12-25). A save with more
-  keeps everyone; eggs, captures and friends that want to join wait until fewer than four are left.
+  keeps everyone. Since 2026-12-26 the others rest in the PC (§16).
 - **Habitat:** one companion, or nobody. Care, training, battles and evolving are about the companion.
 - **Pasture:** everyone else, up to all four. Switching is free and instant and changes nothing
   about the pets. Sideways swipes (or the button next to Apps) go between the two.
@@ -112,10 +112,9 @@ The second page of the stat card, for any hatched pet: food, joy, energy, hygien
   unreachable. It is left in the code, inert, until retirement rewards are decided.
 
 ### Release (existing feature, PENDING REVIEW)
-Holding the selected companion for 3 s, or HOLD TO RELEASE on the first page of any pet's stat
-card (also in the pasture, APPROVED 2026-12-13) → a question that names the pet, its species and
-level → it leaves for good. Its slot and its egg family are free again. It is kept for now as
-the only way to free a slot, and it is behind `RULES.allowRelease`. It is irreversible,
+Since 2026-12-26 only in the PC (§16): HOLD TO RELEASE for 3 s → a question that names the pet, its species and
+level → it leaves for good. Its slot and its egg family are free again. It is
+no longer needed to make room, and it is behind `RULES.allowRelease`. It is irreversible,
 so it needs a decision: keep it as-is, hide it, or fold it into retirement.
 
 ### Voluntary retirement (APPROVED in principle, NOT BUILT)
@@ -558,7 +557,7 @@ Two ways for a wild Pokemon to join, with the same result. No balls, no chances,
   needs at 80/80/80/100, in the pasture. The companion stays the companion. It is entered in
   the Pokedex. A one-type species has its type; a two-type species asks the player (the usual
   chooser, "later" allowed), whatever type it fought with as a wild Pokemon.
-- **Room:** 4 owned (§1), eggs included. Full: "No room: you have 4 of 4 Pokemon". Nobody
+- **Room:** 4 owned (§1), eggs included. Full: it goes to the PC (§16); "no room" only when that is full too. Nobody
   is released and nothing else stores Pokemon.
 - **Families (PROPOSED default, to be play-tested):** a wild Pokemon may be taken along even if
   its family is already owned. Eggs keep avoiding every family owned, captured ones included.
@@ -979,9 +978,10 @@ nothing on. Running it again changes nothing.
 9. ESP32 device integration: **the game runs on the 1.75C since 2026-12-26**, with sound and the side buttons. Later: Wi-Fi (sets its clock, updates without the cable, loads graphics that don't fit; from GitHub, a home computer only if needed)
 10. Later: more Pokemon, first generation 2 (100). First check how complete the free sprites are; each needs stats, attacks, evolutions, places and animations, and 151 is built in in several places
 10b. Later (needs a second device; the user has none ready): two devices near each other, directly by radio (ESP-NOW), a Friends screen: visits and gifts first, then battles, trades last (must never lose or copy a Pokemon). First test: does the radio fit in the fast memory
-10c. Later (the user wants it, the details below are proposals, not decided): PC storage, as in the original games, instead of releasing. Team stays 4; 30 places as pages of framed faces; they rest there (no needs, no training); a catch with a full team goes to the PC; swapping only at home; eggs stay with the team; release only inside the PC with the 3 second hold; an app tile
+10c. PC storage: ✅ **built 2026-12-26 (§16), in playtesting**
 10d. Later (the user's idea, 2026-12-26; only noted, nothing decided): a sleeping Snorlax blocks one of the expedition pathways, and the Poke Flute is needed to wake it. Open: which pathway, where the flute comes from, what happens once it is awake
 10e. To plan (the user wants it, 2026-12-26): battles that are more fun than a set of fights in a row. DECIDED: fights stay automatic, simple like Digimon; no tapping, dodging or choosing attacks during a fight. So the fun comes from what is around the fight. Proposals, not decided: gyms with badges instead of 30 numbers, teams of up to three that take turns by themselves, a rival, a challenger of the day, livelier fights to watch
+10f. Later (the user, 2026-12-26): the project gets a new name; none chosen yet. Best changed together with the web address, once
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
 The earlier economy-first plan is superseded.
@@ -1037,8 +1037,7 @@ Playtest: a five-year-old could do most of it, but there is much small text. One
 - YES is a green check, NO a red cross, BACK an arrow, everywhere. Where the answer destroys something,
   green is the safe one.
 - Stat card: page 1 is the Pokemon and four bars. The old first page (streak, bond, weight, berry, age,
-  name, release) is the last page. RELEASE: held for 3 s there, then a question; holding the companion
-  itself does nothing any more.
+  name) is the last page. Releasing is only in the PC (§16); holding the companion itself does nothing.
 - RESET GAME opens a question; only a 3 second hold erases.
 - Before a fight: both stand in the arena facing each other, with the sprites of the fight, and one sign:
   EASY / FAIR / HARD with stars (16 tries of the real simulation). "..." shows attacks, numbers and energy.
@@ -1088,3 +1087,18 @@ Code: `js/friends.js` (rules and what they do together); card and stat page in `
 - Only for show, as personalities. Kept when one becomes the companion; they meet again in the pasture.
 - Saved with the game as `pals`. The save version stays 7.
 - Test page: "Make two best friends", "Start over".
+
+## 16. The PC (APPROVED 2026-12-26, implemented; numbers in `RULES.pc`)
+Code: rules in `js/game.js` (`store`, `takeOut`, `swapPc`, `takeIn`), screen in `js/main.js` (`renderPc`, `pcTap`).
+
+- The team stays at 4 (eggs included). The PC has 30 places, 15 to a page, as framed faces. In Apps, behind MORE.
+- They rest there: no time passes for them, no needs, no training. Everything about them stays, best friends too.
+- A Pokemon that joins while the team is full goes to the PC. Only when both are full it is "no room".
+- With a full team, TAKE IT OUT asks who takes its place. If that was the companion, the new one is the companion.
+- Only at home, never during an expedition (looking is always possible). Eggs stay with the team; the nest
+  still needs a place in the team. At least one hatched Pokemon stays with the player.
+- Releasing is only possible in the PC: a 3 second hold, then the question. No longer on the stat card.
+- If the team is ever empty, the first one from the PC comes out; an egg only if nobody is left at all.
+- Saved as `box` beside `pets`, always written together. The save version stays 7. A game from before the PC
+  that opens a save with one would forget who is in it: never go back to an older version.
+- Test page: "10 more in the PC", "Empty the PC".

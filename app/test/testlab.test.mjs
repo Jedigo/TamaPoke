@@ -39,7 +39,7 @@ test('Pokemon: adding up to the limit, removing (the companion too), levels, evo
   T.addPokemon(g, 150, 99, true);
   const m = g.pets.at(-1);
   assert.deepEqual([m.speciesId, m.lv, m.shiny], [150, RULES.growth.maxLevel, true]);
-  assert.match(T.addPokemon(g, 1, 5), /Full/); assert.equal(g.pets.length, RULES.maxOwned);
+  assert.match(T.addPokemon(g, 1, 5), /PC/); assert.deepEqual([g.pets.length, g.box.length], [RULES.maxOwned, 1]); T.fillPc(g, 99); assert.equal(g.box.length, RULES.pc.places); assert.match(T.addPokemon(g, 1, 5), /Full/); T.emptyPc(g); assert.equal(g.box.length, 0);
   const c = g.companion;
   T.removePokemon(g, c); assert.ok(g.companion && g.companion !== c);
   T.addPokemon(g, 1, 5);

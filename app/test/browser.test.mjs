@@ -203,20 +203,39 @@ test('habitat and pasture: swiping, switching, an empty habitat and the Pokedex 
   await tap(233, 440); await swipe(90, 60, 400, 60); assert.equal((await at())[0], 'pasture');
   assert.equal(await ev('__tp.ui.screen=__tp.ui.home'), 'pasture');
 });
-test('stat card in the pasture: care page, and releasing with a 3 second hold and a question', opt, async () => {
+test('stat card in the pasture: care page, no release there', opt, async () => {
   await seed(v3()); await open(); await okNews(); await ev(`__tp.goTo('pasture')`);
-  const uid = await ev('__tp.game.pasture[1].uid'), count = () => ev('[__tp.game.ownedCount(),__tp.game.companionUid]');
-  const card = () => ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=0})()`);
+  const uid = await ev('__tp.game.pasture[1].uid'), card = () => ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=0})()`);
   await card(); await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(200);
-  const about = async () => { await card(); await ev('__tp.ui.cardPage=8'); }, hold = (ms) => holdAt(233, 353, ms);
   for (const uidAny of [uid, 1]) { await ev(`__tp.ui.cardUid=${uidAny}`); await sleep(150); assert.equal(await ev('__tp.ui.screen'), 'card'); }
-  await card(); await hold(3300); assert.equal(await ev('__tp.ui.confirmUntil'), 0, 'not on the first page'); await about(); await tap(233, 353); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.confirmUntil]'), ['card', 0], 'a tap is not enough');
-  await hold(1500); assert.equal(await ev('__tp.ui.confirmUntil'), 0, 'too short');
-  await about(); await hold(3300); assert.ok(await ev('__tp.ui.confirmUntil>0'));
-  await tap(298, 260); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.ui.screen]'), [0, 'card']); assert.deepEqual(await count(), [6, 1], 'NO keeps it');
-  await hold(3300); await tap(168, 260); assert.equal(await ev('__tp.game.activeCeremony().uid'), uid);
-  await ev('__tp.game.activeCeremony().ceremonyUntil=Date.now()-1'); await sleep(300);
-  assert.deepEqual(await count(), [5, 1]); assert.equal(await ev(`__tp.game.pets.some(p=>p.uid===${uid})`), false); assert.equal(await ev('__tp.ui.screen'), 'pasture');
+  await card(); await ev('__tp.ui.cardPage=8'); await holdAt(233, 353, 3300); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.game.activeCeremony()]'), [0, null]);
+});
+test('the PC: in, out, a swap with a full team, and releasing only there with a hold and a question', opt, async () => {
+  const shot = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
+  await seed(v3()); await open(); await okNews();
+  await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);T.addPokemon(G,143,30);T.fillPc(G,17);G.player.nestReadyAt=9e9;__tp.goTo('world');__tp.ui.screen='apps';__tp.ui.appsPage=1})`);
+  await sleep(300); await shot('pc-apps'); await tap(...await app('pc')); assert.equal(await ev('__tp.ui.screen'), 'pc'); await sleep(1200); await shot('pc');
+  const uids = () => ev('[__tp.game.pets.map((p)=>p.uid),__tp.game.box.map((p)=>p.uid)]'), all = (q) => q.flat().sort((a, b) => a - b), t0 = await uids();
+  const comp = await ev('__tp.game.companionUid'), boxAt = (i) => [109 + (i % 5) * 62, 160 + Math.floor(i / 5) * 62], teamAt = (i) => [140 + i * 62, 85];
+  await swipe(330, 230, 120, 230); assert.equal(await ev('__tp.ui.pc.page'), 1); await sleep(300); await shot('pc-page2'); await tap(44, 229); assert.equal(await ev('__tp.ui.pc.page'), 0); await tap(424, 229); assert.equal(await ev('__tp.ui.pc.page'), 1); await tap(44, 229);
+  // out with a full team: it asks who takes the place; back = nothing happened
+  await tap(...boxAt(6)); assert.equal(await ev('__tp.ui.pc.sel'), t0[1][6]); await sleep(1000); await shot('pc-one'); await tap(233, 277); assert.equal(await ev('__tp.ui.pc.swap'), t0[1][6]); await sleep(300); await shot('pc-swap');
+  await tap(233, 404); assert.deepEqual([await uids(), await ev('__tp.ui.pc.swap')], [t0, 0]);
+  await tap(...boxAt(6)); await tap(233, 277); await tap(...teamAt(0)); const t1 = await uids();
+  assert.deepEqual([t1[0][0], t1[1][6], await ev('__tp.game.companionUid')], [t0[1][6], comp, t0[1][6]], 'the companion was swapped: the new one is it'); assert.deepEqual(all(t1), all(t0));
+  // in, and out again
+  await tap(...teamAt(2)); await sleep(500); await shot('pc-team'); await tap(233, 277); const t2 = await uids(); assert.deepEqual([t2[0].length, t2[1].at(-1)], [3, t1[0][2]]);
+  await ev('__tp.ui.pc.page=0'); await tap(...boxAt(1)); await tap(233, 277); const t3 = await uids(); assert.deepEqual([t3[0].length, t3[0][3], all(t3)], [4, t2[1][1], all(t0)]);
+  // its stat card, and back to the PC
+  await sleep(2300); await tap(...boxAt(0)); await tap(163, 330); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardUid]'), ['card', t3[1][0]]); await sleep(300); await tap(233, 406); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.pc.sel]'), ['pc', t3[1][0]]);
+  // letting go: a tap isn't enough, nor a short hold; then the question
+  const bye = (ms) => holdAt(233, 373, ms);
+  await tap(233, 373); assert.deepEqual(await ev('[__tp.ui.confirmUntil,!!__tp.ui.pc.sel]'), [0, true]); await bye(1500); assert.equal(await ev('__tp.ui.confirmUntil'), 0);
+  await bye(3300); assert.ok(await ev('__tp.ui.confirmUntil>0')); await sleep(200); await shot('pc-release'); await tap(298, 260); assert.deepEqual([await uids(), await ev('__tp.ui.confirmUntil')], [t3, 0], 'KEEP');
+  await bye(3300); await tap(168, 260); assert.equal(await ev('__tp.game.activeCeremony().uid'), t3[1][0]); await sleep(1500); await shot('pc-bye'); await ev('__tp.game.activeCeremony().ceremonyUntil=Date.now()-1'); await sleep(300);
+  assert.deepEqual(await uids(), [t3[0], t3[1].slice(1)]); assert.equal(await ev('__tp.ui.screen'), 'pc');
+  await open(); assert.deepEqual(await uids(), [t3[0], t3[1].slice(1)], 'after a reload');
+  await ev(`__tp.game.companion.energy=90;__tp.game.companion.sleeping=false;__tp.game.startTrip('entrance');__tp.ui.pc={page:0,sel:__tp.game.pasture[0].uid,swap:0};__tp.ui.screen='pc'`); await sleep(200); await tap(233, 277); assert.match(await ev('__tp.ui.toast'), /come home/); assert.deepEqual(errors, []);
 });
 test('pasture: the feeder fills with a tap and pets walk to it and to the pond', opt, async () => {
   await ev(`(()=>{const {game,ui}=__tp;__tp.goTo('pasture');game.yard.food=10;game.pets.forEach((p)=>{p.sleeping=false;p.energy=90;p.fullness=80;p.hygiene=80})})()`);
@@ -459,9 +478,10 @@ test('explore: playing and a berry make a friend that joins; a beaten one is cap
   await tap(233, 415); assert.equal(await ev('__tp.ui.screen'), 'trip');
   // the pasture has them; the habitat still shows "exploring"
   await ev(`__tp.goTo('pasture')`); await sleep(400); assert.equal(await ev('__tp.game.pasture.length'), n0 + 1); await ev(`__tp.goTo('trip')`);
-  // four: no room, nobody is taken and nobody released
-  await ev(`(()=>{const G=__tp.game;while(G.pets.length<4){const e=G.newPet();e.newEgg(G.ownedSpecies(e));e.lastSeenEpoch=Math.floor(Date.now()/1000);G.pets.push(e)}
-    G.world.nodes.entrance.wild=[${wild('w3', { friend: 3 })}];__tp.trek.seen=0;__tp.ui.enc={id:'w3',view:'join'}})()`);
+  // team and PC full: nobody is taken and nobody released
+  await ev(`(()=>{const G=__tp.game;while(G.pets.length<4){const e=G.newPet();e.newEgg(G.ownedSpecies(e));e.lastSeenEpoch=Math.floor(Date.now()/1000);G.pets.push(e)}    G.world.nodes.entrance.wild=[${wild('w3', { friend: 3 })}];__tp.trek.seen=0;__tp.ui.enc={id:'w3',view:'join'}})()`);
+  await sleep(600); if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/pc-join.png`, Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64'));
+  await ev('(()=>{const G=__tp.game;while(G.pcRoom()){const e=G.newPet();e.joinWild(1,2);G.box.push(e)}})()');
   const uids = await ev('__tp.game.pets.map((p)=>p.uid)');
   await tap(164, 311); assert.deepEqual(await ev('[__tp.game.pets.map((p)=>p.uid),__tp.ui.enc.view,__tp.game.world.nodes.entrance.wild[0].friend]'), [uids, 'join', 3]);
   await ev('__tp.game.flush()'); await open();
@@ -629,8 +649,9 @@ test('test version: its own save and clock; the real save is never changed, not 
   assert.equal(await ev('__tp.game.pets.length'), 3);
   // every button works without errors
   const labels = await ev(`[...document.querySelectorAll('#lab button')].map((b)=>b.textContent)`), errs = errors.length;
-  for (const l of labels) if (!['Remove', 'Fill with everything', 'New game from the first egg'].includes(l)) { await press(l); await sleep(40); }
+  for (const l of labels) if (!['Remove', 'Empty the PC', 'Fill with everything', 'New game from the first egg'].includes(l)) { await press(l); await sleep(40); }
   assert.equal(errors.length, errs, errors.slice(errs).join());
+  assert.ok(await ev('__tp.game.box.length') >= 10); await press('Empty the PC'); await press('Tap again to confirm'); assert.equal(await ev('__tp.game.box.length'), 0);
   // the clock: a day later the game has lived it
   await press('Fill with everything'); await press('Tap again to confirm');
   await press('All full'); const t0 = await ev('Date.now()'), age = await ev('__tp.game.companion.ageMinutes');

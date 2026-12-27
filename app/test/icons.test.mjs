@@ -20,11 +20,11 @@ test('every sheet is there in its size, and kept for offline', () => {
   }
   for (const f of ['icons', 'itemicon']) assert.ok(sw.includes(`'js/${f}.js'`));
 });
-test('every drink, bag item and app has a picture', () => {
+test('every drink, bag item and app has a picture', () => {  // MORE and the PC are drawn in code
   assert.deepEqual(NAMES.slice(0, DRINKS), Object.keys(RECIPES).map((id) => `drink_${id}`));
   for (const id of ITEM_IDS) assert.ok(NAMES.includes(`berry_${id}`), id);
   const src = text('js/main.js'), apps = [...src.slice(src.indexOf('const APPS = ['), src.indexOf('const APP_PAGES')).matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
-  for (const id of apps) if (id !== 'more') assert.ok(NAMES.includes(`app_${{ gallery: 'pokedex', card: 'stats' }[id] || id}`), id);
+  for (const id of apps) if (id !== 'more' && id !== 'pc') assert.ok(NAMES.includes(`app_${{ gallery: 'pokedex', card: 'stats' }[id] || id}`), id);
 });
 test('the smallest sheet that is big enough is drawn; the biggest only has drinks', () => {
   const all = new Set(SHEETS);

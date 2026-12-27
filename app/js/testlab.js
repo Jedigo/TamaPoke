@@ -29,9 +29,9 @@ async function start() {
   const tell = (text) => { say.textContent = text || 'Done'; fill(); };
   const busy = () => ui.train || ui.bath || ui.cafe || ui.join || ui.screen === 'battle';
   const btn = (label, fn, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick: () => { if (busy()) { tell('Finish what is on the screen first'); return; } tell(fn()); } });
-  const sure = (label, fn) => { const b = btn(label, () => {
-    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000); return 'Tap again to confirm'; }
-    return fn();
+  const sure = (label, fn) => { const off = () => { clearTimeout(b.timer); delete b.dataset.armed; b.textContent = label; }; const b = btn(label, () => {
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to confirm'; b.timer = setTimeout(off, 3000); return 'Tap again to confirm'; }
+    off(); return fn();
   }, 'danger'); return b; };
   const box = (title, ...kids) => el('section', {}, el('h2', { textContent: title }), el('div', { className: 'row' }, ...kids));
 
@@ -53,6 +53,7 @@ async function start() {
     box('Best friends', btn('Make two best friends', () => { home('pasture'); return T.makeBuddies(game, chosen()); }), btn('Start over', () => T.noBuddies(game))),
     box('Its needs', need('All full', 'good'), need('All low', 'low'), need('Hungry', 'hungry'), need('Bored', 'bored'), need('Tired', 'tired'), need('Dirty', 'dirty'), need('Droppings', 'piles'), need('Heavy', 'heavy'), need('Asleep', 'asleep')),
     box('Add a Pokemon', dex, el('label', {}, 'Level ', lv), el('label', {}, shiny, ' shiny'), btn('Add', () => T.addPokemon(game, +dex.value, +lv.value, shiny.checked)), btn('Egg in the nest', () => T.addEgg(game))),
+    box('The PC', btn('10 more in the PC', () => { const r = T.fillPc(game); home(); ui.screen = 'pc'; return r; }), sure('Empty the PC', () => T.emptyPc(game))),
     box('Equipment', btn('Everyone ready to use it', () => T.readyForGear(game)), btn('Next habitat set', () => { home(); return T.placeSet(game, 'home'); }), btn('Next pasture set', () => { home('pasture'); return T.placeSet(game, 'yard'); }),
       btn('Own 3 of each', () => T.giveGear(game)), btn('Feeder full', () => T.feeder(game, 1)), btn('Feeder half', () => T.feeder(game, 0.5)), btn('Feeder empty', () => T.feeder(game, 0))),
     box('Cafe', btn('Go to the cafe', () => { home('cafe'); return 'Tap a customer, or the coffee machine'; }), btn('Three customers', () => T.callGuests(game)), btn('Know all recipes', () => T.learnRecipes(game)), btn('New day', () => T.newCafeDay(game)), btn('Start it over', () => T.resetCafe(game))),

@@ -113,3 +113,10 @@ tick 30
 shot SHOTS/bath2.ppm
 tick 60
 shot SHOTS/bath3.ppm
+js (()=>{const G=__tp.game;for(let i=0;i<18;i++){const p=G.newPet();p.joinWild(1+i*8,5+i);p.askType=false;G.box.push(p)}return G.box.length})()
+go pc
+tick 40
+shot SHOTS/pc.ppm
+js (()=>{__tp.ui.pc.sel=__tp.game.box[2].uid;return 1})()
+tick 20
+shot SHOTS/pc-one.ppm

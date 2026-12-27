@@ -126,9 +126,9 @@ test('new eggs go to the pasture, even with an empty habitat, and never replace 
     assert.equal(h.setCompanion(p), ''); assert.equal(h.companion, p);
   }
 });
-test('a save from when six was the limit keeps all six; nobody new until fewer than four are left', () => {
+test('a save from when six was the limit keeps all six; no egg until fewer than four are left', () => {
   const g = fromV4(v4((o) => { o.player.nestReadyAt = 0; })), uids = g.pets.map((p) => p.uid);
-  assert.equal(RULES.maxOwned, 4); assert.equal(uids.length, 6); assert.equal(g.roomLeft(), 0); assert.match(g.noRoom(), /you have 6 Pokemon \(the most is 4\)/);
+  assert.equal(RULES.maxOwned, 4); assert.equal(uids.length, 6); assert.equal(g.roomLeft(), 0);
   const closed = () => { assert.equal(g.nestReady(), false); assert.equal(g.takeNestEgg(), null); };
   closed(); g.setCompanion(null); closed(); assert.equal(g.pasture.length, 6);
   assert.deepEqual(away(g, 60).pets.map((p) => p.uid), uids, 'and after closing the app');

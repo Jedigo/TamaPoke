@@ -42,6 +42,7 @@ export class Game {
   constructor() {
     this.player = new Player();
     this.pets = [];      // every owned pet, eggs included
+    this.box = [];       // the PC (DESIGN.md §16): they rest there, no clock runs for them. Never in `pets`
     this.companionUid = 0;  // who lives in the habitat (0 = nobody)
     this.yard = { food: RULES.pasture.meals, seen: 0 };  // feeder, and the pasture's clock (epoch s)
     this.bag = {};       // the shared bag: {itemId: quantity} (items.js)
@@ -78,7 +79,7 @@ export class Game {
   get pasture() { return this.pets.filter((p) => p.uid !== this.companionUid); }
   // species of every owned pet, unhatched eggs included (they will become that species)
   ownedSpecies(except = null) {
-    return this.pets.filter((p) => p !== except).map((p) => (p.isEgg() ? p.eggTarget : p.speciesId));
+    return [...this.pets, ...this.box].filter((p) => p !== except).map((p) => (p.isEgg() ? p.eggTarget : p.speciesId));
   }
   ownedCount() { return this.pets.length; }
 
@@ -104,12 +105,15 @@ export class Game {
     }
     if (o) {
       this.player.load(o.player || {});
-      this.pets = (o.pets || []).map((po) => {
+      const read = (po) => {
         const p = this.blankPet();
         p.load(po);
         if (!p.uid) p.uid = this.player.nextUid++;
         return p;
-      });
+      };
+      this.pets = (o.pets || []).map(read);
+      this.box = (Array.isArray(o.box) ? o.box : []).map(read).filter((p) => !this.pets.some((q) => q.uid === p.uid));
+      this.pets.push(...this.box.filter((p) => p.isEgg())); this.box = this.box.filter((p) => !p.isEgg());  // an egg never rests in there
       this.companionUid = this.pets.some((p) => p.uid === o.companion) ? o.companion : 0;
       const y = o.yard || {};
       this.yard = { food: Number.isFinite(y.food) ? Math.max(0, Math.min(RULES.pasture.meals, y.food)) : RULES.pasture.meals, seen: y.seen || nowEpoch() };
@@ -119,11 +123,11 @@ export class Game {
       this.purse = o.purse ? cleanPurse(o.purse) : { money: 0, ladderPaid: Math.max(0, this.player.challengeStage - 1) };
       this.gear = cleanGear(o.gear);
       this.cafe = cleanCafe(o.cafe, nowEpoch());
-      this.pals = cleanPals(o.pals); keepOnly(this.pals, this.pets.map((p) => p.uid));
+      this.pals = cleanPals(o.pals); keepOnly(this.pals, this.allUids());
     }
     this.explainCombat();
     this.normalize();
-    if (!this.pets.length) this.firstEgg();
+    if (!this.pets.length) this.nobodyLeft();
     this.restoreTrip();
     // the time nobody watched: the companion's minutes and the pasture's, with the equipment
     const c = this.companion, away = Math.max(c ? nowEpoch() - (c.lastSeenEpoch || nowEpoch()) : 0, nowEpoch() - (this.yard.seen || nowEpoch()));
@@ -138,7 +142,7 @@ export class Game {
   // Make any loaded save fit the current rules without losing a pet. More pets than
   // allowed (if the rules ever shrink) all stay; the nest is closed until there is room.
   normalize() {
-    for (const p of this.pets) {
+    for (const p of [...this.pets, ...this.box]) {
       // endings that are switched off: cancel ones caught mid-way (a release stays)
       if (p.ceremony !== CER_NONE && p.ceremony !== CER_RELEASE) {
         p.ceremony = CER_NONE; p.ceremonyUntil = 0; p.heartUntil = 0;
@@ -201,7 +205,7 @@ export class Game {
     if (this.wiped) return;  // reset: the page saves once more while it reloads
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: SAVE_VERSION, player: this.player.toJSON(),
-      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
+      companion: this.companionUid, pets: this.pets.map((p) => p.toJSON()), box: this.box.map((p) => p.toJSON()), yard: this.yard, bag: this.bag, explore: this.world,
       purse: this.purse, gear: this.gear, cafe: this.cafe, pals: this.pals,
     }));
     this.dirty = false;
@@ -217,17 +221,21 @@ export class Game {
     this.updatePasture();
     if (at >= this.cafe.next && !this.starterPet() && arrivals(this.cafe, at).length) this.save();
     if (this.catch) this.endCatch();
-    for (const p of this.pasture) if (p.ceremony !== CER_NONE) p.update(now);  // a goodbye in the pasture
+    for (const p of [...this.pasture, ...this.box]) if (p.ceremony !== CER_NONE) p.update(now);  // a goodbye
     // a finished release frees the slot
-    if (this.pets.some((p) => p.finished)) {
-      this.pets = this.pets.filter((p) => !p.finished);
+    if (this.pets.some((p) => p.finished) || this.box.some((p) => p.finished)) {
+      this.pets = this.pets.filter((p) => !p.finished); this.box = this.box.filter((p) => !p.finished);
+      keepOnly(this.pals, this.allUids());
       if (!this.companion) this.companionUid = 0;
-      if (!this.pets.length) this.firstEgg();
+      if (!this.pets.length) this.nobodyLeft();
       this.save();
     }
     if (this.dirty) this.flush();
   }
 
+  // the team is empty: somebody from the PC comes out, else an egg
+  nobodyLeft() { const p = this.box.shift(); if (p) { this.pets.push(p); p.resumeClock(); } else this.firstEgg(); }
+  allUids() { return [...this.pets, ...this.box].map((p) => p.uid); }
   // nobody left at all (or a new game): an egg in the habitat, so there is always something to do
   firstEgg() {
     const egg = this.newPet();
@@ -254,7 +262,7 @@ export class Game {
       // on screen the equipment is used in front of the player (gearlife.js); else by this rule
       if (!watching) gearMinute(pets, this.gear, 'yard', Math.round(from + (i + 1) * step), Math.random, this.catch && this.catch.log);
     }
-    keepOnly(this.pals, this.pets.map((p) => p.uid));
+    keepOnly(this.pals, this.allUids());
     together(this.pals, pets.filter((p) => !p.isEgg() && !p.ceremony).map((p) => p.uid), n);
     for (const p of pets) { p.lastSeenEpoch = now; if (mins < 3) p.checkMedals(); }
     this.hatched.push(...eggs.filter((p) => !p.isEgg()));
@@ -367,35 +375,40 @@ export class Game {
     return r;
   }
   // A wild Pokemon joins: one beaten in a fight, or one that became a friend (wild.js). Only
-  // when the player said yes; certain if there is room. It goes to the pasture at its level
+  // when the player said yes; certain if there is room. It goes to the pasture at its level (to the
+  // PC if the team is full)
   // and the companion stays the companion. Nobody is ever released to make room.
   // An older save may hold more than the limit (it was six): they all stay, and there is no
   // room until fewer than maxOwned are left.
   roomLeft() { return Math.max(0, RULES.maxOwned - this.ownedCount()); }
-  noRoom() { return `No room: you have ${this.ownedCount()} Pokemon (the most is ${RULES.maxOwned})`; }
+  pcRoom() { return Math.max(0, RULES.pc.places - this.box.length); }
+  canTake() { return this.roomLeft() > 0 || this.pcRoom() > 0; }
+  noRoom() { return 'No room: the team and the PC are full'; }
+  // somebody new: into the pasture, or the PC if the team is full. True if it went to the PC
+  takeIn(p) { const pc = this.roomLeft() < 1; (pc ? this.box : this.pets).push(p); return pc; }
   recruit(id) {
     if (!joinable(this.world, id)) return { error: 'It is gone' };
-    if (this.roomLeft() < 1) return { error: this.noRoom() };
+    if (!this.canTake()) return { error: this.noRoom() };
     this.updatePasture();  // the pasture's clock is up to date before anybody joins
     const x = takeAlong(this.world, id), p = this.newPet();
     p.joinWild(x.dex, x.lv);
-    this.pets.push(p);
+    const pc = this.takeIn(p);
     this.flush();
-    return { pet: p };
+    return { pet: p, pc };
   }
   declineOffer() { declineOffer(this.world); this.save(); }
   // the wild friend that came home with a tired companion (explore.js endTrip): yes or no
   recruitGuest() {
     const r = this.world.report, x = r && r.guest;
     if (!x) return { error: 'It is gone' };
-    if (this.roomLeft() < 1) return { error: this.noRoom() };
+    if (!this.canTake()) return { error: this.noRoom() };
     this.updatePasture();
     const p = this.newPet();
     p.joinWild(x.dex, x.lv);
-    this.pets.push(p);
+    const pc = this.takeIn(p);
     r.guest = null; r.joined = [...r.joined, x.dex];
     this.flush();
-    return { pet: p };
+    return { pet: p, pc };
   }
   dropGuest() { if (this.world.report) this.world.report.guest = null; this.save(); }
   // a berry for a wild Pokemon: only when the player said so
@@ -422,12 +435,58 @@ export class Game {
     const old = this.companion;
     if (p === old) return '';
     if (this.world.trip) return 'On an expedition: come home first';
+    if (p && this.box.includes(p)) return 'Take it out of the PC first';
     if (p && (p.isEgg() || !this.pets.includes(p))) return 'Wait until it hatches';
     if ((p && !this.canMove(p)) || (old && !this.canMove(old))) return 'Busy right now';
     this.updatePasture();  // the pasture's clock is up to date before anybody joins or leaves
     this.companionUid = p ? p.uid : 0;
     for (const q of [p, old]) if (q) { q.waited = 0; q.engaged = false; q.resumeClock(); }
     this.save();
+    return '';
+  }
+
+  // ---- team <-> PC (DESIGN.md §16). Nothing about the Pokemon changes, and in the PC no time passes
+  // for it. Only at home. Everything is checked before anything moves, and one save has both lists, so
+  // nobody can be lost or be there twice. Each returns an error text, or ''.
+  whyNotStore(p, swap = false) {
+    if (this.world.trip) return 'On an expedition: come home first';
+    if (!p || !this.pets.includes(p)) return 'Not in your team';
+    if (p.isEgg()) return 'Eggs stay with you';
+    if (!this.canMove(p)) return 'Busy right now';
+    if (!swap && !this.pets.some((q) => q !== p && !q.isEgg())) return 'One has to stay with you';
+    if (!swap && this.pcRoom() < 1) return 'The PC is full';
+    return '';
+  }
+  whyNotTakeOut(p) {
+    if (this.world.trip) return 'On an expedition: come home first';
+    return !p || !this.box.includes(p) || p.ceremony !== CER_NONE ? 'Not in the PC' : '';
+  }
+  store(p) {
+    const e = this.whyNotStore(p); if (e) return e;
+    this.updatePasture();
+    this.pets = this.pets.filter((q) => q !== p); this.box.push(p);
+    if (this.companionUid === p.uid) this.companionUid = 0;
+    p.waited = 0; p.engaged = false;
+    this.flush();
+    return '';
+  }
+  takeOut(p) {
+    const e = this.whyNotTakeOut(p) || (this.roomLeft() < 1 ? 'Your team is full' : ''); if (e) return e;
+    this.updatePasture();
+    this.box = this.box.filter((q) => q !== p); this.pets.push(p);
+    p.waited = 0; p.engaged = false; p.resumeClock();
+    this.flush();
+    return '';
+  }
+  // `p` comes out and `old` takes its place in the PC; if that was the companion, `p` is now
+  swapPc(p, old) {
+    const e = this.whyNotTakeOut(p) || this.whyNotStore(old, true); if (e) return e;
+    this.updatePasture();
+    this.pets[this.pets.indexOf(old)] = p; this.box[this.box.indexOf(p)] = old;
+    if (this.companionUid === old.uid) this.companionUid = p.uid;
+    for (const q of [p, old]) { q.waited = 0; q.engaged = false; }
+    p.resumeClock();
+    this.flush();
     return '';
   }
 
@@ -450,7 +509,7 @@ export class Game {
     return egg;
   }
 
-  activeCeremony() { return this.pets.find((p) => p.ceremony !== CER_NONE) || null; }
+  activeCeremony() { return [...this.pets, ...this.box].find((p) => p.ceremony !== CER_NONE) || null; }
   starterPet() { return this.pets.find((p) => p.awaitingStarter()) || null; }
 
   reset() {

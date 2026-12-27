@@ -7,6 +7,9 @@ export const RULES = {
   nestHours: 12,       // from one free egg to the next; the first one comes this long after the starter was chosen
   maxOwned: 4,         // eggs included. Saves from when it was 6 keep everyone they have; nobody new until there is room
 
+  // ---- the PC (APPROVED 2026-12-26, DESIGN.md §16): where the others rest
+  pc: { places: 30, perPage: 15 },
+
   // ---- personalities (APPROVED 2026-12-26, DESIGN.md §14; first playtest values): only for show
   nature: {
     cares: 8, gapMin: 15,   // discovered after this many cares, each at least so long after the one before
