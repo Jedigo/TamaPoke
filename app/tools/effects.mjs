@@ -5,21 +5,33 @@
 import { DEX } from '../js/data.js';
 import { RULES } from '../js/rules.js';
 import { SPECIES_TYPES } from '../js/types.js';
-import { moveAcc, moveCharge } from '../js/moves.js';
+import { MOVES, moveAcc, moveCharge } from '../js/moves.js';
+import { readFileSync } from 'node:fs';
 import { makeFighter, simulate, basicOdds, moveForce, effectKind, rng } from '../js/battle.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), T = (n) => ({ hp: n, atk: n, def: n, spe: n });
 // which attacks can cause what: by the attack's type
 export const CAUSES = { poison: 'poison', fire: 'burn', electric: 'para', psychic: 'sleep', ghost: 'sleep' };
-const SAFE = { poison: 'poison', fire: 'burn', electric: 'para' };  // a type its own effect doesn't work on
+const SAFE = { poison: 'poison', fire: 'burn', electric: 'para', grass: 'seed', water: 'soak', ice: 'chill' };  // a type its own effect doesn't work on
 export const FX = {
   chance: { basic: 0.2, charged: 0.6 },
   poison: { first: 0.04, more: 0.02, most: 0.12 },  // of its max HP after each of its turns
   burn: { phys: 0.75, spec: 0.88, hurt: 0.02 },  // hurt: of its max HP after each of its turns
   para: { speed: 0.6, skip: 0 },
   sleep: { turns: [1, 2] },
+  seed: { share: 0.035 },                        // of its max HP a turn, and the other side gets it
+  soak: { weak: 0.95 },                          // hits a bit softer; electric and ice hit it harder (JOBS)
+  chill: { speed: 0.7, weak: 0.95 }, open: { taken: 1.12 }, daze: { miss: 0.15 },  // only to see whether nine are better than six
 };
 // numbers alone never made the styles beat each other in a circle (tried 72 settings), so the right one gets a bonus
+// a job for each of the 18 types: six cause something, six hit harder because of something, the rest turn it around, cure it or resist it
+const SIX = { poison: 'poison', fire: 'burn', electric: 'para', psychic: 'sleep', grass: 'seed', water: 'soak' };
+const JOBS = { x: 1.4, own: 1.3, tough: 0.5,
+  cash: { ghost: 'any', dark: 'any', fighting: ['para', 'sleep', 'open'], ice: ['soak'], electric: ['soak'], bug: ['poison', 'seed'], flying: ['burn', 'seed', 'daze'] },
+  turn: ['normal', 'dragon'], cure: ['fairy'], hard: ['rock', 'steel', 'ground'] };
+const NINE = { ...SIX, ice: 'chill', fighting: 'open', dark: 'open', ground: 'daze', rock: 'daze' }, KINDS = ['poison', 'burn', 'para', 'sleep', 'seed', 'soak', 'chill', 'open', 'daze'];
+const VARIANTS = { off: { on: null }, four: { on: KINDS }, six: { on: KINDS, causes: { ...SIX, ghost: 'sleep' } }, 'six+jobs': { on: KINDS, causes: SIX, jobs: JOBS },
+  nine: { on: KINDS, causes: { ...NINE, ghost: 'sleep' } }, 'nine+jobs': { on: KINDS, causes: NINE, jobs: JOBS } };
 export const EDGE = { x: 1.12, beats: { attack: 'tricky', tricky: 'defend', defend: 'attack' } };
 export const STYLES = {
   none: { hit: 1, taken: 1, fx: 1 },
@@ -35,27 +47,35 @@ export function fight(A, B, rand, luck, o) {
   const cfg = RULES.battle, S = [A, B], known = [A.known, B.known]; let turns = 0;
   const basics = known.map((x) => x.moves.filter((m) => m.kind === 'basic')), charged = known.map((x) => x.moves.find((m) => m.kind === 'charged'));
   const odds = [0, 1].map((i) => basicOdds(basics[i], known[i], known[1 - i])), fill = (i, n) => { if (charged[i]) S[i].charge = Math.min(cfg.charge.max, S[i].charge + n); };
-  const spe = (x) => x.spe * (x.fx === 'para' ? o.para.speed : 1), sty = (i) => STYLES[known[i].style || 'none'];
+  const jobs = o.jobs, causes = o.causes || CAUSES, spe = (x) => x.spe * (x.fx === 'para' ? o.para.speed : x.fx === 'chill' ? o.chill.speed : 1), sty = (i) => STYLES[known[i].style || 'none'];
   const act = (i) => {
     const j = 1 - i, me = S[i], foe = S[j], d = cfg.dodge; turns++;
     if (me.fx === 'sleep') { if (--me.n <= 0) me.fx = ''; return; }
     if (me.fx === 'para' && o.para.skip && luck() < o.para.skip) return;
     let move; if (charged[i] && me.charge >= moveCharge(charged[i])) { move = charged[i]; me.charge = 0; } else move = basics[i].length > 1 && rand() >= odds[i][0] ? basics[i][1] : basics[i][0];
+    if (o.smart && basics[i].length > 1 && move.kind === 'basic') {  // set up when there is nothing on the other one, use it when there is
+      const c = (m) => jobs && jobs.cash[m.type], good = basics[i].filter((m) => (foe.fx ? c(m) && (c(m) === 'any' || c(m).includes(foe.fx)) : causes[m.type] && SAFE[foe.type] !== causes[m.type]));
+      if (good.length === 1 && luck() < 0.85) move = good[0];
+    }
     const dodge = clamp(d.base + ((spe(foe) - spe(me)) / (spe(foe) + spe(me))) * d.bySpeed, d.min, d.max);
     if (rand() < 1 - (1 - dodge) * moveAcc(move)) return;
+    if (me.fx === 'daze' && luck() < o.daze.miss) return;
     const crit = rand() < cfg.critChance * (sty(i).crit && !known[i].moves.some((m) => CAUSES[m.type]) ? sty(i).crit : 1), swing = 1 - cfg.randomness + rand() * 2 * cfg.randomness, burnt = me.fx === 'burn' ? (move.cat === 'special' ? o.burn.spec : o.burn.phys) : 1;
     let dmg = (cfg.power.base + cfg.power.perLevel * me.level) * moveForce(move, me, foe) * swing * (crit ? cfg.critMult : 1) * burnt * sty(i).hit * sty(j).taken * (EDGE.beats[known[i].style] === known[j].style ? EDGE.x : 1);
+    if (me.fx === 'soak') dmg *= o.soak.weak; if (me.fx === 'chill') dmg *= o.chill.weak; if (foe.fx === 'open') dmg *= o.open.taken;
+    if (jobs) { const c = jobs.cash[move.type]; if (foe.fx && c && (c === 'any' || c.includes(foe.fx))) { dmg *= jobs.x; if (o.count) o.count.cash = (o.count.cash || 0) + 1; } if (me.fx && jobs.turn.includes(move.type)) dmg *= jobs.own; if (me.fx && jobs.cure.includes(move.type) && luck() < o.chance[move.kind]) me.fx = ''; }
     dmg = Math.max(1, Math.round(Math.min(dmg, foe.maxHp * cfg.maxHitShare)));
     foe.hp = Math.max(0, foe.hp - dmg);
     if (move.kind === 'basic') fill(i, cfg.charge.hit); fill(j, cfg.charge.taken);
-    const e = o.on && CAUSES[move.type];
-    if (e && o.on.includes(e) && foe.hp > 0 && !foe.fx && SAFE[foe.type] !== e && !(e === 'sleep' && foe.slept) && luck() < o.chance[move.kind] * sty(i).fx) {
+    const e = o.on && causes[move.type];
+    if (e && o.on.includes(e) && foe.hp > 0 && !foe.fx && SAFE[foe.type] !== e && !(e === 'sleep' && foe.slept) && luck() < o.chance[move.kind] * sty(i).fx * (jobs && jobs.hard.includes(foe.type) ? jobs.tough : 1)) {
       foe.fx = e; foe.n = 0; o.count && (o.count[e] = (o.count[e] || 0) + 1);
       if (e === 'sleep') { foe.slept = true; foe.n = o.sleep.turns[0] + Math.floor(luck() * (o.sleep.turns[1] - o.sleep.turns[0] + 1)); }
     }
   };
   const after = (i) => { const x = S[i]; if (x.hp <= 0) return;
     if (x.fx === 'poison') { const p = o.poison; x.hp = Math.max(0, x.hp - Math.max(1, Math.round(x.maxHp * Math.min(p.most, p.first + p.more * x.n++)))); }
+    if (x.fx === 'seed') { const n = Math.min(x.hp, Math.max(1, Math.round(x.maxHp * o.seed.share))), y = S[1 - i]; x.hp -= n; if (y.hp > 0) y.hp = Math.min(y.maxHp, y.hp + n); }
     if (x.fx === 'burn' && o.burn.hurt) x.hp = Math.max(0, x.hp - Math.max(1, Math.round(x.maxHp * o.burn.hurt))); };
   const [a, b] = S, order = a.spe === b.spe ? (rand() < 0.5 ? [0, 1] : [1, 0]) : a.spe > b.spe ? [0, 1] : [1, 0], g = [0, 0];
   const gains = () => { const s = S.map(spe), top = Math.max(...s); return s.map((v) => Math.pow(v / top, cfg.extraTurns)); };
@@ -133,6 +153,49 @@ const DO = {
       }
       console.log(`  choosing three of six and their order: ${pct(v[0] / K).trim()} -> ${pct(v[1] / K).trim()}`);
     }
+  },
+  jobs() {  // one of VARIANTS: who takes part, does planning pay, does anything beat everything. No styles
+    const name = process.argv[3] || 'six+jobs', o = { ...FX, ...VARIANTS[name] }, causes = o.causes || CAUSES, types = (d) => makeFighter(d, 50).moves.map((m) => m.type), J = o.jobs;
+    const P = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], three = () => [any(), any(), any()], n = finals.length;
+    const cause = o.on ? finals.filter((d) => types(d).some((t) => causes[t])) : [], part = J ? finals.filter((d) => types(d).some((t) => causes[t] || J.cash[t] || J.turn.includes(t) || J.cure.includes(t))) : cause;
+    const solo = {}, all = finals.flatMap((d) => SPECIES_TYPES[d].map((type) => { again(d); const v = rate(1200, () => one(fighter(d, 50, type), any(), rand, luck, o).winner); solo[`${d}${type}`] = v; return [v, d, type]; })).sort((x, y) => y[0] - x[0]);
+    again(); o.count = {}; let t = 0; for (let i = 0; i < 8000; i++) t += one(any(), any(), rand, luck, o).turns; const cash = (o.count.cash || 0) / 8000; o.count = null;
+    const judge = (tm, foe, seed, q) => { const l = rng(seed), m = rng(seed + 1); let c = 0; for (let i = 0; i < q; i++) c += teams(tm, foe, l, m, o).winner === 0; return c / q; };
+    const bestOf = (list, foe, seed) => list.map((x) => [judge(x, foe, seed, 24), x]).sort((x, y) => y[0] - x[0])[0][1], orders = (x) => P.map((p) => p.map((i) => x[i]));
+    const trios = []; for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) for (let c = b + 1; c < 6; c++) trios.push([a, b, c]);
+    again(4); const K = 450, w = [0, 0, 0]; for (let k = 0; k < K; k++) {  // six to choose from: the three strongest anyhow / in the best order / the best three in the best order
+      const foe = three(), six = [...three(), ...three()], strong = [...six].sort((x, y) => solo[`${y.dex}${y.type}`] - solo[`${x.dex}${x.type}`]).slice(0, 3);
+      [strong, bestOf(orders(strong), foe, k), bestOf(trios.flatMap((q) => orders(q.map((i) => six[i]))), foe, k)].forEach((x, i) => { w[i] += judge(x, foe, 7e5 + k, 40); });
+    }
+    // set up first, use it after: the same two, both ways round, before the same third one
+    let plan = ''; if (J) { const c = [0, 0]; again(6); const G = 700; for (let k = 0; k < G; k++) { let a, b, e; do { a = any(); e = a.moves.map((m) => causes[m.type]).find(Boolean); b = any(); } while (!e || !b.moves.some((m) => J.cash[m.type] && (J.cash[m.type] === 'any' || J.cash[m.type].includes(e))) || b.moves.some((m) => causes[m.type])); const foe = three(), z = any(); [[a, b, z], [b, a, z]].forEach((x, i) => { c[i] += judge(x, foe, k, 50); }); } plan = ` | the one that sets up first ${pct(c[0] / G).trim()}, after ${pct(c[1] / G).trim()}`; }
+    // the best team there is, and the best answer to it
+    again(8); const top = all.slice(0, 12).map((x) => fighter(x[1], 50, x[2])), foes = Array.from({ length: 60 }, three); let king = [0];
+    for (let k = 0; k < 120; k++) { const b = [...top], x = [0, 1, 2].map(() => b.splice(Math.floor(rand() * b.length), 1)[0]), v = foes.reduce((q, f, i) => q + judge(x, f, i, 6), 0) / 60; if (v > king[0]) king = [v, x]; }
+    const good = all.slice(0, 55).map((x) => fighter(x[1], 50, x[2])); let ans = [0]; for (let k = 0; k < 500; k++) { const x = [pick(good), pick(good), pick(good)]; let v = judge(x, king[1], k, 16); if (v > ans[0]) { v = judge(x, king[1], 5e5 + k, 250); if (v > ans[0]) ans = [v, x]; } }
+    const nm = (x) => x.map((q) => `${DEX[q.dex].name}/${q.type}`).join('+');
+    console.log(`${name}\n  cause something ${cause.length}/${n}, take part ${part.length}/${n}; ${(t / 8000).toFixed(1)} turns, used ${cash.toFixed(2)} times per fight; strongest ${all.slice(0, 3).map((x) => `${DEX[x[1]].name} ${pct(x[0]).trim()}`).join(', ')}; above 80%: ${all.filter((x) => x[0] > 0.8).length}, below 20%: ${all.filter((x) => x[0] < 0.2).length}\n  three strongest ${pct(w[0] / K).trim()} -> best order ${pct(w[1] / K).trim()} -> best three ${pct(w[2] / K).trim()} (planning +${(100 * (w[2] - w[0]) / K).toFixed(1)})${plan}\n  best team ${nm(king[1])} ${pct(king[0]).trim()} against any; best answer ${nm(ans[1])} beats it ${pct(ans[0]).trim()}`);
+  },
+  taught() {  // the player chooses which attacks they know: effects.mjs taught <variant[:strong,smart,long]> <folder with PokeAPI's moves.csv and pokemon_moves.csv>
+    const [name, dir] = process.argv.slice(3), [base, flags = ''] = name.split(':'), strong = flags.includes('strong'), o = { ...FX, ...VARIANTS[base], smart: flags.includes('smart') };
+    if (!VARIANTS[base]) throw new Error(`no variant ${base}`);
+    if (flags.includes('long')) RULES.battle.power = { base: 3.4 / 1.6, perLevel: 0.34 / 1.6 };  // fights 1.6 times as long
+    if (strong) Object.assign(o, { chance: { basic: 0.35, charged: 0.9 }, poison: { first: 0.05, more: 0.03, most: 0.17 }, burn: { phys: 0.65, spec: 0.8, hurt: 0.03 }, para: { speed: 0.45, skip: 0.1 }, seed: { share: 0.055 }, jobs: o.jobs && { ...o.jobs, x: 1.7 } });
+    const id = Object.fromEntries(readFileSync(`${dir}/moves.csv`, 'utf8').split('\n').slice(1).map((l) => l.split(',')).map((c) => [c[0], c[1]])), can = DEX.map(() => new Set());
+    for (const l of readFileSync(`${dir}/pokemon_moves.csv`, 'utf8').split('\n').slice(1)) { const c = l.split(','); if (+c[0] && +c[0] < 152 && MOVES[id[c[2]]]) can[c[0]].add(id[c[2]]); }
+    const list = (d, k) => { const own = makeFighter(d, 50).moves.map((m) => m.id); return [...new Set([...can[d], ...own])].map((m) => MOVES[m]).filter((m) => m.kind === k); };
+    const teach = (x) => { const b = [...list(x.dex, 'basic')], c = list(x.dex, 'charged'), one = pick(b); b.splice(b.indexOf(one), 1); return { ...x, moves: [one, ...(b.length ? [pick(b)] : []), pick(c)] }; };
+    const plainBest = (x) => { const v = (m) => (m.type === x.type ? 1.1 : 1) * (m.cat === 'special' ? x.spa : x.atk), top = (k) => list(x.dex, k).sort((p, q) => v(q) - v(p)); const b = top('basic'); return { ...x, moves: [b[0], ...(b[1] ? [b[1]] : []), top('charged')[0]] }; };
+    const P = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], three = () => [any(), any(), any()];
+    const judge = (tm, foe, seed, q) => { const l = rng(seed), m = rng(seed + 1); let c = 0; for (let i = 0; i < q; i++) c += teams(tm, foe, l, m, o).winner === 0; return c / q; };
+    const best = (xs, foe, k) => xs.map((x) => [judge(x, foe, k, 20), x]).sort((x, y) => y[0] - x[0]).slice(0, 6).map(([, x]) => [judge(x, foe, 3e5 + k, 90), x]).sort((x, y) => y[0] - x[0])[0][1];
+    again(11); const K = 330, w = [0, 0, 0, 0], use = {}; const N = 60;
+    for (let k = 0; k < K; k++) {
+      const foe = three(), me = three(), a = best(P.map((p) => p.map((i) => me[i])), foe, k), b = best(P.map((p) => p.map((i) => plainBest(me[i]))), foe, k), c = best([b, a, ...Array.from({ length: 110 }, () => pick(P).map((i) => teach(me[i])))], foe, k);
+      [me, a, b].forEach((x, i) => { w[i] += judge(x, foe, 7e5 + k, N); }); o.count = use; w[3] += judge(c, foe, 7e5 + k, N); o.count = null;
+    }
+    const q = w.map((x) => pct(x / K).trim()), team = K * N, fx = Object.entries(use).filter(([n]) => n !== 'cash').reduce((n, x) => n + x[1], 0);
+    console.log(`${name.padEnd(27)} as they are ${q[0]}, best order ${q[1]}, simply the strongest attacks ${q[2]}, attacks chosen for this team ${q[3]} (choosing them well +${(100 * (w[3] - w[2]) / K).toFixed(1)}) | in a team fight then: ${(fx / team).toFixed(1)} effects, ${((use.cash || 0) / team).toFixed(1)} combo hits`);
   },
   sweep() {  // how big the bonus should be
     const S = ['attack', 'defend', 'tricky'];
