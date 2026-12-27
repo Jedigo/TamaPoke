@@ -15,7 +15,7 @@
   });
   target(G);
   G.URLSearchParams = class { constructor(s) { this.m = new Map(String(s || '').replace(/^\?/, '').split('&').filter(Boolean).map((p) => p.split('='))); } get(k) { return this.m.has(k) ? this.m.get(k) : null; } has(k) { return this.m.has(k); } };
-  G.TextDecoder = class { decode(b) { let s = '', i = 0; while (i < b.length) { let c = b[i++]; if (c > 127) { const n = c > 239 ? 3 : c > 223 ? 2 : 1; c &= 63 >> n; for (let k = 0; k < n; k++) c = (c << 6) | (b[i++] & 63); } s += String.fromCodePoint(c); } return s; } };
+  G.TextDecoder = class { decode(b) { return dev.text(b); } };
   G.localStorage = { getItem: (k) => dev.load(k), setItem: (k, v) => dev.store(k, String(v)), removeItem: (k) => dev.drop(k) };
 
   // ---- canvases and page elements
@@ -36,7 +36,14 @@
   const bigs = [], lrus = [];
   const dropOldest = (age) => { let from = null, old, t = dev.ms() - age; for (const m of lrus) for (const [q, o] of m.entries()) if (o && typeof o === 'object' && o.__t < t) { t = o.__t; old = q; from = m; } if (from) from.delete(old); return !!from; };
   // before a big picture is made: room for it in one piece. First sprites nobody has looked at for a while, then a background
-  const makeRoom = (kb) => { while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (!dropOldest(400)) break; } };
+  // scraps that point at each other (every simulated fight leaves some) only go when they are looked for. The engine would
+  // do so by itself once its memory has grown by half, which is more than there is
+  let sweptAt = 0, low = 9999; const sweep = (every) => { const t = dev.ms(); if (t - sweptAt < every) return; sweptAt = t; dev.gc(); };
+  const keepRoom = () => {
+    const free = dev.room(); if (free < low) low = free; if (free > 1000) return;
+    sweep(free < 500 ? 500 : 3000); while (dev.room() < 900 && dropOldest(2000)); while (dev.room() < 600 && dropOldest(300)); if (dev.room() < 450 && bigs.length > 1) dropBig();
+  };
+  const makeRoom = (kb) => { if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) break; } };
   const dropBig = () => { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; };
   G.__big = (all, key, c) => { bigs.push([all, key]); while (bigs.length > (dev.room() < 1300 ? 2 : 3)) dropBig(); return c; };
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
@@ -45,6 +52,7 @@
     get(k) { const v = super.get(k); if (v && typeof v === 'object') v.__t = dev.ms(); return v; }
     set(k, v) { if (v && typeof v === 'object') v.__t = dev.ms(); super.set(k, v); while (dev.room() < 1500 && dropOldest(8000)); while (dev.room() < 900 && dropOldest(300)); return this; }
   };
+  G.__mem = () => `${dev.room()} KB free, least ${low}, ${dev.room(true)} in one piece | ${dev.mem()} | kept ${lrus.map((m) => m.size)}, big ${bigs.map(([, k]) => k)}`;
   const small = new Map();  // the Scenes menu: little copies
   G.__small = (i, make) => { let c = small.get(i); if (!c) { c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
   // the sprite reader's slow loops, done by the firmware (pack.py puts these calls into sprites.js)
@@ -71,7 +79,7 @@
   G.clearTimeout = G.clearInterval = (i) => { timers.delete(i); };
   G.requestAnimationFrame = (f) => { frames.push(f); return 1; };
   G.__tick = () => {
-    const now = dev.ms();
+    const now = dev.ms(); keepRoom();
     if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); t.f(); }
     const f = frames; frames = [];
     for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game

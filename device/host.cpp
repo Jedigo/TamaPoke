@@ -9,7 +9,7 @@ static double now_ = 1000; static std::string mons;
 double platMs() { return now_; }
 int platRoom(bool one) { return getenv("TIGHT") ? one ? 400 : 900 : 4000; }  // TIGHT: always short of memory
 void platLog(const char *s) { std::cout << "LOG " << s << "\n"; }
-bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i(mons + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
+bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i((f[5] == 'a' ? std::string(getenv("HOME")) + "/.local/share/esp/native" : mons) + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
 void platSave(const std::string &) {}
 void platRestart() { platLog("restart"); }
 static int64_t us() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }

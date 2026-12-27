@@ -43,16 +43,23 @@ static void sender(void *) { for (;;) { xSemaphoreTake(go, portMAX_DELAY); int64
 
 // ---- files: z.pak on the flash drive, made by ../spritepack.py
 struct ZRow { char name[12]; uint32_t at, z, n; };
-static ZRow *zr = nullptr; static uint32_t zn = 0; static File zf;
+struct Pak {
+  File f; ZRow *r = nullptr; uint32_t n = 0;
+  bool open(const char *path) {
+    if (!LittleFS.exists(path)) return false; f = LittleFS.open(path); char h[8]; if (!f || f.read((uint8_t *)h, 8) != 8 || memcmp(h, "ZPK1", 4)) return false;
+    memcpy(&n, h + 4, 4); r = (ZRow *)BIG_ALLOC(n * sizeof(ZRow)); if (r && f.read((uint8_t *)r, n * sizeof(ZRow)) == n * sizeof(ZRow)) return true; n = 0; return false;
+  }
+};
+static Pak paks[2];  // z.pak: all sprites; a.pak: those of fights at an angle (../nativepack.py), sent over USB
 double platMs() { return esp_timer_get_time() / 1000.0; }
 int platRoom(bool one) { return (one ? heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) : heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024; }
 void platLog(const char *s) { Serial.println(s); }
 bool platRead(const char *name, uint8_t **b, size_t *len) {
-  const char *n = strrchr(name, '/'); n = n ? n + 1 : name; int lo = 0, hi = (int)zn - 1;
+  const char *n = strrchr(name, '/'); n = n ? n + 1 : name; Pak &k = paks[n[0] == 'a']; int lo = 0, hi = (int)k.n - 1;
   while (lo <= hi) {
-    int m = (lo + hi) / 2, c = strncmp(zr[m].name, n, 12); if (c < 0) { lo = m + 1; continue; } if (c > 0) { hi = m - 1; continue; }
-    uint8_t *z = (uint8_t *)BIG_ALLOC(zr[m].z), *o = (uint8_t *)BIG_ALLOC(zr[m].n + 1); bool good = z && o && zf.seek(zr[m].at) && zf.read(z, zr[m].z) == zr[m].z && tinfl_decompress_mem_to_mem(o, zr[m].n, z, zr[m].z, 0) == zr[m].n;
-    if (z) BIG_FREE(z); if (!good) { if (o) BIG_FREE(o); Serial.printf("ERR file %s\n", n); return false; } *b = o; *len = zr[m].n; return true;
+    int m = (lo + hi) / 2, c = strncmp(k.r[m].name, n, 12); if (c < 0) { lo = m + 1; continue; } if (c > 0) { hi = m - 1; continue; }
+    ZRow &q = k.r[m]; uint8_t *z = (uint8_t *)BIG_ALLOC(q.z), *o = (uint8_t *)BIG_ALLOC(q.n + 1); bool good = z && o && k.f.seek(q.at) && k.f.read(z, q.z) == q.z && tinfl_decompress_mem_to_mem(o, q.n, z, q.z, 0) == q.n;
+    if (z) BIG_FREE(z); if (!good) { if (o) BIG_FREE(o); Serial.printf("ERR file %s\n", n); return false; } *b = o; *len = q.n; return true;
   }
   return false;
 }
@@ -120,10 +127,20 @@ static void prof() {
   if (!pcs) pcs = (uint32_t *)heap_caps_malloc(16000, MALLOC_CAP_INTERNAL); if (!pcs) return; if (!pcTimer) { pcN = 0; pcTimer = timerBegin(1000000); timerAttachInterrupt(pcTimer, onPc); timerAlarm(pcTimer, 1000, true, 0); return; }
   if (pcN < 4000) return; timerEnd(pcTimer); pcTimer = nullptr; for (int i = 0; i < pcN; i++) { Serial.printf(i % 16 ? " %x" : "\nPC %x", pcs[i]); if (i % 64 == 63) delay(4); } Serial.println("\nPROF done"); heap_caps_free(pcs); pcs = nullptr;
 }
+// PUT a.pak <bytes> <crc32>: a new a.pak, 2 KB at a time, each answered with a dot (../send.py). The old one goes only when the new one is whole
+static void putPak(const String &w) {
+  uint32_t size = 0, crc = 0; if (sscanf(w.c_str(), "PUT a.pak %u %x", &size, &crc) != 2) { Serial.println("ERR put"); return; }
+  size_t room = LittleFS.totalBytes() - LittleFS.usedBytes(); if (size + 300000 > room) { Serial.printf("ERR put: room for %u\n", room); return; }  // the save needs its own room
+  saveWait(); File f = LittleFS.open("/a.new", "w"); uint8_t *b = (uint8_t *)BIG_ALLOC(2048); uint32_t at = 0, sum = 0, t = millis(); bool good = f && b; Serial.println("PUT go");
+  while (good && at < size) { size_t want = std::min<uint32_t>(2048, size - at), n = 0; while (n < want && millis() - t < 5000) { int k = Serial.read(b + n, want - n); if (k > 0) { n += k; t = millis(); } else delay(1); } good = n == want && f.write(b, n) == n; sum = mz_crc32(sum, b, n); at += n; Serial.write('.'); }
+  if (f) f.close(); if (b) BIG_FREE(b); xSemaphoreGive(saveDone); if (!good || sum != crc) { LittleFS.remove("/a.new"); Serial.println("\nERR put: not whole"); return; }
+  if (paks[1].f) paks[1].f.close(); paks[1].n = 0; good = LittleFS.rename("/a.new", "/a.pak"); Serial.println(good ? "\nPUT ok" : "\nERR put: name"); 
+}
 static void listen() {
   while (Serial.available()) {
     char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
     if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
+    else if (w.startsWith("PUT ")) putPak(w);
     else if (w.startsWith("PRESS ")) press((Press)(w[6] - '0')); else if (w == "STAT") stat(); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
     else if (w == "WIPE") { saveWait(); xSemaphoreTake(saveDone, 0); LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
     else if (w == "OPS") { opClock = opClock ? nullptr : (int64_t(*)())esp_timer_get_time; if (!opClock && frames) for (int i = 0; i < NOPS; i++) if (opN[i]) Serial.printf("OP %-12s %5.1f a frame %7.2f ms\n", OPS[i], (float)opN[i] / frames, opT[i] / 1000.0 / frames); memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); if (opClock) stat(); }
@@ -163,7 +180,7 @@ void setup() {
   if (!t) Serial.println("ERR touch"); touch.reset(); touch.setMaxCoordinates(W, W); touch.setMirrorXY(true, true); pinMode(11, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(11), onTouch, FALLING);
   soundBegin(); buttonsBegin();
   if (!LittleFS.begin(false, "/littlefs", 10, "storage")) { stopHere("no files"); return; }
-  zf = LittleFS.open("/z.pak"); char h[8]; if (!zf || zf.read((uint8_t *)h, 8) != 8 || memcmp(h, "ZPK1", 4)) { stopHere("no pictures"); return; } memcpy(&zn, h + 4, 4); zr = (ZRow *)BIG_ALLOC(zn * sizeof(ZRow)); zf.read((uint8_t *)zr, zn * sizeof(ZRow));
+  if (!paks[0].open("/z.pak")) { stopHere("no pictures"); return; } paks[1].open("/a.pak");
   time_t was = readSave(); timeval tv = { std::max<time_t>(was, BUILD_TIME), 0 }; settimeofday(&tv, nullptr);
   screenSurf = std::make_shared<Surf>(); bool ok = screenSurf->make(W, W, false); rec = new Rec(); rec->W = W; showing = (uint16_t *)heap_caps_calloc(W * W, 2, MALLOC_CAP_SPIRAM); if (!ok || !showing) { stopHere("no memory"); return; }
   saveGo = xSemaphoreCreateBinary(); saveDone = xSemaphoreCreateBinary(); xSemaphoreGive(saveDone); xTaskCreatePinnedToCore(saver, "save", 6 * 1024, nullptr, 1, nullptr, 0);

@@ -4,6 +4,8 @@ import { sceneCanvas, PASTURE } from './scenes.js';
 import { drawRoom } from './cafeui.js';
 import { audio, sfx } from './audio.js';
 const T = window.__tp;
+// fights at an angle (the user, 2026-12-27), if their sprites are on the flash drive (nativepack.py, send.py)
+T.ui.angled = !!__dev.read('mons/a025.bin');
 globalThis.__setup = () => {
   const { game } = T, st = game.starterPet();
   if (st) st.chooseStarter(4);
@@ -41,6 +43,27 @@ globalThis.__bath = (dex) => {
     __touch(down ? 'pointermove' : 'pointerdown', x, y); down = true;
   }, 30);
   return `bath ${p.speciesId}`;
+};
+
+// Combat V2: a fight of three against a stage, by a team of level lv. Nothing of it is saved until the board restarts
+globalThis.__fight = (stage, lv = 40, dex = [6, 9, 3]) => {
+  localStorage.setItem = () => {};
+  const { game, ui } = T; game.player.news = null; game.player.challengeStage = 30;
+  for (const d of dex) addPokemon(game, d, lv);
+  const team = game.pets.slice(-dex.length); for (const p of team) { p.energy = p.fullness = 100; p.sleeping = false; if (p.needsType && p.needsType()) p.chooseType(p.typeChoices()[0]); }
+  game.companionUid = team[0].uid; ui.teamIds = team.map((p) => p.uid); ui.bt = { phase: 'pick', ids: ui.teamIds, stage }; ui.screen = 'battle';
+  return team.map((p) => p.speciesId).join();
+};
+// taps through whole fights by itself: does it hold? says how each ended
+globalThis.__fights = (n) => {
+  let last = '', done = 0, st = [10, 13, 25, 7, 28, 20, 30, 5]; __fight(st[0]);
+  const id = setInterval(() => {
+    const b = T.ui.bt; if (!b) return; for (const p of T.game.pets) p.energy = p.fullness = 100;
+    if (b.phase === 'pick') { if (last === 'over') { console.log(`FIGHT ${done} done`); if (done >= n) { clearInterval(id); console.log('FIGHTS over'); return; } T.ui.bt = { phase: 'pick', ids: T.ui.teamIds, stage: st[done % st.length] }; last = ''; return; } last = 'on'; __touch('pointerdown', 289, 387); __touch('pointerup', 289, 387); }
+    else if (b.phase === 'choose') { const i = b.team.findIndex((x) => !x.out); __touch('pointerdown', 125 + i * 108, 300); __touch('pointerup', 125 + i * 108, 300); }
+    else if (b.phase === 'end' && b.final) { if (last !== 'over') { done++; last = 'over'; } __touch('pointerdown', 233, 300); __touch('pointerup', 233, 300); }
+  }, 700);
+  return 'fights';
 };
 
 // ---- the two buttons on the side (PokeDevice/buttons.h)

@@ -1182,6 +1182,10 @@ personalities 48-53%; best friends +0-3 (more with x1.5 types); moves chosen for
 
 **Provisional:** personality-to-moves mapping, burn also hurting, gym types, names, star goals, all numbers. A fight's row of balls no longer shows who loses before it is seen (only with V2; the game still does).
 
+**On the device** (user, 2026-12-27): V2 and fights at an angle are on there; the web game still has V2 off. `device/pack.py` switches
+V2 on in the device's copy. The sprites at an angle are their own file on its flash drive (`device/nativepack.py`, sent by `device/send.py`, the save
+is not touched; without that file fights are from the side). It clears its memory itself when little is left (`shim.js` keepRoom).
+
 ### 18a. Later (recorded from the brief, NOT to be built yet)
 - One species-appropriate expedition move or passive effect per Pokemon.
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.
