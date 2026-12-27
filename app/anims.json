@@ -1,1 +1,3229 @@
-{"format":"tamapoke-anims","version":1,"global":{},"species":{}}
+{
+ "format": "tamapoke-anims",
+ "version": 1,
+ "global": {},
+ "species": {
+  "1": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "2": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "3": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "5": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "6": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "7": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "8": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "9": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "10": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "11": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "12": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "13": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Jab",
+      "dir": -1,
+      "speed": 0.56,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "15": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Jab",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "17": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "18": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "19": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "20": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "22": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "23": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "24": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "25": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shock",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "26": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shock",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "27": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "28": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "29": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "30": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "31": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "32": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "33": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "34": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "35": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Dance",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "36": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Dance",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "37": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "38": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "39": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "40": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "41": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "42": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "43": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "44": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "45": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "46": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "47": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "48": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "49": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "52": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "MultiStrike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "53": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "54": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "55": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "56": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Chop",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "57": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "MultiStrike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "58": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "SpAttack",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "59": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Rumble",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "60": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "61": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "62": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "63": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "64": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "SpAttack",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "65": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "66": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "67": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Punch",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "68": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Punch",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "69": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "70": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "71": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "72": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "74": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Punch",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "76": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Special0",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "77": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "78": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "RearUp",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "79": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "80": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "82": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "83": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "84": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Jab",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "85": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Jab",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "87": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "89": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "90": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "92": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "93": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "94": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "95": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "96": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "97": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "SpAttack",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "98": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Slam",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "99": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "100": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "102": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "103": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "104": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "105": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Punch",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "106": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Kick",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "107": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Punch",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "108": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "109": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Gas",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "110": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Gas",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "111": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Stomp",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "112": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Stomp",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "113": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "115": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Strike",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "116": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "117": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "120": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "121": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "122": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "123": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Slice",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "124": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "125": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "126": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "127": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Slice",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "128": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Stomp",
+      "dir": -1,
+      "speed": 0.5,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "130": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Attack",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "131": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "134": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "135": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shock",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "136": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "137": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "138": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "139": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "140": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "141": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "MultiStrike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "142": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "143": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Stomp",
+      "dir": -1,
+      "speed": 0.52,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "144": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "145": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Emit",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "146": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "147": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "SpAttack",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "148": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "MultiStrike",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "149": {
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Special0",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "150": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  },
+  "151": {
+   "idle": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "look": {
+    "anims": [
+     {
+      "anim": "CalmIdle",
+      "dir": -1,
+      "speed": 1,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": true,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   },
+   "fight.charged": {
+    "anims": [
+     {
+      "anim": "Shoot",
+      "dir": -1,
+      "speed": 0.7,
+      "from": 0,
+      "to": -1,
+      "reps": 1,
+      "pause": 0,
+      "loop": false,
+      "idle": true,
+      "shift": 100
+     }
+    ],
+    "pick": "random"
+   }
+  }
+ }
+}

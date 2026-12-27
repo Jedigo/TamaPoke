@@ -19,7 +19,7 @@ const opt = { skip: CHROME ? false : 'Chrome not found', timeout: 60000 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
-let version = 'v1', online = true, server, base, chrome, profile, ws, id = 0;
+let version = 'v1', online = true, chosen = false, server, base, chrome, profile, ws, id = 0;
 const waiting = {}, errors = [];
 const send = (method, params = {}) => new Promise((r) => { waiting[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
 async function ev(expression) {
@@ -77,6 +77,7 @@ before(async () => {
     try {
       let body = await readFile(join(ROOT, file));
       if (file === 'sw.js') body = String(body).replace(/tp-[\w]+/, `tp-${version}`);       // what deploy_pages.sh does
+      if (file === 'anims.json' && !chosen) body = '{"format":"tamapoke-anims","version":1,"global":{},"species":{}}';  // the studio's tests begin with nothing published
       if (file === 'js/version.js') body = `export const BUILD = '${version}';\n`;
       res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
     } catch { res.writeHead(404).end(); }
@@ -341,6 +342,14 @@ test('combat v2: moves, journey, a gym from start to badge and the switches, onl
   assert.equal(await ev('__tp.ui.bt.won&&__tp.ui.bt.reward.badge.type'), 'water'); await sleep(900); await shot('v2-badge'); await tap(233, 300); await sleep(300); await shot('v2-result'); assert.equal(await ev('__tp.ui.bt.prizeSeen'), true); await tap(233, 300); await sleep(300); assert.deepEqual(await ev('[__tp.ui.bt.phase,__tp.game.player.challengeStage]'), ['pick', 11]);
   await press('New combat'); await sleep(200); assert.equal(await ev('__tp.RULES.v2.on'), false); await press('Go to the battles'); await sleep(900); await shot('v2-off'); await press('New combat'); await press('Types count less'); assert.equal(await ev('__tp.RULES.battle.effect.super'), 1.5); await page(); assert.deepEqual(await ev('[__tp.RULES.v2.on,__tp.RULES.battle.effect.super]'), [true, 1.5], 'remembered'); await press('Types count less');
   await ev(`localStorage.setItem('v2','1')`); await open(); assert.deepEqual(await ev('[__tp.RULES.v2.on,__tp.RULES.battle.effect.super]'), [false, 2], 'never in the game'); assert.equal(await ev(`JSON.parse(localStorage['tp.save7']).pets.length`), JSON.parse(real).pets.length); assert.equal(errors.length, errs, errors.slice(errs).join());
+});
+test('studio: what was chosen and published plays in the real game: every one of them', opt, async () => {
+  chosen = true;
+  try {
+    await seed(v3()); await open(); await okNews(); await until('__tp.hands.any');
+    const r = await ev(`(async()=>{const {NativeSet}=await import('./js/native.js'),H=__tp.hands,bad=[];let n=0;for(const [d,t] of Object.entries(H.cfg.species)){const set=await NativeSet.fetch(+d,false);H.sets.set(d,set);for(const [what,a] of Object.entries(t)){n++;for(const e of a.anims){if(!set.has(e.anim))bad.push(d+' has no '+e.anim);else await set.load(e.anim)}const h=H.get({},+d,false,what,100,{dir:2});if(!h||h.anim!==a.anims[0].anim)bad.push(d+' '+what)}}return [n,bad]})()`);
+    assert.ok(r[0] >= 174); assert.deepEqual(r[1], []); assert.deepEqual(errors, []);
+  } finally { chosen = false; }
 });
 test('combat v2: every move and every tactic draws without errors', opt, async () => {
   await seed(v3()); await open(); await okNews();

@@ -2,15 +2,23 @@
 # only the fight's poses and ways, cut to what shows, one byte a pixel. nativepack.py <mons> <out folder>
 #   aNNN.bin (as.. shiny): "TPN2" u32 length, JSON { dex shiny ground idleH pal anims f }, pixels (255: see-through)
 #   anims: name w h ticks, rows { way: [picture of each frame, -1: empty] }; f: at w h x y of each picture, one after the other
+# What was chosen by hand in the Animation Studio (app/anims.json) is in it too: fights from both sides, all else in every way.
 # and a.pak with all of them, in the form of z.pak (spritepack.py)
 import sys, os, io, json, struct, zlib
 from PIL import Image
 from concurrent.futures import ProcessPoolExecutor
 src, out = sys.argv[1:3]; ALL = range(8)
 WANT = {'Idle': (0, 1, 3, 7), 'Attack': (3, 7), 'Charge': (3, 7), 'Hurt': (3, 7), 'Hop': ALL, 'Faint': (6,)}  # Hop: the obstacle course too
+CFG = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/../app/anims.json'))
+def want(dex):
+    w = {k: set(v) for k, v in WANT.items()}
+    for cfg in (CFG['global'], CFG['species'].get(str(dex), {})):
+        for what, a in cfg.items():
+            for e in a['anims']: w.setdefault(e['anim'], set()).update([e['dir']] if e['dir'] >= 0 else (0, 3, 7) if what.startswith('fight.') else ALL)
+    return {k: sorted(v) for k, v in w.items()}
 def one(n):
     b = open(f'{src}/{n}', 'rb').read(); k = struct.unpack('<I', b[4:8])[0]; head = json.loads(b[8:8 + k]); b = b[8 + k:]
-    px = bytearray(); seen = {}; f = []; pal = {}; anims = []
+    WANT = want(head['dex']); px = bytearray(); seen = {}; f = []; pal = {}; anims = []
     for a in head['anims']:
         if a['name'] not in WANT: continue
         im = Image.open(io.BytesIO(b[a['at']:a['at'] + a['len']])).convert('RGBA'); rows = {}
