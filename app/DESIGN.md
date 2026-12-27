@@ -981,6 +981,7 @@ nothing on. Running it again changes nothing.
 10b. Later (needs a second device; the user has none ready): two devices near each other, directly by radio (ESP-NOW), a Friends screen: visits and gifts first, then battles, trades last (must never lose or copy a Pokemon). First test: does the radio fit in the fast memory
 10c. Later (the user wants it, the details below are proposals, not decided): PC storage, as in the original games, instead of releasing. Team stays 4; 30 places as pages of framed faces; they rest there (no needs, no training); a catch with a full team goes to the PC; swapping only at home; eggs stay with the team; release only inside the PC with the 3 second hold; an app tile
 10d. Later (the user's idea, 2026-12-26; only noted, nothing decided): a sleeping Snorlax blocks one of the expedition pathways, and the Poke Flute is needed to wake it. Open: which pathway, where the flute comes from, what happens once it is awake
+10e. To plan (the user wants it, 2026-12-26; nothing decided): battles that are more fun than a set of fights in a row. Two sides to it: something for the player to do during a fight (now it is resolved up front and only watched), and a reason to fight beyond the next stage number
 11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
 
 The earlier economy-first plan is superseded.
