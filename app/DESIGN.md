@@ -1166,8 +1166,9 @@ Left by the side with more Pokemon standing it is worth 60%. With nobody waiting
 **The journey:** the same 30 stages, levels and unlocks. 18 trainers with seven ways of fighting, gyms at 5, 10, 15, 20, 25 (rock, water, electric,
 grass, psychic; one type each), a rival at 3, 8, 13, 18, 23, 28 whose team evolves, the championship at 30. Badges follow from the stages
 already beaten, so nobody starts over. Strengths (`tune`) keep each stage about as hard as it was; gyms a little harder.
-Rematches: a star per stage for a goal (three types, only two, nobody faints, a team move, one of the gym's type), +80 money once. Gyms bring another
-team at the player's level, in the forms of that level, about 60% on average for a usual team, 37-79% depending on gym and level (`rematch.tune`); the screen says REMATCH and every trainer's level; the title is defended against five challengers in turn. Saved as `player.journey { stars, cups }`.
+Rematches: a star per stage for a goal (three types, only two, nobody faints, a team move, one of the gym's type), +80 money once. Gyms and the rival bring another
+team at the player's level (the average of the team), in the forms of that level, about 60% on average for a usual team, 37-79% depending on trainer and level (`rematch.tune`); the screen says REMATCH and every trainer's level; the title is defended against five challengers in turn. Saved as `player.journey { stars, cups }`.
+Regular trainers keep their level for good (user, 2026-12-27): there new Pokemon catch up; their stars being easy later is accepted.
 
 **Personalities** (§14) like some kinds of moves 30% more: brave strong and boosting, shy guarding and healing, sleepy status, playful quick and
 charging, cuddly team and guard, hungry charging and healing. No stats. **Friends** (§15): half a day together in the pasture (or best friends) in the same

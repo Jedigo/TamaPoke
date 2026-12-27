@@ -15,26 +15,26 @@ export const STYLES = {
   heal: { word: 'LASTING', roles: ['heal', 'guard'], nature: 'hungry' }, team: { word: 'TEAMWORK', roles: ['team'], nature: 'cuddly' }, mix: { word: 'BALANCED', roles: ['steady', 'focus', 'status'], nature: '' },
 };
 // stage: 'kind name style team [again]': team in the order it fights, the strongest last; dex or dex/type.
-// again (gyms): the team of a rematch. What a rematch asks for is in GOALS
+// again (gyms, the rival): the team of a rematch, fully grown (formAt picks the form for the level). What a rematch asks for is in GOALS
 const T = (kind, name, style, team, more = {}) => ({ kind, name, style, team, ...more });
 const STAGES = [null,
   T('trainer', 'YOUNGSTER JOEY', 'mix', '16/normal 21 19'), T('trainer', 'BUG CATCHER RICK', 'status', '10 13/bug 46/bug'),
-  T('rival', 'RIVAL KAI', 'mix', '16/flying 63 133'), T('trainer', 'LASS JANICE', 'heal', '43 39 35'),
+  T('rival', 'RIVAL KAI', 'mix', '16/flying 63 133', { again: '18/flying 65 136' }), T('trainer', 'LASS JANICE', 'heal', '43 39 35'),
   T('gym', 'LEADER FLINT', 'wall', '74/rock 111/rock 95/rock', { type: 'rock', badge: 'BOULDER', again: '76/rock 139/rock 142/rock' }),
   T('trainer', 'FISHERMAN DALE', 'power', '129 98 118'), T('trainer', 'JUGGLER IRWIN', 'team', '100 63 122'),
-  T('rival', 'RIVAL KAI', 'speed', '17/flying 63 133'), T('trainer', 'HIKER MARCOS', 'wall', '74/ground 66 95/ground'),
+  T('rival', 'RIVAL KAI', 'speed', '17/flying 63 133', { again: '18/flying 65 134' }), T('trainer', 'HIKER MARCOS', 'wall', '74/ground 66 95/ground'),
   T('gym', 'LEADER MARINA', 'heal', '60 118 120', { type: 'water', badge: 'CASCADE', again: '134/water 131/water 121/water' }),
   T('trainer', 'CHANNELER HOPE', 'status', '92/ghost 96 93/ghost'), T('trainer', 'BIKER LUKAS', 'speed', '109 88 110'),
-  T('rival', 'RIVAL KAI', 'status', '17/flying 64 58'), T('trainer', 'PICNICKER ISABEL', 'team', '69/grass 113 114'),
+  T('rival', 'RIVAL KAI', 'status', '17/flying 64 58', { again: '18/flying 65 59' }), T('trainer', 'PICNICKER ISABEL', 'team', '69/grass 113 114'),
   T('gym', 'LEADER VOLTA', 'speed', '100 25 26', { type: 'electric', badge: 'THUNDER', again: '101 125 135/electric' }),
   T('trainer', 'BLACK BELT KOICHI', 'power', '66 56 106'), T('trainer', 'BIRD KEEPER ROBIN', 'speed', '22/flying 84/flying 123/flying'),
-  T('rival', 'RIVAL KAI', 'power', '18/flying 64 135'), T('trainer', 'NURSE EVELYN', 'heal', '35 40/fairy 113'),
+  T('rival', 'RIVAL KAI', 'power', '18/flying 64 135', { again: '18/flying 65 135' }), T('trainer', 'NURSE EVELYN', 'heal', '35 40/fairy 113'),
   T('gym', 'LEADER FLORA', 'status', '70/grass 114 45/grass', { type: 'grass', badge: 'RAINBOW', again: '71/grass 47/grass 3/grass' }),
   T('trainer', 'ENGINEER BRAXTON', 'team', '82/steel 101 125'), T('trainer', 'NINJA KOGA', 'status', '89 49/poison 110'),
-  T('rival', 'RIVAL KAI', 'team', '18/flying 65 59'), T('trainer', 'SAILOR HUEY', 'wall', '91/water 80/water 9'),
+  T('rival', 'RIVAL KAI', 'team', '18/flying 65 59', { again: '18/flying 65 59' }), T('trainer', 'SAILOR HUEY', 'wall', '91/water 80/water 9'),
   T('gym', 'LEADER SAFFRON', 'mix', '122/psychic 97 65', { type: 'psychic', badge: 'SOUL', again: '80/psychic 103/psychic 65' }),
   T('trainer', 'SKIER LORELEI', 'heal', '87/ice 91/ice 131/ice'), T('trainer', 'SCIENTIST TED', 'mix', '137 82/electric 142/rock'),
-  T('rival', 'RIVAL KAI', 'mix', '18/flying 65 130/water'), T('trainer', 'TAMER CLYDE', 'power', '128 112/ground 59'),
+  T('rival', 'RIVAL KAI', 'mix', '18/flying 65 130/water', { again: '18/flying 65 130/water' }), T('trainer', 'TAMER CLYDE', 'power', '128 112/ground 59'),
   T('cup', 'CHAMPION LANCE', 'mix', '143 149/dragon 146/fire'),
 ];
 // who comes to take the title from a champion, in turn
@@ -53,8 +53,9 @@ export function cleanJourney(o) { const j = newJourney(); for (const [k, v] of O
 export const cleared = (pl, n) => n < pl.challengeStage;
 export const isChampion = (pl) => pl.challengeStage > last();
 
-// who waits at a stage. pl: the player. Gyms bring another team to a rematch, and the title is defended
-// against somebody new each time; both are as strong as the player's own team (level), never below the stage
+// who waits at a stage. pl: the player. Gyms and the rival bring another team to a rematch, and the title is
+// defended against somebody new each time: at the level of the player's own team, never below the stage. Other trainers
+// keep their level for good (the user, 2026-12-27): that is where new Pokemon catch up
 export function trainerAt(n, pl = { challengeStage: 1 }, level = 0) {
   const j = pl.journey || newJourney(), again = cleared(pl, n), t = again && n === last() ? TITLE[j.cups % TITLE.length] : STAGES[n], redo = again && !!(t.again || t.kind === 'cup');
   return { ...t, n, again, redo, level: Math.max(stageLevel(n), redo ? Math.min(RULES.growth.maxLevel, level) : 0), spec: redo && t.again ? t.again : t.team, goal: again && !j.stars[n] ? goalOf(n, t) : '', star: !!j.stars[n], type: t.type || '' };

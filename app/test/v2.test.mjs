@@ -103,6 +103,12 @@ test('a rematch is a fair one at any level: forms of that level, neither hopeles
   const pl = { challengeStage: 31, journey: J.newJourney() }, dex = (n, lv) => J.trainerTeam(n, 3, pl, lv).map((f) => f.dex); assert.deepEqual(dex(10, 12), [134, 131, 120]); assert.deepEqual(dex(20, 50), [71, 47, 3]); assert.ok(!dex(5, 20).includes(76));
   for (const n of [5, 10, 15, 20, 25]) for (const lv of [20, 30, 50]) for (const f of J.trainerTeam(n, 3, pl, lv)) { assert.ok(SPECIES_TYPES[f.dex].includes(f.type)); assert.ok(f.moves.length); assert.equal(f.level, Math.max(lv, B.stageLevel(n))); }
 }));
+test('rematches: gyms and the rival come at the level of the team, other trainers keep theirs so new Pokemon can catch up', on(() => {
+  const pl = { challengeStage: 31, journey: J.newJourney() };
+  for (let n = 1; n < 30; n++) { const t = J.trainerAt(n, pl, 48), own = t.kind === 'trainer'; assert.equal(t.level, own ? B.stageLevel(n) : 48, t.name); assert.equal(J.trainerTeam(n, 3, pl, 48)[0].level, t.level); if (!own) assert.ok(RULES.v2.rematch.tune[n], `${n} is balanced`); }
+  assert.equal(J.trainerAt(3, { challengeStage: 3 }, 48).level, B.stageLevel(3), 'the first time it is the level of the stage');
+  const kai = (lv) => J.trainerTeam(3, 3, pl, lv).map((f) => f.dex); assert.deepEqual(kai(50), [18, 65, 136]); assert.deepEqual(kai(8), [16, 63, 133]);
+}));
 test('nobody starts over; a rematch can earn one star; the title is defended against somebody new', on(() => {
   const g = game(); g.player.challengeStage = 13; assert.equal(J.trainerAt(5, g.player).goal, 'same'); assert.equal(J.trainerAt(13, g.player).goal, ''); assert.equal(J.trainerAt(5, g.player, 30).level, 30); assert.equal(J.trainerAt(7, g.player, 30).level, B.stageLevel(7)); assert.notDeepEqual(J.trainerTeam(5, 3, g.player, 30).map((f) => f.dex), J.trainerTeam(5, 3).map((f) => f.dex));
   const [a] = g.pets.filter((p) => !p.isEgg()), slot = { f: { type: 'rock' }, out: false }, money = g.purse.money, t = J.trainerAt(5, g.player, 30), won = () => g.teamResult([a], true, 5, { trainer: J.trainerAt(5, g.player, 30), team: [slot], sent: [slot], helped: false });
