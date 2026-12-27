@@ -184,7 +184,7 @@ Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
 - A session costs 10 energy, paid at the start, so abandoned sessions lose the energy and give nothing.
 - Retraining: approved in principle, NOT BUILT.
 
-### Training formula: linear (compared 2026-12-12, `node app/tools/balance.mjs scaling`)
+### Training formula: compound (linear until 2026-12-27; compared 2026-12-12, `node app/tools/balance.mjs scaling`)
 `stat x (1 + points/75)`: 25 points = +33%, so an even build is 25% of the final stat.
 
 | | linear (used) | compounding |
@@ -194,6 +194,13 @@ Code: `js/growth.js`. Numbers: `RULES.growth`, `RULES.training`.
 | average win rate of the builds at Lv100 | 42-58% | 43-57% |
 
 Balance is equal, and linear keeps species differences better. `scaling` switches between them.
+
+**Compound since 2026-12-27 (user):** "otherwise everyone will just use the 25 spread". Simulated with Combat V2, a build with two stats
+at 50 against 25 in each, random species on both sides: linear 43-50% wins, compound 48-53%. The best build was the even one for 23 of
+50 species, now for 4. An even build is exactly as strong as before, so the ladder stays as hard. Known: against its own copy Attack +
+Speed wins 62%. Tried and dropped: talents at 50 points (more critical hits, a shield, a heal, an extra first turn): up to 85%.
+**Badges:** a stat at 50 gives a medal, only for show: heart HEALTHY, claws STRONG, shield TOUGH, bolt FAST (`badgesOf`, `badge` in
+signs.js). On the first page of the stat card, the stats page, and the result of the training that reached it.
 
 ### Pace
 Each pet records its battles, sessions, time and taps, plus a snapshot at levels 16, 36 and 50

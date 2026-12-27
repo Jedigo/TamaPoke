@@ -298,3 +298,9 @@ shot SHOTS/hp3.ppm
 tap 375 194
 tick 3
 shot SHOTS/hp4.ppm
+js (()=>{const p=__tp.game.companion;__tp.ui.train=null;Object.assign(p.train,{hp:0,atk:50,def:0,spe:50});__tp.ui.cardUid=p.uid;__tp.ui.cardPage=0;__tp.ui.screen='card';return 1})()
+tick 10
+shot SHOTS/badge1.ppm
+js (()=>{Object.assign(__tp.game.companion.train,{hp:50,atk:0,def:50,spe:0});__tp.ui.cardPage=2;return 1})()
+tick 3
+shot SHOTS/badge2.ppm

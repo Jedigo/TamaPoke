@@ -75,6 +75,8 @@ export function addTraining(training, stat, points) {
   return n;
 }
 // why a stat can't take more points: 'total', 'stat' or ''
+// the stats trained to the top: each gives a badge, only for show (at most two fit into the total)
+export const badgesOf = (training) => ['hp', 'atk', 'def', 'spe'].filter((k) => training[k] >= RULES.training.statCap);
 export function trainingFull(training, stat) {
   if (trainingTotal(training) >= RULES.training.totalCap) return 'total';
   return training[stat] >= RULES.training.statCap ? 'stat' : '';

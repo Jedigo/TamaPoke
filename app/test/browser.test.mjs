@@ -623,6 +623,13 @@ test('pasture: Chansey tosses snacks: good food fills the heart, yucky food make
   await tap(233 - 142, 228 - 34); assert.equal(await ev('__tp.ui.train.game.fill'), 1); await sleep(330); await shot('hp-eat'); await tap(233 - 128, 228 + 58); assert.equal(await ev('__tp.ui.train.game.fill'), 3);
   await tap(233 + 142, 228 - 34); assert.deepEqual(await ev('[__tp.ui.train.game.fill,__tp.ui.train.game.sick>0]'), [1.5, true]); await sleep(150); await shot('hp-sick');
 });
+test('stat card: badges for stats trained to the top, and one just earned', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const T=__tp,p=T.game.companion;Object.assign(p.train,{hp:0,atk:50,def:0,spe:50});T.ui.cardUid=p.uid;T.ui.cardPage=0;T.ui.screen='card'})()`); await sleep(600); await shot('badge1');
+  await tap(364, 207); await sleep(150); await shot('badge-toast'); await ev(`(()=>{const p=__tp.game.companion;Object.assign(p.train,{hp:50,atk:0,def:50,spe:0});__tp.ui.cardPage=0})()`); await sleep(2500); await shot('badge2'); await ev('__tp.ui.cardPage=2'); await sleep(200); await shot('badge-stats');
+  await ev(`(()=>{const T=__tp,p=T.game.companion;Object.assign(p.train,{hp:0,atk:10,def:46,spe:0});p.energy=90;p.sleeping=false;T.startTraining(p,'def');const q=T.ui.train.game;q.balls.forEach((x)=>{x.result='block'});q.blocked=q.balls.length;q.done=true})()`);
+  await until('!!__tp.ui.train.result', 4000); await sleep(200); await shot('badge-won'); assert.equal(await ev('__tp.game.companion.train.def'), 50);
+});
 test('capture: the offer card after a reload plays the capture too; closing the app in the middle keeps the Pokemon, once', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.pets=[p,...G.pets.filter((q)=>q!==p).slice(0,2)];G.startTrip('entrance');G.world.trip.offer={id:'w9',dex:19,lv:3};G.flush()})()`);

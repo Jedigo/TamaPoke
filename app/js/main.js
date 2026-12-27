@@ -9,14 +9,14 @@ import {
   MOOD_SLEEPING, MOOD_EATING, MOOD_SAD, EAT_ANIM_MS,
 } from './pet.js';
 import { Game } from './game.js';
-import { ATTRS, TRAINED_BY, evolveLevel } from './growth.js';
+import { ATTRS, TRAINED_BY, evolveLevel, badgesOf } from './growth.js';
 import { MOVES, moveSlots } from './moves.js';
 import { typeIcon, typeChip, chipRows, defends, button, outline, EFFECT, TYPE_COL } from './typeui.js';
 import { art } from './icons.js';
 import { itemIcon } from './itemicon.js';
 import { NATURES, natureOf, knownNature, movesLike, mindOf, discoverable, Habits } from './nature.js';
 import { Buddies, friendIn, friendOf, played as playedTogether, news as palNews, told } from './friends.js';
-import { natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
+import { badge, BADGE, natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
 import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { moveOf } from './movebook.js';
 import { trainerAt, trainerTeam } from './journey.js';
@@ -3334,16 +3334,18 @@ function startTraining(p, stat) {
 // shared result box for every training session
 const STAT_NAME = { hp: 'HP', atk: 'ATTACK', def: 'DEFENSE', spe: 'SPEED' };
 function trainingResult(r, p, detail) {
+  const won = r.points && r.full && p.train[r.stat] >= RULES.training.statCap;  // to the top just now: a badge
   fillRound(73, 108, 320, 206, 20, 'rgba(255,255,255,0.94)');
   strokeRound(73, 108, 320, 206, 20, UI.UI_INK);
+  if (won) { badge(r.stat, CX, 76, 34); }
   ctext(`${r.rating.toUpperCase()}!`, 122, 3, r.rating === 'excellent' ? UI.UI_BAR_OK : r.rating === 'good' ? UI.UI_BAR_WARN : UI.UI_INK);
   ctext(detail, 156, 1.5, UI.UI_INK);
   ctext(r.points ? `${STAT_NAME[r.stat]} TRAINING +${r.points}` : 'NO TRAINING POINTS LEFT', 184, 1.8, r.points ? UI.UI_BAR_BAD : UI.UI_INK);
   const t = RULES.training;
   ctext(`${STAT_NAME[r.stat]} ${p.train[r.stat]}/${t.statCap}   TOTAL ${p.trainingUsed()}/${t.totalCap}`, 208, 1.5, UI.UI_INK);
   ctext(xpLine(r, p), 236, 1.8, r.gained ? UI.UI_BAR_OK : UI.UI_INK);
-  const note = r.learned.length ? `New attack: ${r.learned.join(', ')}` : r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
-  ctext(note, 266, r.learned.length ? 1.5 : 1.25, r.learned.length ? '#7a5cf0' : '#6c6a72');
+  const note = won && !r.learned.length ? `${BADGE[r.stat][0]}! ${STAT_NAME[r.stat]} is fully trained` : r.learned.length ? `New attack: ${r.learned.join(', ')}` : r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
+  ctext(note, 266, r.learned.length || won ? 1.5 : 1.25, r.learned.length ? '#7a5cf0' : won ? BADGE[r.stat][1] : '#6c6a72');
 }
 function renderTraining(now) {
   const t = ui.train, p = petByUid(t.uid);
@@ -3385,7 +3387,7 @@ function trainingPress(x, y) {
 // Pages: 0 identity, 1 care, 2 combat stats + training, 3 type + attacks, 4 progress, 5 battle record, 6 medals
 // the stat card's pages, in order (swipe between them)
 const PG = { main: 0, care: 1, stats: 2, auto: 3, attacks: 4, progress: 5, battle: 6, medals: 7, about: 8 };
-const NAT = { x: 364, y: 150 }, PAL_AT = { x: 102, y: 150 };
+const NAT = { x: 364, y: 150 }, PAL_AT = { x: 102, y: 150 }, BADGE_AT = [{ x: 364, y: 207 }, { x: 102, y: 207 }];  // trained to the top: at most two
 const CARD_PAGES = 9, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
@@ -3510,6 +3512,7 @@ function renderCard(now) {
       heartPic(PAL_AT.x + 21, PAL_AT.y - 20, 19); ctext('FRIEND', PAL_AT.y + 28, 1.25, PAL_COL, PAL_AT.x);
     }
     if (!kn) { fillCircle(NAT.x, NAT.y, 19, UI.UI_TRACK); ctext('?', NAT.y - 10, 2.2, GREY, NAT.x); }
+    badgesOf(p.train).forEach((k, i) => { const b = BADGE_AT[i]; badge(k, b.x, b.y, 16); });  // a tap says what it is for
     [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 130, 240 + i * 34, 196, v, 20));
   } else if (ui.cardPage === PG.about) {
     const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
@@ -3545,7 +3548,7 @@ function renderCard(now) {
       if (h > 20) { line(232, y + 4, 232, y + h - 4, STAT_COL[k], 3); }
       fillRound(244, my - 6, bw, 12, 4, UI.UI_TRACK);
       if (pts) fillRound(244, my - 6, Math.max(5, (bw * pts) / t.statCap), 12, 4, STAT_COL[k]);
-      text(pts >= t.statCap ? 'MAX' : `${pts}/${t.statCap}`, 344, my - 7, 1.5, pts >= t.statCap ? UI.UI_BAR_BAD : UI.UI_INK);
+      if (pts >= t.statCap) { badge(k, 356, my, 9); text('MAX', 372, my - 6, 1.3, BADGE[k][1]); } else text(`${pts}/${t.statCap}`, 344, my - 7, 1.5, UI.UI_INK);
     }
     const used = p.trainingUsed(), left = t.totalCap - used;
     ctext(`TOTAL TRAINING ${used}/${t.totalCap}`, 278, 1.7, UI.UI_INK);
@@ -3615,6 +3618,8 @@ function cardTap(x, y) {
   if (ui.cardPage === PG.about && y < 84) { openRename(p); return; }
   const pal = ui.cardPage === PG.main && anyPet(friendOf(game.pals, p.uid));
   if (pal && Math.hypot(x - PAL_AT.x, y - PAL_AT.y - 6) < 40) { toast(`Best friends with ${petName(pal)}!`); sfx('tap'); return; }
+  const bg = ui.cardPage === PG.main ? badgesOf(cardPet().train).find((_, i) => Math.hypot(x - BADGE_AT[i].x, y - BADGE_AT[i].y) < 28) : null;
+  if (bg) { toast(`${BADGE[bg][0]}! ${STAT_NAME[bg]} is fully trained`); sfx('tap'); return; }
   if (ui.cardPage === PG.main && Math.hypot(x - NAT.x, y - NAT.y - 8) < 36) { toast(knownNature(p)?.line || 'Care for it to find out!'); sfx('tap'); return; }
   if (ui.cardPage === PG.attacks && v2() && !(p.needsType() && !ui.kit && y < 100) && movesPageTap(p, x, y)) return;
   if (ui.cardPage === PG.attacks && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }

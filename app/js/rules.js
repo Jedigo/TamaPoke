@@ -108,7 +108,9 @@ export const RULES = {
     // what points do to a stat: 'linear' = 1 + points*perPoint, 'compound' = same
     // value at 25 points but accelerating. Compared with tools/balance.mjs
     // (DESIGN.md §5b): linear keeps species differences better.
-    scaling: 'linear',
+    // 'compound' since 2026-12-27 (user): 25 points +33% as before, 50 points +78% instead of +67%, so two
+    // stats trained to the top keep up with an even build
+    scaling: 'compound',
     perPoint: 1 / 75,     // 25 points = +33%: a quarter of the final stat
     weightLoss: 4,        // a chubby pet slims down a little each session
     // the exercises (minigames.js). Scores are 0..1; good/excellent are the thresholds.

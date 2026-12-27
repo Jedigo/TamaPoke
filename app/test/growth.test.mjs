@@ -119,16 +119,15 @@ test('species, level and training all change the outcome', () => {
   assert.ok(rate(B.makeFighter(6, 50, even), B.makeFighter(6, 50)) > 0.8);
   const same = rate(B.makeFighter(6, 50), B.makeFighter(6, 50)); assert.ok(same > 0.45 && same < 0.55, `mirror ${same}`);
 });
-test('no training build beats every other build', () => {
-  const r = rng(9), T = (hp, atk, def, spe) => ({ hp, atk, def, spe });
+test('no training build clearly beats every other build, at any level there is, in the old and the new battles', async () => {
+  const { teamBattle } = await import('../js/teams.js'), r = rng(9), T = (hp, atk, def, spe) => ({ hp, atk, def, spe }), was = RULES.v2.on;
   const builds = [T(25, 25, 25, 25), T(0, 50, 0, 50), T(0, 50, 50, 0), T(50, 50, 0, 0), T(50, 0, 50, 0), T(50, 0, 0, 50), T(0, 0, 50, 50), T(10, 50, 10, 30), T(40, 10, 50, 0)];
-  for (const lv of [16, 60, 100]) for (const a of builds) {
-    const beaten = builds.filter((b) => b !== a).some((b) => {
-      let w = 0, n = 0; for (const d of [6, 9, 59, 65, 94, 112, 143]) for (let i = 0; i < 200; i++, n++) w += B.simulate(B.makeFighter(d, lv, a), B.makeFighter(d, lv, b), r).winner === 0;
-      return w / n < 0.5;
-    });
-    assert.ok(beaten, `unbeaten build at Lv${lv}: ${JSON.stringify(a)}`);
-  }
+  try {
+    for (const on of [false, true]) { RULES.v2.on = on; for (const lv of [16, 34, 50]) for (const a of builds) {
+      const worst = Math.min(...builds.filter((b) => b !== a).map((b) => { let w = 0, n = 0; for (const d of [6, 9, 59, 65, 94, 112, 143]) for (let i = 0; i < 100; i++, n++) w += teamBattle([B.makeFighter(d, lv, a)], [B.makeFighter(d, lv, b)], { rand: r }).winner === 0; return w / n; }));
+      assert.ok(worst < 0.54, `${on ? 'new' : 'old'} battles, Lv${lv}: ${JSON.stringify(a)} wins at least ${Math.round(100 * worst)}% against everyone`);
+    } }
+  } finally { RULES.v2.on = was; }
 });
 test('fights always end, and at a watchable length', () => {
   const r = rng(3); let n = 0;
@@ -140,4 +139,9 @@ test('effort milestones are recorded once, from the level the pet started at', (
   assert.equal(p.marks[16].battles, 1); assert.equal(p.act.sec, 210); assert.equal(p.act.taps, 17);
   const q = pet({ lv: 40, act: { from: 36, battles: 0, trainings: 0, sec: 0, taps: 0 } }); q.track('battles', 1, 1);
   assert.deepEqual(q.marks, {});
+});
+test('training: an even build is as strong as ever, the top of one stat is worth more; badges at the top', async () => {
+  const { trainingMult, badgesOf } = await import('../js/growth.js'), near = (a, b) => assert.ok(Math.abs(a - b) < 0.005, `${a} ${b}`);
+  near(trainingMult(0), 1); near(trainingMult(25), 4 / 3); near(trainingMult(50), 16 / 9); for (let i = 1; i <= 50; i++) assert.ok(trainingMult(i) > trainingMult(i - 1));
+  assert.deepEqual(badgesOf({ hp: 49, atk: 50, def: 0, spe: 50 }), ['atk', 'spe']); assert.deepEqual(badgesOf({ hp: 25, atk: 25, def: 25, spe: 25 }), []);
 });

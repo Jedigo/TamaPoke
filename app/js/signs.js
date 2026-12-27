@@ -79,3 +79,13 @@ export function easeSign(ease, cx, y, w = 220, h = 48, n = 2.3) {
   const x0 = cx - w / 2 + h * 0.5 + r * 6, x1 = cx + w / 2 - h * 0.2;
   text(e.word, (x0 + x1 - textW(e.word, n)) / 2, y + h / 2 - 4.25 * n, n, '#fff');
 }
+
+// a training badge (growth.js badgesOf): a gold medal with the stat's picture on its color
+export const BADGE = { hp: ['HEALTHY', '#e0527e'], atk: ['STRONG', '#d8572a'], def: ['TOUGH', '#3f74c9'], spe: ['FAST', '#7a5cf0'] };
+const ON_BADGE = {
+  hp: (x, y, r) => SIGNS.heart(x, y + r * 0.08, r * 0.68, '#fff'),
+  atk: (x, y, r) => { for (const k of [-0.42, 0, 0.42]) poly([[x + (k + 0.26) * r, y - r * 0.6], [x + (k + 0.1) * r, y + r * 0.1], [x + (k - 0.24) * r, y + r * 0.62], [x + (k - 0.06) * r, y - r * 0.05]], '#fff'); },
+  def: (x, y, r) => poly([[x, y - r * 0.66], [x + r * 0.56, y - r * 0.44], [x + r * 0.48, y + r * 0.2], [x, y + r * 0.7], [x - r * 0.48, y + r * 0.2], [x - r * 0.56, y - r * 0.44]], '#fff'),
+  spe: (x, y, r) => SIGNS.bolt(x, y, r * 0.74, '#fff'),
+};
+export function badge(stat, x, y, r) { fillCircle(x, y, r * 1.24, UI.UI_INK); fillCircle(x, y, r * 1.16, '#ffc93c'); fillCircle(x, y, r * 0.96, BADGE[stat][1]); ON_BADGE[stat](x, y, r); }
