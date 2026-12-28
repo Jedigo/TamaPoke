@@ -18,12 +18,13 @@ import { AREAS, standAt, fieldOf } from './areas.js';
 import { walk, heading8 } from './play.js';
 import { route } from './yardlife.js';
 import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
+import { unseenMarks, seeMark, isLegend } from './world.js';
 import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
 
 const X = () => RULES.explore;
 // what looking at each kind of thing is called (anims.js), for animations assigned by hand
-const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', rustle: 'trip.grass', sight: 'trip.grass' };
-const UP = { bush: 14, path: 14, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
+const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', mark: 'trip.grass', rustle: 'trip.grass', sight: 'trip.grass' };
+const UP = { bush: 14, path: 14, mark: 18, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
 
 export class Trek {
   constructor(rand = Math.random) { this.rand = rand; this.area = ''; this.a = null; this.mobs = new Map(); this.rustles = []; this.reset(); }
@@ -45,7 +46,7 @@ export class Trek {
   // the things of the area the companion can go and look at
   things() {
     const A = AREAS[this.area];
-    return [...A.bushes.map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...this.rustles,
+    return [...A.bushes.map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...(A.marks || []).map((m) => ({ ...m, kind: 'mark' })), ...this.rustles,
       ...[...this.mobs.values()].map((m) => ({ kind: 'wild', id: m.id, x: m.x, y: m.y }))];
   }
   thingAt(x, y, reach = 70) {  // the nearest one; 70 px are 7 mm on the device
@@ -102,13 +103,15 @@ export class Trek {
       if (this.mobs.has(x.id)) continue;
       // out of the grass where it hid; else somewhere around, or from the edge if it just arrived
       let [px, py] = A.grass[x.spot];
+      const special = isLegend(x.dex);  // it stands where everybody sees it, and stays there
       if (this.shown === x.id) py += 4;
+      else if (special) for (let i = 0; i < 200; i++) { const [rx, ry] = this.field.randomSpot(this.rand); if (ry > 190 && ry < 320 && Math.hypot(rx - 233, ry - 240) < 115 && Math.hypot(rx - this.a.x, ry - this.a.y) > 55) { px = rx; py = ry; break; } }
       else for (let i = 0; i < 30; i++) {
         const [rx, ry] = this.field.randomSpot(this.rand), edge = Math.hypot(rx - 233, ry - 233) > 130;
         if (Math.hypot(rx - this.a.x, ry - this.a.y) > 70 && (this.first || edge)) { px = rx; py = ry; break; }
       }
       if (!this.field.walkable(px, py)) [px, py] = this.field.randomSpot(this.rand);
-      this.mobs.set(x.id, { id: x.id, dex: x.dex, behavior: x.behavior, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
+      this.mobs.set(x.id, { id: x.id, dex: x.dex, behavior: x.behavior, special, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
     }
     this.first = false; this.shown = '';
     return changed;
@@ -130,7 +133,7 @@ export class Trek {
       return;
     }
     if (now < m.until) return;
-    const near = m.behavior === 'territorial' ? m.home : this.rand() < 0.3 ? a : m, far = m.behavior === 'territorial' ? 55 : 95;
+    const own = m.behavior === 'territorial' || m.special, near = own ? m.home : this.rand() < 0.3 ? a : m, far = m.special ? 30 : own ? 55 : 95;
     for (let i = 0; i < 8; i++) {
       const ang = this.rand() * Math.PI * 2, r = 30 + this.rand() * far, x = near.x + Math.cos(ang) * r, y = near.y + Math.sin(ang) * r * 0.7;
       if (this.field.walkable(x, y) && this.field.clearPath(m.x, m.y, x, y) && Math.hypot(x - a.x, y - a.y) > 38) { m.spot = { x, y }; m.state = 'walk'; return; }
@@ -167,7 +170,8 @@ export class Trek {
       if (this.t < c.lookMs) return out;
       const g = this.goal, m = g.kind === 'wild' && this.mobs.get(g.id);
       this.goal = null;
-      if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by });
+      if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by, bush: g.id });
+      else if (g.kind === 'mark') { const e = seeMark(world, g.id); if (e) out.push({ ...e, by: g.by }); }
       // a pathway: found now, or one the player sent it to. Going through is asked, never done here.
       else if (g.kind === 'path') { const e = discoverPath(world, g.id); if (e) out.push({ ...e, found: true, by: g.by }); else if (g.by === 'player') out.push({ kind: 'path', to: g.id, found: false, by: g.by }); }
       else if (g.kind === 'rustle') {
@@ -207,7 +211,8 @@ export class Trek {
       const hidden = unknownPaths(world, this.area).map((p) => ({ kind: 'path', id: p.to, ...p }));
       const pals = all.filter((t) => t.kind === 'wild' && this.mobs.get(t.id).behavior !== 'territorial' && now - this.mobs.get(t.id).greeted > c.wild.greetGapSec * 1000 && now - this.mobs.get(t.id).born > 3000);
       const ready = bushesReady(world, this.area, nowEpoch).map((b) => ({ kind: 'bush', ...b }));
-      const pool = hidden.length && this.rand() < c.pathIdea ? hidden : this.rustles.length && this.rand() < c.wild.rustleIdea ? this.rustles
+      const marks = unseenMarks(world, this.area).map((m) => ({ ...m, kind: 'mark' }));
+      const pool = marks.length && this.rand() < RULES.world.markIdea ? marks : hidden.length && this.rand() < c.pathIdea ? hidden : this.rustles.length && this.rand() < c.wild.rustleIdea ? this.rustles
         : pals.length && this.rand() < c.wild.wildIdea ? pals : ready.length && this.rand() < c.berryIdea ? ready
           : A.grass.map(([x, y], i) => ({ kind: 'sight', id: `g${i}`, x, y: y - 14 }));
       if (pool.length && this.go(pool[Math.floor(this.rand() * pool.length)], 'self', now)) return out;

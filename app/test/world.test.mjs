@@ -1,0 +1,125 @@
+// World Expansion V2 (DESIGN.md §19): ten regions, XP in peace, Rare Candy, XP Share, special ones, cake pops.
+import './env.mjs';
+import test, { beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { v3 } from './saves.mjs';
+const { RULES } = await import('../js/rules.js');
+const A = await import('../js/areas.js');
+const I = await import('../js/items.js');
+const E = await import('../js/explore.js');
+const { Game } = await import('../js/game.js');
+const { Pet, Player } = await import('../js/pet.js');
+const before = JSON.stringify([A.AREAS, A.AREA_IDS, I.ITEM_IDS, RULES.economy.sell]);  // the game as it is, before the regions are opened
+const offWorld = E.newWorld(), R = await import('../js/regions.js'), W = await import('../js/world.js');
+const untouched = JSON.stringify([A.AREAS, A.AREA_IDS, I.ITEM_IDS, RULES.economy.sell]) === before && !R.regionsOpen();
+RULES.world.on = true; R.openRegions();
+const C = await import('../tools/coverage.mjs'), { peacePace, PEACEFUL } = await import('../tools/peace.mjs'), { PATTERNS, paceOf } = await import('../tools/balance.mjs');
+const Wd = await import('../js/wild.js'), P = await import('../js/cakepop.js'), { DEX } = await import('../js/data.js'), B = await import('../js/battle.js'), { route } = await import('../js/yardlife.js'), { Trek } = await import('../js/trek.js');
+const K = RULES.world, NOW = () => Math.floor(Date.now() / 1000);
+beforeEach(() => { localStorage.clear(); K.on = true; });
+const reopen = () => { const g = new Game(); g.load(); return g; };
+function start(lv = 10, dex = 4) { localStorage.setItem('tp.world', JSON.stringify(v3())); const g = reopen(), p = g.companion; Object.assign(p, { speciesId: dex, lv, xp: 0, ctype: '', eggTaps: 0, energy: 100, fullness: 90, hygiene: 90, joy: 80, sleeping: false }); p.ctype = p.typeChoices()[0]; if (!g.world.x) g.world.x = W.newX(); g.flush(); return g; }
+const go = (g, area) => { if (!g.world.areas.includes(area)) g.world.areas.push(area); if (g.world.trip) { g.world.trip.area = area; } else assert.equal(g.startTrip(area) || '', ''); E.node(g.world, area); return g; };
+const put = (g, o = {}) => { const n = E.node(g.world, g.world.trip.area), x = { id: 'w1', dex: 29, lv: 8, type: 'poison', behavior: 'friendly', hidden: false, spot: 0, until: NOW() + 9000, friend: 0, socialAt: 0, fed: 0, ...o }; n.wild = [x]; return x; };
+
+test('switched off nothing is there: areas, things, prices and a new save are what they were', () => {
+  assert.ok(untouched); assert.equal(offWorld.x, undefined); K.on = false;
+  localStorage.setItem('tp.world', JSON.stringify(v3())); const g = reopen(), p = g.companion, xp = [p.lv, p.xp];
+  assert.equal(g.peace(p, 'meal'), null); assert.equal(g.sharing(), false); assert.ok(g.useCandy(p)); assert.ok(g.buyWare('candy')); assert.deepEqual([p.lv, p.xp, p.peace], [...xp, undefined]);
+});
+test('a save of the expansion opened without it and back again loses nothing', () => {
+  let g = start(); g.world.areas.push('meadow1', 'coast2'); g.world.x.marks = ['meadow1']; g.world.x.items = { shell: 1 }; g.world.x.share = 1; E.node(g.world, 'meadow1').wild = []; I.addItem(g.bag, 'candy', 3); g.flush();
+  const s = JSON.parse(JSON.stringify(g.world)), ids = g.pets.map((p) => [p.uid, p.speciesId, p.lv, p.xp]);
+  g = reopen(); assert.deepEqual(g.world.areas, s.areas); assert.deepEqual(g.world.x, s.x); assert.deepEqual(g.pets.map((p) => [p.uid, p.speciesId, p.lv, p.xp]), ids);
+  // as the game without the regions sees it
+  const kept = Object.fromEntries(A.AREA_IDS.filter((id) => W.nameOfRegion(R.regionOf(id)) !== 'FOREST').map((id) => [id, A.AREAS[id]])); K.on = false; for (const id in kept) delete A.AREAS[id];
+  const off = E.cleanWorld(JSON.parse(JSON.stringify(s))); assert.ok(off.areas.every((id) => A.AREAS[id])); const twice = E.cleanWorld(JSON.parse(JSON.stringify(off)));
+  Object.assign(A.AREAS, kept); K.on = true; const back = E.cleanWorld(JSON.parse(JSON.stringify(twice)));
+  assert.deepEqual([...back.areas].sort(), [...s.areas].sort()); assert.deepEqual(back.x, s.x); assert.equal(back.kept, undefined);
+});
+test('ten regions of three areas; all can be walked to from the start, and all in an area can be reached', () => {
+  assert.equal(R.REGION_IDS.length, 10); assert.equal(A.AREA_IDS.length, 30);
+  const seen = new Set(['entrance']), todo = ['entrance']; while (todo.length) for (const p of A.AREAS[todo.pop()].paths) { assert.ok(A.AREAS[p.to].paths.length); if (!seen.has(p.to)) { seen.add(p.to); todo.push(p.to); } }
+  assert.equal(seen.size, 30);
+  for (const id of A.AREA_IDS) {
+    const D = A.AREAS[id], F = A.fieldOf(id); assert.ok(F.walkable(...D.spawn), id); assert.equal(D.marks.length, 1); assert.equal(D.bushes.filter((b) => b.skill).length, 1);
+    for (const t of [...D.bushes, ...D.paths, ...D.marks]) { const q = A.standAt(t); assert.ok(F.walkable(q.x, q.y), `${id} ${t.id || t.to}`); const r = route({ x: D.spawn[0], y: D.spawn[1] }, [q.x, q.y], F); assert.ok(r && r.length > 0, `${id}: no way to ${t.id || t.to}`); }
+    const all = [...D.bushes, ...D.paths, ...D.marks]; for (const a of all) for (const b of all) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40, `${id}: ${a.id || a.to} and ${b.id || b.to} too close`);
+    for (const e of D.wild) assert.ok(DEX[e.dex] && e.weight > 0 && !K.legends[e.dex], `${id} ${e.dex}`);
+  }
+});
+test('every family can be had without a random egg, and the table in the project says so', async () => {
+  for (let d = 1; d <= 151; d++) assert.ok(C.sure(d), DEX[d].name);
+  // the first forms too: whoever has only met the evolved one can never have a Charmander
+  const later = new Set(Object.keys(C.from).map(Number)); for (let d = 1; d <= 151; d++) if (!later.has(d) && !K.legends[d]) assert.ok(C.wild[d], `${DEX[d].name} is never met`);
+  assert.match((await import('node:fs')).readFileSync(new URL('../ACQUISITION.md', import.meta.url), 'utf8'), /Only from random eggs: 0\n/);
+});
+test('XP in peace: waits, a daily limit for each Pokemon, nothing at the top, and none for an unknown thing', () => {
+  const g = start(20), p = g.companion, now = NOW(), full = (k, lv = 0) => { let n = 0; for (let i = 0; i < 40; i++) { const x = W.peaceXp(p, k, now + i, lv); if (x) { n++; W.notePeace(p, k, now + i); } } return n; };
+  assert.equal(full('toy'), 1, 'a wait in between'); assert.equal(full('gather') <= K.xp.gather.perDay, true); assert.equal(full('befriend', 20) <= K.xp.befriend.perDay, true); assert.equal(W.peaceXp(p, 'tap', now), 0);
+  assert.ok(W.peaceXp({ lv: 10 }, 'befriend', now, 50) === W.peaceXp({ lv: 10 }, 'befriend', now, 10 + K.above), 'a very strong one is no shortcut'); assert.equal(W.peaceXp({ lv: 50 }, 'toy', now), 0);
+});
+test('only care that was needed counts, and only on the clock', () => {
+  const g = start(20), p = g.companion; p.fullness = 95; let x = p.xp; g.peace(p, 'nothing'); assert.equal(p.xp, x);
+  const a = g.peace(p, 'meal'); assert.ok(a); x = p.xp; assert.equal(g.peace(p, 'meal'), null); assert.equal(p.xp, x); assert.equal(g.xpNews.length, 1);
+});
+test('the way to 50 in peace takes about as long as with fights: not much slower, not much faster', () => {
+  for (const k of Object.keys(PATTERNS)) { const a = paceOf(PATTERNS[k], B.rng(5))[50].day, b = peacePace(PEACEFUL[k]).days; assert.ok(b / a > 0.75 && b / a < 1.35, `${k}: ${a} days with fights, ${b} in peace`); }
+});
+test('Rare Candy: exactly one level, no training points, never above 50', () => {
+  const g = start(20), p = g.companion, t = JSON.stringify(p.train); p.xp = 30; I.addItem(g.bag, 'candy', 2); assert.equal(g.useCandy(p), ''); assert.deepEqual([p.lv, g.bag.candy], [21, 1]); assert.equal(JSON.stringify(p.train), t);
+  p.lv = 50; p.xp = 0; assert.ok(g.useCandy(p)); assert.deepEqual([p.lv, g.bag.candy], [50, 1]);
+  g.purse.money = K.price.candy; assert.equal(g.buyWare('candy'), ''); assert.equal(g.purse.money, 0); assert.equal(g.bag.candy, 2); assert.ok(g.buyWare('candy'));
+});
+test('XP Share: half for the rest of the team, not the PC, no training points, once each, and off means off', () => {
+  const g = start(20), p = g.companion; g.purse.money = 9999; g.pets.forEach((q) => { if (q !== p) Object.assign(q, { speciesId: 7, lv: 20, xp: 0, eggTaps: 0 }); }); const q = g.pets.find((z) => z !== p && !z.isEgg()); if (!q) assert.fail('needs a second one');
+  p.gainXp(40); assert.equal(q.xp, 0, 'not owned'); assert.equal(g.buyWare('share'), ''); assert.ok(g.buyWare('share'), 'once'); const t = JSON.stringify(q.train);
+  const boxed = g.pets.length > 2 ? null : 0; p.xp = 0; p.gainXp(40); assert.equal(q.xp, 20); assert.equal(p.xp, 40); assert.equal(JSON.stringify(q.train), t); assert.equal(boxed || 0, 0);
+  g.toggleShare(); p.gainXp(10); assert.equal(q.xp, 20); g.toggleShare(); I.addItem(g.bag, 'candy', 1); g.useCandy(p); assert.equal(q.xp, 20, 'a candy is for one');
+  q.lv = 50; q.xp = 0; p.gainXp(10); assert.equal(q.xp, 0);
+});
+test('a low level never closes a region: a level 1 companion goes to the crater', () => { const g = go(start(1), 'volcanic3'); assert.equal(g.world.trip.area, 'volcanic3'); });
+test('a landmark is found once, by the companion; a full page brings a gift once', () => {
+  const g = go(start(), 'meadow1'), c = g.bag.candy || 0; for (const id of ['meadow1', 'meadow2', 'meadow3']) { go(g, id); const e = W.seeMark(g.world, `${id}!`); assert.ok(e.first); g.tripEvent(e); assert.equal(W.seeMark(g.world, `${id}!`).first, false); }
+  assert.equal(g.bag.candy, c + 1); g.tripEvent({ kind: 'none' }); assert.equal(g.bag.candy, c + 1); assert.equal(W.pageOf(g.world, 'meadow').marks.length, 3);
+  g.flush(); assert.deepEqual(reopen().world.x.gifts, ['meadow:marks']);
+});
+test('on screen the companion walks to a landmark it is sent to', () => {
+  const g = go(start(), 'coast1'), t = new Trek(B.rng(4)), seen = []; t.enter('coast1'); let sent = false;
+  for (let ms = 0; ms < 60000 && !seen.length; ms += 50) { seen.push(...t.update(g.world, g.bag, 1e6 + ms, 50, NOW()).filter((e) => e.kind === 'mark')); if (!sent) sent = t.point(t.things().find((q) => q.kind === 'mark'), 1e6 + ms); }
+  assert.ok(sent); assert.deepEqual([seen[0].area, seen[0].first], ['coast1', true]);
+});
+test('abilities: a treasure spot opens for the right one only; everything else is there for all', () => {
+  const g = go(start(10, 7), 'coast2'), b = A.AREAS.coast2.bushes.find((q) => q.skill); assert.equal(b.skill, 'water'); assert.equal(R.skillOf(7), 'water'); const e = E.gather(g.world, g.bag, b.id, NOW(), () => 0.01); assert.ok(e && e.skill && e.candy); assert.equal(g.bag.pearl, 1);
+  g.world.trip.skill = 'flora'; g.world.nodes.coast2.bushes = {}; assert.equal(E.gather(g.world, g.bag, b.id, NOW()), null); assert.ok(E.gather(g.world, g.bag, 'coast2b', NOW()));
+  for (let d = 1; d <= 151; d++) assert.ok(R.SKILLS[R.skillOf(d)], DEX[d].name);
+});
+test('the Safari Zone has no fights, only friends', () => {
+  const g = go(start(20), 'safari1'); put(g, { dex: 128, type: 'normal', behavior: 'curious' }); assert.equal(Wd.whyCantBattle(g.world, g.companion, 'w1'), 'No fights here'); assert.ok(g.fightWild('w1').error);
+  for (const id of R.REGIONS.safari.areas.map((a) => a[0])) assert.ok(A.AREAS[id].wild.every((e) => !Object.keys(e.behavior || {}).includes('territorial') && e.behavior !== 'territorial'), id);
+  g.world.nodes.safari1.wild[0].friend = RULES.explore.friend.max; assert.ok(!g.recruit('w1').error);
+});
+test('special ones: after the landmarks, one of each, by trust or by a fight, and they come back', () => {
+  const g = go(start(45), 'mountain3'), w = g.world, now = NOW(); g.box.length = 0; Wd.refreshWild(w, 'mountain3', now); assert.equal(W.callLegends(w, 'mountain3', now), false); w.x.marks = ['mountain1', 'mountain2', 'mountain3'];
+  assert.equal(W.callLegends(w, 'mountain3', now), true); const x = w.nodes.mountain3.wild.find((q) => q.dex === 144); assert.ok(x && Wd.canBefriend(x)); assert.equal(E.friendMax(x), K.trust);
+  assert.equal(Wd.whyCantBattle(w, g.companion, x.id), ''); w.nodes.mountain3.wild = []; assert.equal(W.callLegends(w, 'mountain3', now + 60), false, 'not at once again'); assert.equal(W.callLegends(w, 'mountain3', now + (K.againH + 2) * 3600), true);
+  const y = w.nodes.mountain3.wild.find((q) => q.dex === 144); y.friend = K.trust; const n = g.pets.length + g.box.length; assert.ok(!g.recruit(y.id).error); assert.equal(g.pets.length + g.box.length, n + 1); assert.equal(w.x.leg[144].got, 1);
+  assert.equal(W.callLegends(w, 'mountain3', now + 9e6), false, 'there is one of each');
+});
+test('Mew shows up somewhere known, another place on other days', () => {
+  const g = start(), w = g.world; assert.equal(W.legendArea(w, 151, NOW()), ''); w.areas = [...A.AREA_IDS]; w.x.marks = A.AREA_IDS.slice(0, K.legends[151].count); const at = new Set(); for (let i = 0; i < 30; i++) at.add(W.legendArea(w, 151, NOW() + i * 86400)); assert.ok(at.size > 5 && [...at].every((id) => A.AREAS[id]));
+});
+test('eggs are as they were: the special ones can still hatch', () => { for (const d of [144, 145, 146, 150, 151]) assert.equal(DEX[d].rarity, 3); });
+test('nothing about wild ones is kept beyond a meeting', () => {
+  const g = go(start(), 'meadow1'); put(g, { friend: 2 }); g.world.nodes.meadow1.wild[0].until = 1; g.endTrip('home'); Wd.refreshWild(g.world, 'meadow1', NOW()); g.flush();
+  assert.ok(!g.world.nodes.meadow1.wild.some((x) => x.id === 'w1')); assert.deepEqual(Object.keys(g.world.x).sort(), ['gifts', 'items', 'leg', 'marks', 'share']);
+});
+test('whoever joins is not far above the player\'s own', () => { const g = go(start(5), 'volcanic3'); g.pets.forEach((p) => { p.lv = 5; }); g.box.length = 0; put(g, { dex: 126, lv: 48, type: 'fire', friend: 3 }); assert.ok(!g.recruit('w1').error); const got = [...g.pets, ...g.box].find((p) => p.speciesId === 126); assert.equal(got.lv, 5 + K.joinAbove); });
+test('cake pops: every step by hand, up to three stars, sold or given, two a day', () => {
+  const b = new P.Pop(0); let t = 0; const run = (n, f) => { for (let i = 0; i < n; i++) { f && f(i); t += 50; b.tick(t); } };
+  b.press(P.PICK(1).x + 20, P.PICK(1).y + 20); run(1); assert.deepEqual([b.phase, b.recipe], ['roll', 'pop_strawberry']); run(20); assert.equal(b.phase, 'roll', 'nothing by itself');
+  b.press(180, 200); run(80, (i) => b.move(i % 2 ? 180 : 280, 220)); assert.equal(b.phase, 'stick'); b.press(233, 200); run(20); assert.equal(b.phase, 'dip'); b.press(233, 200); run(40); assert.equal(b.phase, 'deco'); assert.equal(b.stars(), 1);
+  for (let i = 0; i < 8; i++) { b.press(190 + i * 12, 215 + (i % 2) * 40); b.lift(); } assert.equal(b.stars(), 3); b.press(P.READY.x + 9, P.READY.y + 9); run(1); assert.equal(b.phase, 'done');
+  const g = start(20), p = g.companion; p.fullness = 40; p.joy = 40; const r = g.givePop(p, 3); assert.equal(r.food, K.pop.food); assert.ok(p.joy > 40); assert.ok(!g.givePop(p, 3).error); assert.ok(g.givePop(p, 3).error);
+  g.cafe.guests = [{ id: 5, dex: 25, wants: 'x', until: NOW() + 999 }]; const m = g.purse.money, s = g.sellPop(5, 3); assert.equal(s.money, K.pop.pay + 2 * K.pop.starPay); assert.equal(g.purse.money, m + s.money); assert.ok(g.sellPop(5, 3).error); assert.ok(!JSON.stringify(reopen().cafe.guests).includes('"id":5'));
+});

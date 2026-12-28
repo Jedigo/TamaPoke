@@ -315,6 +315,42 @@ export const RULES = {
     friends: { close: 0.5, charge: 10, cheer: { hit: 1.1, turns: 2 }, battleMin: 45 },
   },
 
+  // ---- World Expansion V2 (DESIGN.md §19): EXPERIMENT, off in the game; only the test version turns it on (testlab.js).
+  // regions.js: where, who, what · journey through it: world.js · cake pops: cakepop.js. Every number is a first value
+  world: {
+    on: false,
+    // XP without fighting. 1 = what winning a fight at its own level gives (20 + 3 x level). gapMin: minutes until the same
+    // counts again; perDay: how often a day for each Pokemon. Tapping and just being there never give any
+    xp: {
+      befriend: { x: 0.7, perDay: 10 },          // a wild one's hearts are full; by ITS level: at most `above` over the companion's, less for much weaker ones (explore.wildXp)
+      area: { x: 1 }, mark: { x: 0.8 }, species: { x: 0.15 },   // new on the map, a landmark, a species never met before: once for good
+      gather: { x: 0.08, perDay: 30 }, find: { x: 0.06, perDay: 20 }, treasure: { x: 0.25, perDay: 8 },
+      meal: { x: 0.12, gapMin: 90, perDay: 4 }, bath: { x: 0.2, gapMin: 240, perDay: 2 }, clean: { x: 0.06, gapMin: 30, perDay: 4 },
+      toy: { x: 0.2, gapMin: 30, perDay: 4 },
+      guest: { x: 0.18, perDay: 10 }, treat: { x: 0.12, perDay: 4 },   // the cafe: somebody served (the companion), something made for one's own
+    },
+    above: 5,
+    share: 0.5,            // XP Share: the rest of the team gets this much. Never training points; the PC is paused
+    price: { candy: 600, share: 2500 },
+    candyIn: 0.12,         // a treasure spot holds a Rare Candy as well this often
+    treasureMin: [240, 360],   // until a treasure spot has something again
+    markIdea: 0.35,        // on screen: with a landmark nobody looked at around, an idea is that this often
+    gift: { marks: { candy: 1 }, items: { money: 250 } },     // a page of the journal is full: its places, its things. Once each
+    joinAbove: 5,          // whoever joins is at most this far above the best of the player's own: no shortcut past raising them
+    peaceful: ['safari'],  // regions without fights
+    // the special ones: where, at which level, after which landmarks. There for stayMin, back after againH. trust: hearts, while it is there
+    legends: {
+      144: { area: 'mountain3', lv: 45, marks: ['mountain1', 'mountain2', 'mountain3'] },
+      145: { area: 'lab2', lv: 45, marks: ['lab1', 'lab2'] },
+      146: { area: 'volcanic3', lv: 48, marks: ['volcanic1', 'volcanic2', 'volcanic3'] },
+      150: { area: 'lab3', lv: 50, marks: ['lab1', 'lab2', 'lab3'] },
+      151: { area: '', lv: 40, count: 12 },     // after this many landmarks: every day in another of the areas found
+    },
+    trust: 5, trustMin: 3, stayMin: 90, againH: 20,
+    // cake pops: what a customer pays (+ starPay for each star above the first), what they do for one's own, how many a day
+    pop: { pay: 13, starPay: 3, food: 15, joy: [8, 12, 16], perDay: 2, rollPx: 1500, dipMs: 1100, sprinkles: 6, max: 14 },
+  },
+
   // ---- money (Habitat Items, Economy and Passive Training V1, APPROVED 2026-12-14; every
   // number is a first playtest value). One currency, Poke Dollars. Nothing for care.
   economy: {

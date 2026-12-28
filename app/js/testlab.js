@@ -5,6 +5,7 @@ import * as T from './testtools.js';
 import { trainerAt } from './journey.js';
 import { DEX } from './data.js';
 import { RULES } from './rules.js';
+import { openRegions, REGION_IDS, REGIONS } from './regions.js';
 
 const panel = document.getElementById('lab'), say = document.getElementById('lab-say');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -15,6 +16,8 @@ async function start() {
   const first = !localStorage.getItem('tp.save7') && !localStorage.getItem('tp.fresh');
   // Combat V2 (DESIGN.md §18), an experiment: on here unless switched off, never in the real game
   const normal = { ...RULES.battle.effect }; RULES.v2.on = localStorage.getItem('v2') !== '0'; if (localStorage.getItem('soft') === '1') Object.assign(RULES.battle.effect, RULES.v2.softTypes);
+  // World Expansion V2 (DESIGN.md §19), the same: only here. It is set before the save is read, so changing it starts the page again
+  RULES.world.on = localStorage.getItem('world') !== '0'; if (RULES.world.on) openRegions();
   await import('./main.js');
   const { game, ui, goTo } = window.__tp, clock = window.__testClock;
   const home = (place = 'world') => { ui.sel = 0; ui.type = null; ui.confirmUntil = 0; ui.join = null; goTo(place); };
@@ -78,6 +81,9 @@ async function start() {
     box('Equipment', btn('Everyone ready to use it', () => T.readyForGear(game)), btn('Next habitat set', () => { home(); return T.placeSet(game, 'home'); }), btn('Next pasture set', () => { home('pasture'); return T.placeSet(game, 'yard'); }),
       btn('Own 3 of each', () => T.giveGear(game)), btn('Feeder full', () => T.feeder(game, 1)), btn('Feeder half', () => T.feeder(game, 0.5)), btn('Feeder empty', () => T.feeder(game, 0))),
     box('Cafe', btn('Go to the cafe', () => { home('cafe'); return 'Tap a customer, or the coffee machine'; }), btn('Three customers', () => T.callGuests(game)), btn('Know all recipes', () => T.learnRecipes(game)), btn('New day', () => T.newCafeDay(game)), btn('Start it over', () => T.resetCafe(game))),
+    box('New: the world', btn(`Ten regions: ${RULES.world.on ? 'ON' : 'OFF'}`, () => { localStorage.setItem('world', RULES.world.on ? '0' : '1'); game.flush(); location.reload(); return 'Starting again'; }), ...(RULES.world.on ? [
+      ...REGION_IDS.map((r) => btn(REGIONS[r].name[0] + REGIONS[r].name.slice(1).toLowerCase(), () => { T.setNeeds(game, game.companion, 'good'); const e = T.goRegion(game, r); if (e) return e; window.__tp.trek.enter(game.world.trip.area); home('trip'); return 'You are there'; })),
+      btn('Only the first area known', () => { home(); return T.newMap(game); }), btn('All landmarks seen (legends come)', () => T.allMarks(game)), btn('A legend here now', () => T.callLegend(game)), btn('5 Rare Candies', () => T.giveCandy(game)), btn('XP Share', () => T.giveShare(game)), btn('Today\'s XP limits off', () => T.freshPeace(game)), btn('Everything ready to gather', () => T.growBushes(game))] : [])),
     box('Expeditions', btn('Open all areas', () => T.openAreas(game)), btn('Berries on every bush', () => T.growBushes(game)), btn('Call wild Pokemon', () => T.callWild(game)), btn('One wants to join', () => T.makeFriend(game)), btn('Full HP and energy', () => T.healTrip(game))),
     box('Money and progress', btn('+1000 money', () => T.giveMoney(game, 1000)), btn('Money 0', () => T.noMoney(game)), btn('+10 berries', () => T.giveBerries(game)), btn('Full Pokedex', () => T.fillDex(game)), el('label', {}, 'Ladder stage ', stage), btn('Go to stage', () => T.setStage(game, +stage.value))),
     box('Time', skip('+10 minutes', 1 / 6), skip('+1 hour', 1), skip('+8 hours', 8), skip('+1 day', 24), until('Morning', 9), until('Evening', 19), until('Night', 22)),

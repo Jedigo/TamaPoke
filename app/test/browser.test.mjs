@@ -792,6 +792,29 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   const tiles = await ev(`['mart','items','settings','battle','pasture'].map((id)=>__tp.appSpot(id))`);
   for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
 });
+test('the world: ten regions on a map, landmarks, the journal, candy, the special one and a cake pop, by hand', opt, async () => {
+  const t0 = errors.length, C = `for(const p of __tp.game.pets)p.natKnown=true;__tp.ui.found=null;__tp.ui.join=null;__tp.game.player.news=null;__tp.game.xpNews=[];__tp.ui.xpPop=null;__tp.ui.toastUntil=0;`;
+  await send('Page.navigate', { url: `${base}test.html?hour=13` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
+  await ev(`(async()=>{window.T=await import('./js/testtools.js');T.everything(__tp.game);T.newMap(__tp.game);${C}__tp.ui.screen='explore';__tp.ui.region='';__tp.ui.journal=-1})()`);
+  await tap(134, 312); assert.equal(await ev('__tp.ui.region'), '', 'not found yet'); await tap(233, 350); assert.equal(await ev('__tp.ui.region'), 'forest'); await tap(233, 414); assert.equal(await ev('__tp.ui.region'), '');
+  await tap(338, 398); assert.equal(await ev('__tp.ui.journal'), 0); await tap(362, 376); assert.equal(await ev('__tp.ui.journal'), 1); await shot('world-journal'); await tap(233, 414);
+  // every area can be entered and drawn
+  await ev('T.allMarks(__tp.game)'); for (const id of await ev(`__tp.game.world.areas`)) { await ev(`${C}__tp.game.world.trip||T.goRegion(__tp.game,'forest');__tp.game.companion.energy=100;__tp.game.world.trip.area='${id}';__tp.trek.enter('${id}');__tp.ui.home=__tp.ui.screen='trip'`); await sleep(60); }
+  await ev(`${C}__tp.ui.screen='explore';__tp.ui.region=''`); await sleep(120); await shot('world-map');
+  // the special one: waiting on the summit, five hearts, a fight is possible too
+  await ev(`__tp.game.world.trip.area='mountain3';__tp.trek.enter('mountain3');__tp.ui.screen='trip';T.callLegend(__tp.game)`); await until(`__tp.trek.mobs.has('L144')`); const m = await ev(`(()=>{const m=__tp.trek.mobs.get('L144');return [m.x,m.y]})()`); assert.ok(m[1] > 150, 'in plain sight');
+  await ev(`${C}__tp.ui.enc={id:'L144',view:'card'}`); await sleep(120); await shot('world-legend'); await tap(153, 334); assert.equal(await ev('__tp.ui.enc.view'), 'vs');
+  await ev(`__tp.ui.enc=null;__tp.game.world.trip.area='safari1';__tp.trek.enter('safari1');__tp.game.world.nodes.safari1.wild=[{id:'q1',dex:128,lv:18,type:'normal',behavior:'curious',hidden:false,spot:0,until:9e9,friend:2,socialAt:0,fed:0}];__tp.ui.enc={id:'q1',view:'card'}`); await sleep(150); await tap(120, 334); assert.notEqual(await ev('__tp.ui.enc&&__tp.ui.enc.view'), 'vs', 'nobody fights in the reserve');
+  // a candy, with a yes
+  await ev(`__tp.ui.enc=null;__tp.game.endTrip('home');__tp.game.world.report=null;__tp.game.bag={candy:2};${C}__tp.ui.bagPage=0;__tp.ui.home='world';__tp.ui.screen='bag'`); await sleep(150); const lv = await ev('__tp.game.pets.map((p)=>p.lv)');
+  await ev(`(()=>{const p=__tp.game.pets[0];p.lv=Math.min(p.lv,30)})()`); lv[0] = Math.min(lv[0], 30); await tap(233, 190); assert.equal(await ev('__tp.ui.candy'), -1); await tap(130, 210); assert.ok(await ev('__tp.ui.candy>0')); await tap(150, 330); assert.equal(await ev('__tp.game.pets[0].lv'), lv[0] + 1); assert.equal(await ev('__tp.game.bag.candy'), 1);
+  // a cake pop for one's own
+  const phase = () => ev('__tp.ui.cafe.brew?__tp.ui.cafe.brew.phase:__tp.ui.cafe.step'); await ev(`(()=>{${C}const p=__tp.game.companion;p.sleeping=false;p.fullness=40;p.pops=0;__tp.ui.screen='cafe';__tp.ui.cafe={step:'menu',for:{pet:p.uid}}})()`); await sleep(150);
+  await tap(344, 74); assert.equal(await phase(), 'flavor'); await tap(233, 230); assert.equal(await phase(), 'roll'); await shot('world-roll'); for (let i = 0; i < 14 && (await phase()) === 'roll'; i++) await swipe(150 + (i % 2) * 160, 220, 310 - (i % 2) * 160, 250);
+  assert.equal(await phase(), 'stick'); await tap(233, 230); await until(`__tp.ui.cafe.brew.phase==='dip'`); await holdAt(233, 230, 1500); await until(`__tp.ui.cafe.brew.phase==='deco'`); for (const [x, y] of [[200, 200], [240, 190], [265, 220], [210, 240], [250, 255], [225, 275]]) await tap(x, y); await tap(233, 356); await until(`__tp.ui.cafe.step==='done'`); await shot('world-pop');
+  await sleep(900); await tap(233, 406); await until(`__tp.ui.cafe.step==='enjoy'`, 4000); assert.deepEqual(await ev('[__tp.game.companion.pops,__tp.game.companion.fullness>50]'), [1, true]);
+  assert.equal(errors.length, t0, errors.slice(t0).join());
+});
 test('test version: its own save and clock; the real save is never changed, not even by starting over', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await send('Page.navigate', { url: `${base}icon.svg` }); await sleep(400);  // the real game is closed
@@ -805,7 +828,7 @@ test('test version: its own save and clock; the real save is never changed, not 
   assert.equal(await ev('__tp.game.pets.length'), 3);
   // every button works without errors
   const labels = await ev(`[...document.querySelectorAll('#lab button')].map((b)=>b.textContent)`), errs = errors.length;
-  for (const l of labels) if (!['Remove', 'Empty the PC', 'Fill with everything', 'New game from the first egg'].includes(l)) { await press(l); await sleep(40); }
+  for (const l of labels) if (!['Remove', 'Empty the PC', 'Fill with everything', 'New game from the first egg'].includes(l) && !l.startsWith('Ten regions')) { await press(l); await sleep(40); }
   assert.equal(errors.length, errs, errors.slice(errs).join());
   assert.ok(await ev('__tp.game.box.length') >= 10); await press('Empty the PC'); await press('Tap again to confirm'); assert.equal(await ev('__tp.game.box.length'), 0);
   // the clock: a day later the game has lived it

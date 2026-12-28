@@ -8,6 +8,7 @@ import { STEPS, CUP } from './brew.js';
 import { sign, signButton, GOOD } from './signs.js';
 import { art, drinkArt } from './icons.js';
 import { itemIcon } from './itemicon.js';
+import { drawPopArt, drawPop, drawPopDone } from './cakepopui.js';
 
 const INK = '#3a2a24', WOOD = '#a56d3f', WOOD_D = '#84532d', WOOD_L = '#c58c58', CREAM = '#fff6e4', GREY = '#6c6a72';
 const hash = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return n - Math.floor(n); };
@@ -25,6 +26,7 @@ function steamOver(x, y, s, now) {
   g.restore();
 }
 export function drawDrink(id, x, y, s = 1, now = 0) {
+  if (id.startsWith('pop_')) { drawPopArt(id, x, y, s); return; }
   const k = LOOK[id], p = (v) => v * s;
   if (drinkArt(id, x, y, s)) { if (now && !k.glass) steamOver(x, y - p(k.small ? 24 : 31), s, now); return; }
   g.save(); g.translate(x, y);
@@ -207,6 +209,7 @@ function pour(b, now) {
   fillRound(CX - 80, 354, 160, 12, 6, INK); fillRound(CX - 77, 357, 154, 6, 3, '#fff'); if (b.poured > 0.03) fillRound(CX - 77, 357, 154 * b.poured, 6, 3, milk ? '#e0a868' : '#7a4a26');
 }
 export function drawBrew(b, now) {
+  if (b.pop) { drawPop(b, now); signButton(STOP, 'cross', 'STOP', CREAM, INK, 2.1); return; }
   bench();
   if (b.phase === 'grind') { grinder(b, now); hint('TURN THE HANDLE'); }
   else if (b.phase === 'shot') { shot(b, now); hint(b.finger ? 'LET GO IN THE GREEN' : 'HOLD ANYWHERE TO BREW'); }
@@ -235,6 +238,7 @@ export function drawCard(id, i, o) {
   drawStars(o.stars, cx, r.y + 110, 11); if (o.fav) sign('heart', r.x + r.w - 12, r.y + 12, 14);
 }
 export function drawDone(b, now, title, lines, isNew) {
+  if (b.pop) { drawPopDone(b, now); fillRound(CX - 124, 36, 248, 44, 20, 'rgba(255,255,255,0.95)'); ctext(title, 48, Math.min(2.2, 220 / textW(title, 1)), INK); return; }
   bench(); const k = Math.min(1, (now - b.t0) / 300);
   drawArtCup(b, CX, 222, 74 * (0.7 + 0.3 * k));
   if (isNew) for (let i = 0; i < 10; i++) { const a = i * 0.63 + now / 1500, r = 128 + Math.sin(now / 300 + i) * 8; fillRect(CX + Math.cos(a) * r - 6, 222 + Math.sin(a) * r * 0.9 - 1.5, 12, 3, '#ffc93c'); fillRect(CX + Math.cos(a) * r - 1.5, 222 + Math.sin(a) * r * 0.9 - 6, 3, 12, '#ffc93c'); }

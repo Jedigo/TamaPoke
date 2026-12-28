@@ -11,7 +11,7 @@ import { newPals, cleanPals, keepOnly, together } from './friends.js';
 import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, migrateV6, aboveCap } from './migrate.js';
-import { cleanBag } from './items.js';
+import { skillOf } from './regions.js';
 import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
 import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
@@ -20,6 +20,9 @@ import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
 import { applyResult, payFight } from './battle.js';
 import { wonStage } from './journey.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
+import { worldOn, peaceXp, notePeace, dueGifts, ownedBy, joinLevel, legendGot } from './world.js';
+import { servePop, givePop } from './cakepop.js';
+import { cleanBag, addItem, takeItem, count, ITEMS } from './items.js';
 
 const SAVE_KEY = 'tp.save7';
 const V6_SAVE_KEY = 'tp.save6';  // read once, never written again
@@ -63,6 +66,9 @@ export class Game {
     this.homeVisible = false; // set by the UI: the habitat is on screen (its equipment is played out there)
     this.catch = null;        // while catching up on time nobody watched: what they did with the equipment
     this.lastUpdate = 0;
+    this.xpNews = [];         // World Expansion V2: XP somebody got in peace, gifts of the journal, for the UI to show
+    this.quiet = 0;           // XP that is handed on already (no sharing of shared XP)
+    if (worldOn()) ownedBy((dex) => [...this.pets, ...this.box].some((p) => p.speciesId === dex || (p.isEgg() && p.eggTarget === dex)));
   }
 
   newPet() {
@@ -73,6 +79,7 @@ export class Game {
   blankPet() {
     const p = new Pet(this.player, () => this.save());
     p.onMinute = (pet, epoch, live) => { this.tripMinute(pet, epoch, live); this.homeMinute(pet, epoch, live); };
+    if (worldOn()) { p.onXp = (pet, n) => this.shareXp([pet], n); p.onCare = (pet, kind) => this.peace(pet, kind); }
     return p;
   }
 
@@ -299,7 +306,9 @@ export class Game {
   sendIn(p) { p.wakeUp(); payFight(p); this.flush(); }
   // v2 (Combat V2 only): { trainer, team, sent, helped }: a rematch can earn a star, and fighting side by side makes friends
   teamResult(pets, won, stage, v2 = null) {
+    this.quiet++;
     const list = pets.map((p) => ({ uid: p.uid, ...applyResult(p, won, stage, true, v2 ? v2.trainer.level : undefined) })), pay = won ? payLadder(this.purse, stage) : { money: 0, first: 0 }, more = v2 && won ? wonStage(this.player, stage, v2.trainer, v2) : {};
+    this.quiet--; this.shareXp(pets, Math.max(0, ...list.map((l) => l.amount)));  // once, not for each who fought
     if (more.star) { this.purse.money += RULES.v2.star; pay.money += RULES.v2.star; }
     if (v2 && pets.length > 1) together(this.pals, pets.map((p) => p.uid), RULES.v2.friends.battleMin);
     this.flush();
@@ -307,8 +316,67 @@ export class Game {
   }
 
   // ---- the cafe: a drink for a customer (it pays), or for one of the player's own
-  serveGuest(id, recipe, stars) { const r = serve(this.cafe, this.purse, this.bag, id, recipe, stars, nowEpoch()); if (!r.error) this.flush(); return r; }
-  giveDrink(p, recipe, stars) { const r = drink(this.cafe, p, this.bag, recipe, stars, nowEpoch()); if (!r.error) this.flush(); return r; }
+  serveGuest(id, recipe, stars) { const r = serve(this.cafe, this.purse, this.bag, id, recipe, stars, nowEpoch()); if (!r.error) { this.peace(this.cook(), 'guest'); this.flush(); } return r; }
+  giveDrink(p, recipe, stars) { const r = drink(this.cafe, p, this.bag, recipe, stars, nowEpoch()); if (!r.error) { this.peace(p, 'treat'); this.flush(); } return r; }
+  cook() { const p = this.companion; return p && !p.isEgg() && !p.away ? p : null; }
+  sellPop(id, stars) { const r = servePop(this.cafe, this.purse, id, stars, nowEpoch()); if (!r.error) { this.peace(this.cook(), 'guest'); this.flush(); } return r; }
+  givePop(p, stars) { const r = givePop(p, stars, nowEpoch()); if (!r.error) { this.peace(p, 'treat'); this.flush(); } return r; }
+
+  // ---- World Expansion V2 (world.js): XP without fighting. Null with the expansion off, or if it doesn't count now
+  peace(p, kind, lv = 0) {
+    if (!worldOn() || !p || p.isEgg() || p.ceremony) return null;
+    const now = nowEpoch(), n = peaceXp(p, kind, now, lv);
+    if (!n) return null;
+    notePeace(p, kind, now);
+    const r = p.gainXp(n);
+    this.xpNews.push({ uid: p.uid, n, gained: r.gained, level: r.level });
+    return r;
+  }
+  // XP Share: the rest of the team gets a part, each as its own. Not eggs, not the PC, and training points are nobody else's
+  sharing() { return worldOn() && count(this.bag, 'share') > 0 && !!this.world.x && !!this.world.x.share; }
+  shareXp(who, amount) {
+    if (this.quiet || !(amount > 0) || !this.sharing()) return;
+    const n = Math.floor(amount * RULES.world.share); if (n < 1) return;
+    this.quiet++;
+    for (const p of this.pets) if (!who.includes(p) && !p.isEgg() && !p.ceremony && p.lv < RULES.growth.maxLevel) p.gainXp(n);
+    this.quiet--;
+  }
+  toggleShare() { if (!worldOn() || !count(this.bag, 'share')) return false; this.world.x.share = this.world.x.share ? 0 : 1; this.flush(); return true; }
+  // a Rare Candy: exactly the next level, nothing of the training. An error text, or ''
+  whyNoCandy(p) { return !worldOn() ? 'Not for this' : !p || p.isEgg() ? 'It must hatch first' : p.ceremony || p.evolving() ? 'Busy right now' : p.lv >= RULES.growth.maxLevel ? 'It is at the top level' : count(this.bag, 'candy') < 1 ? 'None left' : ''; }
+  useCandy(p) {
+    const e = this.whyNoCandy(p); if (e) return e;
+    if (!takeItem(this.bag, 'candy', 1)) return 'None left';
+    this.quiet++; p.gainXp(p.xpNeeded() - p.xp); this.quiet--;  // nobody else learns from it
+    this.flush();
+    return '';
+  }
+  // the two things of the expansion the Mart has: { candy, share }. An error text, or ''
+  buyWare(id) {
+    const cost = worldOn() ? RULES.world.price[id] : 0;
+    if (!cost || !ITEMS[id]) return 'Not for sale';
+    if (id === 'share' && count(this.bag, 'share')) return 'You have it already';
+    if (this.purse.money < cost) return 'Not enough money';
+    this.purse.money -= cost; addItem(this.bag, id, 1); if (id === 'share') this.world.x.share = 1;
+    this.flush();
+    return '';
+  }
+  // something happened out there (explore.js, wild.js, trek.js): what it is worth, and what goes into the journal
+  tripEvent(e) {
+    const p = this.tripPet(), x = this.world.x;
+    if (!worldOn() || !e || !p || !x) return;
+    if (e.kind === 'found') { if (ITEMS[e.item].drawn && e.item !== 'candy') x.items[e.item] = 1; this.peace(p, e.skill ? 'treasure' : e.bush ? 'gather' : 'find'); }
+    else if (e.kind === 'path' && e.found !== false) this.peace(p, 'area');
+    else if (e.kind === 'mark' && e.first) this.peace(p, 'mark');
+    else if ((e.kind === 'social' || e.kind === 'fed') && e.ready) this.peace(p, 'befriend', e.lv);
+    else if (e.kind === 'met') this.peace(p, 'species');
+    for (const q of dueGifts(this.world)) {
+      if (q.candy) addItem(this.bag, 'candy', q.candy); if (q.money) this.purse.money += q.money;
+      this.xpNews.push({ gift: q });
+    }
+    this.save();
+  }
+  bestLevel() { return Math.max(1, ...[...this.pets, ...this.box].filter((p) => !p.isEgg()).map((p) => p.lv)); }
 
   // Fill the feeder. Counts as care for the streak, but only if something was missing.
   refillFeeder() {
@@ -330,6 +398,7 @@ export class Game {
     const p = this.tripPet();
     if (!p || p.uid !== this.companionUid || p.isEgg()) { this.world.trip = null; return; }
     p.away = true;
+    if (worldOn()) t.skill = skillOf(p.speciesId);
   }
   // Returns an error text, or '' when the companion has set out.
   startTrip(area) {
@@ -362,6 +431,7 @@ export class Game {
     if (t && !e && !watched) e = wildMinute(this.world, p, this.bag, epoch);
     if (!e) return;
     if (e.kind === 'home') { p.away = false; p.tiredMin = 0; }
+    this.tripEvent(e);
     this.tripNews.push(e);
     this.save();
   }
@@ -394,7 +464,7 @@ export class Game {
     if (!this.canTake()) return { error: this.noRoom() };
     this.updatePasture();  // the pasture's clock is up to date before anybody joins
     const x = takeAlong(this.world, id), p = this.newPet();
-    p.joinWild(x.dex, x.lv);
+    p.joinWild(x.dex, joinLevel(x.lv, this.bestLevel()));
     const pc = this.takeIn(p);
     this.flush();
     return { pet: p, pc };
@@ -407,7 +477,7 @@ export class Game {
     if (!this.canTake()) return { error: this.noRoom() };
     this.updatePasture();
     const p = this.newPet();
-    p.joinWild(x.dex, x.lv);
+    p.joinWild(x.dex, joinLevel(x.lv, this.bestLevel())); legendGot(this.world, x.dex);
     const pc = this.takeIn(p);
     r.guest = null; r.joined = [...r.joined, x.dex];
     this.flush();
@@ -417,7 +487,7 @@ export class Game {
   // a berry for a wild Pokemon: only when the player said so
   feedWild(id, item) {
     const r = feed(this.world, this.bag, id, item);
-    if (!r.error) this.flush();
+    if (!r.error) { this.tripEvent(r); this.flush(); }
     return r;
   }
   // a berry from the bag for the companion out there: only when the player said so

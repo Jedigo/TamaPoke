@@ -61,11 +61,16 @@ import { drawBall,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
-import { markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
+import { friendMax, canGather, markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
 import { Trek } from './trek.js';
 import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
+import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
+import { REGION_IDS, regionOf, SKILLS, skillOf } from './regions.js';
+import { drawSpot, drawLandmark, drawSkill } from './regionart.js';
+import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
+import { Pop, isPop, popName, whyNoPop, popsLeft } from './cakepop.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
 import { Expressions, needsOf, FEEL, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
@@ -92,6 +97,7 @@ const ui = {
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
   cafe: null,             // choosing or making a drink: { step, for: { guest | pet }, brew }
   puffs: [],              // where a pile was just cleared away
+  region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
@@ -1275,8 +1281,10 @@ function cafeTap(x, y) {
   if (p && Math.abs(x - BARISTA.x) < 44 && y > 72 && y < 192) { drinkFor(p); return; }
   if (inBox({ x: MACHINE.x - 12, y: MACHINE.y - 10, w: MACHINE.w + 24, h: 104 }, x, y)) { sfx('tap'); ui.cafe = { step: 'who', for: {} }; }
 }
+const POP_AT = { x: 344, y: 74, r: 31 };  // cake pops, from the menu (cakepop.js)
+const treatName = (id) => (isPop(id) ? popName(id) : RECIPES[id].name);
 function drinkFor(p) {
-  const e = whyNoDrink(p, secs());
+  const e = whyNoDrink(p, secs()) && (worldOn() ? whyNoPop(p, secs()) : whyNoDrink(p, secs()));
   if (e) { toast(e); sfx('deny'); return; }
   sfx('tap'); ui.cafe = { step: 'menu', for: { pet: p.uid } };
 }
@@ -1295,7 +1303,7 @@ function renderDrink(now) {
     const b = s.brew, e = b.tick(now);
     if (b.marks[b.steps[b.steps.indexOf(b.phase) - 1]] !== undefined && b.saidAt !== s.told) { s.told = b.saidAt; sfx('cafe_step'); } else if (e === 'step') sfx('cafe_step');
     if (b.finger && (b.phase === 'shot' || b.phase === 'pour') && now - (s.sang || 0) > 230) { s.sang = now; sfx('cafe_drip'); }
-    if (e === 'done') { if (!b.r.berry && canTry(c, game.bag).length) { s.step = 'berry'; sfx('cafe_step'); } else drinkReady(now); }
+    if (e === 'done') { if (!b.pop && !b.r.berry && canTry(c, game.bag).length) { s.step = 'berry'; sfx('cafe_step'); } else drinkReady(now); }
     if (ui.cafe === s && s.step === 'brew') { drawBrew(b, now); return; }
     renderDrink(now); return;
   }
@@ -1306,7 +1314,7 @@ function renderDrink(now) {
     bigTitle('A DRINK FOR...', 40, 2.4, '#fff6e4');
     const list = cafePets(), at = secs();
     list.forEach((p, i) => {  // greyed: not now, a tap says why. Cups: what it can still have today
-      const r = whoRow(i, list.length), off = !!whyNoDrink(p, at), z = r.h > 100 ? 1.8 : 1.1, left = drinksLeft(p, at);
+      const r = whoRow(i, list.length), off = !!whyNoDrink(p, at) && !(worldOn() && !whyNoPop(p, at)), z = r.h > 100 ? 1.8 : 1.1, left = drinksLeft(p, at);
       fillRound(r.x, r.y, r.w, r.h, 20, off ? '#d9cbb5' : '#fff6e4');
       g.globalAlpha = off ? 0.5 : 1; faceIn(p.speciesId, p.shiny, r.x + 12, r.y + 12, z);
       for (let k = 0; k < RULES.cafe.ownPerDay; k++) { g.globalAlpha = k < left ? 1 : 0.2; if (z > 1.5) drawDrink('espresso', r.x + 126, r.y + 48 + k * 42, 1.3); else drawDrink('espresso', r.x + 84 + k * 42, r.y + 48, 1.3); }
@@ -1331,6 +1339,10 @@ function renderDrink(now) {
     const known = knows(c, id);
     drawCard(id, i, { known, off: known ? whyNotDrink(c, game.bag, id) : '', stars: c.book[id] || 0, want: !!(f && f.guest && f.guest.want === id), fav: fav === id });
   });
+  if (worldOn() && f) {
+    const c2 = POP_AT, no = f.pet && whyNoPop(f.pet, secs()); fillCircle(c2.x, c2.y + 3, c2.r, 'rgba(0,0,0,0.25)'); fillCircle(c2.x, c2.y, c2.r, no ? '#d9cbb5' : '#fff6e4'); strokeCircle(c2.x, c2.y, c2.r, '#ee7fa0', 4);
+    g.globalAlpha = no ? 0.45 : 1; drawDrink('pop_strawberry', c2.x, c2.y + 24, 1.55); g.globalAlpha = 1;
+  }
   backButton('BACK');
 }
 function berryChoices() {
@@ -1349,18 +1361,23 @@ function drinkTap(x, y) {
   }
   if (inBox({ x: BACK.x - 8, y: BACK.y - 4, w: BACK.w + 16, h: BACK.h + 14 }, x, y)) { sfx('tap'); ui.cafe = null; return; }
   if (s.step === 'who') { const l = cafePets(), i = l.findIndex((_, k) => inBox(whoRow(k, l.length), x, y)); if (i >= 0) drinkFor(l[i]); return; }
+  if (worldOn() && cafeFor() && Math.hypot(x - POP_AT.x, y - POP_AT.y) <= POP_AT.r + 7) {
+    const f = cafeFor(), no = f.pet && whyNoPop(f.pet, secs()); if (no) { toast(no); sfx('deny'); return; }
+    sfx('tap'); s.brew = new Pop(now); s.step = 'brew'; return;
+  }
   const i = RECIPE_IDS.findIndex((_, k) => inBox(CARD(k), x, y));
   if (i < 0) return;
   const id = RECIPE_IDS[i], e = whyNotDrink(game.cafe, game.bag, id);
   if (!knows(game.cafe, id)) { toast(`Add ${RECIPES[id].berry === 'oran' ? 'an' : 'a'} ${ITEMS[RECIPES[id].berry].name.toLowerCase()} to a drink`); sfx('tap'); return; }
   if (!s.for.guest && !s.for.pet) { toast(RECIPES[id].name); sfx('tap'); return; }  // the book: only to look at
-  if (e) { toast(e); sfx('deny'); return; }
+  const f0 = cafeFor(), full = f0 && f0.pet && whyNoDrink(f0.pet, secs());
+  if (e || full) { toast(e || full); sfx('deny'); return; }
   sfx('tap'); s.brew = new Brew(id, now); s.step = 'brew';
 }
 // it is made: it counts at once (money, energy, the berry), whatever happens to the page afterwards
 function drinkReady(now) {
-  const s = ui.cafe, b = s.brew, f = cafeFor(), id = b.recipe, stars = b.stars(), name = RECIPES[id].name;
-  const r = !f ? { error: 'It is gone' } : f.guest ? game.serveGuest(f.guest.id, id, stars) : game.giveDrink(f.pet, id, stars);
+  const s = ui.cafe, b = s.brew, f = cafeFor(), id = b.recipe, stars = b.stars(), name = treatName(id);
+  const r = !f ? { error: 'It is gone' } : b.pop ? (f.guest ? game.sellPop(f.guest.id, stars) : game.givePop(f.pet, stars)) : f.guest ? game.serveGuest(f.guest.id, id, stars) : game.giveDrink(f.pet, id, stars);
   if (r.error) { ui.cafe = null; toast(r.error); sfx('deny'); return; }
   Object.assign(s, { step: 'done', result: r, fresh: r.fresh, title: r.fresh ? 'NEW RECIPE!' : name, lines: [r.fresh ? name : r.best ? 'Your best one so far!' : ['A simple one', 'Nicely done', 'Perfect!'][stars - 1]] });
   sfx(r.fresh ? 'medal' : 'ex_pos');
@@ -1394,9 +1411,9 @@ function drawEnjoy(s, now) {
     if (lk.face && getFace(dex, p.shiny)) { const q = 88 * f; fillRound(X - q / 2, y + 88 - q, q, q, 16 * f, '#fff'); strokeRound(X - q / 2, y + 88 - q, q, q, 16 * f, UI.UI_INK, 2); if (f === 1) drawFace(dex, p.shiny, lk.face, X - 40, y + 4, 2); }
   }
   // the energy it gives
-  const was = p.energy - r.energy, v = was + r.energy * drunk;
-  meter('bolt', CX - 84, 50, 146, v, 20, '#eda21b');
-  if (after > 0) text(`+${r.energy}`, CX + 88, 41, 2.2, UI.UI_INK);
+  const plus = r.pop ? r.food : r.energy, was = (r.pop ? p.fullness : p.energy) - plus, v = was + plus * drunk;
+  meter(r.pop ? 'berry' : 'bolt', CX - 84, 50, 146, v, 20, r.pop ? '#d9689a' : '#eda21b');
+  if (after > 0) text(`+${plus}`, CX + 88, 41, 2.2, UI.UI_INK);
   if (after > 0 && r.loved) { const w = textW('FAVORITE!', 2) + 44; fillRound(CX - w / 2, 416, w, 32, 16, '#fff'); sign('heart', CX - w / 2 + 20, 432, 11); text('FAVORITE!', CX - w / 2 + 36, 423, 2, '#d0486f'); }
 }
 function closeDrink(now) {
@@ -1409,7 +1426,7 @@ function closeDrink(now) {
     return;
   }
   const p = petByUid(s.for.pet); if (!p) return;
-  toast(r.loved ? `${petName(p)} loves it! +${r.energy} energy` : `${petName(p)}: +${r.energy} energy`); sfx(r.loved ? 'heart' : 'ex_pos');
+  toast(r.pop ? `${petName(p)} loves it!` : r.loved ? `${petName(p)} loves it! +${r.energy} energy` : `${petName(p)}: +${r.energy} energy`); sfx(r.loved ? 'heart' : 'ex_pos');
   if (p === COOK()) { cafeReact = { uid: p.uid, t0: now }; expr.show(pk(p), r.loved ? 'fed' : 'liked', now); }
 }
 function brewMove(x, y) {
@@ -1551,7 +1568,7 @@ function appsTap(x, y) {
   else if (id === 'mart') openMart();
   else if (id === 'pc') openPc();
   else if (id === 'items') openArrange();
-  else ui.screen = id;
+  else { ui.screen = id; ui.region = ''; ui.journal = -1; ui.bagPage = 0; ui.candy = null; ui.thing = ''; }
 }
 
 // ---------------------------------------------------------------- the PC (DESIGN.md §16)
@@ -1658,17 +1675,43 @@ function pcTap(x, y) {
 // What the player owns, with how many and what each is for. Things are used where they
 // apply: healing during an expedition, gifts from the encounter screen.
 const bagRow = (i, n) => ({ x: i === n - 1 && n % 2 ? 156 : 74 + (i % 2) * 164, y: 76 + Math.floor(i / 2) * 160, w: 154, h: 150 });
+// World Expansion V2: many more things, so pages; the special ones first
+const bagAll = () => { const l = contents(game.bag); return worldOn() ? [...l.filter((q) => ['candy', 'key'].includes(q.category)), ...l.filter((q) => !['candy', 'key'].includes(q.category))] : l; };
+const bagPages = () => (worldOn() ? Math.max(1, Math.ceil(bagAll().length / 4)) : 1), bagList = () => { ui.bagPage = worldOn() ? Math.min(ui.bagPage, bagPages() - 1) : 0; return bagAll().slice(ui.bagPage * 4, ui.bagPage * 4 + 4); };
+const BAG_PREV = { x: 128, y: 414 }, BAG_NEXT = { x: 338, y: 414 }, eaters = () => game.pets.filter((p) => !p.isEgg()).slice(0, 6);
+const eaterAt = (i, n) => ({ x: CX - (Math.min(3, n) * 104) / 2 + (i % 3) * 104 + 2, y: (n > 3 ? 116 : 160) + Math.floor(i / 3) * 104, w: 100, h: 98 }), THING_OK = { x: CX - 85, y: 300, w: 170, h: 72 };
+function drawBagCard() {  // a closer look: who gets the candy, or what a thing is
+  if (ui.thing) {
+    const d = ITEMS[ui.thing]; popup(78, 310); itemIcon(ui.thing, CX - 54, 96, 9); bigTitle(d.name, 218, 2.5);
+    if (sellPrice(ui.thing)) drawMoney(sellPrice(ui.thing), CX, 256, 2.5); big(THING_OK, 'back', 'BACK', CREAM, UI.UI_INK); return;
+  }
+  const p = petByUid(ui.candy);
+  popup(66, 334);
+  if (!p) { const l = eaters(); itemIcon('candy', CX - 24, 70, 4); l.forEach((q, i) => { const r = eaterAt(i, l.length); tile(r, game.whyNoCandy(q) ? UI.UI_TRACK : GOOD, 3); faceIn(q.speciesId, q.shiny, r.x + 26, r.y + 10, 1.2); ctext(`Lv ${q.lv}`, r.y + 70, 2, UI.UI_INK, r.x + 50); }); big(THING_OK.y < 320 ? { ...THING_OK, y: 326, h: 62 } : THING_OK, 'back', 'BACK', CREAM, UI.UI_INK); return; }
+  faceIn(p.speciesId, p.shiny, CX - 44, 90, 2.2); ctext(`Lv ${p.lv}`, 212, 3, UI.UI_INK, CX - 84); sign('next', CX, 224, 17, GREY); ctext(`Lv ${p.lv + 1}`, 212, 3, '#7a5cf0', CX + 84);
+  big(ASK_YES, 'yes', '', GOOD); big(ASK_NO, 'no', '', BAD);
+}
+function bagCardTap(x, y) {
+  if (ui.thing) { if (inBox(THING_OK, x, y) || !inBox({ x: 68, y: 78, w: 330, h: 310 }, x, y)) { ui.thing = ''; sfx('tap'); } return; }
+  const p = petByUid(ui.candy);
+  if (!p) { const l = eaters(), i = l.findIndex((_, k) => inBox(eaterAt(k, l.length), x, y)); if (i < 0) { if (y > 322 || y < 66) { ui.candy = null; sfx('tap'); } return; } const e = game.whyNoCandy(l[i]); if (e) { toast(e); sfx('deny'); } else { ui.candy = l[i].uid; sfx('tap'); } return; }
+  if (inBox(ASK_NO, x, y)) { ui.candy = -1; sfx('tap'); return; } if (!inBox(ASK_YES, x, y)) return;
+  const e = game.useCandy(p); if (e) { toast(e); sfx('deny'); } else { toast(`${petName(p)} is level ${p.lv}!`); sfx('medal'); } ui.candy = null;
+}
 function renderBag() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   bigTitle('BAG', 32, 2.8);
-  const list = contents(game.bag).slice(0, 4), p = game.tripPet(), t = game.world.trip;
+  const list = worldOn() ? bagList() : contents(game.bag).slice(0, 4), p = game.tripPet(), t = game.world.trip;
   if (!list.length) { pic('🎒', CX, 184, 110); bigTitle('NOTHING YET', 262, 2.4); }
   list.forEach((it, i) => {
     const r = bagRow(i, list.length), usable = p && !whyCantUse(game.world, p, game.bag, it.id);
     tile(r, usable ? GOOD : UI.UI_TRACK, 3);
+    if (it.id === 'share') { const on = game.sharing(); itemIcon('share', r.x + 41, r.y + 14, 6); fillRound(r.x + 32, r.y + 98, 90, 38, 19, on ? GOOD : UI.UI_TRACK); fillCircle(r.x + (on ? 103 : 51), r.y + 117, 15, '#fff'); ctext(on ? 'ON' : 'OFF', r.y + 108, 2, on ? '#fff' : GREY, r.x + (on ? 62 : 90)); return; }
     itemIcon(it.id, r.x + 10, r.y + 40, 6); const s = `x${it.n}`; text(s, r.x + 92, r.y + 62, fit(s, 3, 56), UI.UI_INK);
   });
+  if (bagPages() > 1) { arrow(BAG_PREV, -1, ui.bagPage > 0); arrow(BAG_NEXT, 1, ui.bagPage < bagPages() - 1); }
   backSign(414);
+  if (worldOn() && (ui.thing || ui.candy)) { drawBagCard(); return; }
   if (ui.bagAsk && p && t && ITEMS[ui.bagAsk]) {  // nothing from the bag is ever used without a yes
     const max = maxHp(p), to = Math.min(max, Math.round(t.hp) + healOf(p, ui.bagAsk));
     popup(78, 310);
@@ -1688,6 +1731,17 @@ function bagTap(x, y) {
       const r = game.useItem(id);
       if (r.error) { toast(r.error); sfx('deny'); } else { toast(`+${r.healed} HP`); sfx('heart'); }
     }
+    return;
+  }
+  if (worldOn()) {
+    if (ui.thing || ui.candy) { bagCardTap(x, y); return; }
+    if (bagPages() > 1) for (const [b, d] of [[BAG_PREV, -1], [BAG_NEXT, 1]]) if (onArrow(b, x, y)) { ui.bagPage = Math.max(0, Math.min(bagPages() - 1, ui.bagPage + d)); sfx('tap'); return; }
+    const l = bagList(), k = l.findIndex((_, j) => inBox(bagRow(j, l.length), x, y)), it = l[k];
+    if (!it) { if (y > 388) goHome(); return; }
+    if (it.id === 'share') { game.toggleShare(); toast(game.sharing() ? 'The whole team learns' : 'Only who does it learns'); sfx('tap'); return; }
+    if (it.id === 'candy') { ui.candy = -1; sfx('tap'); return; }
+    if (!p || it.drawn || !it.use.includes('trip')) { ui.thing = it.id; sfx('tap'); return; }
+    const why = whyCantUse(game.world, p, game.bag, it.id); if (why) { toast(why); sfx('deny'); } else { ui.bagAsk = it.id; sfx('tap'); }
     return;
   }
   const list = contents(game.bag).slice(0, 4), i = list.findIndex((_, k) => inBox(bagRow(k, list.length), x, y));
@@ -1713,7 +1767,8 @@ function drawMoney(n, cx, y, size = 1.9, col = UI.UI_INK) {
   text(t, x + 11 * cs + 6, y, size, col);
 }
 function openMart() { ui.screen = 'mart'; ui.mart = { tab: 'buy', page: 0, ask: '' }; }
-const martPages = () => (ui.mart.tab === 'buy' ? Math.ceil(GEAR_IDS.length / MART_N) : 1);
+const WARES = () => (worldOn() ? ['candy', 'share'] : []), isWare = (id) => WARES().includes(id), martIds = () => [...WARES(), ...GEAR_IDS];  // World Expansion V2: two more things to buy
+const martPages = () => Math.max(1, ui.mart.tab === 'buy' ? Math.ceil(martIds().length / MART_N) : worldOn() ? Math.ceil(sellable().length / MART_N) : 1);
 function martPage(d) { if (ui.mart.ask) return; ui.mart.page = Math.max(0, Math.min(martPages() - 1, ui.mart.page + d)); }
 const sellable = () => contents(game.bag).filter((it) => canSell(it.id));
 // what a thing helps with: a picture
@@ -1724,7 +1779,8 @@ function renderMart() {
   drawMoney(game.purse.money, CX, 22, 2.3);
   for (const [k, b] of Object.entries(MART_TABS)) { fillRound(b.x, b.y, b.w, b.h, 21, M.tab === k ? UI.UI_INK : UI.UI_TRACK); ctext(k.toUpperCase(), b.y + 12, 2.2, M.tab === k ? '#fff' : UI.UI_INK, b.x + b.w / 2); }
   if (M.tab === 'buy') {
-    GEAR_IDS.slice(M.page * MART_N, M.page * MART_N + MART_N).forEach((id, i) => {
+    martIds().slice(M.page * MART_N, M.page * MART_N + MART_N).forEach((id, i) => {
+      if (isWare(id)) { const r = martRow(i), cost = RULES.world.price[id], n = count(game.bag, id), has = id === 'share' && n; tile(r, '#ffc93c', 3); itemIcon(id, r.x + 44, r.y + 8, 6); if (has) sign('check', r.x + r.w / 2, r.y + 99, 13, GOOD); else drawMoney(cost, r.x + r.w / 2, r.y + 88, 2.3, game.purse.money >= cost ? UI.UI_INK : BAD); if (n && !has) countDot(n, r.x + 142, r.y + 18); return; }
       const d = GEAR[id], r = martRow(i), n = owned(game.gear, id);
       tile(r); drawArtIn(g, id, r.x + 10, r.y + 8, 140, 70, 5);
       drawMoney(d.price, r.x + r.w / 2, r.y + 88, 2.3, game.purse.money >= d.price ? UI.UI_INK : BAD);
@@ -1733,7 +1789,8 @@ function renderMart() {
     const pages = martPages();
     if (pages > 1) { arrow(MART_PREV, -1, M.page > 0); arrow(MART_NEXT, 1, M.page < pages - 1); }
   } else {
-    const list = sellable().slice(0, 4);
+    M.page = Math.min(M.page, martPages() - 1); const list = sellable().slice(M.page * MART_N, M.page * MART_N + 4);
+    if (martPages() > 1) { arrow(MART_PREV, -1, M.page > 0); arrow(MART_NEXT, 1, M.page < martPages() - 1); }
     if (!list.length) { pic('🎒', CX, 190, 90); bigTitle('NO BERRIES', 252, 2.4); }
     list.forEach((it, i) => {
       const r = martRow(i, list.length), s = `x${it.n}`;
@@ -1751,6 +1808,12 @@ function renderMart() {
     [[SELL_ONE, 1, GOOD], [SELL_ALL, n, '#e39a1c']].forEach(([b, k, col]) => { big(b, '', '', col); ctext(`x${k}`, b.y + 14, 2.6, '#fff', b.x + b.w / 2); drawMoney(`+${k * sellPrice(id)}`, b.x + b.w / 2, b.y + 56, 2.3, '#fff'); });
     big(SELL_CLOSE, 'no', '', BAD);
     return;
+  }
+  if (isWare(M.ask)) {
+    const id = M.ask, cost = RULES.world.price[id], can = game.purse.money >= cost && !(id === 'share' && count(game.bag, id)), b = martBuy(false);
+    itemIcon(id, CX - 60, 80, 10); if (count(game.bag, id)) countDot(count(game.bag, id), CX + 90, 100, 20); bigTitle(ITEMS[id].name, 208, 2.6);
+    if (id === 'candy') { ctext('Lv', 246, 2.6, UI.UI_INK, CX - 22); sign('up', CX + 22, 257, 16, GOOD); } else eaters().slice(0, 4).forEach((p, i, l) => faceIn(p.speciesId, p.shiny, CX + (i - l.length / 2) * 46 + 4, 238, 0.95));
+    big(b, '', '', can ? GOOD : UI.UI_TRACK); drawMoney(cost, b.x + b.w / 2, b.y + 30, 3, can ? '#fff' : GREY); big(MART_CLOSE, 'no', '', BAD); return;
   }
   const id = M.ask, d = GEAR[id], more = stored(game.gear, id) > 0, afford = game.purse.money >= d.price, b = martBuy(more), n = owned(game.gear, id);
   drawArtIn(g, id, CX - 90, 82, 180, 104, 6); if (n) countDot(n, CX + 118, 104, 20);
@@ -1775,6 +1838,7 @@ function martTap(x, y) {
       if (!count(game.bag, id)) M.ask = '';
       return;
     }
+    if (isWare(M.ask)) { if (inBox(martBuy(false), x, y)) { const e = game.buyWare(M.ask); if (e) { toast(e); sfx('deny'); } else { lock(); toast(`Bought: ${title(ITEMS[M.ask].name)}`); sfx('medal'); if (M.ask === 'share') M.ask = ''; } } return; }
     if (inBox(martBuy(stored(game.gear, M.ask) > 0), x, y)) {
       const e = game.buyGear(M.ask);
       if (e) { toast(e); sfx('deny'); return; }
@@ -1788,10 +1852,11 @@ function martTap(x, y) {
   if (M.tab === 'buy') {
     if (onArrow(MART_PREV, x, y)) { martPage(-1); return; }
     if (onArrow(MART_NEXT, x, y)) { martPage(1); return; }
-    const i = [0, 1, 2, 3].find((k) => inBox(martRow(k), x, y)), id = i === undefined ? null : GEAR_IDS[M.page * MART_N + i];
+    const i = [0, 1, 2, 3].find((k) => inBox(martRow(k), x, y)), id = i === undefined ? null : martIds()[M.page * MART_N + i];
     if (id) { M.ask = id; sfx('tap'); return; }
   } else {
-    const list = sellable().slice(0, 4), i = list.findIndex((_, k) => inBox(martRow(k, list.length), x, y));
+    if (martPages() > 1 && onArrow(MART_PREV, x, y)) { martPage(-1); return; } if (martPages() > 1 && onArrow(MART_NEXT, x, y)) { martPage(1); return; }
+    const list = sellable().slice(M.page * MART_N, M.page * MART_N + 4), i = list.findIndex((_, k) => inBox(martRow(k, list.length), x, y));
     if (i >= 0) { M.ask = `sell:${list[i].id}`; sfx('tap'); return; }
   }
   if (y > 380) goHome();
@@ -2514,16 +2579,25 @@ function shadowIn(dex, x, y, s) {  // framed like a face: who this is, isn't kno
   fillRound(x - 3, y - 3, d + 6, d + 6, 8, '#ddd5c3'); strokeRound(x - 3, y - 3, d + 6, d + 6, 8, '#a9a294', 1.6);
   if (t) drawThumb(t, x, y, (d * 0.88) / Math.max(t.w, t.h), true, d);
 }
+const regionKnown = (rid) => DESTINATIONS[rid].areas.some((id) => game.world.areas.includes(id));
+const journalO = () => ({ q: journalPage(game.world, REGION_IDS[ui.journal]), rid: REGION_IDS[ui.journal], gifts: game.world.x.gifts, face: (d, x, y, s) => faceIn(d, false, x, y, s), shadow: shadowIn, met: isMet, clues: (d) => cluesOf(game.world, d) });
+function renderWorldMap() {
+  const t = game.world.trip, p = t ? game.tripPet() : game.companion, mew = legendArea(game.world, 151, nowEpoch());
+  drawWorldMap({ known: regionKnown, here: t ? regionOf(t.area) : '', stand: (x, y) => { if (p) faceIn(p.speciesId, p.shiny, x - 22, y - 40, 1.1); }, glow: mew ? regionOf(mew) : '', done: (rid) => ['marks', 'items'].every((k) => game.world.x.gifts.includes(`${rid}:${k}`)) }, millis());
+}
 function renderExplore() {
+  if (worldOn() && ui.journal >= 0) { drawJournal(journalO()); return; }
+  if (worldOn() && !ui.region) { renderWorldMap(); return; }
+  const dest = DESTINATIONS[worldOn() ? ui.region : 'forest'];
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   const p = game.companion, trip = game.world.trip, who = trip ? game.tripPet() || p : p, why = trip || !p ? '' : whyCantExplore(p);
-  ctext('EXPLORE', 26, 2.5, UI.UI_INK);
-  DESTINATIONS.forest.areas.forEach((id, i) => {
+  { const s = worldOn() ? dest.name : 'EXPLORE'; ctext(s, 26, fit(s, 2.5, 250), UI.UI_INK); }
+  dest.areas.forEach((id, i) => {
     const r = areaRow(i), A = AREAS[id], known = game.world.areas.includes(id), here = trip && trip.area === id;
     fillRound(r.x, r.y, r.w, r.h, 18, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 18, known && (!trip || here) ? '#3f8a5a' : UI.UI_TRACK, known ? 3 : 2);
     if (!known) { ctext('?', r.y + 27, 3.8, '#b5ab97'); return; }
     const lv = `Lv ${A.levels[0]}-${A.levels[1]}`, n = A.wild.length, z = n > 5 ? 0.75 : n > 4 ? 0.9 : 1, step = n > 5 ? 37 : n > 4 ? 45 : 52;
-    text(A.name, r.x + 14, r.y + 9, BIG, UI.UI_INK); text(lv, r.x + 236 - textW(lv, BIG), r.y + 9, BIG, GREY);
+    text(A.name, r.x + 14, r.y + 9, fit(A.name, BIG, 212 - textW(lv, BIG)), UI.UI_INK); text(lv, r.x + 236 - textW(lv, BIG), r.y + 9, BIG, GREY);
     A.wild.forEach((w, j) => { const x = r.x + 16 + j * step, y = r.y + (n > 5 ? 40 : 34); if (isMet(w.dex)) faceIn(w.dex, false, x, y, z); else shadowIn(w.dex, x, y, z); });
     if (here && who) faceIn(who.speciesId, who.shiny, r.x + 255, r.y + 15, 1.4);  // it is here right now
     else if (!trip) { fillRound(r.x + 246, r.y + 9, 74, 68, 16, why ? UI.UI_TRACK : '#3f8a5a'); sign('next', r.x + 283, r.y + 43, 17, '#fff'); }
@@ -2536,7 +2610,20 @@ function renderExplore() {
   backSign(411);
 }
 function exploreTap(x, y) {
-  const p = game.companion, dest = DESTINATIONS.forest;
+  if (worldOn() && ui.journal >= 0) {
+    const k = journalTap(journalO().q, x, y); if (!k) return; sfx('tap');
+    if (k.page) ui.journal = (ui.journal + k.page + REGION_IDS.length) % REGION_IDS.length; else if (k.close) ui.journal = -1;
+    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : 'Somebody special. Look for signs!');
+    return;
+  }
+  if (worldOn() && !ui.region) {
+    const k = mapTap(regionKnown, x, y); if (!k) return;
+    if (k.locked) { toast('Find the way there first'); sfx('deny'); return; }
+    sfx('tap'); if (k.close) goHome(); else if (k.book) ui.journal = Math.max(0, REGION_IDS.indexOf(game.world.trip ? regionOf(game.world.trip.area) : 'forest')); else ui.region = k.region;
+    return;
+  }
+  const p = game.companion, dest = DESTINATIONS[worldOn() ? ui.region : 'forest'];
+  if (worldOn() && y > 388) { ui.region = ''; sfx('tap'); return; }
   if (game.world.trip) { sfx('tap'); goTo('trip'); return; }  // only the map: back to the expedition
   if ((!p || p.isEgg()) && inBox(EXPLORE_WHO, x, y)) { sfx('tap'); needCompanion(); return; }
   const i = dest.areas.findIndex((_, k) => inBox(areaRow(k), x, y));
@@ -2583,6 +2670,7 @@ function updateTrip(now) {
   }
   if (trek.state === 'idle') expr.feel(me, p, now);
   for (const e of events) {
+    game.tripEvent(e);
     if (e.kind === 'found') {
       toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal'); expr.show(me, 'discover', now);
       ui.tripTell = { what: 'trip.found', until: now + 1600 };
@@ -2592,7 +2680,10 @@ function updateTrip(now) {
     } else if (e.kind === 'empty') {
       ui.tripTell = { what: 'sad', until: now + 1600 };
       if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
-      if (e.by === 'player') toast('No berries here yet');
+      const b = AREAS[t.area].bushes.find((q) => q.id === e.bush);
+      if (e.by === 'player') toast(b && !canGather(game.world, b) ? `Needs ${title(SKILLS[b.skill])}` : b && ITEMS[b.item].drawn ? 'Nothing here yet' : 'No berries here yet');
+    } else if (e.kind === 'mark') {
+      if (e.first) { toast(`${title(AREAS[e.area].name)}: into the journal!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
       // found: it is on the map for good. Going through is only ever done when the player says so.
       if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
@@ -2696,7 +2787,8 @@ function renderTrip(now) {
   g.drawImage(areaCanvas(t.area), 0, 0);
   areaAnim(t.area, g, now);
   // the things of the area and the companion, nearest last
-  const list = A.bushes.map((b) => ({ y: b.y, draw: () => drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
+  const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = A.bushes.map((b) => ({ y: b.y, draw: () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), now, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
+  for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), now, on('mark', m.id)) });
   for (const r of trek.rustles) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, now, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id) });
   for (const mb of trek.mobs.values()) list.push({ y: mb.y, draw: () => drawMob(mb, now) });
   for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), now, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark) });
@@ -2716,7 +2808,7 @@ function renderTrip(now) {
   const wide = tripSize(p)[0] * 0.7, blocked = [...HUD_TRIP, { x: a.x - wide / 2, y: top, w: wide, h: tall + 4 }];
   if (p.energy <= RULES.explore.lowEnergy || Math.min(t.hp, maxHp(p)) / maxHp(p) <= 0.25) blocked.push({ x: CX - 130, y: 84, w: 260, h: 28 });  // the warning line
   for (const mb of trek.mobs.values()) if (mb.top) blocked.push({ x: mb.x - mb.wide / 2, y: mb.top, w: mb.wide, h: mb.y - mb.top });
-  for (const mb of trek.mobs.values()) if (markMet(game.world, mb.dex)) game.save();  // seen: Explore shows its picture from now on
+  for (const mb of trek.mobs.values()) if (markMet(game.world, mb.dex)) { game.tripEvent({ kind: 'met' }); game.save(); }  // seen: Explore shows its picture from now on
   drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: wide }, now, blocked);
   for (const mb of trek.mobs.values()) if (mb.top) drawExpression(wk(mb.id), mb.dex, false, { x: mb.x, top: mb.top + 4, bottom: mb.y, w: mb.wide }, now, blocked);
   if (ui.gain && now < ui.gain.until) {
@@ -2762,6 +2854,7 @@ function renderTrip(now) {
 // without a tap here; leaving costs nothing.
 const MEET = { x: 67, y: 66, w: 332, h: 328 }, MEET_A = { x: 78, y: 292, w: 150, h: 84 }, MEET_B = { x: 238, y: 292, w: 150, h: 84 };
 const MEET_C = { x: 78, y: 196, w: 150, h: 84 }, MEET_D = { x: 238, y: 196, w: 150, h: 84 }, MEET_WIDE = { x: 78, y: 196, w: 310, h: 84 };
+const MEET_ONLY = { x: CX - 85, y: 292, w: 170, h: 84 };  // where nobody fights (regions.js)
 const JOIN_YES = ASK_YES, JOIN_NO = ASK_NO;
 const MOOD = {
   friendly: { label: 'FRIENDLY', col: '#3f8a5a' },
@@ -2780,12 +2873,12 @@ function drawMeet(now) {
   if (!x || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') return drawWildVs(x, p);
   if (ui.enc.view === 'join') return drawJoin(x, 'WANTS TO JOIN!');
-  const F = RULES.explore.friend, ready = wantsToJoin(x), at = nowEpoch(), name = DEX[x.dex].name;
+  const ready = wantsToJoin(x), calm = peacefulPlace(game.world.trip.area), at = nowEpoch(), name = DEX[x.dex].name;
   popup(MEET.y, MEET.h, MEET.w);
   cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', 88, 92);
   text(name, 188, 86, fit(name, 2.7, 196), UI.UI_INK); text(`Lv ${x.lv}`, 188, 118, 2.2, GREY); typeIcon(x.type, 288, 127, 16);
   if (canBefriend(x)) {  // friendship: of this one, while it is around
-    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(204 + i * 38, 160, 32); }
+    const m = friendMax(x), d = m > 3 ? 36 : 38; for (let i = 0; i < m; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(204 + i * d, 160, m > 3 ? 28 : 32); }
     g.globalAlpha = 1;
   }
   if (ready) big(MEET_WIDE, 'heart', 'INVITE', '#e2557a');
@@ -2793,7 +2886,7 @@ function drawMeet(now) {
     const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
     big(MEET_C, 'ball', 'PLAY', wait ? UI.UI_TRACK : LEAF, wait ? GREY : '#fff'); big(MEET_D, 'pecha', `x${n}`, noFeed ? UI.UI_TRACK : '#d9689a', noFeed ? GREY : '#fff');
   } else bigTitle('FIGHT TO WIN IT', 230, 2.3, GREY);
-  big(MEET_A, 'battle', 'FIGHT', BAD); big(MEET_B, 'back', 'BYE', CREAM, UI.UI_INK);
+  if (!calm) big(MEET_A, 'battle', 'FIGHT', BAD); big(calm ? MEET_ONLY : MEET_B, 'back', 'BYE', CREAM, UI.UI_INK);
 }
 // a wild Pokemon wants to come along: yes or no
 function drawJoin(x, line) {
@@ -2976,8 +3069,9 @@ function meetTap(x, y) {
     if (inBox(JOIN_YES, x, y)) { if (startBefriend(wd.id)) ui.enc = null; } else if (inBox(JOIN_NO, x, y)) { ui.enc.view = 'card'; sfx('tap'); }
     return;
   }
-  if (inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
-  if (inBox(MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); return; }
+  const calm = peacefulPlace(game.world.trip.area);
+  if (!calm && inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
+  if (inBox(calm ? MEET_ONLY : MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); return; }
   if (wantsToJoin(wd)) { if (inBox(MEET_WIDE, x, y)) { ui.enc.view = 'join'; sfx('tap'); } return; }
   if (!canBefriend(wd)) return;
   if (inBox(MEET_C, x, y)) {  // they play: it takes a moment, then the card is back
@@ -3002,7 +3096,7 @@ function startWildFight(id) {
 // what an expedition brought, in pictures: the companion with a sign, whom it met (joined: ball, played with:
 // heart), what it found, fights won, a new path. Meanwhile (nobody looked) and when it is home
 function tripCard({ p, sg, col, word = '', joined = [], friends = [], seen = [], found = {}, wins = 0, paths = [] }) {
-  const met = [...new Set([...joined, ...friends, ...seen])].slice(0, 4), got = Object.keys(found).filter((id) => ITEMS[id] && found[id] > 0).slice(0, wins ? 3 : 4), way = paths[0];
+  const met = [...new Set([...joined, ...friends, ...seen])].slice(0, 4), got = Object.keys(found).filter((id) => ITEMS[id] && found[id] > 0).sort((a, b) => (b === 'candy') - (a === 'candy')).slice(0, wins ? 3 : 4), way = paths[0];
   const rows = (met.length ? 78 : 0) + (got.length || wins ? 58 : 0) + (way ? 56 : 0), tight = word && rows > 150 ? 12 : 0, head = word ? 130 : 98, h = head + 40 + rows - tight;
   let y = CY - h / 2;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)'); fillRound(62, y, 342, h, 26, '#fffdf6'); strokeRound(62, y, 342, h, 26, UI.UI_INK, 2.5);
@@ -3057,7 +3151,7 @@ function tripTap(x, y) {
     return;
   }
   if (awayCount(t.away)) { clearAway(game.world); game.save(); sfx('tap'); return; }
-  if (y > 8 && y < 80 && Math.abs(x - CX) < 126) { sfx('tap'); ui.screen = 'explore'; return; }  // the area's name: the map
+  if (y > 8 && y < 80 && Math.abs(x - CX) < 126) { sfx('tap'); ui.screen = 'explore'; ui.region = ''; ui.journal = -1; return; }  // the area's name: the map
   if (Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); openApps(); return; }
   if (Math.hypot(x - TRIP_BAG.x, y - TRIP_BAG.y) <= TRIP_BAG.r + 6) { sfx('tap'); ui.screen = 'bag'; return; }
   if (Math.hypot(x - TRIP_HOME.x, y - TRIP_HOME.y) <= TRIP_HOME.r + 6) { sfx('tap'); ui.tripAsk = 'leave'; return; }
@@ -3637,12 +3731,21 @@ function render(now) {
   else renderPlace(now);
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   drawDiscovery(now);
+  if (worldOn()) showXp(now);
   if (timeLeft(ui.toastUntil)) {
     const n = fit(ui.toast, BIG, 330), w = textW(ui.toast, n) + 28;
     fillRound(CX - w / 2, 54, w, 32, 16, 'rgba(42,42,54,0.9)');
     ctext(ui.toast, 69 - 4.25 * n, n, '#fff');
   }
   g.restore();
+}
+
+// World Expansion V2: XP without a fight, one sign after another; a level and a gift of the journal are never skipped
+function showXp(now) {
+  const q = game.xpNews; if (q.length > 6) game.xpNews = q.filter((e) => e.gift || e.gained).concat(q.slice(-1)).slice(0, 6);
+  if (ui.xpPop && now - ui.xpPop.t0 > ui.xpPop.ms) ui.xpPop = null;
+  if (!ui.xpPop && game.xpNews.length && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') && !ui.train && !(ui.screen === 'cafe' && ui.cafe && ['brew', 'done', 'enjoy'].includes(ui.cafe.step)) && !game.player.news && !game.starterPet()) { const e = game.xpNews.shift(); ui.xpPop = { ...e, t0: now, ms: e.gift ? 3200 : e.gained ? 2200 : 1100 }; if (e.gift) sfx('medal'); }
+  if (ui.xpPop) drawXp(ui.xpPop, now);
 }
 
 // ---- the player has got to know one: its personality, once, big and with a picture

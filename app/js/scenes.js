@@ -76,7 +76,7 @@ export function pine(g, x, y, r) {  // conifer from above: layered stars
   };
   layer(r, '#2f5d4a', 0); layer(r * 0.7, '#3d7559', 0.2); layer(r * 0.4, '#4f8f6b', 0.4);
 }
-function palm(g, x, y, r) {
+export function palm(g, x, y, r) {
   ellipse(g, x + r * 0.4, y + r * 0.4, r * 0.9, r * 0.7, 'rgba(0,0,0,0.2)');
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;

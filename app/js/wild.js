@@ -18,7 +18,8 @@ import { ITEMS, canUse, takeItem, addItem, count } from './items.js';
 import { makeFighter, fighterFromPet, simulate, whyCantFight } from './battle.js';
 import { wildXp } from './growth.js';
 import { learnedBetween } from './moves.js';
-import { node, minuteSeconds, maxHp, awayLog, markMet } from './explore.js';
+import { node, minuteSeconds, maxHp, awayLog, markMet, friendMax } from './explore.js';
+import { worldOn, callLegends, isLegend, legendGot, peacefulPlace } from './world.js';
 
 const X = () => RULES.explore;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
@@ -48,7 +49,7 @@ export function refreshWild(w, area, now, rand = Math.random) {
   const here = !!w.trip && w.trip.area === area;
   const leave = (at) => {
     const a = n.wild.length + n.finds.length;
-    n.wild = n.wild.filter((x) => x.until > at || (here && x.friend >= X().friend.max));
+    n.wild = n.wild.filter((x) => x.until > at || (here && x.friend >= friendMax(x)));
     n.finds = n.finds.filter((f) => f.until > at);
     if (n.wild.length + n.finds.length !== a) changed = true;
   };
@@ -63,6 +64,7 @@ export function refreshWild(w, area, now, rand = Math.random) {
     changed = true;
   }
   leave(now);
+  if (worldOn() && callLegends(w, area, now, M)) changed = true;
   return changed;
 }
 function arrive(n, A, area, at, rand) {
@@ -119,6 +121,7 @@ export function whyCantBattle(w, p, id) {
   const x = wildById(w, id);
   if (!w.trip || w.trip.uid !== p.uid) return 'Not on an expedition';
   if (!x || x.hidden) return 'It is gone';
+  if (peacefulPlace(w.trip.area)) return 'No fights here';
   return whyCantFight(p);
 }
 // Only ever called when the player said FIGHT. Resolved and applied at once, like a ladder
@@ -172,14 +175,14 @@ export function useItem(w, p, bag, id) {
 // takes a while and then needs a pause, so tapping fast fills nothing; a berry is the
 // player's to give. A territorial one can only be won over in a fight.
 export const canBefriend = (x) => x.behavior !== 'territorial';
-export const wantsToJoin = (x) => canBefriend(x) && x.friend >= X().friend.max;
+export const wantsToJoin = (x) => canBefriend(x) && x.friend >= friendMax(x);
 const around = (w, id) => { const x = wildById(w, id); return x && !x.hidden ? x : null; };
 export function whyCantSocial(w, id, now) {
   const x = around(w, id);
   if (!x) return 'It is gone';
   if (!canBefriend(x)) return 'It keeps its distance';
   if (wantsToJoin(x)) return 'It already wants to join';
-  if (now < x.socialAt + X().friend.socialMin * minuteSeconds()) return 'Give it a moment';
+  if (now < x.socialAt + (isLegend(x.dex) ? RULES.world.trustMin : X().friend.socialMin) * minuteSeconds()) return 'Give it a moment';
   return '';
 }
 // The two played together. Returns null or {kind: 'social', id, dex, friend, ready}.
@@ -187,7 +190,7 @@ export function social(w, id, now) {
   if (whyCantSocial(w, id, now)) return null;
   const x = around(w, id);
   x.friend++; x.socialAt = now;
-  return { kind: 'social', id, dex: x.dex, friend: x.friend, ready: wantsToJoin(x) };
+  return { kind: 'social', id, dex: x.dex, ...(worldOn() && { lv: x.lv }), friend: x.friend, ready: wantsToJoin(x) };
 }
 export function whyCantFeed(w, bag, id, item) {
   const x = around(w, id);
@@ -205,8 +208,8 @@ export function feed(w, bag, id, item) {
   if (error) return { error };
   if (!takeItem(bag, item, 1)) return { error: 'None left' };
   const x = around(w, id);
-  x.friend = Math.min(X().friend.max, x.friend + ITEMS[item].effect.friendship); x.fed++;
-  return { kind: 'fed', id, dex: x.dex, friend: x.friend, ready: wantsToJoin(x) };
+  x.friend = Math.min(friendMax(x), x.friend + ITEMS[item].effect.friendship); x.fed++;
+  return { kind: 'fed', id, dex: x.dex, ...(worldOn() && { lv: x.lv }), friend: x.friend, ready: wantsToJoin(x) };
 }
 
 // ---- joining (DESIGN.md §7h). Two ways, the same result: one beaten in a fight (the
@@ -225,7 +228,7 @@ export function takeAlong(w, id) {
   if (!x) return null;
   if (t.offer && t.offer.id === id) t.offer = null;
   else { const n = node(w, t.area); n.wild = n.wild.filter((y) => y.id !== id); }
-  t.joined = [...(t.joined || []), x.dex];
+  t.joined = [...(t.joined || []), x.dex]; legendGot(w, x.dex);
   return { dex: x.dex, lv: x.lv };
 }
 // "Continue" after a fight: it runs off for good

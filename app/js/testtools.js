@@ -8,10 +8,12 @@ import { newCafe, arrivals, RECIPE_IDS } from './cafe.js';
 import { SPECIES_TYPES } from './types.js';
 import { evolveLevel, noTraining } from './growth.js';
 import { GEAR_IDS, noCooldowns, place } from './gear.js';
-import { ITEM_IDS, addItem } from './items.js';
+import { ITEM_IDS, ITEMS, addItem } from './items.js';
 import { AREAS, AREA_IDS, pathId } from './areas.js';
 import { newWorld, node } from './explore.js';
 import { refreshWild, wantsToJoin, canBefriend } from './wild.js';
+import { REGIONS, skillOf } from './regions.js';
+import { friendMax } from './explore.js';
 
 export const HOUR = 3600e3;
 const epoch = () => Math.floor(Date.now() / 1000);
@@ -157,7 +159,7 @@ export function feeder(game, share) { game.yard.food = Math.round(RULES.pasture.
 // ---- money, items, progress
 export function giveMoney(game, n) { game.purse.money = Math.max(0, game.purse.money + n); game.flush(); return `Money: ${game.purse.money}`; }
 export function noMoney(game) { game.purse.money = 0; game.flush(); return 'Money: 0'; }
-export function giveBerries(game) { for (const id of ITEM_IDS) addItem(game.bag, id, 10); game.flush(); return '10 more of each berry'; }
+export function giveBerries(game) { for (const id of ITEM_IDS) if (!ITEMS[id].drawn) addItem(game.bag, id, 10); game.flush(); return '10 more of each berry'; }
 export function fillDex(game) { for (let i = 1; i <= 151; i++) game.player.dexReg[(i - 1) >> 3] |= 1 << ((i - 1) & 7); game.flush(); return 'The Pokedex is full'; }
 export function setStage(game, n) {
   const max = RULES.battle.stages;
@@ -203,7 +205,7 @@ export function makeFriend(game) {
   for (let i = 0; i < 20 && !list().length; i++) { const n = node(game.world, t.area); n.wild = []; callWild(game); }
   const x = list().find((q) => !wantsToJoin(q)) || list()[0];
   if (!x) return 'Nobody friendly came: try again';
-  x.friend = RULES.explore.friend.max;
+  x.friend = friendMax(x);
   game.flush();
   return `${DEX[x.dex].name} wants to join${game.canTake() ? '' : ' (but you have no room)'}`;
 }
@@ -241,3 +243,24 @@ export function setFriends(game, a, b, k) {
 // a stage can be played (never back: what was beaten stays beaten)
 export function reach(game, n) { game.player.challengeStage = Math.max(game.player.challengeStage, n); game.flush(); }
 export function matchLevel(game, n) { const lv = stageLevel(n); for (const p of game.pets) if (!p.isEgg()) { p.lv = lv; p.xp = 0; } game.flush(); return `Everyone is level ${lv}, like stage ${n}`; }
+
+// ---- World Expansion V2 (DESIGN.md §19)
+export function goRegion(game, rid) {
+  const p = game.companion, ids = REGIONS[rid].areas.map((a) => a[0]);
+  if (!p || p.isEgg()) return 'Choose a companion first';
+  for (const id of ids) if (!game.world.areas.includes(id)) game.world.areas.push(id);
+  if (game.world.trip) Object.assign(game.world.trip, { area: ids[0], offer: null, away: null, skill: skillOf(p.speciesId) }); else { p.sleeping = false; const e = game.startTrip(ids[0]); if (e) return e; }
+  game.flush();
+  return '';
+}
+export function newMap(game) { if (game.world.trip) game.endTrip('home'); game.world = newWorld(); game.flush(); return 'Only the Forest Entrance is known'; }
+export function allMarks(game) { openAreas(game); game.world.x.marks = [...AREA_IDS]; for (const l of Object.values(game.world.x.leg)) l.next = 0; game.tripEvent({ kind: 'none' }); game.flush(); return 'Special ones: Frozen Summit, Volcanic Crater, Research Wing, Restricted Chamber. One more hides: look at the map'; }
+export function callLegend(game) {
+  const t = game.world.trip, d = Object.keys(RULES.world.legends).find((k) => t && RULES.world.legends[k].area === t.area);
+  if (!t) return 'Send the companion exploring first'; if (!d) return 'None lives here: try Frozen Summit, Volcanic Crater, Research Wing or Restricted Chamber';
+  allMarks(game); game.world.x.leg[d] = { next: 0, got: 0 }; refreshWild(game.world, t.area, epoch()); game.flush();
+  return (node(game.world, t.area).wild || []).some((x) => x.dex === +d) ? `${DEX[d].name} is here` : `You have ${DEX[d].name} already: there is one of each`;
+}
+export function giveCandy(game) { addItem(game.bag, 'candy', 5); game.flush(); return 'In the bag'; }
+export function giveShare(game) { if (!game.bag.share) addItem(game.bag, 'share', 1); game.world.x.share = 1; game.flush(); return 'In the bag, switched on'; }
+export function freshPeace(game) { for (const p of game.pets) { p.peace = undefined; p.pops = 0; p.drinks = 0; } game.flush(); return 'It counts again'; }

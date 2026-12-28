@@ -21,6 +21,8 @@ import { AREAS, START_AREA, pathId } from './areas.js';
 import { addItem, ITEMS } from './items.js';
 import { DEX } from './data.js';
 import { SPECIES_TYPES } from './types.js';
+import { worldOn, newX, cleanX, isLegend } from './world.js';
+import { skillOf } from './regions.js';
 
 const X = () => RULES.explore;
 let MIN = 60;  // seconds in a game minute: 60, less with the ?speed= debug switch
@@ -29,11 +31,16 @@ export const minuteSeconds = () => MIN;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
 const pickInt = ([lo, hi], rand) => lo + Math.floor(rand() * (hi - lo + 1));
 
-export const newWorld = () => ({ areas: [START_AREA], paths: [], nodes: {}, trip: null, report: null, met: [] });
+export const newWorld = () => ({ areas: [START_AREA], paths: [], nodes: {}, trip: null, report: null, met: [], ...(worldOn() ? { x: newX() } : null) });
+// how many hearts until one wants to join
+export const friendMax = (x) => (isLegend(x.dex) ? RULES.world.trust : X().friend.max);
 // a world read from a save: unknown areas are dropped, the first area is always there
 export function cleanWorld(o) {
   const w = newWorld();
   if (!o || typeof o !== 'object') return w;
+  if (o.x) {  // a save of the expansion (world.js). Opened without it, all that is not known here is kept aside, untouched
+    if (worldOn()) { w.x = cleanX(o.x); o = joinKept(o); } else { w.x = o.x; w.kept = keepAside(o); }
+  }
   w.met = [...new Set(dexes(o.met))];  // species seen on an expedition (Explore shows their picture)
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   w.areas = [...new Set([START_AREA, ...list(o.areas).filter((id) => AREAS[id])])];
@@ -61,6 +68,12 @@ export function cleanWorld(o) {
   if (r && typeof r === 'object' && r.uid > 0) w.report = { uid: r.uid, reason: String(r.reason || 'home'), area: AREAS[r.area] ? r.area : START_AREA, mins: r.mins || 0, found: counts(r.found), wins: Math.max(0, Math.floor(r.wins) || 0), joined: dexes(r.joined), guest: r.guest && DEX[r.guest.dex] && r.guest.dex > 0 && r.guest.lv >= 1 ? { id: String(r.guest.id), dex: r.guest.dex, lv: Math.floor(r.guest.lv) } : null, away: cleanAway(r.away) };
   return w;
 }
+const listed = (v) => (Array.isArray(v) ? v : []), others = (o) => Object.fromEntries(Object.entries(o || {}).filter(([id]) => !AREAS[id]));
+function keepAside(o) {
+  const k = o.kept || {}, all = (a, b) => [...new Set([...listed(a), ...listed(b)])];
+  return { areas: all(k.areas, listed(o.areas).filter((id) => !AREAS[id])), paths: all(k.paths, listed(o.paths).filter((id) => String(id).split('~').some((q) => !AREAS[q]) || !AREAS[String(id).split('~')[0]].paths.some((q) => q.to === String(id).split('~')[1]))), nodes: { ...others(k.nodes), ...others(o.nodes) } };
+}
+const joinKept = (o) => (o.kept ? { ...o, areas: [...listed(o.areas), ...listed(o.kept.areas)], paths: [...listed(o.paths), ...listed(o.kept.paths)], nodes: { ...o.nodes, ...o.kept.nodes } } : o);
 const dexes = (v) => (Array.isArray(v) ? v : []).filter((d) => d > 0 && DEX[d]);
 const cleanAway = (a) => (a && typeof a === 'object' ? { since: a.since || 0, items: counts(a.items), paths: (Array.isArray(a.paths) ? a.paths : []).filter((id) => AREAS[id]), seen: dexes(a.seen), friends: dexes(a.friends) } : null);
 function counts(o) {
@@ -87,6 +100,7 @@ export function startTrip(w, p, area, now) {
   const why = whyCantExplore(p);
   if (why) return why;
   w.trip = { uid: p.uid, area, since: now, hp: p.stat('hp'), found: {}, fights: 0, wins: 0, joined: [], offer: null, away: null };
+  if (worldOn()) w.trip.skill = skillOf(p.speciesId);
   w.report = null;
   return '';
 }
@@ -97,8 +111,8 @@ export function endTrip(w, reason, now) {
   w.trip = null;
   // It went home by itself while a wild Pokemon wanted to join: that one comes along, so
   // the player still gets to answer. Called home or fainted, the chance is gone.
-  const n = w.nodes[t.area], max = RULES.explore.friend.max;
-  const pal = reason === 'tired' && n && Array.isArray(n.wild) ? n.wild.find((x) => !x.hidden && x.behavior !== 'territorial' && x.friend >= max) : null;
+  const n = w.nodes[t.area];
+  const pal = reason === 'tired' && n && Array.isArray(n.wild) ? n.wild.find((x) => !x.hidden && x.behavior !== 'territorial' && x.friend >= friendMax(x)) : null;
   if (pal) n.wild = n.wild.filter((x) => x !== pal);
   w.report = { uid: t.uid, reason, area: t.area, mins: Math.max(0, Math.round((now - t.since) / MIN)), found: t.found, wins: t.wins || 0, joined: t.joined || [], guest: pal ? { id: pal.id, dex: pal.dex, lv: pal.lv } : null, away: t.away };
   return w.report;
@@ -107,17 +121,19 @@ export const maxHp = (p) => p.stat('hp');
 
 // ---- berry bushes
 export const bushReady = (w, area, bushId, now) => now >= (node(w, area).bushes[bushId] || 0);
-export const bushesReady = (w, area, now) => AREAS[area].bushes.filter((b) => bushReady(w, area, b.id, now));
+// a treasure spot (regions.js) is only for a companion with the right ability; without it, it stays as it is
+export const canGather = (w, b) => !b.skill || (!!w.trip && w.trip.skill === b.skill);
+export const bushesReady = (w, area, now) => AREAS[area].bushes.filter((b) => canGather(w, b) && bushReady(w, area, b.id, now));
 // Picks a bush of the trip's area: the berries go straight into the bag. Null if it has
 // none: asking again (a second tap, a reload) never gives more.
 export function gather(w, bag, bushId, now, rand = Math.random) {
   const t = w.trip, b = t && AREAS[t.area].bushes.find((x) => x.id === bushId);
-  if (!b || !bushReady(w, t.area, bushId, now)) return null;
-  const c = X().bush, n = pickInt(c.amount, rand);
-  node(w, t.area).bushes[bushId] = now + Math.round(between(c.regrowMin, rand) * MIN);
-  addItem(bag, b.item, n);
+  if (!b || !canGather(w, b) || !bushReady(w, t.area, bushId, now)) return null;
+  const c = X().bush, n = ITEMS[b.item].drawn ? 1 : pickInt(c.amount, rand), candy = b.skill && rand() < RULES.world.candyIn;
+  node(w, t.area).bushes[bushId] = now + Math.round(between(b.skill ? RULES.world.treasureMin : c.regrowMin, rand) * MIN);
+  addItem(bag, b.item, n); if (candy) { addItem(bag, 'candy', 1); t.found.candy = (t.found.candy || 0) + 1; }
   t.found[b.item] = (t.found[b.item] || 0) + n;
-  return { kind: 'found', item: b.item, n, bush: bushId };
+  return { kind: 'found', item: b.item, n, bush: bushId, ...(b.skill ? { skill: b.skill, candy } : null) };
 }
 
 // ---- pathways: found by looking at them, then open for good, in both directions and for

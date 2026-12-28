@@ -3,6 +3,7 @@
 // things that change (berry bushes) drawn each frame.
 import { AREAS } from './areas.js';
 import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, path, pond } from './scenes.js';
+import { regionArt } from './regionart.js';
 
 const W = 466, CX = 233, CY = 233;
 const LEAF = ['#2f7a40', '#3f9450', '#5fb468'];
@@ -127,17 +128,19 @@ const ART = {
   },
 };
 
-const cache = new Map();
+const cache = new Map(), KEEP = 4;  // pictures of areas at a time: this one, the one it came from, a fight's
+const more = {}, artOf = (id) => ART[id] || (more[id] ??= regionArt(id)) || ART.entrance;  // the regions of the expansion
 export function areaCanvas(id) {
   if (cache.has(id)) return cache.get(id);
   const c = document.createElement('canvas');
   c.width = c.height = W;
-  const art = ART[id] || ART.entrance;
+  const art = artOf(id);
+  while (cache.size >= KEEP) cache.delete(cache.keys().next().value);
   art.draw(c.getContext('2d'), rng(id.length * 7919 + id.charCodeAt(0) * 131));
   cache.set(id, c);
   return c;
 }
-export const areaAnim = (id, g, t) => (ART[id] || ART.entrance).anim(g, t);
+export const areaAnim = (id, g, t) => artOf(id).anim(g, t);
 
 // ---- things that change
 const BERRY = { oran: ['#4a92c5', '#9fd3f5'], sitrus: ['#e6ba63', '#fff0b0'], pecha: ['#f78aa5', '#ffd0dc'] };

@@ -92,7 +92,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
   'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay',
-  'nature', 'natCare', 'natAt', 'natKnown', 'kit'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
+  'nature', 'natCare', 'natAt', 'natKnown', 'kit', 'peace', 'pops', 'popDay'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
 export function eggBlocked(dex, owned) {
@@ -453,12 +453,14 @@ export class Pet {
   trainingUsed() { return trainingTotal(this.train); }
   trainingFull(k) { return trainingFull(this.train, k); }
 
-  // the only way to level up; callers are battles and finished training sessions
+  // the only way to level up; callers are battles and finished training sessions, and with the
+  // expansion on what it does in peace (game.js peace), XP Share and a Rare Candy
   gainXp(amount) {
     const r = addXp(this.lv, this.xp, amount);
     this.lv = r.level; this.xp = r.xp;
     if (r.gained) { sfx('level'); this.checkMedals(); }
     this.save();
+    if (this.onXp) this.onXp(this, amount, r.gained);
     return { amount, gained: r.gained, level: r.level };
   }
   clearStage(n) { if (!this.stages.includes(n)) this.stages = [...this.stages, n].sort((a, b) => a - b); }
@@ -586,6 +588,7 @@ export class Pet {
 
   feedBerry(color) {
     if (this.ceremony !== CER_NONE || this.isEgg() || this.sleeping) return;
+    const hungry = this.fullness < 80;
     if (this.lovesBerry(color)) {
       this.fullness = clamp100(this.fullness + 35);
       this.joy = clamp100(this.joy + 10);
@@ -598,6 +601,7 @@ export class Pet {
     this.eatUntil = millis() + EAT_ANIM_MS;
     this.ate();
     this.registerCare();
+    if (hungry && this.onCare) this.onCare(this, 'meal');
     this.save();
   }
 
@@ -622,6 +626,7 @@ export class Pet {
     this.addJoy(0, true);
     this.addBond(RULES.joy.toy.bond);
     this.registerCare();
+    if (this.onCare) this.onCare(this, 'toy');
     this.save();
   }
 
@@ -645,6 +650,7 @@ export class Pet {
     this.poops--;
     this.addJoy(this.isEgg() ? 0 : RULES.poop.cleanJoy);
     this.registerCare();
+    if (this.onCare) this.onCare(this, 'clean');
     return true;
   }
   // a bath, or part of one (share 0..1, bath.js). Piles on the ground are not part of it.
@@ -654,6 +660,7 @@ export class Pet {
     this.hygiene = share >= 1 ? 100 : clamp100(Math.round(was + (100 - was) * share));
     if (share >= 1) { if (was < 90) this.addJoy(RULES.bath.joy); this.addBond(1); }
     this.registerCare();
+    if (this.hygiene === 100 && was < 80 && this.onCare) this.onCare(this, 'bath');
     this.save();
   }
 
