@@ -69,9 +69,9 @@ import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf,
 import { count } from './items.js';
 import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
-import { drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
+import { drawFind, drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
 import { stamp, calm } from './stamp.js';
-import { skillBadge, drawAbility, drawLocked, drawFound, FOUND_MS } from './skillui.js';
+import { skillBadge, drawAbility, drawLocked, drawFound, drawFirst, FOUND_MS } from './skillui.js';
 import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
 import { Pop, isPop, popId, popName, flavorOf, FLAVORS, hasStation, knowsPop, recipePrice, whyNoPop, popsLeft } from './cakepop.js';
 import { MINE, lock as drawLock, drawMine, drawMyList, drawStation, drawBubble, ORDER, drawOrder, WHO, drawWho, TREAT, TREAT_BACK, drawTreat, BUY, drawShop, FLAVOR, drawBakery, CARD_BUY, drawRecipe, drawBought } from './cakepopui.js';
@@ -2721,7 +2721,6 @@ function exploreTap(x, y) {
 const trek = new Trek();
 const TRIP_BAG = { x: CX - 78, y: 394, r: 23 }, TRIP_HOME = { x: CX + 78, y: 394, r: 23 };
 const nowEpoch = () => Math.floor(Date.now() / 1000);
-const itemPhrase = (id, n) => { const nm = title(ITEMS[id].name); return n > 1 ? `${n} ${nm.replace(/y$/, 'ies')}` : `${/^[AEIOU]/.test(nm) ? 'an' : 'a'} ${nm}`; };
 let trekLast = 0;
 function updateTrip(now) {
   const t = game.world.trip, dt = now - trekLast;
@@ -2750,9 +2749,10 @@ function updateTrip(now) {
   for (const e of events) {
     game.tripEvent(e);
     if (e.kind === 'found') {
-      toast(`${petName(p)} found ${itemPhrase(e.item, e.n)}!`); sfx('medal'); expr.show(me, 'discover', now);
+      sfx('medal'); expr.show(me, 'discover', now);
       ui.tripTell = { what: 'trip.found', until: now + 1600 };
-      ui.gain = { item: e.item, n: e.n, x: trek.a.x, y: trek.a.y, until: now + 1400 };
+      // no words (the user, 2026-12-28): the first one flies into the journal, like a landmark; after that a big picture of it
+      if (e.first) ui.sight = { kind: 'find', item: e.item, t0: now }; else ui.gain = { item: e.item, n: e.n, until: now + GAIN_MS };
       p.addJoy(RULES.explore.findJoy);
       game.save();
     } else if (e.kind === 'empty') {
@@ -2897,14 +2897,16 @@ function renderTrip(now) {
   if (ui.join && ui.join.kind === 'trip') joinHearts(ui.join.scene, a.x, a.y, ui.join.mb.x, ui.join.mb.y, now, tall);
   // what they show: the companion first, then the wild ones, none on top of another
   const wide = tripSize(p)[0] * 0.7, blocked = [...HUD_TRIP, { x: a.x - wide / 2, y: top, w: wide, h: tall + 4 }];
+  const gain = ui.gain && now < ui.gain.until ? { x: a.x, y: Math.max(122, top - 48), r: 31 } : null; if (gain) blocked.push({ x: gain.x - 34, y: gain.y - 34, w: 68, h: 68 });  // the bubble goes beside it
   for (const mb of trek.mobs.values()) if (mb.top) blocked.push({ x: mb.x - mb.wide / 2, y: mb.top, w: mb.wide, h: mb.y - mb.top });
   for (const mb of trek.mobs.values()) if (markMet(game.world, mb.dex)) { game.tripEvent({ kind: 'met' }); game.save(); }  // seen: Explore shows its picture from now on
   drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: wide }, now, blocked);
   for (const mb of trek.mobs.values()) if (mb.top) drawExpression(wk(mb.id), mb.dex, false, { x: mb.x, top: mb.top + 4, bottom: mb.y, w: mb.wide }, now, blocked);
-  if (ui.gain && now < ui.gain.until) {
-    const k = 1 - (ui.gain.until - now) / 1400, gx = ui.gain.x, gy = ui.gain.y - tall - 20 - k * 26;
-    fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); itemIcon(ui.gain.item, gx - 12, gy, 2);
-    if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 4, 2, '#fff');
+  if (gain) {
+    const k = 1 - (ui.gain.until - now) / GAIN_MS, s = Math.min(1, k * 8), id = ui.gain.item, gy = gain.y + 22 * (1 - Math.min(1, k * 3)), r = gain.r * s;
+    fillCircle(gain.x, gy + 2, r, 'rgba(0,0,0,0.2)'); fillCircle(gain.x, gy, r, '#fffdf4'); strokeCircle(gain.x, gy, r, GOOD, 3);
+    if (s === 1) { if (ITEMS[id].drawn) drawFind(g, id, gain.x, gy, 20); else itemIcon(id, gain.x - 20, gy - 20, 40 / 12); }
+    if (s === 1 && ui.gain.n > 1) { fillCircle(gain.x + 25, gy + 21, 14, '#fff'); ctext(`${ui.gain.n}`, gy + 13, 2, UI.UI_INK, gain.x + 25); }
   }
 
   // top: where this is, HP and energy
@@ -2963,13 +2965,14 @@ function cardFace(dex, kind, x, y) {
 }
 // a treasure somebody else can open, or a landmark on its way into the journal (skillui.js)
 let ways = { key: '', set: null };  // asked in every frame: only looked up again once there is another pathway
+const GAIN_MS = 1800;  // how long the picture of a find stays
 const openWays = (id) => {
   if (!worldOn()) return null; const key = `${id}:${game.world.paths.length}`; if (ways.key !== key || ways.of !== game.world.paths) ways = { key, of: game.world.paths, set: new Set(AREAS[id].paths.filter((p) => pathKnown(game.world, id, p.to)).map((p) => p.to)) };
   return ways.set;
 };
 function drawSight(now) {
   const v = ui.sight, w = game.world, face = (d) => (x, y, s) => faceIn(d, false, x, y, s), once = (l) => [...new Set(l)];
-  if (v.kind === 'found') { drawFound({ area: v.area, marks: w.x.marks }, Math.min(1, (now - v.t0) / FOUND_MS)); if (now - v.t0 > 7000) ui.sight = null; return; }
+  if (v.kind === 'found' || v.kind === 'find') { const k = Math.min(1, (now - v.t0) / FOUND_MS); if (v.kind === 'find') drawFirst({ item: v.item, has: w.x.items }, k); else drawFound({ area: v.area, marks: w.x.marks }, k); if (now - v.t0 > 7000) ui.sight = null; return; }
   const can = (d) => skillOf(d) === v.skill, own = once([...game.pets, ...game.box].filter((p) => !p.isEgg()).map((p) => p.speciesId).filter(can));
   const all = DEX.map((_, d) => d).filter((d) => d && DEX[d].rarity === 1 && can(d));  // easy ones; those met before come first
   drawLocked({ skill: v.skill, own: own.map(face), others: [...all.filter((d) => w.met.includes(d)), ...all.filter((d) => !w.met.includes(d))].map(face) });
@@ -3248,7 +3251,7 @@ function tripTap(x, y) {
     return;
   }
   if (ui.enc) return meetTap(x, y);
-  if (ui.sight) { if (now - ui.sight.t0 > (ui.sight.kind === 'found' ? FOUND_MS : 300)) { ui.sight = null; sfx('tap'); } return; }  // a tap closes it, once it can be seen
+  if (ui.sight) { if (now - ui.sight.t0 > (ui.sight.kind === 'locked' ? 300 : FOUND_MS)) { ui.sight = null; sfx('tap'); } return; }  // a tap closes it, once it can be seen
   if (ui.tripAsk.startsWith('go:')) {
     const to = ui.tripAsk.slice(3), from = t.area;
     if (inBox(ASK_YES, x, y)) {

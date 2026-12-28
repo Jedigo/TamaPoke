@@ -368,7 +368,7 @@ export class Game {
   tripEvent(e) {
     const p = this.tripPet(), x = this.world.x;
     if (!worldOn() || !e || !p || !x) return;
-    if (e.kind === 'found') { if (ITEMS[e.item].drawn && e.item !== 'candy') x.items[e.item] = 1; this.peace(p, e.skill ? 'treasure' : e.bush ? 'gather' : 'find'); }
+    if (e.kind === 'found') { if (ITEMS[e.item].drawn && e.item !== 'candy') { e.first = !x.items[e.item]; x.items[e.item] = 1; } this.peace(p, e.skill ? 'treasure' : e.bush ? 'gather' : 'find'); }
     else if (e.kind === 'path' && e.found !== false) this.peace(p, 'area');
     else if (e.kind === 'mark' && e.first) this.peace(p, 'mark');
     else if ((e.kind === 'social' || e.kind === 'fed') && e.ready) this.peace(p, 'befriend', e.lv);

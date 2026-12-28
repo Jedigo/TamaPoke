@@ -480,6 +480,8 @@ their data is already there.
   (about 20 minutes on average). It is listed in "While you were away".
 
 ### 7e. Exploring (slice 2, built)
+- **A find** (the user, 2026-12-28, instead of a line of words): the first thing of its kind flies into the journal, on a card like
+  that of a landmark (`drawFirst`); found again, and berries: a big picture of it over the companion.
 - **Low HP or tired** (the user, 2026-12-28, instead of a red line of words over the place): the button that helps glows (`tripHelp`).
   At a quarter of the HP the bag, with the berry that heals; with none, the house with a heart. Tired: the house with a lightning sign.
 - **By itself:** the companion wanders, pauses, and every 5-12 s has an idea. In this order: a
