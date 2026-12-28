@@ -86,6 +86,12 @@ const ON_BADGE = {
   hp: (x, y, r) => SIGNS.heart(x, y + r * 0.08, r * 0.68, '#fff'),
   atk: (x, y, r) => { for (const k of [-0.42, 0, 0.42]) poly([[x + (k + 0.26) * r, y - r * 0.6], [x + (k + 0.1) * r, y + r * 0.1], [x + (k - 0.24) * r, y + r * 0.62], [x + (k - 0.06) * r, y - r * 0.05]], '#fff'); },
   def: (x, y, r) => poly([[x, y - r * 0.66], [x + r * 0.56, y - r * 0.44], [x + r * 0.48, y + r * 0.2], [x, y + r * 0.7], [x - r * 0.48, y + r * 0.2], [x - r * 0.56, y - r * 0.44]], '#fff'),
-  spe: (x, y, r) => SIGNS.bolt(x, y, r * 0.74, '#fff'),
+  spe: (x, y, r) => {  // a running shoe (the bolt is energy)
+    const X = (a) => x + a * r, Y = (b) => y + b * r;
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(X(-0.3), Y(-0.52)); g.lineTo(X(0.08), Y(-0.52)); g.quadraticCurveTo(X(0.16), Y(-0.1), X(0.5), Y(0)); g.quadraticCurveTo(X(0.8), Y(0.08), X(0.76), Y(0.32));
+    g.lineTo(X(-0.42), Y(0.32)); g.quadraticCurveTo(X(-0.3), Y(-0.1), X(-0.3), Y(-0.52)); g.fill();
+    fillRound(X(-0.44), Y(0.38), r * 1.22, r * 0.16, r * 0.07, '#fff'); for (const [b, w] of [[-0.34, 0.26], [-0.04, 0.34], [0.26, 0.24]]) fillRound(X(-0.5 - w), Y(b), r * w, r * 0.11, r * 0.05, '#fff');
+    line(X(0.02), Y(-0.12), X(0.2), Y(-0.24), BADGE.spe[1], r * 0.09); line(X(0.14), Y(0.03), X(0.32), Y(-0.1), BADGE.spe[1], r * 0.09);
+  },
 };
 export function badge(stat, x, y, r) { fillCircle(x, y, r * 1.24, UI.UI_INK); fillCircle(x, y, r * 1.16, '#ffc93c'); fillCircle(x, y, r * 0.96, BADGE[stat][1]); ON_BADGE[stat](x, y, r); }

@@ -29,11 +29,12 @@ export const minuteSeconds = () => MIN;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
 const pickInt = ([lo, hi], rand) => lo + Math.floor(rand() * (hi - lo + 1));
 
-export const newWorld = () => ({ areas: [START_AREA], paths: [], nodes: {}, trip: null, report: null });
+export const newWorld = () => ({ areas: [START_AREA], paths: [], nodes: {}, trip: null, report: null, met: [] });
 // a world read from a save: unknown areas are dropped, the first area is always there
 export function cleanWorld(o) {
   const w = newWorld();
   if (!o || typeof o !== 'object') return w;
+  w.met = [...new Set(dexes(o.met))];  // species seen on an expedition (Explore shows their picture)
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   w.areas = [...new Set([START_AREA, ...list(o.areas).filter((id) => AREAS[id])])];
   // only pathways that exist; both ends of a known one are on the map
@@ -68,6 +69,9 @@ function counts(o) {
   return out;
 }
 export const node = (w, area) => (w.nodes[area] ??= { bushes: {} });
+
+// a wild one was seen. True the first time
+export function markMet(w, dex) { if (w.met.includes(dex)) return false; w.met.push(dex); return true; }
 
 // ---- setting out and coming home
 export function whyCantExplore(p) {

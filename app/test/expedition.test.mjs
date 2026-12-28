@@ -223,7 +223,7 @@ test('areas: three connected forest areas with fixed wild levels, and everything
   assert.equal(new Set(A.AREA_IDS.flatMap((id) => A.AREAS[id].bushes.map((b) => b.id))).size, 9, 'bush ids are unique everywhere');
 });
 test('a new world: only the Forest Entrance is known', () => {
-  const g = reopen(); assert.deepEqual(g.world, { areas: ['entrance'], paths: [], nodes: {}, trip: null, report: null });
+  const g = reopen(); assert.deepEqual(g.world, { areas: ['entrance'], paths: [], nodes: {}, trip: null, report: null, met: [] });
 });
 test('starting an expedition: the companion, rested, in an area that was found; HP full', () => {
   const g = fresh(), p = g.companion;

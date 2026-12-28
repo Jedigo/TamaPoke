@@ -18,7 +18,7 @@ import { ITEMS, canUse, takeItem, addItem, count } from './items.js';
 import { makeFighter, fighterFromPet, simulate, whyCantFight } from './battle.js';
 import { wildXp } from './growth.js';
 import { learnedBetween } from './moves.js';
-import { node, minuteSeconds, maxHp, awayLog } from './explore.js';
+import { node, minuteSeconds, maxHp, awayLog, markMet } from './explore.js';
 
 const X = () => RULES.explore;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
@@ -242,7 +242,7 @@ export function wildMinute(w, p, bag, now, rand = Math.random) {
     if (!e) return null;
     const a = awayLog(t, now);
     if (e.kind === 'found') a.items[e.item] = (a.items[e.item] || 0) + e.n;
-    else if (!a.seen.includes(e.dex)) a.seen.push(e.dex);
+    else { markMet(w, e.dex); if (!a.seen.includes(e.dex)) a.seen.push(e.dex); }
     return e;
   }
   const pals = wildOf(w, t.area).filter((x) => !whyCantSocial(w, x.id, now));

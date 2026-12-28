@@ -8,7 +8,7 @@ export const RULES = {
   maxOwned: 4,         // eggs included. Saves from when it was 6 keep everyone they have; nobody new until there is room
 
   // ---- the PC (APPROVED 2026-12-26, DESIGN.md §16): where the others rest
-  pc: { places: 30, perPage: 15 },
+  pc: { places: 30, perPage: 8 },
 
   // ---- personalities (APPROVED 2026-12-26, DESIGN.md §14; first playtest values): only for show
   nature: {

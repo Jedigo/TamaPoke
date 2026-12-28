@@ -1067,9 +1067,12 @@ Playtest: a five-year-old could do most of it, but there is much small text. One
 - Home from an expedition (built): its face with why it came (moon tired, arrow down fainted, house called), faces of
   whom it met (ball joined, heart played), what it brought, fights won, a new path. No sentences.
 - Settings (built): five large rows; the credits and the version have their own page.
-- PROPOSED, previews sent 2026-12-27, waiting for a yes: a new speed symbol (the bolt is also energy), the two "while
-  you were away" cards, Explore with dark shapes of who lives there, a PC with eight large places a page, bigger
-  bushes and tap areas on the expedition, the training menu, details of a move.
+- Second round (APPROVED from previews 2026-12-27, built): speed is a running shoe (the bolt is energy). The two "while you
+  were away" cards in pictures. Explore shows who lives in an area: a dark shape until it was met on an expedition (or
+  owned at some time), then its face; `explore.met` in the save, a save without it starts empty. The PC has eight places
+  of 90 px a page and big arrows. On the expedition bushes are 1.65 times as big, and a tap means the nearest thing
+  within 70 px (was 30). Training menu with badges. A tap on a move shows what kind it is.
+- Still with small text, not redrawn yet: battles, the bag, the mart, the cafe, meeting a wild Pokemon, the NEW messages.
 - RESET GAME opens a question; only a 3 second hold erases.
 - Before a fight: both stand in the arena facing each other, with the sprites of the fight, and one sign:
   EASY / FAIR / HARD with stars (16 tries of the real simulation). "..." shows attacks, numbers and energy.

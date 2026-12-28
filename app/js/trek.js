@@ -23,7 +23,7 @@ import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } fr
 const X = () => RULES.explore;
 // what looking at each kind of thing is called (anims.js), for animations assigned by hand
 const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', rustle: 'trip.grass', sight: 'trip.grass' };
-const UP = { bush: 8, path: 14, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
+const UP = { bush: 14, path: 14, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
 
 export class Trek {
   constructor(rand = Math.random) { this.rand = rand; this.area = ''; this.a = null; this.mobs = new Map(); this.rustles = []; this.reset(); }
@@ -48,7 +48,7 @@ export class Trek {
     return [...A.bushes.map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...this.rustles,
       ...[...this.mobs.values()].map((m) => ({ kind: 'wild', id: m.id, x: m.x, y: m.y }))];
   }
-  thingAt(x, y, reach = 30) {
+  thingAt(x, y, reach = 70) {  // the nearest one; 70 px are 7 mm on the device
     let best = null, d0 = reach;
     for (const t of this.things()) { const d = Math.hypot(t.x - x, t.y - UP[t.kind] - y); if (d < d0) { best = t; d0 = d; } }
     return best;

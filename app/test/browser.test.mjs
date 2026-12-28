@@ -217,8 +217,8 @@ test('the PC: in, out, a swap with a full team, and releasing only there with a 
   await ev(`import('./js/testtools.js').then((T)=>{window.T=T;const G=__tp.game;T.everything(G);T.addPokemon(G,143,30);T.fillPc(G,17);G.player.nestReadyAt=9e9;__tp.goTo('world');__tp.ui.screen='apps';__tp.ui.appsPage=1})`);
   await sleep(300); await shot('pc-apps'); await tap(...await app('pc')); assert.equal(await ev('__tp.ui.screen'), 'pc'); await sleep(1200); await shot('pc');
   const uids = () => ev('[__tp.game.pets.map((p)=>p.uid),__tp.game.box.map((p)=>p.uid)]'), all = (q) => q.flat().sort((a, b) => a - b), t0 = await uids();
-  const comp = await ev('__tp.game.companionUid'), boxAt = (i) => [109 + (i % 5) * 62, 160 + Math.floor(i / 5) * 62], teamAt = (i) => [140 + i * 62, 85];
-  await swipe(330, 230, 120, 230); assert.equal(await ev('__tp.ui.pc.page'), 1); await sleep(300); await shot('pc-page2'); await tap(44, 229); assert.equal(await ev('__tp.ui.pc.page'), 0); await tap(424, 229); assert.equal(await ev('__tp.ui.pc.page'), 1); await tap(44, 229);
+  const comp = await ev('__tp.game.companionUid'), boxAt = (i) => [98 + (i % 4) * 90, 178 + Math.floor(i / 4) * 88], teamAt = (i) => [122 + i * 74, 84];
+  await swipe(330, 230, 120, 230); assert.equal(await ev('__tp.ui.pc.page'), 1); await sleep(300); await shot('pc-page2'); await tap(120, 350); assert.equal(await ev('__tp.ui.pc.page'), 0); await tap(346, 350); assert.equal(await ev('__tp.ui.pc.page'), 1); await tap(120, 350);
   // out with a full team: it asks who takes the place; back = nothing happened
   await tap(...boxAt(6)); assert.equal(await ev('__tp.ui.pc.sel'), t0[1][6]); await sleep(1000); await shot('pc-one'); await tap(233, 277); assert.equal(await ev('__tp.ui.pc.swap'), t0[1][6]); await sleep(300); await shot('pc-swap');
   await tap(233, 404); assert.deepEqual([await uids(), await ev('__tp.ui.pc.swap')], [t0, 0]);
@@ -443,9 +443,9 @@ test('explore: setting out, pointing at a bush, the empty habitat, and coming ho
   await calm();
   // the ground is not a control: only things can be pointed at
   await ev(`(()=>{__tp.trek.reset();__tp.trek.until=Date.now()+6e4;__tp.trek.nextIdea=Date.now()+6e4})()`);
-  for (const [x, y] of [[180, 262], [250, 180], [300, 150]]) await tap(x, y);
+  for (const [x, y] of [[233, 270], [240, 235], [250, 255]]) await tap(x, y);
   assert.deepEqual(await ev('[__tp.trek.goal,__tp.trek.state]'), [null, 'idle']);
-  await tap(204, 132); assert.deepEqual(await ev('[__tp.trek.goal.id,__tp.trek.goal.by,__tp.trek.state]'), ['e3', 'player', 'walk']);
+  await shot('trip'); await tap(158, 110); assert.deepEqual(await ev('[__tp.trek.goal.id,__tp.trek.goal.by,__tp.trek.state]'), ['e3', 'player', 'walk']);
   await until('__tp.game.bag.pecha>0', 20000);
   const got = await ev('__tp.game.bag.pecha'); await tap(204, 132); await sleep(1200); await tap(204, 132);
   await until(`__tp.trek.goal===null`, 20000); assert.equal(await ev('__tp.game.bag.pecha'), got, 'pointing again gives nothing more');
@@ -632,7 +632,7 @@ test('stat card: five pages, the details behind "...", and words for the picture
   await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(300); await shot('card1'); await says(233, 146, /XP/);
   await page(2); await sleep(200); await shot('card2'); await tap(396, 306); assert.equal(await ev('__tp.ui.cardSub'), 'numbers'); await sleep(200); await shot('card-numbers'); await tap(233, 411);
   await tap(130, 287); assert.equal(await ev('__tp.ui.cardSub'), 'auto'); await sleep(200); await shot('card-auto'); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardSub,__tp.ui.cardPage]'), ['card', '', 2]);
-  await page(3); await sleep(200); await shot('card3'); await says(233, 312, /Big attack/);
+  await page(3); await sleep(200); await shot('card3'); await tap(233, 312); assert.deepEqual(await ev('[__tp.ui.cardSub,__tp.ui.cardMove]'), ['move', 2]); await sleep(200); await shot('card-move'); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardSub]'), ['card', '']);
   await page(4); await sleep(200); await shot('card4'); await says(86, 124, /LEVEL 10/); await says(160, 316, /Won 12, lost 6/);
   await tap(30, 233); assert.equal(await ev('__tp.ui.screen'), 'card', 'a tap beside things keeps it open');
   await page(1); await ev(`__tp.game.companion.lv=40`); await sleep(200); await shot('card1-ready');
@@ -643,6 +643,19 @@ test('settings: sound, credits on their own page, back', opt, async () => {
   await tap(233, 288); assert.equal(await ev('__tp.ui.credits'), true); await sleep(200); await shot('credits'); await tap(233, 338); assert.equal(await ev('__tp.ui.resetAsk'), false, 'nothing behind the credits');
   await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.credits,__tp.ui.screen]'), [false, 'settings']); await tap(233, 188); assert.equal(await ev('__tp.ui.screen'), 'faces');
   await ev(`__tp.ui.screen='settings'`); await tap(233, 411); assert.equal(await ev('__tp.ui.screen'), 'world');
+});
+test('explore: dark shapes until met, kept over a reload; the training menu; while you were away', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const G=__tp.game;G.companion.sleeping=false;G.companion.energy=90;G.world.areas=['entrance','trail'];G.world.met=[13,43];G.save();G.flush();__tp.ui.screen='explore'})()`); await sleep(900); await shot('explore');
+  assert.deepEqual(JSON.parse(await ev(`localStorage.getItem('tp.save7')`)).explore.met, [13, 43]);
+  await ev(`(()=>{const G=__tp.game;G.startTrip('entrance');Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:[{id:'w1',dex:19,lv:4,type:'normal',behavior:'curious',hidden:false,spot:0,until:Date.now()/1000+9e5,friend:0,socialAt:0,fed:0}],finds:[],next:Date.now()/1000+9e5,seq:1});G.world.trip.away=null;__tp.goTo('trip')})()`);
+  await until('__tp.game.world.met.includes(19)', 5000); await ev(`__tp.ui.screen='explore'`); await sleep(300); await shot('explore-trip'); await ev(`__tp.goTo('trip')`);
+  await ev(`__tp.game.world.trip.away={since:0,items:{oran:3,pecha:1},paths:['trail'],seen:[10,16],friends:[19]}`); await sleep(700); await shot('away-trip'); await tap(233, 233); assert.equal(await ev('__tp.game.world.trip.away'), null);
+  await ev(`__tp.game.world.trip.hp=1;__tp.trek.reset()`); await sleep(200); await shot('trip-low');
+  await ev(`(()=>{const G=__tp.game;G.endTrip('home');G.world.report=null;__tp.goTo('world');Object.assign(G.companion.train,{hp:12,atk:50,def:8,spe:30});__tp.ui.trainUid=G.companion.uid;__tp.ui.screen='apps'})()`); await tap(...await app('train')); await sleep(200); await shot('train-menu'); await tap(20, 233); assert.equal(await ev('__tp.ui.screen'), 'train'); await tap(233, 411); assert.equal(await ev('__tp.ui.screen'), 'world');
+  const news = (list, n) => ev(`__tp.game.player.news={kind:'gearAway',mins:505,list:${JSON.stringify(list)}}`).then(() => sleep(700)).then(() => shot(n));
+  await news([{ uid: 1, fun: 3, rest: 2, wash: 1, train: 1, pts: { hp: 1, atk: 2, def: 1, spe: 12 } }, { uid: 2, fun: 1, rest: 0, wash: 0, train: 1, pts: { hp: 0, atk: 0, def: 0, spe: 1 } }], 'away-gear'); await tap(233, 392); assert.equal(await ev('__tp.game.player.news'), null);
+  await news([{ uid: 1, fun: 3, rest: 0, wash: 0, train: 0, pts: { hp: 0, atk: 0, def: 0, spe: 0 } }], 'away-fun'); await tap(233, 392);
 });
 test('home again: the card in pictures, with much, little and nothing to tell', opt, async () => {
   await seed(v3()); await open(); await okNews();

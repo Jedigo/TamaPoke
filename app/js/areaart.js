@@ -143,7 +143,9 @@ export const areaAnim = (id, g, t) => (ART[id] || ART.entrance).anim(g, t);
 const BERRY = { oran: ['#4a92c5', '#9fd3f5'], sitrus: ['#e6ba63', '#fff0b0'], pecha: ['#f78aa5', '#ffd0dc'] };
 const BERRY_AT = [[-10, -4], [8, -9], [-1, -17], [12, 1], [-13, -13]];
 // a berry bush, anchored at its foot; with berries when it is ready, bare when it was picked
-export function drawBush(g, x, y, item, ready, now, pointed = false) {
+const BUSH = 1.65;  // big enough for small fingers
+export function drawBush(g, x, y, ...o) { g.save(); g.translate(x, y); g.scale(BUSH, BUSH); oneBush(g, 0, 0, ...o); g.restore(); }
+function oneBush(g, x, y, item, ready, now, pointed = false) {
   const sway = pointed ? Math.sin(now / 70) * 1.5 : 0;
   ellipse(g, x + 2, y + 2, 21, 8, 'rgba(0,0,0,0.2)');
   for (const [dx, dy, rr, c] of [[-10, -8, 12, '#3f8a46'], [10, -8, 12, '#3f8a46'], [0, -15, 14, ready ? '#58aa5a' : '#4f9a52'], [-4, -18, 6, ready ? '#7cc873' : '#62ab60']]) circle(g, x + dx + sway, y + dy, rr, c);
