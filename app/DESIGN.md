@@ -1252,8 +1252,13 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
 - **19b. Rare Candy, XP Share (built).** Candy: exactly one level, no training points, never above 50; from treasure spots, full journal pages and the Mart (600).
   XP Share: bought once (2500), switched on and off in the bag. The one that earned the XP and all that fought get 100%, the rest of the team of four 50%.
   The PC is paused and gets none; training points are never shared; candy is not shared.
-- **19c. Cake pops (built; `js/cakepop.js`, `js/cakepopui.js`).** From the cafe menu: flavour, roll, stick, dip, decorate. Sprinkles make the stars. Sold to any customer,
-  or for one's own: food and joy, two a day each. Nothing can fail. Temporary art.
+- **19c. Cake Pop Station V1 (user brief and approval 2026-12-28; `js/cakepop.js`, `js/cakepopui.js`, `RULES.world.pop`).** No cafe levels, no cafe XP: money buys equipment, equipment opens things to do.
+  The station costs 500, once, and stands on the counter. It brings chocolate; strawberry and vanilla are recipe cards (150 each, provisional).
+  With it about half of the customers ask for a cake pop they can have, the first one after buying surely. It pays 13-19, and 2 more if asked for, as with drinks.
+  In the room: Drinks, Bakery (locked: with its price), Orders (how many wait). A tap on a customer: its order, large, one button makes it. Something else instead still works.
+  Making one: roll over the board (crumbs stick, it gets round), drag the stick in, lower it into the bowl, put on sprinkles, stars, hearts. No timing, nothing fails, letting go loses nothing.
+  For one's own: food and joy, two a day each. The save: `cafe.station`, `cafe.pops`, `cafe.popFirst`, only once bought.
+  Temporary art. To be painted, most useful first: the station, three cake pops, the bowl, the cake ball (rough, round), the board, topping pots, order ticket, pointing hand.
 - **19d. Ten regions of three areas (built; `js/regions.js`, pictures `js/regionart.js`, screens `js/worldui.js`).** Levels say how hard fights are, never who may go there.
   Areas are data: one of eight layouts (`tools/layouts.mjs`, half of them mirrored), a landmark, a treasure spot, things to gather, inhabitants. Shared parts draw them, each region in its own colours.
   Explore opens a map of the regions; unknown ones show "?" until a pathway is found.
