@@ -18,7 +18,7 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
       'js/gfx.js': [('{ g.fillStyle = c; g.fillRect(x, y, w, h); }', '{ g.shapeRect(c, x, y, w, h); }'), ('{ rr(x, y, w, h, r); g.fillStyle = c; g.fill(); }', '{ g.shapeRound(c, x, y, w, h, r); }'),  # one call instead of four
         ('{ g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeCircle(c, x, y, r); }'), ('{ g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeEllipse(c, x, y, rx, ry); }'),
         ("{ g.font = font(n); return g.measureText(s).width; }", "{ return g.shapeWidth(s, Math.round(8.5 * n)); }")],
-      'js/rules.js': [('  v2: {\n    on: false,', '  v2: {\n    on: true,')],  # Combat V2 is on here (the user, 2026-12-27); the web game still has it off
+      'js/rules.js': [('  v2: {\n    on: false,', '  v2: {\n    on: true,')],  # Combat V2 is on here (the user, 2026-12-27)
       'js/hands.js': [('this.sets = new Map();', 'this.sets = new __Lru();')],
       'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));'), ('for (let i = 0; i < 10; i++) {  // fireflies', 'for (let i = 0; i < 5; i++) {')],
       'js/main.js': [('const monCache = new Map();', 'const monCache = new __Lru();'), ('const faceCache = new Map();', 'const faceCache = new __Lru();'),

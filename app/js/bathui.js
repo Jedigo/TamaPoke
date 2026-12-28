@@ -4,7 +4,7 @@ import { PAL } from './data.js';
 import { signButton } from './signs.js';
 import { frameAt, PMD_IDLE } from './sprites.js';
 
-export const BATH_DONE = { x: CX - 56, y: 412, w: 112, h: 34 };
+export const BATH_DONE = { x: CX - 70, y: 400, w: 140, h: 48 };
 const FEET = 372, DIRT = ['#6b4a2b', '#7d5833', '#543a22'];
 const hash = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return n - Math.floor(n); };
 
@@ -155,7 +155,7 @@ export function drawBathScreen(b, m, now, o) {
   const hint = !f && (phase === 'scrub' ? b.moved < 60 || now - (b.rubbedAt || 0) > 5000 : true), k = Math.sin(now / 320);
   const x = f ? f.x : CX + k * 55, y = f ? f.y : (body.top + 330) / 2;
   if (f || hint) { g.globalAlpha = f ? 1 : 0.75; if (phase === 'scrub') sponge(x, y); else { const top = f ? y - 40 : Math.max(118, body.top - 6); shower(x, top, now, Math.max(30, 345 - top)); } g.globalAlpha = 1; }
-  signButton(BATH_DONE, 'cross', 'STOP', 'rgba(255,253,244,0.95)', '#2a2a36');
+  signButton(BATH_DONE, 'cross', 'STOP', 'rgba(255,253,244,0.95)', '#2a2a36', 2.1);
 }
 // one frame of one of its animations, big, standing on (x, y)
 export function drawBig(m, pr, x, y, s) {

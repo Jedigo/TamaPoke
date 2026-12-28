@@ -11,9 +11,10 @@ const F = (dex, lv = 40, o = {}) => ({ ...B.makeFighter(dex, lv, undefined, o), 
 const kit = (f, ...ids) => ({ ...f, moves: ids.map((id) => M.BOOK[id]) });
 const game = () => { localStorage.clear(); const g = new Game(); g.load(); T.everything(g); for (const p of g.pets) { p.energy = 100; p.sleeping = false; if (p.needsType()) p.chooseType(p.typeChoices()[0]); } return g; };
 
-test('off in the game: only the test pages turn it on, and then everything is as before', () => {
+test('the game turns it on in one place (main.js); while it is off everything is as before', () => {
   assert.equal(V.on, false);
-  for (const f of ['main', 'battle', 'teams', 'game', 'pet', 'moves', 'combat', 'movebook', 'journey', 'combatui']) assert.ok(!/v2\.on\s*=[^=]/.test(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8')), f);
+  assert.equal(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').match(/v2\.on\s*=[^=]/g).length, 1);
+  for (const f of ['battle', 'teams', 'game', 'pet', 'moves', 'combat', 'movebook', 'journey', 'combatui']) assert.ok(!/v2\.on\s*=[^=]/.test(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8')), f);
   assert.deepEqual(B.makeFighter(6, 30).moves.map((m) => m.id), O.MOVESETS[6]);
   const s = B.simulate(B.makeFighter(6, 30), B.makeFighter(9, 30), B.rng(3)); assert.ok(s.events.every((e) => ['hit', 'dodge'].includes(e.kind) && !e.on));
   assert.deepEqual(X.newTeam([B.makeFighter(6, 30)]).map((x) => Object.keys(x)), [['f', 'hp', 'charge', 'out', 'sent']]);

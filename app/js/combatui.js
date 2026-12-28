@@ -80,7 +80,7 @@ export function drawAccent(m, from, to, te, ev) {
 export function drawPops(list, spots, k) {
   const seen = [0, 0];
   for (const p of list) {
-    const at = spots[p.who], n = seen[p.who]++, y = at.y - 26 - Math.min(30, k / 12) + n * 24, w = p.text ? textW(p.text, 1.8) : 0, x = at.x + (p.side || 0) - (w + (p.sign ? 28 : 0)) / 2;
+    const at = spots[p.who], n = seen[p.who]++, y = at.y - 26 - Math.min(30, k / 12) + n * 24, w = p.text ? textW(p.text, 1.9) : 0, x = at.x + (p.side || 0) - (w + (p.sign ? 28 : 0)) / 2;
     if (p.sign) mark(p.sign, x + 12, y + 7, 12);
     if (p.text) { const tx = x + (p.sign ? 28 : 0); for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 2]]) text(p.text, tx + ox, y + oy, 1.8, '#1b1b25'); text(p.text, tx, y, 1.8, p.col || '#fff'); }
   }
@@ -114,7 +114,7 @@ export function comesIn(t, at, side) {
 }
 // what was left for it: signs with a word, for a moment
 const CAME = { relay: ['CHARGE!', 'build'], mend: ['HEALED!', 'heal'], cover: ['PROTECTED!', 'guard'], cheer: ['CHEERED ON!', 'focus'], hazard: ['OUCH!', 'hazard'], jam: ['BLOCKED!', 'jam'] };
-export function drawCame(list, at, t) { list.filter((c) => CAME[c.kind]).forEach((c, i) => { const [s, id] = CAME[c.kind], w = textW(s, 1.5) + 40, x = Math.max(44, Math.min(422 - w, at.x - w / 2)), y = at.y + 8 + i * 29 - Math.min(8, t / 40); fillRound(x, y, w, 26, 13, colOf(id)); mark(id, x + 14, y + 13, 9); text(s, x + 30, y + 7, 1.5, '#fff'); }); }
+export function drawCame(list, at, t) { list.filter((c) => CAME[c.kind]).forEach((c, i) => { const [s, id] = CAME[c.kind], w = textW(s, 1.9) + 44, x = Math.max(44, Math.min(422 - w, at.x - w / 2)), y = at.y + 8 + i * 34 - Math.min(8, t / 40); fillRound(x, y, w, 31, 15, colOf(id)); mark(id, x + 17, y + 15, 11); text(s, x + 34, y + 7, 1.9, '#fff'); }); }
 
 // ---- the moves of a Pokemon (stat card): its three, and what to put in each place
 const SLOT = (i) => ({ x: 72, y: 104 + i * 66, w: 322, h: 60 }), AUTO = { x: 123, y: 306, w: 220, h: 44 }, ROW = (i) => ({ x: 66, y: 68 + i * 88, w: 334, h: 78 }), PER = 3;
@@ -229,7 +229,7 @@ export function drawIntro(t, foe, ms, face) {
   const q = Math.min(1, ms / 260), y = CY - 62, gold = t.kind === 'cup', c = t.kind === 'gym' ? TYPE_COL[t.type] : gold ? '#c8960c' : t.kind === 'rival' ? '#a8332a' : '#2a2a36';
   g.save(); g.translate((1 - q) * -W, 0); fillRect(0, y, W, 124, c); fillRect(0, y + 5, W, 3, 'rgba(255,255,255,0.65)'); fillRect(0, y + 116, W, 3, 'rgba(255,255,255,0.65)');
   if (t.kind === 'gym') badge({ type: t.type }, 88, CY, 34); else if (gold) cup(88, CY, 38); else face(64, CY - 24, 1.2);
-  const k = KIND[t.kind][0] || `STAGE ${t.n}`; text(t.kind === 'cup' && t.again ? 'TITLE DEFENCE' : k, 140, CY - 42, 1.6, '#ffe9a8'); text(t.name, 140, CY - 16, Math.min(2.3, (2.3 * 250) / textW(t.name, 2.3)), '#fff'); styleSign(t.style, 153, CY + 32, 12); text(styleWord(t), 172, CY + 25, 1.6, '#fff');
+  const k = KIND[t.kind][0] || `STAGE ${t.n}`; text(t.kind === 'cup' && t.again ? 'TITLE DEFENCE' : k, 140, CY - 46, 1.9, '#ffe9a8'); text(t.name, 140, CY - 16, Math.min(2.3, (2.3 * 250) / textW(t.name, 2.3)), '#fff'); styleSign(t.style, 153, CY + 32, 12); text(styleWord(t), 174, CY + 24, 1.9, '#fff');
   g.restore();
   if (gold) confetti(ms);
 }

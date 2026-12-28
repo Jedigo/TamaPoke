@@ -1,4 +1,4 @@
-// Combat V2 (DESIGN.md §18, only in the test version: RULES.v2.on): what every move does, which ones a
+// Combat V2 (DESIGN.md §18, while RULES.v2.on): what every move does, which ones a
 // species learns and when, and which three it has equipped. Data and lookups only; the fight is in
 // combat.js. The 134 attacks are those of moves.js with strengths of their own; the others are new.
 import { RULES } from './rules.js';

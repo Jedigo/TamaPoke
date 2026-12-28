@@ -237,7 +237,7 @@ for (const l of SETS.trim().split('\n')) { const [n, ...ids] = l.split(' '); MOV
 
 // the attacks a species has at a level, in slot order
 export const moveSlots = (dex) => MOVESETS[dex].map((id, i) => ({ move: MOVES[id], level: RULES.battle.moveLevels[i] }));
-// Combat V2 (movebook.js) puts its own lists in here; used only while RULES.v2.on (the test version)
+// Combat V2 (movebook.js) puts its own lists in here; used only while RULES.v2.on
 let book2 = null;
 export const useBook = (b) => { book2 = b; };
 export const movesAt = (dex, level, type, kit) => (RULES.v2.on && book2 ? book2.kitMoves(dex, level, type, kit) : null) || moveSlots(dex).filter((s) => level >= s.level).map((s) => s.move);

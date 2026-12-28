@@ -133,7 +133,7 @@ export function drawWish(id, x, y, now) {
 }
 
 // ---- close up: making it
-export const STOP = { x: CX - 56, y: 414, w: 112, h: 32 };
+export const STOP = { x: CX - 70, y: 400, w: 140, h: 48 };
 function bench() {
   fillRect(0, 0, W, W, '#f1dcbb'); for (let x = 0; x < W; x += 48) fillRect(x, 0, 24, W, '#ecd3ad');
   fillRect(0, 338, W, W, WOOD); fillRect(0, 332, W, 8, '#efe2cf'); for (let y = 356; y < W; y += 22) fillRect(0, y, W, 2, WOOD_D);
@@ -144,7 +144,7 @@ function gauge(x, y, h, v, zone, col) {  // how full, and where to let go
   const t = h * v; if (t > 2) fillRound(x - 6, y + h - t, 12, t, Math.min(6, t / 2), col);
   const z = y + h * (1 - (zone[0] + zone[1]) / 2); fillTri(x - 30, z - 8, x - 30, z + 8, x - 17, z, '#2f9a55');
 }
-const hint = (s) => { const w = textW(s, 1.5) + 26; fillRound(CX - w / 2, 372, w, 28, 13, 'rgba(255,255,255,0.92)'); ctext(s, 380, 1.5, INK); };
+const hint = (s) => { const n = Math.min(1.9, (1.9 * 300) / textW(s, 1.9)), w = textW(s, n) + 30; fillRound(CX - w / 2, 362, w, 33, 16, 'rgba(255,255,255,0.92)'); ctext(s, 378.5 - 4.25 * n, n, INK); };
 function hand(x, y) { g.globalAlpha = 0.85; fillCircle(x, y, 15, 'rgba(255,255,255,0.9)'); strokeCircle(x, y, 15, INK, 2.5); fillCircle(x, y, 6, '#e8912d'); g.globalAlpha = 1; }
 const WORLD = { espresso: '#4a2a16', milk: '#fff8ec' };
 
@@ -214,10 +214,10 @@ export function drawBrew(b, now) {
   else if (b.phase === 'pour') { pour(b, now); hint(b.finger ? (b.r.milk ? 'DRAW SOMETHING!' : 'STAY OVER THE CUP') : 'HOLD AND POUR'); }
   fillRound(CX - 104, 24, 208, 52, 18, 'rgba(255,255,255,0.94)'); ctext(STEPS[b.phase], 32, 2, INK);
   b.steps.forEach((s, i) => { const x = CX + (i - (b.steps.length - 1) / 2) * 24, done = b.steps.indexOf(b.phase) > i; fillCircle(x, 63, 6, done ? '#3fae62' : s === b.phase ? '#e8912d' : '#d9d2c4'); });
-  if (b.said && now - b.saidAt < 1100) { const k = (now - b.saidAt) / 1100; g.globalAlpha = 1 - k * k; const s = b.said; fillRound(CX - 74, 84 - k * 6, 148, 30, 14, s === 'PERFECT!' ? '#3fae62' : s === 'GOOD' ? '#e8912d' : '#8a93a5'); ctext(s, 91 - k * 6, 1.8, '#fff'); g.globalAlpha = 1; }
+  if (b.said && now - b.saidAt < 1100) { const k = (now - b.saidAt) / 1100; g.globalAlpha = 1 - k * k; const s = b.said; fillRound(CX - 84, 82 - k * 6, 168, 36, 18, s === 'PERFECT!' ? '#3fae62' : s === 'GOOD' ? '#e8912d' : '#8a93a5'); ctext(s, 91 - k * 6, 2.2, '#fff'); g.globalAlpha = 1; }
   if (!b.finger && b.phase === 'shot') hand(210, 280 + Math.sin(now / 260) * 5);
   if (!b.finger && b.phase === 'milk') hand(178, 290 + Math.sin(now / 330) * 26);
-  signButton(STOP, 'cross', 'STOP', CREAM, INK);
+  signButton(STOP, 'cross', 'STOP', CREAM, INK, 2.1);
 }
 
 // ---- the cards

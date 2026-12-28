@@ -714,7 +714,7 @@ function renderPlace(now) {  // the habitat or the pasture
     if (j.g.fade > 0.5) drawExpression('guest', j.dex, false, { x: j.g.x, top, bottom: j.g.y, w: idle ? idle.w * worldScale(m) * 0.7 : 40 }, now, [...HUD_HOME]);
   }
 
-  if (far) { ctext('PASTURE', 25.5, 1.7, 'rgba(0,0,0,0.35)', CX + 1); ctext('PASTURE', 24, 1.7, '#fff'); }
+  if (far) { ctext('PASTURE', 25.5, 2, 'rgba(0,0,0,0.35)', CX + 1); ctext('PASTURE', 24, 2, '#fff'); }
 
   if (ui.arrange) { drawArrange(now); return; }  // arranging equipment: nothing else on top
   const p = selected();
@@ -1003,9 +1003,9 @@ const inDecide = (p, x, y) => deciding(p) && x >= DECIDE.x && x <= DECIDE.x + DE
 
 function drawCare(p, now) {
   if (ui.choiceKind || ui.confirmUntil) return;  // a question is on top
-  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), kn = knownNature(p), tw = textW(name, 1.8) + 20 + (kn ? TAG_SIGN : 0);
+  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), kn = knownNature(p), tw = textW(name, BIG) + 20 + (kn ? TAG_SIGN : 0);
   fillRound(tx - tw / 2, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
-  ctext(name, ty + 5, 1.8, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
+  ctext(name, ty + 4, BIG, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
   if (!deciding(p)) {
     big(TO_PASTURE, 'pasture', 'PASTURE', CREAM, UI.UI_INK);
@@ -1240,7 +1240,7 @@ function renderCafe(now) {
   }
   if (p && pm) { if (p.sleeping) text('Zz', BARISTA.x + 14, 92, 2, UI.UI_INK); drawExpression(pk(p), p.speciesId, p.shiny, { x: BARISTA.x, top: BARISTA.y - monTop(pm), bottom: BARISTA.y, w: 50 }, now, blocked); }
   fillRound(CX - 54, 16, 108, 34, 16, 'rgba(58,42,36,0.72)'); drawMoney(game.purse.money, CX, 26, 1.7, '#fff');
-  if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'All served for today. See you tomorrow!' : 'No customers yet. Tap the coffee machine!', w = textW(s, 1.25) + 24; fillRound(CX - w / 2, 212, w, 24, 12, 'rgba(58,42,36,0.85)'); ctext(s, 218, 1.25, '#fff'); }
+  if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'ALL DONE FOR TODAY' : 'TAP THE MACHINE', w = textW(s, 2.1) + 34; fillRound(CX - w / 2, 206, w, 36, 18, 'rgba(58,42,36,0.85)'); ctext(s, 215, 2.1, '#fff'); }
   drawDock(now);
   drawPlaceDots();
 }
@@ -1395,7 +1395,7 @@ function drawEnjoy(s, now) {
   // the energy it gives
   const was = p.energy - r.energy, v = was + r.energy * drunk;
   meter('bolt', CX - 84, 50, 146, v, 20, '#eda21b');
-  if (after > 0) text(`+${r.energy}`, CX + 90, 42, 1.8, UI.UI_INK);
+  if (after > 0) text(`+${r.energy}`, CX + 88, 41, 2.2, UI.UI_INK);
   if (after > 0 && r.loved) { const w = textW('FAVORITE!', 2) + 44; fillRound(CX - w / 2, 416, w, 32, 16, '#fff'); sign('heart', CX - w / 2 + 20, 432, 11); text('FAVORITE!', CX - w / 2 + 36, 423, 2, '#d0486f'); }
 }
 function closeDrink(now) {
@@ -1556,8 +1556,8 @@ function appsTap(x, y) {
 // ---------------------------------------------------------------- the PC (DESIGN.md §16)
 // The team on top, the others below, all as framed faces. A tap opens one, big, with what can be done.
 // ui.pc: { page, sel: uid, swap: uid that wants to come out while the team is full }
-const PC_LIST = { x: 48, y: 131, w: 370, h: 182 }, PC_CARD = { x: 78, y: 66, w: 310, h: 330 }, PC_PREV = { x: 120, y: 350, r: 27 }, PC_NEXT = { x: 346, y: 350, r: 27 };
-const PC_MOVE = { x: 98, y: 252, w: 270, h: 50 }, PC_STATS = { x: 98, y: 310, w: 130, h: 40 }, PC_CLOSE = { x: 238, y: 310, w: 130, h: 40 }, PC_FREE = { x: 123, y: 356, w: 220, h: 32 };
+const PC_LIST = { x: 48, y: 131, w: 370, h: 182 }, PC_CARD = { x: 74, y: 58, w: 318, h: 356 }, PC_PREV = { x: 120, y: 350, r: 27 }, PC_NEXT = { x: 346, y: 350, r: 27 };
+const PC_MOVE = { x: 88, y: 232, w: 290, h: 62 }, PC_STATS = { x: 88, y: 302, w: 140, h: 54 }, PC_CLOSE = { x: 238, y: 302, w: 140, h: 54 }, PC_FREE = { x: 118, y: 366, w: 230, h: 38 };
 const pcPages = () => Math.max(1, Math.ceil(Math.max(game.box.length, RULES.pc.places) / RULES.pc.perPage));
 function pcTeamAt(i) { const n = Math.max(RULES.maxOwned, game.pets.length), w = n > 4 ? 48 : 74; return { x: CX - (n * w) / 2 + i * w, y: 44, w, h: 80, s: n > 4 ? 0.95 : 1.35 }; }  // more than four: only in old saves
 const pcBoxAt = (i) => ({ x: 53 + (i % 4) * 90, y: 134 + Math.floor(i / 4) * 88, w: 90, h: 88, s: 1.5 });
@@ -1611,18 +1611,18 @@ function renderPc(now) {
   if (!p) { s.sel = 0; return; }
   const c = PC_CARD, d = DEX[p.speciesId], stored = boxed(p), name = `${p.shiny ? '*' : ''}${petName(p)}`;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
-  fillRound(c.x, c.y, c.w, stored ? c.h : c.h - 32, 20, '#fff'); strokeRound(c.x, c.y, c.w, stored ? c.h : c.h - 32, 20, UI.UI_INK);
-  ctext(name, 80, Math.min(2.4, (2.4 * 220) / textW(name, 2.4)), d.accent); ctext(`Lv ${p.level()}`, 106, 1.5, GREY);
-  drawPmd(g, monOf(p), PMD_IDLE, CX, 240, now, true, false, 3.5);
-  if (p.ctype) typeChip(p.ctype, 90, 128);
-  const kn = knownNature(p); if (kn) natureSign(p.nature, 356, 138, 16);
-  signButton(PC_MOVE, stored ? 'up' : 'down', stored ? 'TAKE IT OUT' : 'INTO THE PC', stored ? GOOD : '#5b7fb8', '#fff', 2.2);
-  button(PC_STATS, 'STATS', '#6f7cb8', 2); signButton(PC_CLOSE, 'back', 'BACK', '#e4dccb', UI.UI_INK, 2);
+  tile({ ...c, h: stored ? c.h : c.h - 44 }, UI.UI_INK, 2.5);
+  ctext(name, 70, fit(name, 2.5, 230), d.accent); ctext(`Lv ${p.level()}`, 96, 2.1, GREY);
+  drawPmd(g, monOf(p), PMD_IDLE, CX, 222, now, true, false, 3.5);
+  if (p.ctype) typeIcon(p.ctype, 112, 140, 20);
+  const kn = knownNature(p); if (kn) natureSign(p.nature, 354, 140, 20);
+  big(PC_MOVE, stored ? 'up' : 'down', stored ? 'TAKE IT OUT' : 'INTO THE PC', stored ? GOOD : '#5b7fb8');
+  big(PC_STATS, '', 'STATS', BLUE); big(PC_CLOSE, 'back', 'BACK', CREAM, UI.UI_INK, 2.1);
   if (stored && RULES.allowRelease) {  // only here, and only by holding: nobody is let go by accident
     const b = PC_FREE, k = holdingRelease() ? Math.min(1, (now - touch.t0) / HOLD_MS) : 0;
     fillRound(b.x, b.y, b.w, b.h, 11, UI.UI_TRACK);
     if (k > 0.04) fillRound(b.x, b.y, Math.max(22, b.w * k), b.h, 11, UI.UI_BAR_BAD);
-    ctext('HOLD TO RELEASE', b.y + 8, BIG, k > 0.5 ? '#fff' : UI.UI_INK);
+    ctext('HOLD TO LET GO', b.y + 10, 2.1, k > 0.5 ? '#fff' : UI.UI_INK);
   }
   drawConfirm(p);
 }
@@ -1809,7 +1809,8 @@ function openBattle() {
 }
 // A battle of teams (teams.js). Each fight is resolved when it begins, and the battle's result is
 // written as soon as it is decided, before it is seen. o: { stage } on the ladder, { free } to try out
-const v2 = () => RULES.v2.on;  // Combat V2 (DESIGN.md §18): only the test version turns it on
+const v2 = () => RULES.v2.on;  // Combat V2 (DESIGN.md §18): on in the game since 2026-12-27; a switch in the test version
+RULES.v2.on = true; ui.angled = !globalThis.__dev;  // fights seen at an angle: not on the device, it hasn't got those pictures
 function startBattle(mine, foes, o) {
   ui.bt = { ...o, team: newTeam(mine), foes: newTeam(foes), at: 0, fast: false }; ui.screen = 'battle';
   for (const f of [...mine, ...foes]) getMon(f.dex, !!f.shiny, 'b');
@@ -1865,7 +1866,7 @@ function chooseTap(x, y) {
 // (alive: one whose fight is still being shown, so its result isn't told early)
 function teamDots(team, cx, y, alive = null) { team.forEach((q, i) => { const out = q.out && q !== alive, x = cx + (i - (team.length - 1) / 2) * 22; fillCircle(x, y, 9, '#fff'); fillCircle(x, y, 7, out ? '#8b8794' : '#e0483a'); if (!out) { fillRect(x - 7, y - 1.5, 14, 3, '#fff'); fillCircle(x, y, 2.6, '#fff'); } }); }
 
-// EXPERIMENT, only in the test version (testlab.js sets ui.angled): in a fight both face each other along
+// ui.angled (a switch in the test version): in a fight both face each other along
 // the diagonal they stand on, with the native sprites of that way (native.js): mine up-right, seen from
 // behind, the other one down-left. The winner looks straight at the player
 const NATIVE_ACT = { [PMD_IDLE]: 'Idle', [PMD_ATTACK]: 'Attack', [PMD_CHARGE]: 'Charge', [PMD_HURT]: 'Hurt', [PMD_HOP]: 'Hop', [PMD_FAINT]: 'Faint' };
@@ -2104,7 +2105,6 @@ function renderWildResult() {
 }
 // places for Pokemon: filled ones are taken
 function homes(have, max, cx, y) { for (let i = 0; i < Math.max(have, max); i++) { const x = cx + (i - (Math.max(have, max) - 1) / 2) * 24; if (i < have) fillCircle(x, y, 8, UI.UI_BAR_OK); else strokeCircle(x, y, 7, GREY, 2); } }
-function toPc(cx, y, s = 'GOES TO THE PC') { const w = textW(s, 1.4); fillRound(cx - w / 2 - 22, y - 12, w + 44, 25, 12, '#5b7fb8'); drawPcSign(cx - w / 2 - 6, y, 9); ctext(s, y - 6, 1.4, '#fff', cx + 10); }
 const WIN_TAKE = { x: CX - 152, y: 286, w: 168, h: 84 }, WIN_GO = { x: CX + 28, y: 286, w: 124, h: 84 };
 // the beaten wild Pokemon of this fight, while the player hasn't decided about it
 const wildOffer = (bt) => { const t = game.world.trip; return bt.won && t && t.offer && t.offer.id === bt.wildId ? t.offer : null; };
@@ -2352,7 +2352,7 @@ function matchTap(p, x, y) {
 }
 function drawVersus(p, me, foe, trainer) {
   const m = matchup(me, foe), goal = trainer && V2.goalLine(trainer);
-  fillRect(0, 0, W, W, UI.UI_BG_DAY); if (goal) sign('star', 88, 47, 13, '#ffc93c', true); bigTitle(goal ? goal.toUpperCase() : 'WHO HITS HARDER?', 36, 2.3, UI.UI_INK, 280);
+  fillRect(0, 0, W, W, UI.UI_BG_DAY); if (goal) sign('star', CX, 24, 13, '#ffc93c', true); bigTitle(goal ? goal.toUpperCase() : 'WHO HITS HARDER?', goal ? 43 : 36, 2.3, UI.UI_INK, 280);
   [[77, me, foe, m.mine, p.shiny], [239, foe, me, m.theirs, false]].forEach(([x, f, o, rows, shiny], i) => {
     tile({ x, y: 72, w: 150, h: 304 }); faceIn(f.dex ?? p.speciesId, shiny, x + 39, 86, 1.8); ctext(`Lv ${f.level}`, 168, 2.2, UI.UI_INK, x + 75);
     sign('next', x + 42, 216, 14, GREY); faceIn(o.dex ?? p.speciesId, !i ? false : p.shiny, x + 72, 196, 1);
@@ -2708,7 +2708,7 @@ function renderTrip(now) {
   if (ui.gain && now < ui.gain.until) {
     const k = 1 - (ui.gain.until - now) / 1400, gx = ui.gain.x, gy = ui.gain.y - tall - 20 - k * 26;
     fillCircle(gx, gy + 12, 17, 'rgba(255,255,255,0.9)'); itemIcon(ui.gain.item, gx - 12, gy, 2);
-    if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 6, 1.4, '#fff');
+    if (ui.gain.n > 1) text(`x${ui.gain.n}`, gx + 14, gy + 4, 2, '#fff');
   }
 
   // top: where this is, HP and energy
@@ -3061,10 +3061,10 @@ function tripTap(x, y) {
 }
 
 // ---------------------------------------------------------------- scenes picker
-const sceneRect = (i) => ({ x: 63 + (i % 3) * 116, y: 92 + Math.floor(i / 3) * 112, s: 96 });
+const sceneRect = (i) => ({ x: 73 + (i % 3) * 116, y: 78 + Math.floor(i / 3) * 107, s: 88 });
 function renderScenes() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('SCENES', 44, 3, UI.UI_INK);
+  ctext('SCENES', 38, 2.6, UI.UI_INK);
   const cur = game.player.scene;
   const items = [...SCENES.map((s, i) => ({ i, name: s.name })), { i: -1, name: 'AUTO' }];
   items.forEach((it, k) => {
@@ -3075,7 +3075,7 @@ function renderScenes() {
     else { fillRect(r.x, r.y, r.s, r.s, '#d8d2bd'); emoji('✨', r.x + r.s / 2, r.y + r.s / 2, 34); }
     g.restore();
     strokeCircle(r.x + r.s / 2, r.y + r.s / 2, r.s / 2, it.i === cur ? UI.UI_BAR_OK : UI.UI_INK, it.i === cur ? 5 : 2);
-    ctext(it.name.toUpperCase(), r.y + r.s + 2, 1.3, UI.UI_INK, r.x + r.s / 2);
+    ctext(it.name.toUpperCase(), r.y + r.s + 1, fit(it.name.toUpperCase(), BIG, 114), UI.UI_INK, r.x + r.s / 2);
   });
 }
 function scenesTap(x, y) {
@@ -3210,7 +3210,7 @@ function trainingPress(x, y) {
 // (ui.cardSub: about, numbers, auto). DESIGN.md §13. No text here is smaller than BIG.
 const PG = { main: 0, level: 1, train: 2, moves: 3, medals: 4 }, CARD_PAGES = 5, BIG = 1.9;
 const NAT = { x: 364, y: 140 }, PAL_AT = { x: 102, y: 134 }, BADGE_AT = [{ x: 364, y: 200 }, { x: 102, y: 200 }];  // trained to the top: at most two
-const MORE = { x: 396, y: 306 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 317, w: 200, h: 48 }, CARD_EVO = { x: 113, y: 310, w: 240, h: 52 }, CARD_TYPE = { x: 123, y: 58, w: 220, h: 40 };
+const MORE = { x: 396, y: 306 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 317, w: 200, h: 48 }, CARD_EVO = { x: 113, y: 310, w: 240, h: 52 }, CARD_TYPE = { x: 108, y: 50, w: 250, h: 48 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
 const fit = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
@@ -3434,57 +3434,25 @@ function cardTap(x, y) {
 }
 
 // ---------------------------------------------------------------- one-time message after the v4 save upgrade
+// a one-time card about something new: a heading, pictures, a few words, OK
+const CARD_OK = { x: CX - 85, y: 330, w: 170, h: 72 };
+function newsCard(head, lines, draw) {
+  fillRect(0, 0, W, W, UI.UI_BG_DAY); bigTitle(head, 48, 3); draw();
+  lines.forEach((s, i) => bigTitle(s, 292 - (lines.length - 1 - i) * 30, 2.2, UI.UI_INK, 340)); big(CARD_OK, 'yes', 'OK', GOOD);
+}
 function renderPastureNews() {
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('NEW: THE PASTURE', 48, 2.4, UI.UI_INK);
-  pic('🌳', CX, 100, 54);
-  const p = game.companion, n = game.pasture.length;
-  [p ? `${petName2(p)} is your companion` : 'Choose a companion',
-    n ? `${n} live${n > 1 ? '' : 's'} in the pasture now` : 'and has the habitat for itself'].forEach((l, i) => ctext(l, 142 + i * 24, 1.7, UI.UI_INK));
-  ['Swipe left or right to visit it.', 'They eat, wash, sleep and play alone.', 'You only refill the feeder: tap it.', 'Tap a Pokemon there to swap.'].forEach((l, i) => ctext(l, 206 + i * 22, 1.5, GREY));
-  ctext('The Pokedex is in Apps. Nothing was lost.', 310, 1.35, GREY);
-  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
-  ctext('OK', 378, 2.2, '#fff');
+  newsCard('THE PASTURE', ['SWIPE TO VISIT IT'], () => { arrow({ x: CX - 132, y: 184 }, -1, true); arrow({ x: CX + 132, y: 184 }, 1, true); pic('🌳', CX, 184, 150); });
 }
 const petName2 = (p) => (p.isEgg() ? 'The egg' : petName(p));
 function renderCombatNews() {
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('NEW: TYPES & ATTACKS', 48, 2.1, UI.UI_INK);
-  ['fire', 'water', 'grass', 'electric', 'psychic'].forEach((t, i) => typeIcon(t, 145 + i * 44, 100, 16));
-  ['Every Pokemon has its own attacks:', 'a 2nd one at Lv.5, a charged one at Lv.10.', 'It uses them by itself.'].forEach((l, i) => ctext(l, 134 + i * 20, 1.4, UI.UI_INK));
-  ['Each one fights with one type.', 'Before a fight you see what works well.'].forEach((l, i) => ctext(l, 206 + i * 20, 1.4, UI.UI_INK));
-  const n = game.pets.filter((p) => p.needsType()).length;
-  if (n) [`${n} of your Pokemon ${n > 1 ? 'have' : 'has'} two types:`, 'you choose which one, when you like.', 'Stats > MOVES, or before a fight.'].forEach((l, i) => ctext(l, 262 + i * 20, 1.4, i ? GREY : UI.UI_BAR_BAD));
-  ctext('Levels, training and records are the same.', 334, 1.3, GREY);
-  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
-  ctext('OK', 378, 2.2, '#fff');
+  newsCard('NEW ATTACKS', ['EACH POKEMON FIGHTS', 'WITH ONE TYPE'], () => ['fire', 'water', 'grass', 'electric', 'psychic'].forEach((q, i) => typeIcon(q, CX + (i - 2) * 68, 160, 29)));
 }
 function renderCapNews() {
-  const above = game.player.news.above || [], top = RULES.growth.maxLevel;
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext(`NEW: TOP LEVEL ${top}`, 48, 2.3, UI.UI_INK);
-  pic('🎒', CX, 100, 48);
-  ['Every level and all XP are kept.', 'Later levels need a bit more XP.', 'The ladder has the same 30 opponents,', `with levels up to ${top}.`].forEach((l, i) => ctext(l, 136 + i * 20, 1.4, UI.UI_INK));
-  if (above.length) {
-    ctext(`Above Lv.${top}: nothing was taken away.`, 226, 1.35, UI.UI_BAR_BAD);
-    above.slice(0, 3).forEach((e, i) => ctext(`${e.name || DEX[e.dex].name} stays Lv.${e.lv}`, 246 + i * 18, 1.35, UI.UI_INK));
-  } else ['Dragonair now evolves at Lv.45.', 'Your records and unlocks are the same.'].forEach((l, i) => ctext(l, 232 + i * 20, 1.4, GREY));
-  ctext('New in Apps: EXPLORE, to go on an', 304, 1.3, GREY);
-  ctext('expedition, and the BAG for what you find.', 322, 1.3, GREY);
-  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
-  ctext('OK', 378, 2.2, '#fff');
+  const top = RULES.growth.maxLevel, above = (game.player.news.above || []).slice(0, 2);  // nothing is taken away from who is higher
+  newsCard('TOP LEVEL', above.length ? above.map((e) => `${e.name || DEX[e.dex].name} STAYS ${e.lv}`) : ['ALL LEVELS ARE KEPT'], () => { sign('star', CX, 168, 78, '#ffc93c', true); ctext(String(top), 154, 4, UI.UI_INK); });
 }
 function renderMartNews() {
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('NEW: THE POKE MART', 48, 2.3, UI.UI_INK);
-  drawMoney(game.player.news.money, CX, 88, 2.4, UI.UI_BAR_OK);
-  ctext('to start with', 120, 1.3, GREY);
-  ['Wins in battles and on expeditions earn', 'money; spare berries can be sold.', 'The MART (in Apps) sells toys, cushions,', 'basins and training equipment.'].forEach((l, i) => ctext(l, 146 + i * 20, 1.35, UI.UI_INK));
-  ['ITEMS (in Apps) places them in the', 'habitat or the pasture. Your Pokemon', 'use them by themselves.'].forEach((l, i) => ctext(l, 236 + i * 20, 1.35, UI.UI_INK));
-  ctext('Passive training is off until you allow', 304, 1.25, GREY);
-  ctext('it: Stats > TRAINING.', 322, 1.25, GREY);
-  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
-  ctext('OK', 378, 2.2, '#fff');
+  newsCard('POKE MART', ['BUY TOYS FOR THEM'], () => { drawMoney(game.player.news.money, CX, 100, 3.4, UI.UI_BAR_OK); ['ball', 'dummy', 'mat'].forEach((id, i) => drawArtIn(g, id, CX - 162 + i * 112, 150, 100, 90, 5)); });
 }
 // what they did with the equipment while nobody watched: told once, short
 function renderGearNews() {
@@ -3508,17 +3476,11 @@ function renderNews() {
   if (game.player.news.kind === 'cap') return renderCapNews();
   if (game.player.news.kind === 'combat') return renderCombatNews();
   if (game.player.news.kind === 'pasture') return renderPastureNews();
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('NEW: GROWTH', 44, 2.6, UI.UI_INK);
-  ['Levels now come from battles', 'and training, not from age.', 'Your levels were recalculated:'].forEach((l, i) => ctext(l, 84 + i * 20, 1.5, UI.UI_INK));
-  game.player.news.list.slice(0, 6).forEach((e, i) => {
-    const y = 162 + i * 28;
-    text((e.name || DEX[e.dex].name).slice(0, 11), 92, y, 1.7, DEX[e.dex].accent);
-    text(`Lv.${e.was} > Lv.${e.now}`, 240, y, 1.7, UI.UI_INK);
-  });
-  ctext('Forms, medals and records are kept.', 342, 1.3, GREY);
-  fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
-  ctext('OK', 378, 2.2, '#fff');
+  const list = game.player.news.list.slice(0, 6), wide = list.length > 1 ? 2 : 1;
+  newsCard('NEW LEVELS', [], () => list.forEach((e, i) => {  // what they were and what they are
+    const x = CX - wide * 82 + (i % 2) * 164, y = 98 + Math.floor(i / 2) * 74; faceIn(e.dex, !!e.shiny, x + 8, y, 1.3);
+    text(String(e.was), x + 72, y + 4, 2, GREY); sign('next', x + 80, y + 40, 9, GREY); text(String(e.now), x + 96, y + 28, 2.9, GOOD);
+  }));
 }
 
 // ---------------------------------------------------------------- Pokedex
@@ -3580,14 +3542,11 @@ function renderSettings() {
   if (!ui.resetAsk) return;
   // starting over: only by holding, so it can't happen by tapping around
   const b = RESET_HOLD, k = touch && !touch.held && inBox(b, touch.x0, touch.y0) && inBox(b, touch.x, touch.y) ? Math.min(1, (millis() - touch.t0) / HOLD_MS) : 0;
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.6)');
-  fillRound(73, 118, 320, 236, 18, '#fff'); strokeRound(73, 118, 320, 236, 18, BAD, 4);
-  ctext('START OVER?', 136, 2.4, BAD); ctext('Every Pokemon and all', 172, 1.5, UI.UI_INK); ctext('progress is lost for good.', 192, 1.5, UI.UI_INK);
-  fillRound(b.x, b.y, b.w, b.h, 13, '#e9c4bf'); if (k > 0.03) fillRound(b.x, b.y, Math.max(26, b.w * k), b.h, 13, BAD);
-  ctext('HOLD 3 SECONDS TO ERASE', b.y + 17, 1.4, k > 0.5 ? '#fff' : UI.UI_INK);
-  signButton(RESET_NO, 'back', 'KEEP MY GAME', GOOD);
+  popup(66, 334, 330, BAD, 5); bigTitle('START OVER?', 86, 2.9, BAD); sign('cross', CX, 142, 20, BAD); bigTitle('ALL POKEMON ARE LOST', 176, 2.1);
+  fillRound(b.x, b.y, b.w, b.h, 18, '#e9c4bf'); if (k > 0.03) fillRound(b.x, b.y, Math.max(36, b.w * k), b.h, 18, BAD);
+  ctext('HOLD TO ERASE', b.y + 24, 2.3, k > 0.5 ? '#fff' : UI.UI_INK); big(RESET_NO, 'pokeball', 'KEEP MY GAME', GOOD);
 }
-const RESET_HOLD = { x: 93, y: 220, w: 280, h: 46 }, RESET_NO = { x: 93, y: 282, w: 280, h: 54 };
+const RESET_HOLD = { x: CX - 146, y: 210, w: 292, h: 66 }, RESET_NO = { x: CX - 146, y: 292, w: 292, h: 84 };
 function settingsTap(x, y) {
   if (ui.resetAsk) { if (!inBox(RESET_HOLD, x, y)) { ui.resetAsk = false; sfx('tap'); } return; }
   if (ui.credits) { if (y > 385) { ui.credits = false; sfx('tap'); } return; }
@@ -3697,7 +3656,7 @@ function drawBestFriends(f, now) {
   fillRound(B.x, B.y, B.w, B.h, 24, '#fffdf4'); strokeRound(B.x, B.y, B.w, B.h, 24, PAL_COL, 5);
   bigFace(p, 'bestie', Math.round(CX - 108 - near * 24), 98); bigFace(q, 'bestie', Math.round(CX + 16 + near * 24), 98);
   if (t > 400) heartPic(CX, 146, 44 * Math.min(1, (t - 400) / 200) + 3 * Math.sin(now / 220));
-  const name = `${petName(p)} and ${petName(q)}`; ctext(name, 214, Math.min(1.8, (1.8 * 280) / textW(name, 1.8)), UI.UI_INK);
+  const name = `${petName(p)} + ${petName(q)}`; ctext(name, 214, fit(name, 2.1, 300), UI.UI_INK);
   ctext('BEST FRIENDS!', 256, 3.1, PAL_COL);
   big(FOUND_OK, 'yes', 'OK', GOOD);
 }
@@ -3807,7 +3766,7 @@ function onTap(x, y) {
     if (i >= 0) { st.chooseStarter(STARTERS[i]); openCare(st); sfx('tap'); }
     return;
   }
-  if (game.player.news) { if (y > 350) { game.dismissNews(); sfx('tap'); } return; }
+  if (game.player.news) { if (y > (game.player.news.kind === 'gearAway' ? 350 : 322)) { game.dismissNews(); sfx('tap'); } return; }
   if (game.activeCeremony()) return;
   if (ui.found) { if (millis() - ui.found.t0 > 900) { const p = petByUid(ui.found.uid); if (ui.found.mate) { told(game.pals, ui.found.uid, ui.found.mate); game.save(); } else if (p) { p.natKnown = true; p.save(); } ui.found = null; sfx('tap'); } return; }
   if (game.world.report && ui.screen === ui.home) {

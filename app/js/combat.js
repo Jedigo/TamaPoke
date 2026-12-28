@@ -1,5 +1,5 @@
 // Combat V2 (DESIGN.md §18): the fight of battle.js with conditions, tactics, tendencies and things left for
-// a teammate. EXPERIMENT: only runs while RULES.v2.on, which nothing in the real game sets.
+// a teammate. Runs while RULES.v2.on: the game turns it on (main.js), the test version has a switch.
 // Pure logic. Like battle.js it settles a whole fight into events, which main.js plays back.
 //
 // Events: { who, kind, move, eff, stab, dmg, crit, hp: [a, b], charge: [a, b], on: [[..], [..]] }
