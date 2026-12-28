@@ -1246,9 +1246,6 @@ nearest one counts up to 14 px beside it. The bath waits for a missing sprite in
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.
 - Battles of two against two at once, as a separate experiment.
 
-- **Still things are stamps** (`js/stamp.js`, 2026-12-28): bushes, signs, treasures, landmarks are drawn once and then copied; glints and
-  butterflies take sines and colours from tables and, on the device, move 11 times a second. Exploring there: 12-18 pictures a second before, 26-45 after.
-
 ## 19. World Expansion V2 (user brief of 2026-12-28, APPROVED; built, ON ONLY IN THE TEST VERSION; every name, level and number is provisional)
 Goal: raising, exploring, battling and the cafe are equally valid, and Pokemon can be found on purpose instead of waiting for eggs.
 Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js` (test.html) turns it on. It goes into the game when the user approves the test build.
@@ -1358,3 +1355,5 @@ Computer build with the device's own engine and compiled code; nothing here was 
 - **Known limit:** four species have sprites of 300-484 KB in one piece (Onix, Gyarados). Two of them in the pasture at once: one may show "..." for a while.
   To solve it, their files would have to be split.
 - `__held()` lists what takes the memory, `__mem()` how much there is.
+- **Still things are stamps** (`js/stamp.js`, 2026-12-28): bushes, signs, treasures, landmarks are drawn once and then copied; glints and
+  butterflies take sines and colours from tables and, on the device, move 11 times a second. Exploring there: 12-18 pictures a second before, 26-45 after.

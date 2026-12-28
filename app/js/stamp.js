@@ -1,5 +1,5 @@
 // A small thing that looks the same every time: drawn once, then only copied. On the device every shape costs time
-// in every frame (DESIGN.md §18). box: [left, top, w, h] around its (0, 0); fn(g) draws it there; key: all it depends on
+// in every frame (DESIGN.md §20c). box: [left, top, w, h] around its (0, 0); fn(g) draws it there; key: all it depends on
 const stamps = new Map(), STAMPS = 60; let k = 1;
 export function sharpness(n) { if (n !== k) stamps.clear(); k = n; }  // as sharp as the screen (gfx.js)
 export function stamp(to, key, x, y, box, fn) {
