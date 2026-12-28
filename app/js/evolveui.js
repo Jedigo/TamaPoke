@@ -1,6 +1,6 @@
 // The evolution (DESIGN.md §8): light gathers, two white shapes take turns, faster and faster, a flash, and the
 // new Pokemon stands there and roars. Only drawing; when it happens is pet.js's.
-import { g, W, CX, fillRect, fillRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, textW, ctext } from './gfx.js';
+import { g, W, CX, fillRect, fillRound, fillCircle, strokeCircle, fillEllipse, textW, ctext } from './gfx.js';
 
 // ms from the tap
 export const EVO = { gather: 0, white: 1300, burst: 4700, land: 5150, voice: 5600, voice2: 7300, end: 9200 };
@@ -8,6 +8,8 @@ export const GROUND = 296;  // where its feet are
 const CY = 214, part = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a))), soft = (k) => k * k * (3 - 2 * k);
 // which of the two white shapes shows at t: the turns get shorter, from 520 ms to 70
 export function turnAt(t) { let at = EVO.white, d = 520, n = 0; while (at + d <= t && at < EVO.burst) { at += d; d = Math.max(70, d * 0.84); n++; } return { n, into: (t - at) / d }; }
+const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };  // six digits only
+const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
 export const VOICES = [EVO.voice, EVO.voice2];
 // what is heard, and when
 export const EVO_SFX = [[EVO.gather, 'evo_light'], [EVO.white, 'evo_rise'], [EVO.burst, 'evolve'], [EVO.voice, 'evo_roar'], [EVO.voice2, 'evo_roar']];
@@ -22,22 +24,23 @@ export function drawEvolve(t, o) {
   fillRect(-10, -10, W + 20, W + 20, after ? o.col : '#17143a');
   g.globalAlpha = 1;
   const gather = part(t, 300, EVO.white), power = after ? 1 : 0.25 * gather + 0.75 * part(t, EVO.white, EVO.burst);
-  // rays, slowly turning, wider the closer it comes
-  g.save(); g.translate(CX, CY); g.rotate(t / (after ? 2600 : 1700)); g.globalAlpha = after ? 0.3 : 0.1 + 0.35 * power;
-  for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); const w = after ? 44 : 6 + 26 * power, l = after ? 330 : 90 + 240 * power; fillTri(-w, -l, w, -l, 0, 0, after ? '#fff' : o.light); }
-  g.restore();
-  // the light it stands in
-  for (const [r, a] of [[128, 0.16], [98, 0.22], [70, 0.3]]) { g.globalAlpha = after ? a + 0.12 : a * power; fillCircle(CX, CY, r * (after ? 1.15 : 0.6 + 0.5 * power + 0.04 * Math.sin(t / 90)), after ? '#fff' : o.light); }
+  // rays, slowly turning, wider the closer it comes, and the light it stands in. All rays in one go and in solid mixed
+  // colors: this was measured on the device, where every single ray and ring takes its time
+  const back = after ? o.col : '#17143a', glow = after ? '#ffffff' : o.light, w = after ? 0.13 : 0.05 + 0.08 * power, long = after ? 300 : 40 + 100 * gather + 170 * power, ray = after ? 0.3 : (0.16 + 0.34 * power) * gather, turn = t / (after ? 2600 : 1700);
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = turn + (i * Math.PI) / 5; g.moveTo(CX, CY); g.lineTo(CX + Math.cos(a - w) * long, CY + Math.sin(a - w) * long); g.lineTo(CX + Math.cos(a + w) * long, CY + Math.sin(a + w) * long); g.closePath(); }
+  g.fillStyle = mix(back, glow, ray); g.fill();
+  for (const [r, k] of [[128, 0.12], [98, 0.28], [68, 0.5]]) fillCircle(CX, CY, r * (after ? 1.15 : 0.6 + 0.5 * power + 0.04 * Math.sin(t / 90)), mix(back, glow, ray + (0.95 - ray) * k));
   g.globalAlpha = 1;
   if (after) fillEllipse(CX, GROUND, 96, 18, 'rgba(20,18,50,0.3)');
   if (!after) {
     // sparks drawn in from all around
-    for (let i = 0; i < 26; i++) {
-      const life = 1100 - 450 * power, k = ((t + i * 173) % life) / life, a = i * 2.4 + k * 1.6, d = 235 * (1 - k * k);
+    for (let i = 0; i < 16; i++) {
+      const life = 1100 - 450 * power, k = ((t + i * 283) % life) / life, a = i * 2.4 + k * 1.6, d = 235 * (1 - k * k);
       if (t - k * life < 0) continue;
-      fillCircle(CX + Math.cos(a) * d, CY + Math.sin(a) * d, 2 + 4 * (1 - k), i % 3 ? '#fff' : o.light);
+      fillCircle(CX + Math.cos(a) * d, CY + Math.sin(a) * d, 2.5 + 4.5 * (1 - k), i % 3 ? '#fff' : o.light);
     }
-    for (let i = 0; i < 3; i++) { const k = ((t + i * 400) % 1200) / 1200; g.globalAlpha = k * gather; strokeCircle(CX, CY, 210 * (1 - k) + 20, o.light, 3); g.globalAlpha = 1; }
+    { const k = (t % 900) / 900; strokeCircle(CX, CY, 200 * (1 - k) + 24, mix(back, o.light, k * gather), 4); }
     const q = turnAt(t);
     if (t < EVO.white) {
       o.mon('old', t, { k: 1 });
@@ -59,9 +62,9 @@ export function drawEvolve(t, o) {
 }
 // waves of sound out to both sides, and short strokes
 function drawRoar(ms) {
-  for (let i = 0; i < 4; i++) {
-    const k = part(ms, i * 130, 750 + i * 130); if (k <= 0 || k >= 1) continue;
-    g.globalAlpha = 1 - k; strokeCircle(CX, CY - 20, 60 + 190 * k, '#fff', 11 - 7 * k); g.globalAlpha = 1;
-  }
-  if (ms < 800) for (let i = 0; i < 16; i++) { const a = i * (Math.PI / 8) + 0.2, d = 118 + 60 * part(ms, 0, 800), l = 26 + (i % 3) * 12; line(CX + Math.cos(a) * d, CY - 20 + Math.sin(a) * d, CX + Math.cos(a) * (d + l), CY - 20 + Math.sin(a) * (d + l), '#fff6cf', 5); }
+  for (let i = 0; i < 2; i++) { const k = part(ms, i * 260, 850 + i * 260); if (k > 0 && k < 1) strokeCircle(CX, CY - 20, 60 + 185 * k, '#fff', 13 * (1 - k) + 2); }
+  if (ms >= 800) return;
+  g.beginPath(); g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = '#fff6cf';
+  for (let i = 0; i < 12; i++) { const a = i * (Math.PI / 6) + 0.2, d = 118 + 60 * part(ms, 0, 800), l = 26 + (i % 3) * 12; g.moveTo(CX + Math.cos(a) * d, CY - 20 + Math.sin(a) * d); g.lineTo(CX + Math.cos(a) * (d + l), CY - 20 + Math.sin(a) * (d + l)); }
+  g.stroke();
 }

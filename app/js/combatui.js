@@ -141,7 +141,7 @@ const fitN = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
 // a sentence on one line or two, as large as fits
 function twoLines(s, y, w = 330, n = 2.4) {
   if (textW(s, n) <= w) { ctext(s, y + 15, n, INK); return; }
-  const cuts = [...s].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0), at = cuts.sort((a, b) => Math.abs(a - s.length / 2) - Math.abs(b - s.length / 2))[0], l = [s.slice(0, at), s.slice(at + 1)], k = Math.min(...l.map((q) => fitN(q, n, w)));
+  const cuts = s.split('').map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0), at = cuts.sort((a, b) => Math.abs(a - s.length / 2) - Math.abs(b - s.length / 2))[0], l = [s.slice(0, at), s.slice(at + 1)], k = Math.min(...l.map((q) => fitN(q, n, w)));
   l.forEach((q, i) => ctext(q, y + i * 30, k, INK));
 }
 const locked = (p, big) => learnset(p.speciesId).filter((q) => q.level > p.level() && (q.move.kind === 'charged') === big && !unlocked(p.speciesId, p.level()).includes(q.move));
