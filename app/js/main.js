@@ -637,6 +637,7 @@ function drawSnack(p, a, now, far) {
 }
 
 function renderPlace(now) {  // the habitat or the pasture
+  const evo = here().find((q) => q.evolving()); if (evo && evo.evolveT() * EVO.end > 520) { drawEvolveFX(evo, now); return; }  // it hides everything: nothing else is drawn
   const far = ui.home === 'pasture', sc = far ? PASTURE : currentScene();
   g.drawImage(sceneCanvas(sc), 0, 0);
   sceneAnim(sc, g, now);

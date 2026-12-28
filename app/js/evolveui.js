@@ -11,6 +11,8 @@ export function turnAt(t) { let at = EVO.white, d = 520, n = 0; while (at + d <=
 const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };  // six digits only
 const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
 export const VOICES = [EVO.voice, EVO.voice2];
+// true on the device (pack.py): it paints only what changed, so there the rays stand still and grow in pulses, and no ring crosses the screen
+const CALM = false, PULSE = 350;
 // what is heard, and when
 export const EVO_SFX = [[EVO.gather, 'evo_light'], [EVO.white, 'evo_rise'], [EVO.burst, 'evolve'], [EVO.voice, 'evo_roar'], [EVO.voice2, 'evo_roar']];
 
@@ -19,28 +21,30 @@ export const EVO_SFX = [[EVO.gather, 'evo_light'], [EVO.white, 'evo_rise'], [EVO
 export function drawEvolve(t, o) {
   const after = t >= EVO.burst, open = part(t, EVO.burst, EVO.land), dark = part(t, 0, 500), v = [...VOICES].reverse().find((q) => t >= q), voice = v === undefined ? -1 : t - v;
   g.save();
-  if (voice >= 0 && voice < 750) g.translate(Math.sin(t / 17) * 5 * (1 - voice / 750), Math.cos(t / 13) * 3 * (1 - voice / 750));
+  const shake = () => { if (voice >= 0 && voice < 750) g.translate(Math.sin(t / 17) * 5 * (1 - voice / 750), Math.cos(t / 13) * 3 * (1 - voice / 750)); };
+  if (!CALM) shake();
   if (dark < 1) g.globalAlpha = dark;
   fillRect(-10, -10, W + 20, W + 20, after ? o.col : '#17143a');
   g.globalAlpha = 1;
-  const gather = part(t, 300, EVO.white), power = after ? 1 : 0.25 * gather + 0.75 * part(t, EVO.white, EVO.burst);
+  const at = CALM ? Math.floor(t / PULSE) * PULSE : t, gather = part(at, 300, EVO.white), power = after ? 1 : 0.25 * gather + 0.75 * part(at, EVO.white, EVO.burst);
   // rays, slowly turning, wider the closer it comes, and the light it stands in. All rays in one go and in solid mixed
   // colors: this was measured on the device, where every single ray and ring takes its time
-  const back = after ? o.col : '#17143a', glow = after ? '#ffffff' : o.light, w = after ? 0.13 : 0.05 + 0.08 * power, long = after ? 300 : 40 + 100 * gather + 170 * power, ray = after ? 0.3 : (0.16 + 0.34 * power) * gather, turn = t / (after ? 2600 : 1700);
+  const back = after ? o.col : '#17143a', glow = after ? '#ffffff' : o.light, w = after ? 0.13 : 0.05 + 0.08 * power, long = after ? 300 : 40 + 100 * gather + 170 * power, ray = after ? 0.3 : (0.16 + 0.34 * power) * gather, turn = CALM ? 0.16 : t / (after ? 2600 : 1700);
   g.beginPath();
   for (let i = 0; i < 10; i++) { const a = turn + (i * Math.PI) / 5; g.moveTo(CX, CY); g.lineTo(CX + Math.cos(a - w) * long, CY + Math.sin(a - w) * long); g.lineTo(CX + Math.cos(a + w) * long, CY + Math.sin(a + w) * long); g.closePath(); }
   g.fillStyle = mix(back, glow, ray); g.fill();
-  for (const [r, k] of [[128, 0.12], [98, 0.28], [68, 0.5]]) fillCircle(CX, CY, r * (after ? 1.15 : 0.6 + 0.5 * power + 0.04 * Math.sin(t / 90)), mix(back, glow, ray + (0.95 - ray) * k));
+  for (const [r, k] of [[128, 0.12], [98, 0.28], [68, 0.5]]) fillCircle(CX, CY, r * (after ? 1.15 : 0.6 + 0.5 * power + 0.04 * Math.sin(at / 90)), mix(back, glow, ray + (0.95 - ray) * k));
   g.globalAlpha = 1;
+  if (CALM) shake();
   if (after) fillEllipse(CX, GROUND, 96, 18, 'rgba(20,18,50,0.3)');
   if (!after) {
     // sparks drawn in from all around
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (CALM ? 10 : 16); i++) {
       const life = 1100 - 450 * power, k = ((t + i * 283) % life) / life, a = i * 2.4 + k * 1.6, d = 235 * (1 - k * k);
       if (t - k * life < 0) continue;
       fillCircle(CX + Math.cos(a) * d, CY + Math.sin(a) * d, 2.5 + 4.5 * (1 - k), i % 3 ? '#fff' : o.light);
     }
-    { const k = (t % 900) / 900; strokeCircle(CX, CY, 200 * (1 - k) + 24, mix(back, o.light, k * gather), 4); }
+    if (!CALM) { const k = (t % 900) / 900; strokeCircle(CX, CY, 200 * (1 - k) + 24, mix(back, o.light, k * gather), 4); }
     const q = turnAt(t);
     if (t < EVO.white) {
       o.mon('old', t, { k: 1 });
