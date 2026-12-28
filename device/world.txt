@@ -118,11 +118,11 @@ shot SHOTS/help-hp2.ppm
 js (()=>{__tp.game.world.trip.hp=999;__tp.game.companion.energy=20;return 1})()
 tick 6
 shot SHOTS/help-tired.ppm
-js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;w.trip.hp=999;w.trip.area='wetlands1';w.x.items={lily:1};__tp.trek.enter('wetlands1');__tp.ui.enc=null;__tp.ui.toastUntil=0;__tp.ui.sight={kind:'find',item:'lily',t0:performance.now()};return 1})()
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;w.trip.hp=999;w.trip.area='wetlands1';w.x.items={lily:1};__tp.trek.enter('wetlands1');__tp.ui.enc=null;__tp.ui.toastUntil=0;__tp.ui.sight={kind:'find',item:'lily',t0:Date.now()};return 1})()
 tick 4
 shot SHOTS/first1.ppm
 tick 90
 shot SHOTS/first2.ppm
-js (()=>{__tp.ui.sight=null;__tp.ui.gain={item:'lily',n:1,until:performance.now()+1800};return 1})()
+js (()=>{__tp.ui.sight=null;__tp.ui.gain={item:'lily',n:1,until:Date.now()+1800};return 1})()
 tick 14
 shot SHOTS/again.ppm
