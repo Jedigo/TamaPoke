@@ -792,7 +792,7 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   const tiles = await ev(`['mart','items','settings','battle','pasture'].map((id)=>__tp.appSpot(id))`);
   for (const [x, y] of tiles) assert.ok(Math.hypot(x - 233, y - 233) < 190, `a tile at ${x},${y}`);
 });
-test('the world: ten regions on a map, landmarks, the journal, candy, the special one and a cake pop, by hand', opt, async () => {
+test('the world: ten regions on a map, landmarks, the journal, candy, the special one, by hand', opt, async () => {
   const t0 = errors.length, C = `for(const p of __tp.game.pets)p.natKnown=true;__tp.ui.found=null;__tp.ui.join=null;__tp.game.player.news=null;__tp.game.xpNews=[];__tp.ui.xpPop=null;__tp.ui.toastUntil=0;`;
   await send('Page.navigate', { url: `${base}test.html?hour=13` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
   await ev(`(async()=>{window.T=await import('./js/testtools.js');T.everything(__tp.game);T.newMap(__tp.game);${C}__tp.ui.screen='explore';__tp.ui.region='';__tp.ui.journal=-1})()`);
@@ -813,11 +813,27 @@ test('the world: ten regions on a map, landmarks, the journal, candy, the specia
   // a candy, with a yes
   await ev(`__tp.ui.enc=null;__tp.game.endTrip('home');__tp.game.world.report=null;__tp.game.bag={candy:2};${C}__tp.ui.bagPage=0;__tp.ui.home='world';__tp.ui.screen='bag'`); await sleep(150); const lv = await ev('__tp.game.pets.map((p)=>p.lv)');
   await ev(`(()=>{const p=__tp.game.pets[0];p.lv=Math.min(p.lv,30)})()`); lv[0] = Math.min(lv[0], 30); await tap(233, 190); assert.equal(await ev('__tp.ui.candy'), -1); await tap(130, 210); assert.ok(await ev('__tp.ui.candy>0')); await tap(150, 330); assert.equal(await ev('__tp.game.pets[0].lv'), lv[0] + 1); assert.equal(await ev('__tp.game.bag.candy'), 1);
-  // a cake pop for one's own
-  const phase = () => ev('__tp.ui.cafe.brew?__tp.ui.cafe.brew.phase:__tp.ui.cafe.step'); await ev(`(()=>{${C}const p=__tp.game.companion;p.sleeping=false;p.fullness=40;p.pops=0;__tp.ui.screen='cafe';__tp.ui.cafe={step:'menu',for:{pet:p.uid}}})()`); await sleep(150);
-  await tap(344, 74); assert.equal(await phase(), 'flavor'); await tap(233, 230); assert.equal(await phase(), 'roll'); await shot('world-roll'); for (let i = 0; i < 14 && (await phase()) === 'roll'; i++) await swipe(150 + (i % 2) * 160, 220, 310 - (i % 2) * 160, 250);
-  assert.equal(await phase(), 'stick'); await tap(233, 230); await until(`__tp.ui.cafe.brew.phase==='dip'`); await holdAt(233, 230, 1500); await until(`__tp.ui.cafe.brew.phase==='deco'`); for (const [x, y] of [[200, 200], [240, 190], [265, 220], [210, 240], [250, 255], [225, 275]]) await tap(x, y); await tap(233, 356); await until(`__tp.ui.cafe.step==='done'`); await shot('world-pop');
-  await sleep(900); await tap(233, 406); await until(`__tp.ui.cafe.step==='enjoy'`, 4000); assert.deepEqual(await ev('[__tp.game.companion.pops,__tp.game.companion.fullness>50]'), [1, true]);
+  assert.equal(errors.length, t0, errors.slice(t0).join());
+});
+
+test('the Cake Pop Station: coffee sold, station and recipe bought, an order made by hand and paid; one for the companion', opt, async () => {
+  const t0 = errors.length; await send('Page.navigate', { url: `${base}test.html?hour=13` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`);
+  const C = '__tp.ui.toastUntil=0;__tp.ui.xpPop=null;__tp.game.xpNews=[];__tp.game.player.news=null;';
+  await ev(`(async()=>{window.T=await import('/js/testtools.js');${C}const G=__tp.game,n=Date.now()/1000|0;G.companion.sleeping=false;G.companion.fullness=40;Object.assign(G.cafe,{next:n+9999,came:3,guests:[{id:901,seat:0,dex:1,want:'espresso',at:n-900}]});G.purse.money=492;__tp.ui.home=__tp.ui.screen='cafe'})()`); await sleep(400);
+  const S = () => ev('__tp.ui.cafe&&(__tp.ui.cafe.step==="brew"?__tp.ui.cafe.brew.phase:__tp.ui.cafe.step)'), money = () => ev('__tp.game.purse.money');
+  await tap(398, 326); assert.equal(await S(), 'bakery'); await tap(233, 340); assert.equal(await money(), 492, 'not enough yet'); await tap(233, 412); assert.equal(await S(), null);
+  await tap(112, 230); assert.equal(await S(), 'order'); await tap(233, 270); assert.equal(await S(), 'grind'); await ev(`(()=>{const b=__tp.ui.cafe.brew;b.phase='done';b.tick=()=>'done';b.stars=()=>3;})()`); await until(`['berry','done'].includes(__tp.ui.cafe.step)`); if ((await S()) === 'berry') await tap(233, 372); await sleep(700); await tap(233, 410); assert.ok((await money()) >= 500, 'the coffee paid');
+  await ev(C); await tap(398, 326); const m = await money(); await tap(233, 340); assert.equal(await money(), m - 500); await tap(233, 340); assert.equal(await money(), m - 500, 'once'); await until('__tp.ui.cafe.got===undefined', 4000);
+  await ev('__tp.game.purse.money=200'); await tap(233, 220); await sleep(80); assert.equal(await ev('__tp.ui.cafe.card'), 'strawberry'); await tap(233, 340); assert.equal(await money(), 50); assert.deepEqual(await ev('__tp.game.cafe.pops'), { chocolate: 0, strawberry: 0 }); await until('__tp.ui.cafe.got===undefined', 4000); await tap(233, 412);
+  await ev(`__tp.game.cafe.guests=[{id:902,seat:2,dex:133,want:'pop_strawberry',at:1}];${C}`); await sleep(100); await tap(151, 392); assert.equal(await S(), 'orders'); await tap(233, 233);
+  const byHand = async () => {
+    const [l, t, w] = await ev(`(()=>{const r=document.getElementById('screen').getBoundingClientRect();return [r.left,r.top,r.width]})()`), m = (type, x, y) => send('Input.dispatchMouseEvent', { type, x: l + (x * w) / 466, y: t + (y * w) / 466, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); assert.equal(await S(), 'roll'); await m('mousePressed', 233, 236); for (let i = 0; i < 160 && !(await ev('__tp.ui.cafe.brew.round')); i++) await m('mouseMoved', 233 + 70 * Math.cos(i / 2), 236 + 45 * Math.sin(i / 2)); await m('mouseReleased', 233, 236); await until(`__tp.ui.cafe.brew.phase==='stick'`);
+    await m('mousePressed', 356, 276); for (let i = 0; i <= 12; i++) { await m('mouseMoved', 356 - i * 10, 276 + i * 3); await sleep(25); } await until('__tp.ui.cafe.brew.stuck>0'); await m('mouseReleased', 233, 312); await until(`__tp.ui.cafe.brew.phase==='dip'`);
+    await m('mousePressed', 233, 180); await m('mouseMoved', 233, 310); await until('__tp.ui.cafe.brew.coated>0'); await m('mouseReleased', 233, 310); await until(`__tp.ui.cafe.brew.phase==='deco'`); for (const [x, y] of [[200, 200], [240, 180], [265, 220], [210, 240], [250, 250], [225, 215]]) await tap(x, y); await tap(394, 228); await until(`__tp.ui.cafe.step==='done'`); await sleep(700);
+  };
+  await byHand(); await shot('pop-done'); assert.deepEqual(await ev('[__tp.game.purse.money,__tp.game.cafe.guests.length,__tp.game.cafe.pops.strawberry]'), [50 + 13 + 6 + 2, 0, 3]); await tap(233, 410); assert.equal(await S(), null);
+  assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save7'));return [o.cafe.station,o.cafe.pops.strawberry,o.purse.money]})()`), [1, 3, 71], 'written at once');
+  await ev(C); await tap(200, 130); assert.equal(await S(), 'treat'); await tap(312, 240); assert.equal(await S(), 'bakery'); await tap(115, 220); await byHand(); await tap(233, 410); await until(`__tp.ui.cafe.step==='enjoy'`, 4000); assert.deepEqual(await ev('[__tp.game.companion.pops,__tp.game.companion.fullness>50,__tp.game.purse.money]'), [1, true, 71]);
   assert.equal(errors.length, t0, errors.slice(t0).join());
 });
 test('test version: its own save and clock; the real save is never changed, not even by starting over', opt, async () => {

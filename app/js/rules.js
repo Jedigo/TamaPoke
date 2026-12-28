@@ -348,7 +348,8 @@ export const RULES = {
     },
     trust: 5, trustMin: 3, stayMin: 90, againH: 20,
     // cake pops: what a customer pays (+ starPay for each star above the first), what they do for one's own, how many a day
-    pop: { pay: 13, starPay: 3, food: 15, joy: [8, 12, 16], perDay: 2, rollPx: 1500, dipMs: 1100, sprinkles: 6, max: 14 },
+    // station: its price, once. recipe: a card each (chocolate comes with the station). orders: how many of the customers ask for one
+    pop: { station: 500, recipe: { strawberry: 150, vanilla: 150 }, orders: 0.5, pay: 13, starPay: 3, food: 15, joy: [8, 12, 16], perDay: 2, rollPx: 1500, sprinkles: 6, max: 30 },
   },
 
   // ---- money (Habitat Items, Economy and Passive Training V1, APPROVED 2026-12-14; every

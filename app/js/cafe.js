@@ -9,6 +9,7 @@ import { DEX, R_LEGENDARIO } from './data.js';
 import { count, takeItem } from './items.js';
 
 const C = () => RULES.cafe;
+const isPop = (id) => String(id).startsWith('pop_') && ['chocolate', 'strawberry', 'vanilla'].includes(id.slice(4));  // cakepop.js
 // shot, milk: where to let go, [from, to] of the gauge; no milk: that step is skipped
 export const RECIPES = {
   espresso: { name: 'ESPRESSO', shot: [0.42, 0.58], milk: null },
@@ -39,14 +40,24 @@ export function cleanCafe(o, now) {
   for (const k of Object.keys(o.fav || {})) if (DEX[k]) c.fav[k] = 1;
   c.uid = Math.max(1, whole(o.uid)); c.day = whole(o.day); c.came = whole(o.came);
   c.next = Math.min(whole(o.next), now + C().everyMin[1] * 60);  // a clock that was set back
+  // the Cake Pop Station: kept whatever is switched on; written only once it is there
+  if (o.station) { c.station = 1; c.pops = {}; for (const f of Object.keys(o.pops || {})) if (isPop(`pop_${f}`)) c.pops[f] = Math.min(3, whole(o.pops[f])); c.pops.chocolate ||= 0; if (o.popFirst) c.popFirst = 1; }
   const seats = new Set();
   for (const q of Array.isArray(o.guests) ? o.guests : []) {
-    if (!q || !DEX[q.dex] || !RECIPES[q.want] || !(q.seat >= 0 && q.seat < C().seats) || seats.has(q.seat)) continue;
+    if (q && isPop(q.want) && !popWishes(c).includes(q.want)) q.want = 'latte';  // it can't have one here: it takes a coffee
+    if (!q || !DEX[q.dex] || !(RECIPES[q.want] || isPop(q.want)) || !(q.seat >= 0 && q.seat < C().seats) || seats.has(q.seat)) continue;
     seats.add(q.seat); c.guests.push({ id: whole(q.id) || c.uid++, seat: Math.floor(q.seat), dex: q.dex, want: q.want, at: whole(q.at) });
   }
   return c;
 }
 
+// what a customer may ask for: the drinks known, and with the station also the cake pops known
+const popWishes = (c) => (RULES.world.on && c.station ? Object.keys(c.pops).map((f) => `pop_${f}`) : []);
+function wish(c, pick, rand) {
+  const pops = popWishes(c), first = pops.length && c.popFirst;
+  if (first) delete c.popFirst;
+  return pops.length && (first || rand() < RULES.world.pop.orders) ? pick(pops) : pick(Object.keys(c.book));
+}
 // Customers who came until now, watched or not. Returns the new ones. They wait for as long as it takes.
 export function arrivals(c, now, rand = Math.random) {
   const out = [], pick = (l) => l[Math.min(l.length - 1, Math.floor(rand() * l.length))], [a, b] = C().everyMin;
@@ -55,7 +66,7 @@ export function arrivals(c, now, rand = Math.random) {
     if (day !== c.day) { c.day = day; c.came = 0; }
     if (c.guests.length >= C().seats || c.came >= C().perDay) { c.next = Math.max(c.next, now - 1); break; }  // as soon as there is room
     const free = [...Array(C().seats).keys()].filter((s) => !c.guests.some((q) => q.seat === s));
-    const guest = { id: c.uid++, seat: pick(free), dex: pick(GUESTS.filter((d) => !c.guests.some((q) => q.dex === d))), want: pick(Object.keys(c.book)), at: Math.max(c.next, 1) };
+    const guest = { id: c.uid++, seat: pick(free), dex: pick(GUESTS.filter((d) => !c.guests.some((q) => q.dex === d))), want: wish(c, pick, rand), at: Math.max(c.next, 1) };
     c.guests.push(guest); c.came++; out.push(guest);
     c.next += Math.round((a + rand() * (b - a)) * 60);
   }

@@ -14,7 +14,7 @@ const offWorld = E.newWorld(), R = await import('../js/regions.js'), W = await i
 const untouched = JSON.stringify([A.AREAS, A.AREA_IDS, I.ITEM_IDS, RULES.economy.sell]) === before && !R.regionsOpen();
 RULES.world.on = true; R.openRegions();
 const C = await import('../tools/coverage.mjs'), { peacePace, PEACEFUL } = await import('../tools/peace.mjs'), { PATTERNS, paceOf } = await import('../tools/balance.mjs');
-const Wd = await import('../js/wild.js'), P = await import('../js/cakepop.js'), { DEX } = await import('../js/data.js'), B = await import('../js/battle.js'), { route } = await import('../js/yardlife.js'), { Trek } = await import('../js/trek.js');
+const Wd = await import('../js/wild.js'), P = await import('../js/cakepop.js'), Cf = await import('../js/cafe.js'), { DEX } = await import('../js/data.js'), B = await import('../js/battle.js'), { route } = await import('../js/yardlife.js'), { Trek } = await import('../js/trek.js');
 const K = RULES.world, NOW = () => Math.floor(Date.now() / 1000);
 beforeEach(() => { localStorage.clear(); K.on = true; });
 const reopen = () => { const g = new Game(); g.load(); return g; };
@@ -115,11 +115,39 @@ test('nothing about wild ones is kept beyond a meeting', () => {
   assert.ok(!g.world.nodes.meadow1.wild.some((x) => x.id === 'w1')); assert.deepEqual(Object.keys(g.world.x).sort(), ['gifts', 'items', 'leg', 'marks', 'share']);
 });
 test('whoever joins is not far above the player\'s own', () => { const g = go(start(5), 'volcanic3'); g.pets.forEach((p) => { p.lv = 5; }); g.box.length = 0; put(g, { dex: 126, lv: 48, type: 'fire', friend: 3 }); assert.ok(!g.recruit('w1').error); const got = [...g.pets, ...g.box].find((p) => p.speciesId === 126); assert.equal(got.lv, 5 + K.joinAbove); });
-test('cake pops: every step by hand, up to three stars, sold or given, two a day', () => {
-  const b = new P.Pop(0); let t = 0; const run = (n, f) => { for (let i = 0; i < n; i++) { f && f(i); t += 50; b.tick(t); } };
-  b.press(P.PICK(1).x + 20, P.PICK(1).y + 20); run(1); assert.deepEqual([b.phase, b.recipe], ['roll', 'pop_strawberry']); run(20); assert.equal(b.phase, 'roll', 'nothing by itself');
-  b.press(180, 200); run(80, (i) => b.move(i % 2 ? 180 : 280, 220)); assert.equal(b.phase, 'stick'); b.press(233, 200); run(20); assert.equal(b.phase, 'dip'); b.press(233, 200); run(40); assert.equal(b.phase, 'deco'); assert.equal(b.stars(), 1);
-  for (let i = 0; i < 8; i++) { b.press(190 + i * 12, 215 + (i % 2) * 40); b.lift(); } assert.equal(b.stars(), 3); b.press(P.READY.x + 9, P.READY.y + 9); run(1); assert.equal(b.phase, 'done');
-  const g = start(20), p = g.companion; p.fullness = 40; p.joy = 40; const r = g.givePop(p, 3); assert.equal(r.food, K.pop.food); assert.ok(p.joy > 40); assert.ok(!g.givePop(p, 3).error); assert.ok(g.givePop(p, 3).error);
-  g.cafe.guests = [{ id: 5, dex: 25, wants: 'x', until: NOW() + 999 }]; const m = g.purse.money, s = g.sellPop(5, 3); assert.equal(s.money, K.pop.pay + 2 * K.pop.starPay); assert.equal(g.purse.money, m + s.money); assert.ok(g.sellPop(5, 3).error); assert.ok(!JSON.stringify(reopen().cafe.guests).includes('"id":5'));
+// making one: a finger that only has to do about the right thing
+function makePop(id, sloppy = false) {
+  const b = new P.Pop(0, id), seen = []; let t = 0; const run = (n, f) => { for (let i = 0; i < n; i++) { if (f) f(i); t += 50; if (b.tick(t) === 'step') seen.push(b.phase); } };
+  run(60); assert.equal(b.phase, 'roll', 'nothing by itself'); b.press(233, 236); run(40); assert.equal(b.phase, 'roll', 'holding is not rolling');
+  for (let i = 0; i < 200 && b.phase === 'roll'; i++) run(1, () => { if (sloppy && i % 9 === 8) { b.lift(); b.press(20, 20); } b.move(233 + 60 * Math.cos(i), 236 + 40 * Math.sin(i)); }); assert.equal(b.phase, 'stick'); assert.ok(b.crumbs.every((c) => c.at));
+  run(40); assert.equal(b.stuck, 0); b.press(P.BALL.x, P.BALL.y); run(1); b.lift(); run(20); assert.equal(b.stuck, 0, 'one tap is not enough'); if (sloppy) { b.press(290, 330); run(20); b.lift(); run(40); assert.equal(b.stuck, 0); }
+  b.press(300, 330); run(6); for (let i = 0; i < 30 && !b.stuck; i++) run(1, () => b.move(300 - i * 5, 330 - i * 2)); run(24); assert.equal(b.phase, 'dip');
+  run(40); assert.equal(b.coat, 0); b.press(233, 170); b.move(233, 268); run(20); b.lift(); run(20); const half = b.coat; assert.ok(half > 0.1 && half < 0.9); assert.equal(b.phase, 'dip'); run(100); assert.equal(b.coat, half, 'what is on it stays'); b.press(233, 330); run(60); assert.equal(b.phase, 'deco');
+  b.press(5, 5); assert.equal(b.dots.length, 0); b.press(P.READY.x, P.READY.y); run(1); assert.equal(b.phase, 'deco', 'something goes on it first');
+  return { b, run, seen };
+}
+test('cake pops: every step by hand, slow or clumsy; up to three stars', () => {
+  for (const sloppy of [false, true]) {
+    const { b, run } = makePop('pop_strawberry', sloppy); b.press(P.BALL.x - 40, P.BALL.y); assert.equal(b.stars(), 1); for (let i = 1; i < 6; i++) b.move(P.BALL.x - 40 + i * 17, P.BALL.y); assert.equal(b.stars(), 3);
+    b.press(P.POT(2).x, P.POT(2).y); b.press(P.BALL.x, P.BALL.y - 40); assert.equal(b.dots.at(-1)[2], 2); b.lift(); run(200); assert.equal(b.phase, 'deco', 'as long as one likes'); b.press(P.READY.x, P.READY.y); run(1); assert.deepEqual([b.phase, b.recipe], ['done', 'pop_strawberry']);
+  }
+});
+test('the Cake Pop Station: coffee, money, station, recipe, order, cake pop, reward', () => {
+  const g = start(20), c = g.cafe, r = B.rng(5); assert.equal(K.pop.station, 500); g.purse.money = 480; assert.equal(g.buyStation(), 'Not enough money'); assert.equal(g.buyPopRecipe('vanilla'), 'You need the station first'); assert.equal(g.purse.money, 480);
+  const wants = (n) => { const l = []; for (let i = 0; i < n; i++) { c.guests = []; c.came = 0; c.next = NOW(); Cf.arrivals(c, NOW(), r); l.push(c.guests[0].want); } return l; };
+  assert.ok(wants(60).every((w) => !P.isPop(w)), 'coffee only'); while (g.purse.money < 500) { const q = c.guests[0]; assert.ok(!g.serveGuest(q.id, 'latte', 3).error); wants(1); }
+  assert.ok(g.sellPop(c.guests[0].id, 'pop_chocolate', 3).error); assert.ok(g.givePop(g.companion, 'pop_chocolate', 3).error);
+  const m = g.purse.money; assert.equal(g.buyStation(), ''); assert.equal(g.purse.money, m - 500); g.purse.money = 5000; assert.ok(g.buyStation(), 'only once'); assert.equal(g.purse.money, 5000); assert.deepEqual(c.pops, { chocolate: 0 });
+  assert.equal(wants(1)[0], 'pop_chocolate', 'the next customer asks for one'); const l = wants(200), pops = l.filter(P.isPop); assert.ok(pops.length > 70 && pops.length < 130); assert.ok(pops.every((w) => w === 'pop_chocolate')); assert.ok(l.some((w) => !P.isPop(w)), 'and coffee as before');
+  assert.ok(g.sellPop(c.guests[0].id, 'pop_vanilla', 3).error); assert.equal(g.buyPopRecipe('vanilla'), ''); assert.equal(g.purse.money, 5000 - K.pop.recipe.vanilla); assert.ok(g.buyPopRecipe('vanilla')); assert.ok(wants(100).includes('pop_vanilla'));
+  c.guests = [{ id: 5, seat: 0, dex: 25, want: 'pop_vanilla', at: 1 }, { id: 6, seat: 1, dex: 1, want: 'latte', at: 1 }]; const had = g.purse.money, a = g.sellPop(5, 'pop_vanilla', 3), b = g.sellPop(6, 'pop_vanilla', 3);
+  assert.deepEqual([a.match, b.match, a.money - b.money], [true, false, RULES.cafe.matchPay]); assert.equal(g.purse.money, had + a.money + b.money); assert.equal(c.guests.length, 0); assert.equal(c.pops.vanilla, 3); assert.ok(g.sellPop(5, 'pop_vanilla', 3).error, 'paid once');
+});
+test('a cake pop for one\'s own: two a day; the station in the save, and without the expansion', () => {
+  const g = start(20), p = g.companion; g.purse.money = 900; g.buyStation(); g.buyPopRecipe('strawberry'); p.sleeping = false; p.fullness = 40; p.joy = 40;
+  assert.equal(g.givePop(p, 'pop_chocolate', 3).food, K.pop.food); assert.ok(p.joy > 40); assert.ok(!g.givePop(p, 'pop_strawberry', 3).error); assert.ok(g.givePop(p, 'pop_chocolate', 3).error);
+  const c = JSON.parse(JSON.stringify(g.cafe)); c.guests = [{ id: 9, seat: 1, dex: 4, want: 'pop_strawberry', at: 1 }, { id: 8, seat: 0, dex: 7, want: 'pop_vanilla', at: 1 }]; const back = Cf.cleanCafe(JSON.parse(JSON.stringify(c)), NOW());
+  assert.deepEqual([back.station, back.pops, back.guests.map((q) => q.want), back.book], [1, { chocolate: 3, strawberry: 3 }, ['pop_strawberry', 'latte'], c.book]);
+  RULES.world.on = false; try { const off = Cf.cleanCafe(JSON.parse(JSON.stringify(c)), NOW()); assert.deepEqual([off.station, off.pops.strawberry, off.guests.map((q) => q.want)], [1, 3, ['latte', 'latte']]); } finally { RULES.world.on = true; }
+  assert.ok(!('station' in Cf.cleanCafe(Cf.newCafe(NOW()), NOW())), 'nothing new in a save without it');
 });

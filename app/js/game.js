@@ -21,7 +21,7 @@ import { applyResult, payFight } from './battle.js';
 import { wonStage } from './journey.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
 import { worldOn, peaceXp, notePeace, dueGifts, ownedBy, joinLevel, legendGot } from './world.js';
-import { servePop, givePop } from './cakepop.js';
+import { servePop, givePop, buyStation, buyRecipe } from './cakepop.js';
 import { cleanBag, addItem, takeItem, count, ITEMS } from './items.js';
 
 if (RULES.world.on) openRegions();  // World Expansion V2: off in the game, see rules.js
@@ -320,8 +320,10 @@ export class Game {
   serveGuest(id, recipe, stars) { const r = serve(this.cafe, this.purse, this.bag, id, recipe, stars, nowEpoch()); if (!r.error) { this.peace(this.cook(), 'guest'); this.flush(); } return r; }
   giveDrink(p, recipe, stars) { const r = drink(this.cafe, p, this.bag, recipe, stars, nowEpoch()); if (!r.error) { this.peace(p, 'treat'); this.flush(); } return r; }
   cook() { const p = this.companion; return p && !p.isEgg() && !p.away ? p : null; }
-  sellPop(id, stars) { const r = servePop(this.cafe, this.purse, id, stars, nowEpoch()); if (!r.error) { this.peace(this.cook(), 'guest'); this.flush(); } return r; }
-  givePop(p, stars) { const r = givePop(p, stars, nowEpoch()); if (!r.error) { this.peace(p, 'treat'); this.flush(); } return r; }
+  buyStation() { const e = buyStation(this.cafe, this.purse); if (!e) this.flush(); return e; }
+  buyPopRecipe(f) { const e = buyRecipe(this.cafe, this.purse, f); if (!e) this.flush(); return e; }
+  sellPop(id, recipe, stars) { const r = servePop(this.cafe, this.purse, id, recipe, stars, nowEpoch()); if (!r.error) { this.peace(this.cook(), 'guest'); this.flush(); } return r; }
+  givePop(p, recipe, stars) { const r = givePop(this.cafe, p, recipe, stars, nowEpoch()); if (!r.error) { this.peace(p, 'treat'); this.flush(); } return r; }
 
   // ---- World Expansion V2 (world.js): XP without fighting. Null with the expansion off, or if it doesn't count now
   peace(p, kind, lv = 0) {

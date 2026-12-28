@@ -174,6 +174,9 @@ export function callGuests(game) {
   for (let i = 0; i < RULES.cafe.seats; i++) { c.next = epoch(); arrivals(c, epoch()); }
   game.flush(); return `${c.guests.length} customers in the cafe`;
 }
+export function stationMoney(game) { game.purse.money = Math.max(game.purse.money, RULES.world.pop.station); game.flush(); return 'Tap the cake pops'; }
+export function giveStation(game) { const c = game.cafe; c.station = 1; c.pops = { chocolate: 0, strawberry: 0, vanilla: 0, ...c.pops }; game.flush(); return 'It is on the counter'; }
+export function callPops(game) { const c = game.cafe; if (!c.station) giveStation(game); c.guests = []; callGuests(game); const l = Object.keys(c.pops); c.guests.forEach((q, i) => { q.want = `pop_${l[i % l.length]}`; }); game.flush(); return 'Three cake pops, please'; }
 export function learnRecipes(game) { for (const id of RECIPE_IDS) game.cafe.book[id] ||= 1; game.flush(); return 'You know all recipes'; }
 export function newCafeDay(game) { game.cafe.came = 0; for (const p of game.pets) p.drinks = 0; game.flush(); return 'Customers and drinks: a new day'; }
 export function resetCafe(game) { game.cafe = newCafe(epoch()); game.flush(); return 'The cafe is new again'; }
