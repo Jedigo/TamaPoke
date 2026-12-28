@@ -67,8 +67,9 @@ import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
 import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
-import { REGION_IDS, regionOf, SKILLS, skillOf } from './regions.js';
-import { drawSpot, drawLandmark, drawSkill } from './regionart.js';
+import { REGION_IDS, regionOf, skillOf } from './regions.js';
+import { drawSpot, drawLandmark } from './regionart.js';
+import { skillBadge, drawAbility, drawLocked, drawFound, FOUND_MS } from './skillui.js';
 import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
 import { Pop, isPop, popName, whyNoPop, popsLeft } from './cakepop.js';
 import { audio, sfx } from './audio.js';
@@ -97,7 +98,7 @@ const ui = {
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
   cafe: null,             // choosing or making a drink: { step, for: { guest | pet }, brew }
   puffs: [],              // where a pile was just cleared away
-  region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
+  sight: null, region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
@@ -124,7 +125,7 @@ const selected = () => petByUid(ui.sel);
 const here = () => (ui.home === 'cafe' ? [] : ui.home === 'pasture' ? game.pasture : game.companion && !game.companion.away ? [game.companion] : []);  // pets on screen
 const inPasture = (p) => p.uid !== game.companionUid;
 const brewing = () => !!ui.cafe && ui.cafe.step === 'brew' && ui.screen === 'cafe';
-function goTo(place) { if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; ui.arrange = null; ui.cafe = null; closeCare(); }
+function goTo(place) { ui.sight = null; if (place === 'trip' && !game.world.trip) place = 'world'; ui.home = ui.screen = place; ui.tripAsk = ''; ui.enc = null; ui.arrange = null; ui.cafe = null; closeCare(); }
 // the places one can swipe between: the expedition is the fourth while there is one
 const places = () => ['world', 'pasture', 'cafe', ...(game.world.trip ? ['trip'] : [])];
 const goHome = () => { ui.screen = ui.screen === 'card' && ui.cardFrom ? ui.cardFrom : ui.home; };  // a stat card opened in the PC goes back to it
@@ -2681,9 +2682,9 @@ function updateTrip(now) {
       ui.tripTell = { what: 'sad', until: now + 1600 };
       if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
       const b = AREAS[t.area].bushes.find((q) => q.id === e.bush);
-      if (e.by === 'player') toast(b && !canGather(game.world, b) ? `Needs ${title(SKILLS[b.skill])}` : b && ITEMS[b.item].drawn ? 'Nothing here yet' : 'No berries here yet');
+      if (e.by === 'player') if (b && !canGather(game.world, b)) ui.sight = { kind: 'locked', skill: b.skill, t0: now }; else toast(b && ITEMS[b.item].drawn ? 'Nothing here yet' : 'No berries here yet');
     } else if (e.kind === 'mark') {
-      if (e.first) { toast(`${title(AREAS[e.area].name)}: into the journal!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
+      if (e.first) { ui.sight = { kind: 'found', area: e.area, t0: now }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
       // found: it is on the map for good. Going through is only ever done when the player says so.
       if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
@@ -2824,6 +2825,7 @@ function renderTrip(now) {
   fillRound(CX - 126, 45, 252, 34, 17, 'rgba(30,50,40,0.75)');
   tripBar(CX - 106, 62, 84, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.25 ? UI.UI_BAR_WARN : blink, 'heart');
   tripBar(CX + 14, 62, 84, p.energy / 100, low ? blink : UI.UI_BAR_WARN, 'bolt');
+  if (worldOn()) skillBadge(t.skill, 102, 62, 13);
   const warn = low ? 'TIRED: SOON GOING HOME' : hp <= 0.25 ? 'LOW HP: USE A BERRY' : '';
   if (warn) { const w = textW(warn, BIG) + 26; fillRound(CX - w / 2, 84, w, 28, 14, 'rgba(160,50,40,0.88)'); ctext(warn, 91, BIG, '#fff'); }
 
@@ -2837,6 +2839,7 @@ function renderTrip(now) {
   const away = awayCount(t.away) ? t.away : null;
   if (t.offer) drawCatch(t.offer);
   else if (ui.enc) drawMeet(now);
+  else if (ui.sight) drawSight(now);
   else if (ui.tripAsk.startsWith('go:')) {
     const B = AREAS[ui.tripAsk.slice(3)], l = B.wild.slice(0, 6), rows = Math.ceil(l.length / 3);
     popup(82, 304); bigTitle(`${B.name}?`, 108, 2.7);
@@ -2868,6 +2871,14 @@ function cardFace(dex, kind, x, y) {
   if (!lk.face || !drawFace(dex, false, lk.face, x, y, 2)) { const th = thumbs.get(dex); if (th) drawThumb(th, x, y, 2, false, 80); } else strokeRound(x - 1, y - 1, 82, 82, 4, UI.UI_INK, 1.5);
   if (lk.sym) drawSymbol(lk.sym, x + 76, y + 6);
 }
+// a treasure somebody else can open, or a landmark on its way into the journal (skillui.js)
+function drawSight(now) {
+  const v = ui.sight, w = game.world, face = (d) => (x, y, s) => faceIn(d, false, x, y, s), once = (l) => [...new Set(l)];
+  if (v.kind === 'found') { drawFound({ area: v.area, marks: w.x.marks }, Math.min(1, (now - v.t0) / FOUND_MS)); if (now - v.t0 > 7000) ui.sight = null; return; }
+  const can = (d) => skillOf(d) === v.skill, own = once([...game.pets, ...game.box].filter((p) => !p.isEgg()).map((p) => p.speciesId).filter(can));
+  const all = DEX.map((_, d) => d).filter((d) => d && DEX[d].rarity === 1 && can(d));  // easy ones; those met before come first
+  drawLocked({ skill: v.skill, own: own.map(face), others: [...all.filter((d) => w.met.includes(d)), ...all.filter((d) => !w.met.includes(d))].map(face) });
+}
 function drawMeet(now) {
   const x = wildById(game.world, ui.enc.id), p = game.tripPet();
   if (!x || !p) { ui.enc = null; return; }
@@ -2876,7 +2887,7 @@ function drawMeet(now) {
   const ready = wantsToJoin(x), calm = peacefulPlace(game.world.trip.area), at = nowEpoch(), name = DEX[x.dex].name;
   popup(MEET.y, MEET.h, MEET.w);
   cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', 88, 92);
-  text(name, 188, 86, fit(name, 2.7, 196), UI.UI_INK); text(`Lv ${x.lv}`, 188, 118, 2.2, GREY); typeIcon(x.type, 288, 127, 16);
+  text(name, 188, 86, fit(name, 2.7, 196), UI.UI_INK); text(`Lv ${x.lv}`, 188, 118, 2.2, GREY); typeIcon(x.type, 288, 127, 16); if (worldOn()) skillBadge(skillOf(x.dex), 334, 127, 16);
   if (canBefriend(x)) {  // friendship: of this one, while it is around
     const m = friendMax(x), d = m > 3 ? 36 : 38; for (let i = 0; i < m; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(204 + i * d, 160, m > 3 ? 28 : 32); }
     g.globalAlpha = 1;
@@ -3142,6 +3153,7 @@ function tripTap(x, y) {
     return;
   }
   if (ui.enc) return meetTap(x, y);
+  if (ui.sight) { if (now - ui.sight.t0 > (ui.sight.kind === 'found' ? FOUND_MS : 300)) { ui.sight = null; sfx('tap'); } return; }  // a tap closes it, once it can be seen
   if (ui.tripAsk.startsWith('go:')) {
     const to = ui.tripAsk.slice(3), from = t.area;
     if (inBox(ASK_YES, x, y)) {
@@ -3348,8 +3360,10 @@ function mainPage(p, d, now) {
   badgesOf(p.train).forEach((k, i) => { const b = BADGE_AT[i]; badge(k, b.x, b.y, 21); });  // a tap says what it is for
   const w = weightAt(p); if (w) { fillCircle(w.x, w.y, 24, '#fff'); strokeCircle(w.x, w.y, 24, UI.UI_BAR_WARN, 3); kettlebell(w.x, w.y, 14, '#c98516'); }
   [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 118, 244 + i * 33, 200, v, 23));
+  if (worldOn()) skillBadge(skillOf(p.speciesId), SKILL_AT.x, SKILL_AT.y, 18);
   moreButton();
 }
+const SKILL_AT = { x: 292, y: 74 };
 // where the kettlebell stands while it is overweight: a place no badge or friend has
 const weightAt = (p) => (!p.overweight() ? null : badgesOf(p.train).length < 2 ? BADGE_AT[1] : anyPet(friendOf(game.pals, p.uid)) ? { x: 60, y: 254 } : PAL_AT);
 function levelPage(p, d) {
@@ -3478,7 +3492,8 @@ function movePage(p) {
   if (off) rows.push([`LEARNS IT AT Lv ${q.level}`, (x, y) => sign('up', x, y, 13, UI.UI_BAR_BAD)]);
   rows.forEach(([s, draw], i) => { const y = 218 + i * 56; fillRound(78, y, 310, 50, 17, '#fff'); draw(108, y + 25); text(s, 138, y + 17, 2, UI.UI_INK); });
 }
-const SUBS = { about: aboutPage, numbers: numbersPage, auto: autoPage, move: movePage };
+const abilityPage = (p, d) => { mainPage(p, d, millis()); drawAbility({ skill: skillOf(p.speciesId), face: (x, y, s) => faceIn(p.speciesId, p.shiny, x, y, s) }); };
+const SUBS = { ability: abilityPage, about: aboutPage, numbers: numbersPage, auto: autoPage, move: movePage };
 function renderCard(now) {
   const p = cardPet();
   if (!p || p.isEgg()) { goHome(); return; }
@@ -3492,11 +3507,12 @@ function renderCard(now) {
       if (i === ui.cardPage) fillCircle(x, 378, 6, UI.UI_INK); else strokeCircle(x, 378, 5, UI.UI_INK, 1.6);
     }
   }
-  backSign(411);
+  if (ui.cardSub !== 'ability') backSign(411);
 }
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function cardTap(x, y) {
   const p = cardPet(), pg = ui.cardPage, near = (b, r) => Math.hypot(x - b.x, y - b.y) < r, say = (s) => { toast(s); sfx('tap'); };
+  if (ui.cardSub === 'ability') { ui.cardSub = ''; sfx('tap'); return; }
   if (ui.cardSub) {
     const i = ui.cardSub === 'auto' ? AUTO_STATS.findIndex((_, n) => inBox(autoRow(n), x, y)) : -1;
     if (y > 385) { ui.cardSub = ''; sfx('tap'); } else if (ui.cardSub === 'about' && y < 88) openRename(p);
@@ -3507,6 +3523,7 @@ function cardTap(x, y) {
   if (y > 388) { goHome(); return; }  // BACK; a tap beside something never closes the card
   if ((pg === PG.main || pg === PG.train) && near(MORE, 36)) { ui.cardSub = pg === PG.main ? 'about' : 'numbers'; sfx('tap'); return; }
   if (pg === PG.main) {
+    if (worldOn() && near(SKILL_AT, 30)) { ui.cardSub = 'ability'; sfx('tap'); return; }
     if (y < 88) { openRename(p); return; }
     const pal = anyPet(friendOf(game.pals, p.uid)), bg = badgesOf(p.train).find((_, i) => near(BADGE_AT[i], 30)), w = weightAt(p);
     if (w && near(w, 30)) say('Too heavy! Training helps');
@@ -3744,7 +3761,7 @@ function render(now) {
 function showXp(now) {
   const q = game.xpNews; if (q.length > 6) game.xpNews = q.filter((e) => e.gift || e.gained).concat(q.slice(-1)).slice(0, 6);
   if (ui.xpPop && now - ui.xpPop.t0 > ui.xpPop.ms) ui.xpPop = null;
-  if (!ui.xpPop && game.xpNews.length && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') && !ui.train && !(ui.screen === 'cafe' && ui.cafe && ['brew', 'done', 'enjoy'].includes(ui.cafe.step)) && !game.player.news && !game.starterPet()) { const e = game.xpNews.shift(); ui.xpPop = { ...e, t0: now, ms: e.gift ? 3200 : e.gained ? 2200 : 1100 }; if (e.gift) sfx('medal'); }
+  if (!ui.xpPop && game.xpNews.length && !ui.sight && !(ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick') && !ui.train && !(ui.screen === 'cafe' && ui.cafe && ['brew', 'done', 'enjoy'].includes(ui.cafe.step)) && !game.player.news && !game.starterPet()) { const e = game.xpNews.shift(); ui.xpPop = { ...e, t0: now, ms: e.gift ? 3200 : e.gained ? 2200 : 1100 }; if (e.gift) sfx('medal'); }
   if (ui.xpPop) drawXp(ui.xpPop, now);
 }
 

@@ -1275,6 +1275,8 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
 - **19f. Safari Zone.** No fights (`RULES.world.peaceful`), only befriending as everywhere. No steps, fees, balls or luck.
 - **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area
   (the rare find, sometimes a candy). Everything else is there for all. Later: by species instead of type.
+  Shown (the user, 2026-12-28; `js/skillui.js`): a sign next to the level on the stat card (a tap: name, what it opens), at the top left while exploring, on the card of a wild one.
+  A treasure the companion can't open shows who of one's own could, or three examples. A landmark flies into its page. Not wanted: signs on the page before leaving, first-time picture bubbles.
 - **19h. Journal.** A page per region: three landmarks, two finds, species met, clues to the special one. A full row of landmarks gives a candy, both finds 250 coins, once.
 - **19i. Special ones.** Articuno (Frozen Summit), Zapdos (Research Wing), Moltres (Volcanic Crater), Mewtwo (Restricted Chamber) come once the landmarks of their region are found;
   Mew after 12 landmarks, every day in another known area (it glitters on the map). Win it over (5 hearts) or beat it, then invite it. It stays 90 minutes and comes back 20 hours later. One of each at a time.

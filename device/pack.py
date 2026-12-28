@@ -8,7 +8,7 @@ files += [('js/' + f, app + 'js/' + f) for f in sorted(os.listdir(app + 'js')) i
 files += [('anims.json', app + 'anims.json')]
 def patch(name, b):  # the web game's file stays as it is; only the device's copy changes
     # World Expansion V2 is off here until the user approves it: its drawing code would only take working memory
-    if not os.environ.get('WORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js'):
+    if not os.environ.get('WORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js', 'js/skillui.js'):
         return ('\n'.join('export const %s = () => null;' % n for n in re.findall(r'^export (?:function|const) (\w+)', b.decode(), re.M)) + '\n').encode()
     P = { 'js/sprites.js': [('const make = (sil) => {', 'const make = (sil) => { return __frame(idx, off, w, h, pal, sil);'),
         ('for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }', 'bottom = __dev.low(b, off, w, h);'),

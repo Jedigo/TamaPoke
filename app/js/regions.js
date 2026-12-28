@@ -80,7 +80,7 @@ const FINDS = {
 export const FIND_IDS = Object.keys(FINDS);
 
 // ---- abilities: one for each Pokemon, by its first type. A few for everybody; never needed, only a bonus
-export const SKILLS = { water: 'SWIMMING', dig: 'DIGGING', flora: 'PLANT NOSE', force: 'STRENGTH', spark: 'SPARKS', sense: 'KEEN SENSES' };
+export const SKILLS = { water: 'SWIMMING', dig: 'DIGGING', flora: 'PLANTS', force: 'STRENGTH', spark: 'SPARKS', sense: 'SENSES' };
 const BY_TYPE = { water: 'water', ice: 'water', ground: 'dig', rock: 'dig', grass: 'flora', bug: 'flora', fairy: 'flora', fighting: 'force', fire: 'force', dragon: 'force', electric: 'spark', steel: 'spark', psychic: 'sense', ghost: 'sense', normal: 'sense', poison: 'dig' };
 export const skillOf = (dex) => (SPECIES_TYPES[dex] ? BY_TYPE[SPECIES_TYPES[dex][0]] : '');
 
