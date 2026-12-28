@@ -20,6 +20,7 @@ globalThis.__go = (place) => { T.game.player.news = null; T.goTo(place); return 
 globalThis.__warm = () => { drawRoom(0, new Date().getHours()); sceneCanvas(PASTURE); sceneCanvas(T.currentScene()); };
 // taps and swipes all over the place, for as long as asked: does it hold?
 globalThis.__stress = (sec, seed = 1) => {
+  __dev.tone = () => {};  // silent until the board restarts (the user, 2026-12-28)
   let a = seed, n = 0; const r = (lo, hi) => lo + ((a = (a * 16807) % 2147483647) % (hi - lo)), end = __dev.ms() + sec * 1000, pl = ['world', 'pasture', 'cafe', 'apps', 'mart', 'bag', 'gallery', 'settings', 'scenes', 'card', 'explore', 'nest'];
   const id = setInterval(() => {
     if (__dev.ms() > end) { clearInterval(id); console.log(`STRESS done: ${n} taps`); return; }
@@ -30,6 +31,7 @@ globalThis.__stress = (sec, seed = 1) => {
 };
 // the bath, scrubbed and rinsed by a finger that never stops. Nothing of it is saved until the board restarts
 globalThis.__bath = (dex) => {
+  __dev.tone = () => {};  // silent until the board restarts (the user, 2026-12-28)
   localStorage.setItem = () => {};
   const { game, ui } = T; if (dex) { addPokemon(game, dex, 20); game.companionUid = game.pets[game.pets.length - 1].uid; }
   const p = game.companion; game.player.news = null; p.sleeping = false; p.hygiene = 5; T.goTo('world'); ui.sel = p.uid;
@@ -47,6 +49,7 @@ globalThis.__bath = (dex) => {
 
 // Combat V2: a fight of three against a stage, by a team of level lv. Nothing of it is saved until the board restarts
 globalThis.__fight = (stage, lv = 40, dex = [6, 9, 3]) => {
+  __dev.tone = () => {};  // silent until the board restarts (the user, 2026-12-28)
   localStorage.setItem = () => {};
   const { game, ui } = T; game.player.news = null; game.player.challengeStage = 30;
   for (const d of dex) addPokemon(game, d, lv);
@@ -56,10 +59,11 @@ globalThis.__fight = (stage, lv = 40, dex = [6, 9, 3]) => {
 };
 // taps through whole fights by itself: does it hold? says how each ended
 globalThis.__fights = (n) => {
+  T.game.world.trip = null; T.game.pets.length = 0;  // room for the team; nothing of it is saved
   let last = '', done = 0, st = [10, 13, 25, 7, 28, 20, 30, 5]; __fight(st[0]);
   const id = setInterval(() => {
     const b = T.ui.bt; if (!b) return; for (const p of T.game.pets) p.energy = p.fullness = 100;
-    if (b.phase === 'pick') { if (last === 'over') { console.log(`FIGHT ${done} done`); if (done >= n) { clearInterval(id); console.log('FIGHTS over'); return; } T.ui.bt = { phase: 'pick', ids: T.ui.teamIds, stage: st[done % st.length] }; last = ''; return; } last = 'on'; __touch('pointerdown', 289, 387); __touch('pointerup', 289, 387); }
+    if (b.phase === 'pick') { if (last === 'over') { console.log(`FIGHT ${done} done`); if (done >= n) { clearInterval(id); console.log('FIGHTS over'); return; } T.ui.bt = { phase: 'pick', ids: T.ui.teamIds, stage: st[done % st.length] }; last = ''; return; } last = 'on'; __touch('pointerdown', 318, 339); __touch('pointerup', 318, 339); }
     else if (b.phase === 'choose') { const i = b.team.findIndex((x) => !x.out); __touch('pointerdown', 125 + i * 108, 300); __touch('pointerup', 125 + i * 108, 300); }
     else if (b.phase === 'end' && b.final) { if (last !== 'over') { done++; last = 'over'; } __touch('pointerdown', 233, 300); __touch('pointerup', 233, 300); }
   }, 700);

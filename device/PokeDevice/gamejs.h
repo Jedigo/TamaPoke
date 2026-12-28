@@ -17,6 +17,8 @@ extern "C" {
 double platMs();
 void platLog(const char *s);
 bool platRead(const char *name, uint8_t **buf, size_t *len);  // *buf from BIG_ALLOC
+int platPlaces(bool big);  // free places for a background; big: is the one free that a very big sprite fits into
+size_t platSize(const char *name);  // of a sprite file, 0 if there is none
 int platRoom(bool one);  // free memory for pictures, KB: all, or the biggest piece
 void platRestart();
 void platSave(const std::string &text);  // the save changed
@@ -147,8 +149,9 @@ static JSValue cRadial(JSContext *c, JSValueConst self, int, JSValueConst *a) { 
 static JSValue gStop(JSContext *c, JSValueConst self, int, JSValueConst *a) { GradJS *g = (GradJS *)JS_GetOpaque(self, gradClass); double t; JS_ToFloat64(c, &t, a[0]); const char *s = JS_ToCString(c, a[1]); Col q; colour(s, q); JS_FreeCString(c, s); g->stops.push_back({ (float)t, q }); return JS_UNDEFINED; }
 
 // ---- __dev: files, time, the save, and the slow loops of the sprite reader done here
-static void *bigBuf(JSRuntime *, void *, void *p, size_t n) { if (!n) BIG_FREE(p); return nullptr; }  // only ever freed
-static JSValue dRead(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *n = JS_ToCString(c, a[0]); uint8_t *b = nullptr; size_t len = 0; bool ok = false; const PackFile *f = packed(n); if (f) { b = (uint8_t *)BIG_ALLOC(f->len); len = f->len; ok = b; if (b) memcpy(b, f->data, len); } else ok = platRead(n, &b, &len); JS_FreeCString(c, n); return ok ? JS_NewArrayBuffer(c, b, len, 0, bigBuf, nullptr, false) : JS_NULL; }
+static std::map<void *, std::pair<std::string, size_t>> filesHeld;
+static void *bigBuf(JSRuntime *, void *, void *p, size_t n) { if (!n) { filesHeld.erase(p); BIG_FREE(p); } return nullptr; }  // only ever freed
+static JSValue dRead(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *n = JS_ToCString(c, a[0]); uint8_t *b = nullptr; size_t len = 0; bool ok = false; const PackFile *f = packed(n); if (f) { b = (uint8_t *)BIG_ALLOC(f->len); len = f->len; ok = b; if (b) memcpy(b, f->data, len); } else ok = platRead(n, &b, &len); if (ok) filesHeld[b] = { n, len }; JS_FreeCString(c, n); return ok ? JS_NewArrayBuffer(c, b, len, 0, bigBuf, nullptr, false) : JS_NULL; }
 static JSValue dMs(JSContext *c, JSValueConst, int, JSValueConst *) { return JS_NewFloat64(c, platMs()); }
 static JSValue dLog(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *s = JS_ToCString(c, a[0]); platLog(s ? s : "?"); JS_FreeCString(c, s); return JS_UNDEFINED; }
 static JSValue dLoad(JSContext *c, JSValueConst, int, JSValueConst *a) { const char *k = JS_ToCString(c, a[0]); auto i = kept.find(k); JS_FreeCString(c, k); return i == kept.end() ? JS_NULL : JS_NewStringLen(c, i->second.data(), i->second.size()); }
@@ -170,9 +173,12 @@ static JSValue dPicture(JSContext *c, JSValueConst, int, JSValueConst *a) { cons
 static JSValue dTone(JSContext *c, JSValueConst, int, JSValueConst *a) { double v[5]; for (int i = 0; i < 5; i++) JS_ToFloat64(c, &v[i], a[i]); platTone(v[0], v[1], v[2], v[3], v[4] != 0); return JS_UNDEFINED; }  // Hz, from (ms), how long (ms), loudness 0..1, soft
 
 static char *normName(JSContext *c, const char *, const char *name, void *) { if (name[0] == '.' && name[1] == '/') name += 2; std::string s = std::string("js/") + name; return js_strdup(c, s.c_str()); }
+extern "C" bool JS_RomNames(JSRuntime *, const uint8_t *, size_t);  // romnames.h
+// the code stays in the flash, but for these files: the busiest ones are quicker from memory
+static bool inMemory(const char *n) { static const char *const L[] = { "js/gfx.js" }; for (auto s : L) if (!strcmp(n, s)) return true; return false; }
 static JSModuleDef *loadMod(JSContext *c, const char *name, void *) {
   std::string bc = std::string(name) + "c"; const PackFile *f = packed(bc.c_str()); JSValue v;
-  if (f) v = JS_ReadObject(c, f->data, f->len, JS_READ_OBJ_BYTECODE); else { f = packed(name); if (!f) { JS_ThrowReferenceError(c, "no module %s", name); return nullptr; } v = JS_Eval(c, (const char *)f->data, f->len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY); }
+  if (f) v = JS_ReadObject(c, f->data, f->len, JS_READ_OBJ_BYTECODE | (inMemory(name) ? 0 : JS_READ_OBJ_ROM_DATA)); else { f = packed(name); if (!f) { JS_ThrowReferenceError(c, "no module %s", name); return nullptr; } v = JS_Eval(c, (const char *)f->data, f->len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY); }
   if (JS_IsException(v)) return nullptr; JSModuleDef *m = (JSModuleDef *)JS_VALUE_GET_PTR(v); JS_FreeValue(c, v); return m;
 }
 static bool ok = true;
@@ -186,6 +192,7 @@ static JSValue tickFn, touchFn, globalObj;
 static void fn(JSValue o, const char *n, JSCFunction *f, int len) { JS_SetPropertyStr(cx, o, n, JS_NewCFunction(cx, f, n, len)); }
 // everything up to the first frame. rt is made by the caller (its memory and clocks differ)
 static bool startGame() {
+  { const PackFile *n = packed("names.bin"); if (n && !JS_RomNames(rt, n->data, n->len)) { platLog("ERR the names do not fit the code"); return false; } }
   cx = JS_NewContext(rt); JS_SetModuleLoaderFunc(rt, normName, loadMod, nullptr); atomC = JS_NewAtom(cx, "_c");
   JSClassDef cd = { "Ctx" }; cd.finalizer = [](JSRuntime *, JSValueConst v) { delete (Painter *)JS_GetOpaque(v, ctxClass); }; JS_NewClassID(rt, &ctxClass); JS_NewClass(rt, ctxClass, &cd);
   JSClassDef gd = { "Grad" }; gd.finalizer = [](JSRuntime *, JSValueConst v) { delete (GradJS *)JS_GetOpaque(v, gradClass); }; JS_NewClassID(rt, &gradClass); JS_NewClass(rt, gradClass, &gd);
@@ -197,6 +204,15 @@ static bool startGame() {
   fn(d, "read", dRead, 1); fn(d, "ms", dMs, 0); fn(d, "log", dLog, 1); fn(d, "load", dLoad, 1); fn(d, "store", dStore, 2); fn(d, "drop", dDrop, 1); fn(d, "ctx", dCtx, 4); fn(d, "frame", dFrame, 5); fn(d, "palette", dPalette, 2); fn(d, "low", dLow, 4); fn(d, "box", dBox, 5); fn(d, "picture", dPicture, 1); fn(d, "tone", dTone, 5); fn(d, "restart", [](JSContext *, JSValueConst, int, JSValueConst *) -> JSValue { platRestart(); return JS_UNDEFINED; }, 0); fn(d, "text", [](JSContext *c, JSValueConst, int, JSValueConst *a) -> JSValue { size_t n; uint8_t *b = bytes(c, a[0], &n); return b ? JS_NewStringLen(c, (const char *)b, n) : JS_NewString(c, ""); }, 1);
   fn(d, "gc", [](JSContext *c, JSValueConst, int, JSValueConst *) -> JSValue { JS_RunGC(rt); return JS_UNDEFINED; }, 0);
   fn(d, "mem", [](JSContext *c, JSValueConst, int, JSValueConst *) -> JSValue { JSMemoryUsage u; JS_ComputeMemoryUsage(rt, &u); char b[160]; snprintf(b, sizeof b, "js %d KB, files %d KB, objects %d, code %d KB", (int)(u.malloc_size / 1024), (int)(u.binary_object_size / 1024), (int)u.obj_count, (int)(u.js_func_size + u.js_func_code_size) / 1024); return JS_NewString(c, b); }, 0);
+  fn(d, "places", [](JSContext *c, JSValueConst, int n, JSValueConst *a) -> JSValue { return JS_NewInt32(c, platPlaces(n && JS_ToBool(c, a[0]))); }, 1);
+  fn(d, "size", [](JSContext *c, JSValueConst, int, JSValueConst *a) -> JSValue { const char *s = JS_ToCString(c, a[0]); const PackFile *f = packed(s); size_t n = f ? f->len : platSize(s); JS_FreeCString(c, s); return JS_NewInt32(c, n); }, 1);
+  // what takes the memory: files read, then pictures by size (big ones first): __held()
+  fn(d, "held", [](JSContext *c, JSValueConst, int, JSValueConst *) -> JSValue {
+    std::string s = "files"; size_t all = 0; char b[80]; for (auto &f : filesHeld) { all += f.second.second; snprintf(b, sizeof b, " %s:%u", f.second.first.c_str(), (unsigned)f.second.second / 1024); s += b; }
+    snprintf(b, sizeof b, " = %u KB | pictures", (unsigned)all / 1024); s += b; std::multimap<size_t, std::string, std::greater<size_t>> m; all = 0;
+    for (auto &k : surfKinds()) if (k.second > 0) { int w = k.first >> 16, h = k.first >> 1 & 0x7fff; size_t z = (size_t)w * h * (k.first & 1 ? 3 : 2) * k.second; all += z; snprintf(b, sizeof b, " %dx %dx%d:%u", k.second, w, h, (unsigned)z / 1024); m.insert({ z, b }); }
+    int n = 0; for (auto &q : m) if (n++ < 24) s += q.second; snprintf(b, sizeof b, " = %u KB", (unsigned)all / 1024); s += b; return JS_NewStringLen(c, s.data(), s.size());
+  }, 0);
   fn(d, "room", [](JSContext *c, JSValueConst, int n, JSValueConst *a) -> JSValue { return JS_NewInt32(c, platRoom(n && JS_ToBool(c, a[0]))); }, 1);
   JS_SetPropertyStr(cx, globalObj, "__dev", d);
   const PackFile *s = packed("shim.js"); JSValue v = JS_Eval(cx, (const char *)s->data, s->len, "shim.js", JS_EVAL_TYPE_GLOBAL); if (JS_IsException(v)) { fail("shim"); return false; } JS_FreeValue(cx, v);

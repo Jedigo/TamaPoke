@@ -23,7 +23,7 @@
     constructor(w = 300, h = 150) { this._w = w; this._h = h; this._c = null; }
     get width() { return this._w; } set width(v) { this._w = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
     get height() { return this._h; } set height(v) { this._h = v | 0; if (this._c) this._c.resize?.(this._w, this._h); }
-    getContext() { if (!this._c) { if (this !== screen && this._w * this._h > 90000) makeRoom(560); this._c = dev.ctx(this, this._w, this._h, this === screen); } return this._c; }
+    getContext() { if (!this._c) { if (this !== screen && this._w * this._h > 90000 && !(this._w === 466 && this._h === 466 && placeFor())) makeRoom(560); const n = dev.places(); this._c = dev.ctx(this, this._w, this._h, this === screen); this.heap = n === dev.places(); } return this._c; }
     getBoundingClientRect() { return { left: 0, top: 0, width: 466, height: 466 }; }
     setPointerCapture() {} releasePointerCapture() {}
   }
@@ -39,12 +39,22 @@
   // before a big picture is made: room for it in one piece. First sprites nobody has looked at for a while, then a background
   // scraps that point at each other (every simulated fight leaves some) only go when they are looked for. The engine would
   // do so by itself once its memory has grown by half, which is more than there is
-  let sweptAt = 0, low = 9999; const sweep = (every) => { const t = dev.ms(); if (t - sweptAt < every) return; sweptAt = t; dev.gc(); };
+  let sweptAt = 0, left = 9999, low = 9999; const sweep = (every) => { const t = dev.ms(); if (t - sweptAt < every) return; sweptAt = t; dev.gc(); left = dev.room(); };
   const keepRoom = () => {
     const free = dev.room(); if (free < low) low = free; if (free > 1000) return;
-    sweep(free < 500 ? 500 : 3000); while (dev.room() < 900 && dropOldest(2000)); while (dev.room() < 600 && dropOldest(300)); if (dev.room() < 450 && bigs.length > 1) dropBig();
+    if (free < left - 120 || free < 500) sweep(free < 500 ? 500 : 3000);  // looking takes a fifth of a second: only once something has piled up since the last time
+    left = Math.max(left, free); while (dev.room() < 900 && dropOldest(2000)); while (dev.room() < 900 && dropHeap()); while (dev.room() < 600 && dropOldest(300));
   };
-  const makeRoom = (kb) => { if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) { if (!bigs.length) break; dropBig(); } } };  // the very last one too: it is drawn again if it is still needed
+  // backgrounds have two places of their own (PokeDevice.ino). With plenty of memory a third is kept elsewhere, else the oldest leaves
+  const dropHeap = () => { const i = bigs.findIndex((b) => b[2]); if (i < 0) return false; const [[m, k]] = bigs.splice(i, 1); if (m instanceof Map) m.delete(k); else delete m[k]; return true; };
+  const placeFor = () => { if (!dev.places() && dev.room() > 1500 && dev.room(true) > 700) return true; while (!dev.places() && bigs.length) dropBig(); if (!dev.places()) sweep(300); if (dev.room() < 300) { sweep(1000); while (dev.room() < 300 && dropOldest(2000)); } return dev.places() > 0; };
+  // a file: a piece as big as it is, and some more for unpacking it
+  const fileRoom = (kb) => { let t = 0; const ok = () => dev.room(true) > kb + 8 && dev.room() > kb * 1.4 + 100; while (!ok()) { if (dropOldest(3000)) continue; if (!t++) { sweep(300); continue; } if (dropOldest(400)) continue; break; }
+    if (kb > 200 && dev.room(true) <= kb + 8) while (!dev.places(true) && bigs.length) dropBig(); };  // a very big sprite may go into a background's place
+  const makeRoom = (kb) => {
+    if (kb > 500 && dev.room() < kb + 340) { sweep(1000); while (dev.room() < kb + 340 && (dropOldest(2000) || (bigs.length > 1 && (dropBig(), true)))); }  // a new background: something must be left beside it too
+    if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) { if (!bigs.length) break; dropBig(); } }
+  };  // the very last one too: it is drawn again if it is still needed
   const dropBig = () => { const [m, k] = bigs.shift(); if (m instanceof Map) m.delete(k); else delete m[k]; };
   // a background there was no room for must not stay (a black screen until the next start): it is forgotten and tried again,
   // at first with every frame, as the picture before it is only given back once the screen no longer shows it
@@ -52,7 +62,7 @@
   const retry = () => { if (!lost.length) { if (tries && dev.ms() > again + 2000) tries = 0; return; } if (dev.ms() < again) return; while (bigs.length) dropBig(); for (const [m, k] of lost.splice(0)) if (m instanceof Map) m.delete(k); else delete m[k]; };
   G.__big = (all, key, c) => {
     if (c._c && c._c.lost) { lost.push([all, key]); again = dev.ms() + (++tries < 5 ? 0 : 500); return c; }
-    bigs.push([all, key]); while (bigs.length > (dev.room() < 1300 ? 2 : 3)) dropBig(); return c;
+    bigs.push([all, key, c.heap]); while (bigs.length > 3) dropBig(); return c;
   };
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
   G.__Lru = class extends Map {
@@ -60,8 +70,11 @@
     get(k) { return look(super.get(k)); }
     set(k, v) { look(v); super.set(k, v); while (dev.room() < 1500 && dropOldest(8000)); while (dev.room() < 900 && dropOldest(300)); return this; }
   };
-  G.__mem = () => `${dev.room()} KB free, least ${low}, ${dev.room(true)} in one piece | ${dev.mem()} | kept ${lrus.map((m) => m.size)}, big ${bigs.map(([, k]) => k)}`;
-  const small = new Map();  // the Scenes menu: little copies
+  G.__mem = () => `${dev.room()} KB free, least ${low}, ${dev.room(true)} in one piece | ${dev.mem()} | kept ${lrus.map((m) => m.size)}, big ${bigs.map(([, k]) => k)}, ${dev.places()} places free`;
+  G.__held = () => dev.held();
+  const small = new G.__Lru();  // the Scenes menu: little copies
+  const icons = new G.__Lru();  // every icon by itself, read when it is shown (pack.py puts this into icons.js)
+  G.__icon = (k, i) => { const n = k * 1000 + i; let c = icons.get(n); if (!c) { c = { width: k, height: k, _c: dev.picture(`icons/${k}/${i}`) }; icons.set(n, c); } return c; };
   G.__small = (i, make) => { let c = small.get(i); if (!c) { c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
   // the sprite reader's slow loops, done by the firmware (pack.py puts these calls into sprites.js)
   G.__frame = (idx, off, w, h, pal, sil) => {
@@ -72,7 +85,16 @@
   G.createImageBitmap = () => Promise.reject(new Error('no pictures yet'));
 
   // ---- files
-  G.fetch = (url) => { makeRoom(400); const b = dev.read(String(url)); return Promise.resolve({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) }); };
+  // a sprite there is no room for comes later: running out would stop whatever the game is doing just then
+  G.fetch = (url) => new Promise((done) => {
+    url = String(url); const kb = dev.size(url) / 1024; let n = 0;
+    const go = () => {
+      if (kb) fileRoom(kb); if (kb > 60 && dev.room() < kb * 1.2 + 220 && !dev.places(true) && n++ < 40) { setTimeout(go, 500); return; }
+      let b = dev.read(url); if (!b && kb) { makeRoom(kb + 8); b = dev.read(url); }
+      if (!b && kb && n++ < 40) { setTimeout(go, 500); return; }  // it is there, only the room is not
+      done({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) });
+    }; go();
+  });
 
   // ---- sound: only what audio.js uses. A note goes to the firmware when it is told to stop, as its length is known then
   class Osc { constructor() { this.type = 'square'; this.frequency = { value: 440 }; } connect(to) { this.to = to; return to; } start(t) { this.t = t; } stop(t) { dev.tone(this.frequency.value, this.t * 1000, (t - this.t) * 1000, this.to ? this.to.vol : 0.06, this.type !== 'square'); } }
@@ -88,7 +110,7 @@
   G.requestAnimationFrame = (f) => { frames.push(f); return 1; };
   G.__tick = () => {
     const now = dev.ms(); frameNo++; retry(); keepRoom();
-    if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); t.f(); }
+    if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); try { t.f(); } catch (e) { dev.log(`ERR timer ${e}\n${e.stack}`); } }  // one bad timer must not stop the game
     const f = frames; frames = [];
     for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game
   };

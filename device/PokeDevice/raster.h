@@ -8,6 +8,7 @@
 #include <string.h>
 #include <algorithm>
 #include <memory>
+#include <map>
 #include <vector>
 #ifndef BIG_ALLOC  // big, slow memory for pictures; the board gives its own
 #define BIG_ALLOC(n) malloc(n)
@@ -17,6 +18,7 @@
 #define HOT(n)
 #endif
 
+static std::map<uint32_t, int> &surfKinds() { static std::map<uint32_t, int> m; return m; }  // how many pictures of each size there are: __pics()
 struct Surf {
   uint32_t id = 0, held = 0;  // id: changes whenever the picture does; held: the frame that still has to paint it (replay.h)
   static uint32_t fresh() { static uint32_t n = 0; return ++n; }
@@ -29,10 +31,10 @@ struct Surf {
   bool make(int W, int H, bool alpha) {
     drop(); id = fresh(); w = W; h = H; size_t n = (size_t)std::max(1, W) * std::max(1, H);
     px = (uint16_t *)BIG_ALLOC(n * 2); if (alpha) a = (uint8_t *)BIG_ALLOC(n);
-    if (!px || (alpha && !a)) { drop(); return false; }
-    memset(px, 0, n * 2); if (a) memset(a, 0, n); return true;
+    if (!px || (alpha && !a)) { w = 0; drop(); return false; }
+    memset(px, 0, n * 2); if (a) memset(a, 0, n); surfKinds()[w << 16 | h << 1 | alpha]++; return true;
   }
-  void drop() { if (px) BIG_FREE(px); if (a) BIG_FREE(a); px = nullptr; a = nullptr; ix = nullptr; w = h = 0; }
+  void drop() { if (px) { if (w) surfKinds()[w << 16 | h << 1 | (a ? 1 : 0)]--; BIG_FREE(px); } if (a) BIG_FREE(a); px = nullptr; a = nullptr; ix = nullptr; w = h = 0; }
   ~Surf() { drop(); }
 };
 typedef std::shared_ptr<Surf> SurfP;

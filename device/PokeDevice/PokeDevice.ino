@@ -11,8 +11,20 @@
 #include <esp_timer.h>
 #include <miniz.h>
 #include <sys/time.h>
-#define BIG_ALLOC(n) heap_caps_malloc((n), MALLOC_CAP_SPIRAM)
-#define BIG_FREE(p) heap_caps_free(p)
+// After an hour of playing free memory is in many small pieces, none big enough for a background (424 KB). So there are two places
+// for backgrounds, taken once at the start: one on the screen, one to come (a third is made while there is plenty of memory). The first is a bit bigger: the biggest sprites (Onix, Gyarados: 484 KB) go there if there is no other piece
+struct Place { uint8_t *p; size_t n; bool used; };
+static const int PLACES = 2;
+static Place places[PLACES] = { { nullptr, 496 * 1024, false }, { nullptr, 466 * 466 * 2, false } };
+static void makePlaces() { for (Place &q : places) q.p = (uint8_t *)heap_caps_malloc(q.n, MALLOC_CAP_SPIRAM); }
+static void *bigAlloc(size_t n) {
+  if (n == 466 * 466 * 2) for (int i = PLACES - 1; i >= 0; i--) if (places[i].p && !places[i].used) { places[i].used = true; return places[i].p; }
+  void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM); if (p || n < 200 * 1024 || n > places[0].n || !places[0].p || places[0].used) return p;
+  places[0].used = true; return places[0].p;
+}
+static void bigFree(void *p) { for (Place &q : places) if (p && p == q.p) { q.used = false; return; } heap_caps_free(p); }
+#define BIG_ALLOC(n) bigAlloc(n)
+#define BIG_FREE(p) bigFree(p)
 #define HOT(n) __attribute__((section(".iram1.ras_" #n)))
 #include "gamejs.h"
 #include "sound.h"
@@ -54,12 +66,18 @@ struct Pak {
 static Pak paks[2];  // z.pak: all sprites; a.pak: those of fights at an angle (../nativepack.py), sent over USB
 double platMs() { return esp_timer_get_time() / 1000.0; }
 int platRoom(bool one) { return (one ? heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) : heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024; }
+int platPlaces(bool big) { int n = 0; for (int i = 0; i < (big ? 1 : PLACES); i++) n += places[i].p && !places[i].used; return n; }
 void platLog(const char *s) { Serial.println(s); }
+size_t platSize(const char *name) {
+  const char *n = strrchr(name, '/'); n = n ? n + 1 : name; Pak &k = paks[n[0] == 'a']; int lo = 0, hi = (int)k.n - 1;
+  while (lo <= hi) { int m = (lo + hi) / 2, c = strncmp(n, k.r[m].name, 12); if (!c) return k.r[m].n; if (c < 0) hi = m - 1; else lo = m + 1; }
+  return 0;
+}
 bool platRead(const char *name, uint8_t **b, size_t *len) {
   const char *n = strrchr(name, '/'); n = n ? n + 1 : name; Pak &k = paks[n[0] == 'a']; int lo = 0, hi = (int)k.n - 1;
   while (lo <= hi) {
     int m = (lo + hi) / 2, c = strncmp(k.r[m].name, n, 12); if (c < 0) { lo = m + 1; continue; } if (c > 0) { hi = m - 1; continue; }
-    ZRow &q = k.r[m]; uint8_t *z = (uint8_t *)BIG_ALLOC(q.z), *o = (uint8_t *)BIG_ALLOC(q.n + 1); bool good = z && o && k.f.seek(q.at) && k.f.read(z, q.z) == q.z && tinfl_decompress_mem_to_mem(o, q.n, z, q.z, 0) == q.n;
+    ZRow &q = k.r[m]; uint8_t *o = (uint8_t *)BIG_ALLOC(q.n + 1), *z = (uint8_t *)BIG_ALLOC(q.z); bool good = z && o && k.f.seek(q.at) && k.f.read(z, q.z) == q.z && tinfl_decompress_mem_to_mem(o, q.n, z, q.z, 0) == q.n;
     if (z) BIG_FREE(z); if (!good) { if (o) BIG_FREE(o); Serial.printf("ERR file %s\n", n); return false; } *b = o; *len = q.n; return true;
   }
   return false;
@@ -197,6 +215,7 @@ void setup() {
   if (!paks[0].open("/z.pak")) { stopHere("no pictures"); return; } paks[1].open("/a.pak");
   time_t was = readSave(); timeval tv = { std::max<time_t>(was, BUILD_TIME), 0 }; settimeofday(&tv, nullptr);
   screenSurf = std::make_shared<Surf>(); bool ok = screenSurf->make(W, W, false); rec = new Rec(); rec->W = W; showing = (uint16_t *)heap_caps_calloc(W * W, 2, MALLOC_CAP_SPIRAM); if (!ok || !showing) { stopHere("no memory"); return; }
+  makePlaces();
   saveGo = xSemaphoreCreateBinary(); saveDone = xSemaphoreCreateBinary(); xSemaphoreGive(saveDone); xTaskCreatePinnedToCore(saver, "save", 6 * 1024, nullptr, 1, nullptr, 0);
   go = xSemaphoreCreateBinary(); sent = xSemaphoreCreateBinary(); xSemaphoreGive(sent);
   xTaskCreatePinnedToCore(sender, "send", 6 * 1024, nullptr, 6, nullptr, 0); xTaskCreatePinnedToCore(game, "game", 64 * 1024, nullptr, 5, nullptr, 1);

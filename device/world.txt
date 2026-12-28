@@ -1,0 +1,112 @@
+tick 3
+js __setup()+(Math.random=(()=>{let a=1;return()=>(a=(a*16807)%2147483647)/2147483647})(),'')
+js (()=>{Date.prototype.getHours=()=>13;return 1})()
+js (()=>{__tp.game.world.areas=['entrance'];return !!__tp.game.world.x})()
+go world
+tick 5
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='meadow1';__tp.trek.enter('meadow1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-meadow1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='meadow2';__tp.trek.enter('meadow2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-meadow2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='meadow3';__tp.trek.enter('meadow3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-meadow3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='coast1';__tp.trek.enter('coast1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-coast1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='coast2';__tp.trek.enter('coast2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-coast2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='coast3';__tp.trek.enter('coast3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-coast3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='wetlands1';__tp.trek.enter('wetlands1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-wetlands1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='wetlands2';__tp.trek.enter('wetlands2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-wetlands2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='wetlands3';__tp.trek.enter('wetlands3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-wetlands3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='caverns1';__tp.trek.enter('caverns1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-caverns1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='caverns2';__tp.trek.enter('caverns2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-caverns2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='caverns3';__tp.trek.enter('caverns3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-caverns3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='ruins1';__tp.trek.enter('ruins1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-ruins1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='ruins2';__tp.trek.enter('ruins2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-ruins2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='ruins3';__tp.trek.enter('ruins3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-ruins3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='mountain1';__tp.trek.enter('mountain1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-mountain1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='mountain2';__tp.trek.enter('mountain2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-mountain2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='mountain3';__tp.trek.enter('mountain3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-mountain3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='volcanic1';__tp.trek.enter('volcanic1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-volcanic1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='volcanic2';__tp.trek.enter('volcanic2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-volcanic2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='volcanic3';__tp.trek.enter('volcanic3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-volcanic3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='lab1';__tp.trek.enter('lab1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-lab1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='lab2';__tp.trek.enter('lab2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-lab2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='lab3';__tp.trek.enter('lab3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-lab3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='safari1';__tp.trek.enter('safari1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-safari1.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='safari2';__tp.trek.enter('safari2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-safari2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='safari3';__tp.trek.enter('safari3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-safari3.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='entrance';__tp.trek.enter('entrance');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-entrance.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='trail';__tp.trek.enter('trail');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-trail.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='deep';__tp.trek.enter('deep');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 12
+shot SHOTS/w-deep.ppm
+js (()=>{__tp.ui.screen='explore';__tp.ui.region='';__tp.ui.journal=-1;return 1})()
+tick 4
+shot SHOTS/w-map.ppm
+js (()=>{__tp.ui.journal=2;__tp.game.world.x.items={flower:1,shell:1};return 1})()
+tick 4
+shot SHOTS/w-journal.ppm
+js (()=>{__tp.game.endTrip('home');__tp.game.world.report=null;__tp.ui.home='world';const p=__tp.game.companion;p.fullness=40;__tp.ui.screen='cafe';__tp.ui.cafe={step:'menu',for:{pet:p.uid}};return 1})()
+tick 5
+shot SHOTS/w-menu.ppm
+tap 344 74
+tick 4
+shot SHOTS/w-pop1.ppm
+tap 233 230
+tick 4
+swipe 150 200 310 250
+shot SHOTS/w-pop2.ppm

@@ -1339,3 +1339,17 @@ Computer build with the device's own engine and compiled code; nothing here was 
 - **Save:** 4.8 KB for a small test save, 18.3 KB with every area visited and everything known.
 - **Areas kept as pictures:** at most four in the web version; the device drops the oldest by itself.
 - **Flash drive:** `device/clean.py` removes the original TamaPoke's unused files (about 20 MB) after checking the backups. Not run yet: needs the device.
+
+### 20c. On the devices (the user, 2026-12-28), measured on the board
+- The device build has the expansion on; `NOWORLD=1` packs it without. **The real web game keeps it off** until the user approves it there.
+- No loading per region was needed. Memory was found elsewhere (free at rest: 1.0-1.3 MB before, about 2.3 MB without backgrounds now):
+  - Compiled code runs from the flash instead of a copy in memory (`romnames.h`, `engine.py`; same speed) and has no debugging details: 0.6 MB. `KEEP_LINES=1` keeps the lines in error messages.
+  - Every icon is read by itself when shown, not the two whole sheets: up to 0.6 MB. The little pictures of the Scenes menu leave again: 0.3 MB.
+- After long play free memory is in small pieces. Two backgrounds have fixed places, taken at the start; a third is kept only while there is plenty.
+  A sprite there is no room for is tried again every half second, instead of running out of memory.
+- Looking for scraps takes a fifth of a second: below 1 MB only when something has piled up.
+- Tested without a restart: all 30 areas, map, journal, cake pops, a fight, 400 random taps: no error, least 0.3 MB free. App part 2.85 of 3.15 MB.
+- Speed: 20-25 pictures a second in the new areas, as elsewhere; coming into an area takes 1 to 1.6 seconds, as in the old ones.
+- **Known limit:** four species have sprites of 300-484 KB in one piece (Onix, Gyarados). Two of them in the pasture at once: one may show "..." for a while.
+  To solve it, their files would have to be split.
+- `__held()` lists what takes the memory, `__mem()` how much there is.

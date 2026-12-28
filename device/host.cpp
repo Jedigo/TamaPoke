@@ -10,9 +10,12 @@ static void *hostAlloc(size_t n) { if (n == 466 * 466 * 2 && full_ > 0) { full_-
 #define BIG_ALLOC(n) hostAlloc(n)
 #define BIG_FREE(p) free(p)
 #include "PokeDevice/gamejs.h"
+extern "C" void JS_RomList(const char *), JS_RomListEnd();
 static double now_ = 1000; static std::string mons;
 double platMs() { return now_; }
 int platRoom(bool one) { return getenv("TIGHT") ? one ? 400 : 900 : 4000; }  // TIGHT: always short of memory
+int platPlaces(bool) { return getenv("TIGHT") ? 0 : 1; }
+size_t platSize(const char *) { return 300000; }
 void platLog(const char *s) { std::cout << "LOG " << s << "\n"; }
 bool platRead(const char *n, uint8_t **b, size_t *len) { std::string f = n; if (f.rfind("mons/", 0)) return false; std::ifstream i((f[5] == 'a' ? std::string(getenv("HOME")) + "/.local/share/esp/native" : mons) + f.substr(4), std::ios::binary); if (!i) return false; std::string s((std::istreambuf_iterator<char>(i)), {}); *len = s.size(); *b = (uint8_t *)malloc(s.size() + 1); memcpy(*b, s.data(), s.size()); return true; }
 void platSave(const std::string &) {}
@@ -23,6 +26,7 @@ static uint16_t *other;  // two pictures in turn, as on the board; PLAIN paints 
 static void ticks(int n) { for (int i = 0; i < n; i++) { now_ += 50; if (!tick()) exit(1); if (rec) { std::swap(screenSurf->px, other); if (!rec->finish(screenSurf)) std::swap(screenSurf->px, other); } } }
 int main(int, char **v) {
   mons = v[1]; screenSurf = std::make_shared<Surf>(); screenSurf->make(466, 466, false); other = (uint16_t *)calloc(466 * 466, 2); if (!getenv("PLAIN")) { rec = new Rec(); rec->W = 466; } JSRuntimeOptions op = {}; op.version = JS_RUNTIME_OPTIONS_VERSION; op.random_bytes = [](void *, uint8_t *b, size_t n) -> int { memset(b, 7, n); return 0; }; op.realtime_clock = [](void *) -> int64_t { return 1798282800LL * 1000000000 + (int64_t)(now_ * 1e6); }; rt = JS_NewRuntime3(&op); JS_SetMaxStackSize(rt, 0);
+  if (const char *n = getenv("NAMES")) { std::ifstream i(n, std::ios::binary); static std::string s((std::istreambuf_iterator<char>(i)), {}); if (!JS_RomNames(rt, (const uint8_t *)s.data(), s.size())) { puts("ERR names"); return 1; } }
   if (!startGame()) return 1; std::string l;
   while (std::getline(std::cin, l)) {
     std::istringstream s(l); std::string c, a; s >> c;
@@ -34,6 +38,6 @@ int main(int, char **v) {
     else if (c == "swipe") { int x, y, X, Y; s >> x >> y >> X >> Y; touchAt("pointerdown", x, y); for (int i = 1; i <= 4; i++) { ticks(1); touchAt("pointermove", x + (X - x) * i / 4, y + (Y - y) * i / 4); } touchAt("pointerup", X, Y); ticks(1); }
     else if (c == "shot") { s >> a; std::ofstream o(a, std::ios::binary); o << "P6 466 466 255\n"; for (int i = 0; i < 466 * 466; i++) { uint16_t p = screenSurf->px[i]; char q[3] = { (char)((p >> 11) * 255 / 31), (char)(((p >> 5) & 63) * 255 / 63), (char)((p & 31) * 255 / 31) }; o.write(q, 3); } }
     else if (c == "time") { opClock = us; memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); int64_t t = us(); ticks(100); t = us() - t; printf("100 frames: %.1f us each;", t / 1e5); for (int i = 0; i < NOPS; i++) if (opN[i]) printf(" %s %u=%.0fus", OPS[i], opN[i] / 100, opT[i] / 1e5); puts(""); fflush(stdout); opClock = nullptr; }
-    else if (c == "compile") { s >> a; for (int i = 0; i < PACK_N; i++) { std::string n = PACK[i].name; if (n.rfind("js/", 0) || n.back() != 's') continue; JSValue m = JS_Eval(cx, (const char *)PACK[i].data, PACK[i].len, n.c_str(), JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY); size_t z; uint8_t *b = JS_WriteObject(cx, &z, m, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_STRIP_SOURCE); std::ofstream(a + "/" + n.substr(3) + "c", std::ios::binary).write((char *)b, z); js_free(cx, b); } }
+    else if (c == "compile") { s >> a; bool first = !getenv("NAMES"); if (first) JS_RomList((a + "/names.bin").c_str()); for (int i = 0; i < PACK_N; i++) { std::string n = PACK[i].name; if (n.rfind("js/", 0) || n.back() != 's') continue; JSValue m = JS_Eval(cx, (const char *)PACK[i].data, PACK[i].len, n.c_str(), JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY); size_t z; uint8_t *b = JS_WriteObject(cx, &z, m, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_STRIP_SOURCE | (getenv("KEEP_LINES") ? 0 : JS_WRITE_OBJ_STRIP_DEBUG)); std::ofstream(a + "/" + n.substr(3) + "c", std::ios::binary).write((char *)b, z); js_free(cx, b); } if (first) JS_RomListEnd(); }
   }
 }

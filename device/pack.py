@@ -7,8 +7,8 @@ files = [('shim.js', root + '/device/shim.js'), ('js/_bench.js', root + '/device
 files += [('js/' + f, app + 'js/' + f) for f in sorted(os.listdir(app + 'js')) if f.endswith('.js') and (not skip.match(f) or f in ('studiodata.js', 'testtools.js'))]
 files += [('anims.json', app + 'anims.json')]
 def patch(name, b):  # the web game's file stays as it is; only the device's copy changes
-    # World Expansion V2 is off here until the user approves it: its drawing code would only take working memory
-    if not os.environ.get('WORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js', 'js/skillui.js'):
+    # NOWORLD=1 packs the game without World Expansion V2: its drawing code would only take working memory
+    if os.environ.get('NOWORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js', 'js/skillui.js'):
         return ('\n'.join('export const %s = () => null;' % n for n in re.findall(r'^export (?:function|const) (\w+)', b.decode(), re.M)) + '\n').encode()
     P = { 'js/sprites.js': [('const make = (sil) => {', 'const make = (sil) => { return __frame(idx, off, w, h, pal, sil);'),
         ('for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }', 'bottom = __dev.low(b, off, w, h);'),
@@ -23,18 +23,19 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
         ('{ g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeCircle(c, x, y, r); }'), ('{ g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeEllipse(c, x, y, rx, ry); }'),
         ("{ g.font = font(n); return g.measureText(s).width; }", "{ return g.shapeWidth(s, Math.round(8.5 * n)); }")],
       'js/rules.js': [('  v2: {\n    on: false,', '  v2: {\n    on: true,')],  # Combat V2 is on here (the user, 2026-12-27)
+      'js/icons.js': [('img.src = `icons/${k}.png`;', 'if (k < 100) sheets.set(k, img);'), ('g.drawImage(sheets.get(k), (i % COLS) * k, Math.floor(i / COLS) * k, k, k,', 'g.drawImage(__icon(k, i), 0, 0, k, k,')],
       'js/hands.js': [('this.sets = new Map();', 'this.sets = new __Lru();')],
       'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));'), ('for (let i = 0; i < 10; i++) {  // fireflies', 'for (let i = 0; i < 5; i++) {')],
       'js/main.js': [('const monCache = new Map();', 'const monCache = new __Lru();'), ('const faceCache = new Map();', 'const faceCache = new __Lru();'),
         ('g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s)', 'g.drawImage(__small(it.i, sceneCanvas), r.x, r.y, r.s, r.s)')] }
-    if os.environ.get('WORLD'): P['js/rules.js'].append(('  world: {\n    on: false,', '  world: {\n    on: true,'))  # only to try World Expansion V2 on the computer; never for the device before it is approved
+    if not os.environ.get('NOWORLD'): P['js/rules.js'].append(('  world: {\n    on: false,', '  world: {\n    on: true,'))  # World Expansion V2 is on here (the user, 2026-12-28); the real web game still has it off
     for was, now in P.get(name, []):
         assert b.count(was.encode()) == 1, name + ' changed: ' + was
         b = b.replace(was.encode(), now.encode())
     return b
-def picture(path):  # a PNG: how see-through as (how many, alpha) pairs, then the RGB565 of every pixel that shows
+def picture(path, cell=None):  # a PNG (or one cell of it): how see-through as (how many, alpha) pairs, then the RGB565 of every pixel that shows
     from PIL import Image
-    im = Image.open(path).convert('RGBA'); px = list(im.getdata())
+    im = Image.open(path).convert('RGBA'); im = im.crop(cell) if cell else im; px = list(im.getdata())
     runs = bytearray()
     for *_, a in px:
         if runs and runs[-1] == a and runs[-2] < 255: runs[-2] += 1
@@ -45,8 +46,12 @@ blob = b''; rows = []
 files = [(n, root + '/device/native.js' if n == 'js/native.js' else p) for n, p in files]
 todo = [(n, patch(n, open(p, 'rb').read())) for n, p in files]
 if bc: todo = [(n + 'c', open(bc + '/' + n[3:] + 'c', 'rb').read()) if n.startswith('js/') else (n, b) for n, b in todo]
+if bc: todo.append(('names.bin', open(bc + '/names.bin', 'rb').read()))  # first of all: PokeDevice/romnames.h
 todo += [(f'gear/{k}/{f}', picture(f'{app}gear/{k}/{f}')) for k in (2, 3) for f in sorted(os.listdir(f'{app}gear/{k}')) if f.endswith('.png')]
-todo += [(f'icons/{k}.png', picture(f'{app}icons/{k}.png')) for k in (32, 64)]  # the bigger ones are for phones
+for k in (32, 64):  # each icon by itself: the whole sheets took 600 KB of memory (__icon in shim.js). The bigger ones are for phones
+    from PIL import Image
+    w, h = Image.open(f'{app}icons/{k}.png').size
+    todo += [(f'icons/{k}/{i}', picture(f'{app}icons/{k}.png', (i % (w // k) * k, i // (w // k) * k, i % (w // k) * k + k, i // (w // k) * k + k))) for i in range(w // k * (h // k))]
 for name, b in todo:
     rows.append((name, len(blob), len(b))); blob += b + b'\0' * (4 - len(b) % 4)
 new = lambda p, b: None if os.path.exists(p) and open(p, 'rb').read() == b else open(p, 'wb').write(b)

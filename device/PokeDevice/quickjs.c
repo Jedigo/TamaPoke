@@ -14,4 +14,4 @@ static JSValue FAST(3) js_call_c_function(JSContext *, JSValueConst, JSValueCons
 void *FAST(4) js_malloc_rt(JSRuntime *, size_t);
 void FAST(5) js_free_rt(JSRuntime *, void *);
 JSValue FAST(6) JS_GetPropertyValue(JSContext *, JSValueConst, JSValue);
-#include "engine/quickjs-amalgam.c"
+#include "engine/quickjs-rom.c"  // made by ../engine.py

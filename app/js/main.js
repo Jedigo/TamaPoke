@@ -3594,6 +3594,7 @@ function renderCard(now) {
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function cardTap(x, y) {
   const p = cardPet(), pg = ui.cardPage, near = (b, r) => Math.hypot(x - b.x, y - b.y) < r, say = (s) => { toast(s); sfx('tap'); };
+  if (!p) { goHome(); return; }
   if (ui.cardSub === 'ability') { ui.cardSub = ''; sfx('tap'); return; }
   if (ui.cardSub) {
     const i = ui.cardSub === 'auto' ? AUTO_STATS.findIndex((_, n) => inBox(autoRow(n), x, y)) : -1;

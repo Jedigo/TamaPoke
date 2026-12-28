@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shortcuts must not change the picture: the same run with and without them, every shot compared. check.sh <commands> <folder>
+# The shortcuts must not change the picture: the same run with and without them, every shot compared. check.sh <commands> <folder> (check.txt: the game, world.txt: the expansion)
 set -uo pipefail
 H=~/.local/share/esp/host/${3:-src}; M="$(dirname "$0")/../tools/sdcard/mons"; D="$(dirname "$0")"
 O=$(find "$D/../app/js" "$D/pack.py" "$D/shim.js" "$D/native.js" "$D/host.cpp" -type f -newer $H | head -3); [ -z "$O" ] || { echo "OLD COPY, run host.sh first and look at its errors. Newer: $O"; exit 1; }
