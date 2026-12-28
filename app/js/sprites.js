@@ -132,7 +132,7 @@ export function drawPmd(g, m, actId, cx, groundY, t, loop, sil, maxS, o) {
   if (!m || !m.loaded) return;
   const a = m.acts[actId] || m.acts[PMD_IDLE];
   if (!a) return;
-  const s = pmdScale(m, maxS), f = o && o.frame !== undefined ? Math.min(a.frames.length - 1, o.frame) : frameAt(a, t, loop), fr = a.frames[f];
+  const s = (o && o.s) || pmdScale(m, maxS), f = o && o.frame !== undefined ? Math.min(a.frames.length - 1, o.frame) : frameAt(a, t, loop), fr = a.frames[f];
   const drop = o && o.lift !== undefined ? Math.round(a.rise[f] * (1 - o.lift)) : 0;
   const x0 = cx - (a.w * s) / 2, y0 = groundY - ((a.base || a.h) - drop) * s;
   g.drawImage(sil ? fr.sil : fr.normal, Math.round(x0), Math.round(y0), a.w * s, a.h * s);

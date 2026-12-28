@@ -304,3 +304,16 @@ shot SHOTS/badge1.ppm
 js (()=>{Object.assign(__tp.game.companion.train,{hp:50,atk:0,def:50,spe:0});__tp.ui.cardPage=2;return 1})()
 tick 3
 shot SHOTS/badge2.ppm
+js (()=>{const p=__tp.game.companion;__tp.ui.sel=0;p.speciesId=5;p.ctype='fire';p.lv=40;p.sleeping=false;p.evolve();p.askType=false;__tp.goTo('world');return p.speciesId})()
+tick 20
+shot SHOTS/evolve0.ppm
+tick 40
+shot SHOTS/evolve1.ppm
+tick 45
+shot SHOTS/evolve2.ppm
+tick 30
+shot SHOTS/evolve3.ppm
+tick 12
+shot SHOTS/evolve4.ppm
+tick 25
+shot SHOTS/evolve5.ppm

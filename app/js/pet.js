@@ -18,7 +18,7 @@ import { noPrefs, noFrac, noCooldowns, cleanPrefs, cleanFrac, cleanCooldowns } f
 // Debug speed-up: add ?speed=60 to the URL (1 game minute per real second).
 const SPEED = Math.max(1, +new URLSearchParams(location.search).get('speed') || 1);
 export const PET_TICK_MS = 60000 / SPEED;
-export const EAT_ANIM_MS = 2500, HEART_MS = 1500, EVOLVE_ANIM_MS = 5200, CEREMONY_MS = 10000;
+export const EAT_ANIM_MS = 2500, HEART_MS = 1500, EVOLVE_ANIM_MS = 9200, CEREMONY_MS = 10000;
 const FAREWELL_AGE_MIN = 3 * 24 * 60;
 const RUNAWAY_TICKS = 60;
 const OFFLINE_GAP_MS = 3 * PET_TICK_MS;  // a longer hole between frames = the tab was asleep
@@ -579,7 +579,6 @@ export class Pet {
     if ([...before].sort().join() !== [...this.typeChoices()].sort().join()) this.ctype = '';
     if (!this.ctype) this.askType = this.settleType();
     this.registerSpecies(next);
-    sfx('evolve');
     this.evolveUntil = millis() + EVOLVE_ANIM_MS;
     this.save();
   }

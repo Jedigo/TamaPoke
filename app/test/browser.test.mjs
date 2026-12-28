@@ -375,6 +375,12 @@ test('every attack of the library draws without errors', opt, async () => {
   const n = await ev(`(async()=>{const {MOVES}=await import('./js/moves.js'),{drawMove,TIMING}=await import('./js/battlefx.js');let n=0;for(const m of Object.values(MOVES))for(const miss of [false,true])for(let t=0;t<TIMING[m.kind].end;t+=40){drawMove(m,{x:160,y:310},{x:306,y:170},t,miss);n++}return n})()`);
   assert.ok(n > 5000);
 });
+test('evolving: the whole scene without errors, a tap ends it only after the roar, and it stays evolved', opt, async () => {
+  await seed(v3()); await open(); await okNews(); const at = (t) => ev(`new Promise((r)=>{__tp.game.companion.evolveUntil=Date.now()+${9200 - t};setTimeout(()=>r(1),90)})`);
+  await ev(`(()=>{const p=__tp.game.companion;p.speciesId=4;p.lv=20;p.sleeping=false;p.evolve();p.askType=false;__tp.ui.sel=0})()`);
+  for (let t = 100; t < 9000; t += 450) await at(t);
+  await at(3000); await tap(233, 233); assert.equal(await ev('__tp.game.companion.evolving()'), true, 'too early'); await at(5900); await shot('evolve'); await at(6600); await tap(233, 233); assert.deepEqual(await ev('[__tp.game.companion.evolving(),__tp.game.companion.speciesId,__tp.ui.screen]'), [false, 5, 'world']);
+});
 test('a new choice of types opens by itself after evolving, once', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const p=__tp.game.companion;p.speciesId=5;p.lv=40;p.evolve();p.evolveUntil=Date.now()+300})()`);

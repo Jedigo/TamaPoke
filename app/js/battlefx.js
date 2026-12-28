@@ -11,7 +11,7 @@ const FX_MS = 420;  // how long the effect stays after the hit
 
 export const SOUND = { fire: 'bt_fire', dragon: 'bt_fire', water: 'bt_water', ice: 'bt_water', electric: 'bt_zap', steel: 'bt_zap', psychic: 'bt_soft', fairy: 'bt_soft', ghost: 'bt_soft', grass: 'bt_leaf', bug: 'bt_leaf', flying: 'bt_leaf' };
 
-const LIGHT = { fire: '#ffd35a', water: '#cfe9ff', electric: '#fff27a', grass: '#b6ef7d', ice: '#e9fdff', psychic: '#ffc1dc', poison: '#e0a3ea', ghost: '#c3a9ff', dragon: '#b79bff', fairy: '#ffd9ee', ground: '#ecd08a', rock: '#e0d08a', bug: '#dff07a', steel: '#e8eff8', flying: '#eef2ff', dark: '#b8a08c', fighting: '#ffc2a8', normal: '#fff6d8' };
+export const LIGHT = { fire: '#ffd35a', water: '#cfe9ff', electric: '#fff27a', grass: '#b6ef7d', ice: '#e9fdff', psychic: '#ffc1dc', poison: '#e0a3ea', ghost: '#c3a9ff', dragon: '#b79bff', fairy: '#ffd9ee', ground: '#ecd08a', rock: '#e0d08a', bug: '#dff07a', steel: '#e8eff8', flying: '#eef2ff', dark: '#b8a08c', fighting: '#ffc2a8', normal: '#fff6d8' };
 const rot = (x, y, a, f) => { g.save(); g.translate(x, y); g.rotate(a); f(); g.restore(); };
 function star(x, y, r, col, points = 5, a0 = 0) {
   g.beginPath();

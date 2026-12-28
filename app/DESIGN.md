@@ -241,6 +241,9 @@ won; wild fights are in the forest area that fits best, 80% won. With only the f
 - Canonical levels, except where one is above the top level: Dragonair evolves at 45 instead of 55
   (`RULES.evolution.levelOverrides`; PROVISIONAL). It is the only one; `evolveLevel()` in `js/growth.js`.
 - Keeps level, XP, training, records and identity.
+- The scene (approved 2026-12-28, `js/evolveui.js`, 9.2 s): light gathers, the two white shapes take turns, a flash, then the new
+  Pokemon stands in the middle and roars twice, all of them. Background in its type's color. A tap ends it after the first roar.
+- A card that only needs "OK" shows the green check mark (`okSign`); an arrow only means "this becomes that" or a way onward.
 - **PLACEHOLDERS:** these evolve by stone or trade in the traditional games and use a stand-in level
   until those systems exist (`RULES.evolution`, national numbers):
   stones 25, 30, 33, 35, 37, 39, 44, 58, 61, 70, 90, 102, 120, 133; trades 64, 67, 75, 93.

@@ -58,7 +58,7 @@ export function backSign(y, word = 'BACK') {
   const w = 124, h = 36;
   fillRound(CX - w / 2, y - h / 2, w, h, h / 2, '#e4dccb'); sign('back', CX - 36, y, 13, INK); text(word, CX - 14, y - 8, 1.9, INK);
 }
-export function goOn(y) { sign('next', CX, y, 9, '#a9a294'); }  // "tap to continue"
+export function okSign(y, w = 116, h = 42) { fillRound(CX - w / 2, y - h / 2 + 2, w, h, 15, 'rgba(0,0,0,0.2)'); fillRound(CX - w / 2, y - h / 2, w, h, 15, GOOD); fillCircle(CX, y, h * 0.4, '#fffdf4'); sign('check', CX, y, h * 0.27, GOOD); }  // seen it: a tap closes it
 // a need or a store of something: a sign and a thick bar
 export function meter(name, x, y, w, v, h = 18, col = v >= 50 ? GOOD : v >= 25 ? FAIR : BAD) {
   sign(name, x, y, h * 0.66);

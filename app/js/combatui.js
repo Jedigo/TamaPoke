@@ -3,7 +3,7 @@
 import { g, CX, CY, W, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext } from './gfx.js';
 import { UI } from './data.js';
 import { typeIcon, button, TYPE_COL } from './typeui.js';
-import { sign, backSign, goOn, GOOD, INK } from './signs.js';
+import { sign, backSign, okSign, GOOD, INK } from './signs.js';
 import { TIMING } from './fightmove.js';
 import { RULES } from './rules.js';
 import { BOOK, kitOf, unlocked, learnset, equip } from './movebook.js';
@@ -219,5 +219,5 @@ export function drawPrize(r, ms) {
   g.save(); g.translate(CX, 196); g.rotate(ms / 2600); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); fillTri(-14, -150, 14, -150, 0, 0, 'rgba(255,226,130,0.16)'); } g.restore();
   if (r.badge) { badge(r.badge, CX, 196, 74 * pop); ctext(`${r.badge.name} BADGE!`, 306, 2.4, '#ffe08a'); } else if (r.cup) { cup(CX, 196, 86 * pop); ctext(r.cups > 1 ? 'STILL CHAMPION!' : 'YOU ARE CHAMPION!', 306, 2.2, '#ffe08a'); } else { sign('star', CX, 196, 72 * pop, '#ffc93c', true); ctext('A STAR!', 306, 2.6, '#ffe08a'); }
   if (r.cup || r.badge) confetti(ms);
-  if (ms > 700) goOn(372);
+  if (ms > 700) okSign(372, 140, 50);
 }

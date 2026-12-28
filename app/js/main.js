@@ -16,8 +16,8 @@ import { art } from './icons.js';
 import { itemIcon } from './itemicon.js';
 import { NATURES, natureOf, knownNature, movesLike, mindOf, discoverable, Habits } from './nature.js';
 import { Buddies, friendIn, friendOf, played as playedTogether, news as palNews, told } from './friends.js';
-import { badge, BADGE, natureSign, sign, signButton, yesButton, noButton, backSign, goOn, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
-import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
+import { badge, BADGE, natureSign, sign, signButton, yesButton, noButton, backSign, okSign, meter, signRow, easeSign, EASE, GOOD, BAD } from './signs.js';
+import { drawMove, shake, TIMING, CONTACT, SOUND, LIGHT } from './battlefx.js';
 import { moveOf } from './movebook.js';
 import { trainerAt, trainerTeam } from './journey.js';
 import * as V2 from './combatui.js';
@@ -38,6 +38,7 @@ import {
 import { profileOf, present, stand, walkAct, isWay, gesturesOf, gestureMs, agrees } from './motion.js';
 import { Hands, whatOf } from './hands.js';
 import { drawNative } from './native.js';
+import { drawEvolve, EVO, EVO_SFX, GROUND as EVO_GROUND } from './evolveui.js';
 import { DIRS, shiftAt, wayAt } from './anims.js';
 import { followDraft } from './studiodata.js';
 import { Bath } from './bath.js';
@@ -552,26 +553,33 @@ function drawEgg(p, x, y, now, s = 2.5) {
   if (p.eggCracks() >= 2) for (const [cx, cy] of CRACK2) fillRect(x0 + cx * s, y0 + cy * s, s, s, INK_K);
 }
 
-function drawEvolveFX(p, now) {  // full-screen evolution sequence over the dimmed world
-  fillRect(0, 0, W, W, 'rgba(10,12,30,0.75)');
-  const t = p.evolveT(), cx = CX, cy = 210, ground = 300;
-  const halo = 36 + t * 150 + 8 * Math.sin(now * 0.02);
-  for (let k = 0; k < 4; k++) strokeCircle(cx, cy, halo - k * 7, '#fff', 1);
-  const base = now * 0.004;
-  for (let i = 0; i < 12; i++) {
-    const ang = base + (i * Math.PI) / 6, len = 90 + 70 * (0.5 + 0.5 * Math.sin(now * 0.012 + i));
-    line(cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len, '#fff', 1);
-  }
-  const period = 60 + 220 * (1 - t), old = evoFrom.get(p.uid);
-  const showOld = t < 0.9 && old && Math.floor(now / period) % 2 === 0;
-  drawPmd(g, showOld ? old : monOf(p), PMD_IDLE, cx, ground, 0, true, true, 5);
-  for (let i = 0; i < 10; i++) {
-    const ang = (i * Math.PI) / 5 + t * 4, d = (Math.floor(now / 14) + i * 33) % 200;
-    fillRect(cx + Math.cos(ang) * d - 2, cy + Math.sin(ang) * d - 2, 5, 5, i & 1 ? C(0xff, 0xe0, 0x70) : '#fff');
-  }
-  if (t > 0.9) fillCircle(cx, cy, (300 * (t - 0.9)) / 0.1, '#fff');
-  ctext(STR.EVOLVING, 380, 2, '#fff');
+// the evolution over the whole screen (evolveui.js)
+function drawEvolveFX(p, now) {
+  const t = p.evolveT() * EVO.end, d = DEX[p.speciesId], old = evoFrom.get(p.uid) || getMon(p.prevSpeciesId, p.shiny), type = p.ctype || (SPECIES_TYPES[p.speciesId] || ['normal'])[0];
+  if (ui.evo?.uid !== p.uid || t < ui.evo.t) ui.evo = { uid: p.uid, t: -1 };
+  for (const [at, s] of EVO_SFX) if (ui.evo.t < at && t >= at && t < at + 500) sfx(s);
+  ui.evo.t = t;
+  drawEvolve(t, { col: TYPE_COL[type], light: LIGHT[type], name: `${d.name.toUpperCase()}!`, mon(which, ms, o) {
+    const m = which === 'old' ? old : monOf(p), dex = which === 'old' ? p.prevSpeciesId : p.speciesId, ground = EVO_GROUND;
+    if (!m || !m.loaded) return;  // still coming: the light shows meanwhile
+    const s = pmdScale(m, 5) + 2;
+    g.save(); g.translate(CX, ground); g.scale(o.k, o.k); g.translate(-CX, -ground);
+    if (o.white) drawWhite(m, PMD_IDLE, CX, ground, s, false, s);
+    else {
+      const cheer = o.voice >= 0, h = hands.get(EVO_WHO[which], dex, p.shiny, cheer ? 'celebrate' : 'idle', ms, { dir: 0, again: ms >= EVO.voice2 ? 2 : 1 });
+      const pr = cheer ? present(dex, m, 'celebrate', o.voice, { now: ms, way: 'down' }) : { act: PMD_IDLE, t: ms, loop: true };
+      if (!h || !drawNative(g, h.set, h.anim, h.dir, h.frame, CX, ground, s)) drawPmd(g, m, m.has(pr.act) ? pr.act : PMD_IDLE, CX, ground, pr.t || 0, !!pr.loop, false, 5, { ...pr, s });
+    }
+    g.restore();
+  } });
 }
+// a tap meanwhile closes it, once the roar was heard; nothing else gets the tap
+function evolveTap() {
+  const p = here().find((q) => q.evolving());
+  if (p && p.evolveT() * EVO.end > EVO.voice + 700) p.evolveUntil = 0;
+  return !!p;
+}
+const EVO_WHO = { old: {}, new: {} };
 
 function drawToyOnGround(b) { fillEllipse(b.x, b.y, 9, 3, 'rgba(0,0,0,0.25)'); drawToy(b.x, b.y - 9, 9, b.roll); }
 function drawHearts(p, a, now) {  // three hearts floating up
@@ -726,8 +734,8 @@ function renderPlace(now) {  // the habitat or the pasture
   if (far) { ctext('PASTURE', 25.5, 2, 'rgba(0,0,0,0.35)', CX + 1); ctext('PASTURE', 24, 2, '#fff'); }
 
   if (ui.arrange) { drawArrange(now); return; }  // arranging equipment: nothing else on top
-  const p = selected();
-  if (p && p.evolving()) { drawEvolveFX(p, now); return; }
+  const p = selected(), changing = here().find((q) => q.evolving());  // to the end, whoever is chosen
+  if (changing) { drawEvolveFX(changing, now); return; }
   if (!p) drawDock(now); else if (far) drawVisit(p); else drawCare(p, now);
   if (!p && !game.companion) drawChoose(now);
   else if (!p && !far && game.companion.away) drawAway(now);
@@ -2251,7 +2259,7 @@ function startCapture(id) {
 }
 // a sprite as a white silhouette (the sprite code has black ones): tinted once per frame
 const whiteOf = new WeakMap();
-function drawWhite(m, act, cx, groundY, s, mirror) {
+function drawWhite(m, act, cx, groundY, s, mirror, exact = 0) {
   const a = m && (m.acts[act] || m.acts[PMD_IDLE]);
   if (!a) return;
   const fr = a.frames[a.frames.length - 1];
@@ -2261,7 +2269,7 @@ function drawWhite(m, act, cx, groundY, s, mirror) {
     const x = c.getContext('2d'); x.drawImage(src, 0, 0, a.w, a.h); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, a.w, a.h);
     whiteOf.set(fr, c);
   }
-  const sc = pmdScale(m, s);
+  const sc = exact || pmdScale(m, s);
   g.save(); g.translate(cx, 0); if (mirror) g.scale(-1, 1);
   g.drawImage(c, Math.round((-a.w * sc) / 2), Math.round(groundY - (a.base || a.h) * sc), a.w * sc, a.h * sc);
   g.restore();
@@ -2916,7 +2924,7 @@ function renderTrip(now) {
     const B = AREAS[ui.tripAsk.slice(3)], l = B.wild.slice(0, 6), rows = Math.ceil(l.length / 3);
     popup(82, 304); bigTitle(`${B.name}?`, 108, 2.7);
     l.forEach((w, i) => { const row = Math.floor(i / 3), n = Math.min(3, l.length - row * 3), x = CX + ((i % 3) - (n - 1) / 2) * 92 - 26, y = (rows > 1 ? 146 : 178) + row * 66; if (isMet(w.dex)) faceIn(w.dex, false, x, y, 1.3); else shadowIn(w.dex, x, y, 1.3); });
-    big(ASK_YES, 'next', 'GO', GOOD); big(ASK_NO, 'cross', 'STAY', CREAM, UI.UI_INK);
+    big(ASK_YES, 'yes', 'GO', GOOD); big(ASK_NO, 'cross', 'STAY', CREAM, UI.UI_INK);
   } else if (ui.tripAsk === 'leave') {
     popup(92, 294); pic('🏠', CX, 164, 92); bigTitle('GO HOME?', 230, 3);
     big(ASK_YES, 'yes', '', GOOD); big(ASK_NO, 'no', '', BAD);
@@ -3181,7 +3189,7 @@ function startWildFight(id) {
 // heart), what it found, fights won, a new path. Meanwhile (nobody looked) and when it is home
 function tripCard({ p, sg, col, word = '', joined = [], friends = [], seen = [], found = {}, wins = 0, paths = [] }) {
   const met = [...new Set([...joined, ...friends, ...seen])].slice(0, 4), got = Object.keys(found).filter((id) => ITEMS[id] && found[id] > 0).sort((a, b) => (b === 'candy') - (a === 'candy')).slice(0, wins ? 3 : 4), way = paths[0];
-  const rows = (met.length ? 78 : 0) + (got.length || wins ? 58 : 0) + (way ? 56 : 0), tight = word && rows > 150 ? 12 : 0, head = word ? 130 : 98, h = head + 40 + rows - tight;
+  const rows = (met.length ? 78 : 0) + (got.length || wins ? 58 : 0) + (way ? 56 : 0), tight = word && rows > 150 ? 12 : 0, head = word ? 130 : 98, h = head + 52 + rows - tight;
   let y = CY - h / 2;
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)'); fillRound(62, y, 342, h, 26, '#fffdf6'); strokeRound(62, y, 342, h, 26, UI.UI_INK, 2.5);
   if (p) faceIn(p.speciesId, p.shiny, CX - 32, y + 15, 1.6);
@@ -3203,7 +3211,7 @@ function tripCard({ p, sg, col, word = '', joined = [], friends = [], seen = [],
   });
   if (cells.length) y += 58;
   if (way) { const s = AREAS[way].name, k = fit(s, 2.1, 226); fillRound(86, y, 294, 46, 15, '#e3f0e2'); pic('🧭', 112, y + 23, 34); text(s, 140, y + 23 - 4.25 * k, k, '#2f7a4c'); y += 56; }
-  sign('next', CX, y + 17, 12, GREY);
+  okSign(y + 16);
 }
 // the companion is home again: why, how long it was out, what it brought
 function drawReport() {
@@ -3898,6 +3906,7 @@ function petAt(x, y) {  // topmost pet whose sprite box contains the point
 
 function pastureTap(x, y) {
   if (ui.arrange) { arrangeTap(x, y); return; }
+  if (evolveTap()) return;
   const p = selected();
   if (p && !p.isEgg()) {
     if (inBox(VISIT.stats, x, y)) { sfx('tap'); closeCare(); openCard(p); return; }
@@ -3925,6 +3934,7 @@ function dockTap(x, y) {
 
 function worldTap(x, y) {
   if (ui.arrange) { arrangeTap(x, y); return; }
+  if (evolveTap()) return;
   const p = selected();
   if (ui.choiceKind && p) {
     const b1 = x >= 93 && x <= 373 && y >= 170 && y <= 222, b2 = x >= 93 && x <= 373 && y >= 232 && y <= 284;
