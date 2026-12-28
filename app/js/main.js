@@ -21,6 +21,7 @@ import { drawMove, shake, TIMING, CONTACT, SOUND } from './battlefx.js';
 import { moveOf } from './movebook.js';
 import { trainerAt, trainerTeam } from './journey.js';
 import * as V2 from './combatui.js';
+import { drawTrail, trailTap, pageOf, STOPS } from './trail.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
@@ -2103,8 +2104,6 @@ function renderWildResult() {
     else { const k = Math.max(0, bt.hp) / bt.maxHp; sign('heart', 114, y, 17); hpBar(142, y - 14, 210, k, 28); }
   });
 }
-// places for Pokemon: filled ones are taken
-function homes(have, max, cx, y) { for (let i = 0; i < Math.max(have, max); i++) { const x = cx + (i - (Math.max(have, max) - 1) / 2) * 24; if (i < have) fillCircle(x, y, 8, UI.UI_BAR_OK); else strokeCircle(x, y, 7, GREY, 2); } }
 const WIN_TAKE = { x: CX - 152, y: 286, w: 168, h: 84 }, WIN_GO = { x: CX + 28, y: 286, w: 124, h: 84 };
 // the beaten wild Pokemon of this fight, while the player hasn't decided about it
 const wildOffer = (bt) => { const t = game.world.trip; return bt.won && t && t.offer && t.offer.id === bt.wildId ? t.offer : null; };
@@ -2215,12 +2214,8 @@ function renderCapture(now) {
 function captureCard(c, k) {
   const pet = petByUid(c.uid), name = DEX[c.dex].name;
   g.globalAlpha = k;
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
-  fillRound(73, 120, 320, 226, 18, 'rgba(255,255,255,0.97)'); strokeRound(73, 120, 320, 226, 18, UI.UI_INK);
-  cardFace(c.dex, 'joined', CX - 40, 134);
-  ctext('CAPTURED!', 226, 2.9, '#3f8a5a'); bigTitle(`${name} Lv ${c.lv}`, 262, 2.2);
-  if (c.pc) toPcDot(CX, 306); else homes(game.ownedCount(), RULES.maxOwned, CX, 304);
-  goOn(332);
+  popup(76, 314); cardFace(c.dex, 'joined', CX - 40, 98); if (c.pc) toPcDot(CX - 62, 112);
+  bigTitle('CAPTURED!', 202, 3.2, GOOD); bigTitle(`${name} Lv ${c.lv}`, 242, 2.3); big({ ...FOUND_OK, y: 294 }, 'yes', 'OK', GOOD);
   g.globalAlpha = 1;
 }
 
@@ -2261,10 +2256,29 @@ function asTeam(pets) {
   for (const f of fs) { const q = friendIn(game.pals, f.uid, fs.map((x) => x.uid)), p = q && petByUid(q.uid); if (p) f.friend = { uid: q.uid, best: q.best, dex: p.speciesId, shiny: p.shiny }; }
   return fs;
 }
+// the road of stages: who waits where (its strongest one), and what is known about it
+const stops = new Map();
+function stopOf(n) {
+  const pl = game.player, lv = Math.round(teamLevel(teamOf(ui.bt))), k = `${v2()}/${n}/${lv}/${n < pl.challengeStage}/${pl.journey.cups}/${pl.journey.stars[n]}`;
+  if (!stops.has(k)) {
+    if (stops.size > 80) stops.clear();
+    const t = v2() ? trainerAt(n, pl, lv) : null, l = t ? trainerTeam(n, 3, pl, lv) : wildTeam(n, 3);
+    stops.set(k, { dex: l[l.length - 1].dex, kind: t ? t.kind : 'trainer', type: t ? t.type : '', star: !!t && t.star });
+  }
+  return stops.get(k);
+}
+function trailOf(bt) {
+  bt.mapPage ??= pageOf(bt.stage || 1);
+  const end = (bt.mapPage + 1) * STOPS, b = v2() && V2.badgeName(end), all = RULES.battle.stages;
+  return { page: bt.mapPage, pages: Math.ceil(all / STOPS), now: bt.stage, best: Math.min(game.player.challengeStage, all), all: game.player.challengeStage > all, stop: stopOf, scene: sceneCanvas, badge: V2.badge, cup: V2.cup,
+    name: b ? `${b} GYM` : v2() && end === all ? 'THE CUP' : `${end - STOPS + 1} - ${end}`, face: (d, x, y, s) => faceIn(d, false, x, y, s), shadow: shadowIn,
+    stand: (x, y) => { const p = teamOf(bt)[0], m = p && getMon(p.speciesId, p.shiny), a = m && m.acts[PMD_IDLE]; if (!a) return; fillEllipse(x, y, 24, 7, 'rgba(0,0,0,0.28)'); drawPmd(g, m, PMD_IDLE, x, y, millis(), true, false, Math.min(2.4, 66 / a.h, 60 / a.w)); } };
+}
+function trailPage(d) { const bt = ui.bt, n = Math.max(0, Math.min(trailOf(bt).pages - 1, bt.mapPage + d)); if (n !== bt.mapPage) { bt.mapPage = n; sfx('tap'); } }
 function renderBattlePick(now) {
   const bt = ui.bt;
   if (bt.swap) return renderTeam();
-  if (bt.map) return V2.drawJourney(game.player, bt.mapPage, bt.stage, v2());
+  if (bt.map) return drawTrail(trailOf(bt));
   const b = RULES.battle, team = teamOf(bt), p = team[0], trainer = v2() ? trainerAt(bt.stage, game.player, teamLevel(team)) : null, foes = foesOf(bt.stage, Math.max(1, team.length), teamLevel(team)), foe = foes[0], boss = foes[foes.length - 1].stage.boss;
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   const best = Math.min(game.player.challengeStage, b.stages), cleared = bt.stage < game.player.challengeStage;
@@ -2436,7 +2450,7 @@ function battleTap(x, y) {
   if (!bt) { goHome(); return; }
   if (bt.phase === 'pick') {
     if (bt.map) {
-      const r = V2.journeyTap(game.player, bt.mapPage, v2(), x, y); if (!r) return;
+      const r = trailTap(trailOf(bt), x, y); if (!r) return;
       if (r.locked) { toast('Not there yet'); sfx('deny'); return; }
       sfx('tap'); if (r.page !== undefined) { bt.mapPage = r.page; return; } if (r.stage) bt.stage = r.stage; bt.map = false; return;
     }
@@ -2446,7 +2460,7 @@ function battleTap(x, y) {
     if (ui.vsMore) { ui.vsMore = false; sfx('tap'); return; }
     if (bt.stage > 1 && onArrow(STAGE_PREV, x, y)) { bt.stage--; sfx('tap'); return; }
     if (bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages) && onArrow(STAGE_NEXT, x, y)) { bt.stage++; sfx('tap'); return; }
-    if (inBox(STAGE_PICK, x, y)) { bt.map = true; bt.mapPage = Math.floor((bt.stage - 1) / 10); sfx('tap'); return; }
+    if (inBox(STAGE_PICK, x, y)) { bt.map = true; bt.mapPage = pageOf(bt.stage); sfx('tap'); return; }
     if (inBox(BT_SWAP, x, y)) { bt.swap = true; sfx('tap'); return; }
     const team = teamOf(bt), p = team[0];
     if (p && !team.some((q) => q.needsType()) && matchTap(p, x, y)) return;
@@ -3819,6 +3833,7 @@ function onSwipe(dir) {  // dir +1 = right
   if (ui.arrange) return;
   if (ui.screen === 'mart') { martPage(dir > 0 ? -1 : 1); return; }
   if (ui.screen === 'pc') { pcPage(dir > 0 ? -1 : 1); return; }
+  if (ui.screen === 'battle' && ui.bt && ui.bt.map) { trailPage(dir > 0 ? -1 : 1); return; }
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
   if (game.starterPet() || game.player.news || ui.train) return;
   if (ui.screen === 'card') { if (ui.cardSub) { ui.cardSub = ''; return; } ui.kit = null; ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }

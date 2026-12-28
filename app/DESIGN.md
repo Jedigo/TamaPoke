@@ -1096,10 +1096,17 @@ Bag, mart, equipment, cafe, wild meetings, battles, moves, team, types, results,
 - **Levels are shown in every battle**: before, during, and on who goes next.
 - **Who goes next**: swords = its best attack on the other one, shield = the other one's best attack on it (x2, x1, /2), green is good for the player.
 - **Team**: tap in the order they should fight; the number says it. There is no GO FIRST and no tap on a small face any more.
-- **Stage list**: a tap on the stage (STAGE 19) opens all stages, ten on a page. With Combat V2 the same page has the badges.
+- **Stages**: a tap on the stage (STAGE 19) opens the trail map, §13d.
 - **Moves**: a tap on a move opens a page that says what it does, with USE IT.
 - The goal of a rematch (Combat V2) is the heading behind "...". A trainer goes by its last name before the fight, by all of it when the fight starts.
 - The last small ones followed the same day: STOP in the cafe and the bath, the question before erasing, the one-time cards, one Pokemon in the PC, scenes. Only the portrait viewer stays as it was.
+
+### 13d. The trail map (chosen by the user from four designs, 2026-12-27; `js/trail.js`)
+Six roads of five stops, each in its own place (meadow, beach, oasis, forest, garden, volcano) and each ending at a gym,
+the last one at the cup. A stop shows the strongest Pokemon of who waits there, a dark shape until it is reached; a check
+mark or a star when beaten; red numbers are the rival. The road is gold as far as the player has come, and the first
+Pokemon of the team stands at the chosen stage. A tap picks the stage; arrows or a swipe go to the next road.
+Every visible change, also a small one, is shown to the user as a preview before it goes live.
 
 ## 14. Personalities (APPROVED 2026-12-26, implemented; numbers are first playtest values, `RULES.nature`)
 Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.js`, the card in `js/main.js`.

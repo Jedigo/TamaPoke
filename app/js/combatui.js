@@ -201,29 +201,8 @@ export function drawTrainer(t) {  // its last name is enough here; all of it whe
   if (t.kind === 'gym') badge({ type: t.type }, x + 18, y, 12); else if (t.kind === 'cup') cup(x + 18, y, 13); else if (t.kind === 'rival') mark('power', x + 18, y, 11); else styleSign(t.style, x + 18, y, 11);
   text(s, x + 35, y - 4.25 * n, n, KIND[t.kind][1]); if (star) sign('star', x + w - 19, y, 11, t.goal ? '#c9c2ae' : '#ffc93c', true);
 }
+export const badgeName = (n) => (BADGES.find((b) => b.n === n) || {}).name;
 export const styleWord = (t) => STYLES[t.style].word;
-// all the stages, ten on a page: a tap goes there. With Combat V2 (v) also the badges, the rival and the cup
-const DOT = (n, v) => { const i = (n - 1) % 10; return { x: 93 + (i % 5) * 70, y: (v ? 206 : 160) + Math.floor(i / 5) * (v ? 78 : 92) }; }, BADGE_AT = (i) => ({ x: 93 + i * 70, y: 112 }), J_PREV = { x: 112, y: 362 }, J_NEXT = { x: 354, y: 362 };
-const pagesOf = () => Math.ceil(last() / 10);
-export function drawJourney(pl, page, now, v) {  // now: the stage it is at
-  const best = Math.min(pl.challengeStage, last()), stars = v ? pl.journey.stars : {};
-  fillRect(0, 0, W, W, UI.UI_BG_DAY); ctext(!v ? 'STAGES' : isChampion(pl) ? 'CHAMPION!' : 'BADGES', v ? 30 : 60, 2.5, INK);
-  if (v) BADGES.forEach((b, i) => { const q = BADGE_AT(i); badge(b, q.x, q.y, 32, b.n < pl.challengeStage); });
-  for (let n = page * 10 + 1; n <= Math.min(last(), page * 10 + 10); n++) {
-    const q = DOT(n, v), kind = v ? trainerAt(n, pl) : { kind: 'trainer' }, done = n < pl.challengeStage, c = n > best ? '#cfc8b6' : kind.kind === 'gym' ? TYPE_COL[kind.type] : kind.kind === 'rival' ? '#d0483a' : kind.kind === 'cup' ? '#e0a818' : done ? GOOD : '#4a86dd';
-    if (n === now) strokeCircle(q.x, q.y, 33, '#ffc93c', 6);
-    fillCircle(q.x, q.y, 29, c); ctext(String(n), q.y - 11, 2.6, '#fff', q.x);
-    if (done) { fillCircle(q.x + 21, q.y - 21, 12, '#fff'); if (stars[n]) sign('star', q.x + 21, q.y - 21, 10, '#ffc93c', true); else sign('check', q.x + 21, q.y - 21, 9); }
-  }
-  arrow(J_PREV, -1, page > 0); arrow(J_NEXT, 1, page < pagesOf() - 1); backSign(404);
-}
-export function journeyTap(pl, page, v, x, y) {  // { stage }, { page }, { locked }, { close } or null
-  const best = Math.min(pl.challengeStage, last()), go = (n) => (n <= best ? { stage: n } : { locked: true });
-  if (onArrow(J_PREV, x, y)) return page > 0 ? { page: page - 1 } : null; if (onArrow(J_NEXT, x, y)) return page < pagesOf() - 1 ? { page: page + 1 } : null;
-  if (y > 382) return { close: true };
-  const b = v && BADGES.find((_, i) => { const q = BADGE_AT(i); return Math.hypot(x - q.x, y - q.y) < 35; }); if (b) return go(b.n);
-  for (let n = page * 10 + 1; n <= Math.min(last(), page * 10 + 10); n++) { const q = DOT(n, v); if (Math.hypot(x - q.x, y - q.y) < 36) return go(n); } return null;
-}
 // before the first fight: who it is. t: ms
 export function drawIntro(t, foe, ms, face) {
   const q = Math.min(1, ms / 260), y = CY - 62, gold = t.kind === 'cup', c = t.kind === 'gym' ? TYPE_COL[t.type] : gold ? '#c8960c' : t.kind === 'rival' ? '#a8332a' : '#2a2a36';

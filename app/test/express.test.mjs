@@ -142,7 +142,7 @@ test('Pokemon do not talk: no sentence is left where the habitat and the expedit
   const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   for (const s of ["'That was fun!'", "'Hm?'", "'*sniff*'", "'Oh!'", 'tripSay', 'It seems happy to see you', 'It watches you with interest', 'It loved the berry']) assert.ok(!src.includes(s), `${s} is still there`);
   // the game still tells facts in words
-  for (const s of ['found ${itemPhrase', 'A path to the', 'A wild ${DEX[e.dex].name}!', 'No berries here yet', 'WANTS TO JOIN!', 'FIGHT TO WIN IT', "joined! It is in the ${boxed(pet) ? 'PC' : 'pasture'}.", 'homes(game.ownedCount(), RULES.maxOwned'])
+  for (const s of ['found ${itemPhrase', 'A path to the', 'A wild ${DEX[e.dex].name}!', 'No berries here yet', 'WANTS TO JOIN!', 'FIGHT TO WIN IT', "joined! It is in the ${boxed(pet) ? 'PC' : 'pasture'}."])
     assert.ok(src.includes(s), `${s} is gone`);
   // nowhere picks a line any more: the pasture shows feelings the same way (slice 7)
   for (const s of ['chatter', "'La la la~'", "'Play with me!'", "'I feel strange!'", 'a.say', 'nextSay', "'THANKS! Farewell'"]) assert.ok(!src.includes(s), `${s} is still there`);
