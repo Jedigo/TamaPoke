@@ -28,6 +28,7 @@ import { MINIGAMES } from './minigames.js';
 import { DRAW, GUARD_AT } from './trainui.js';
 import { RULES } from './rules.js';
 import { BUILD } from './version.js';
+import { icon, big, tile, arrow, onArrow, popup, title as bigTitle, countDot, CREAM, BLUE, LEAF } from './bigui.js';
 import { fighterFromPet, simulate, whyCantFight, cooldownLeftS, matchup } from './battle.js';
 import { bout, newTeam, standing as stillIn, teamBattle, wildTeam, pickTeam } from './teams.js';
 import {
@@ -790,10 +791,10 @@ const whyNotHere = (p, it) => (yardGear.room(it) < 1 ? 'full' : whyNotGear(p, it
 
 // ---- arranging (Apps > ITEMS): spots show only now. Tap an empty spot to put something
 // there, a taken one to replace or remove it. Moving is free; removed pieces go to storage.
-const ARR_DONE = { x: CX - 64, y: 382, w: 128, h: 40 };
-const ARR_PANEL = { x: 63, y: 88, w: 340, h: 300 }, arrRow = (i) => ({ x: 79, y: 132 + i * 52, w: 308, h: 46 });
-const ARR_PREV = { x: 79, y: 344, w: 56, h: 34 }, ARR_NEXT = { x: 331, y: 344, w: 56, h: 34 }, ARR_CANCEL = { x: CX - 70, y: 344, w: 140, h: 34 };
-const ARR_REPLACE = { x: 89, y: 262, w: 140, h: 44 }, ARR_REMOVE = { x: 237, y: 262, w: 140, h: 44 }, ARR_SHOP = { x: CX - 90, y: 262, w: 180, h: 44 };
+const ARR_DONE = { x: CX - 80, y: 370, w: 160, h: 56 };
+const ARR_PANEL = { x: 63, y: 88, w: 340, h: 300 }, arrRow = (i) => ({ x: 74 + (i % 2) * 162, y: 94 + Math.floor(i / 2) * 122, w: 154, h: 114 });
+const ARR_PREV = { x: 126, y: 372 }, ARR_NEXT = { x: 340, y: 372 }, PICK_NO = { x: CX - 60, y: 344, w: 120, h: 56 }, ARR_CANCEL = { x: CX - 70, y: 344, w: 140, h: 34 };
+const ARR_REPLACE = { x: 89, y: 262, w: 140, h: 44 }, ARR_REMOVE = { x: 237, y: 262, w: 140, h: 44 }, ARR_SHOP = { x: CX - 100, y: 246, w: 200, h: 76 };
 const PLACE_NAME = { home: 'HABITAT', yard: 'PASTURE' };
 function openArrange() {
   const where = ui.home === 'pasture' ? 'yard' : 'home';
@@ -815,43 +816,28 @@ function drawSlots(where, now) {
 const arrList = (where, slot) => GEAR_IDS.filter((id) => owned(game.gear, id) && game.gear[where][slot] !== id);
 function drawArrange(now) {
   const A = ui.arrange, where = A.where;
-  fillRound(CX - 112, 58, 224, 44, 14, 'rgba(42,42,54,0.85)');
-  ctext(`ARRANGE ${PLACE_NAME[where]}`, 64, 1.7, '#fff');
-  ctext(A.menu ? '' : 'tap a spot', 84, 1.25, '#d8d6e0');
-  button(ARR_DONE, 'DONE', UI.UI_BAR_OK, 1.9);
-  if (!A.menu) return;
+  if (!A.menu) { fillRound(CX - 86, 58, 172, 40, 20, 'rgba(42,42,54,0.85)'); ctext('TAP A SPOT', 69, 2.2, '#fff'); big(ARR_DONE, 'yes', 'DONE', GOOD); return; }
+  if (A.menu === 'pick') { drawPick(A, where); return; }
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
   const P = ARR_PANEL;
   fillRound(P.x, P.y, P.w, P.h, 18, '#fff'); strokeRound(P.x, P.y, P.w, P.h, 18, UI.UI_INK);
-  if (A.menu === 'slot') {  // a taken spot
-    const id = game.gear[where][A.slot];
-    drawArtIn(g, id, CX - 40, 104, 80, 80);
-    ctext(GEAR[id].name, 194, 1.8, UI.UI_INK);
-    ctext(`Spot ${A.slot + 1} in the ${PLACE_NAME[where].toLowerCase()}`, 220, 1.3, GREY);
-    button(ARR_REPLACE, 'REPLACE', UI.UI_BAR_OK, 1.6); button(ARR_REMOVE, 'REMOVE', UI.UI_BAR_BAD, 1.6);
-    button(ARR_CANCEL, 'CANCEL', UI.UI_TRACK, 1.5, UI.UI_INK);
-    return;
-  }
-  const list = arrList(where, A.slot);
-  ctext(`SPOT ${A.slot + 1}: PUT HERE`, 100, 1.6, UI.UI_INK);
-  if (!list.length) {
-    ctext(GEAR_IDS.some((id) => owned(game.gear, id)) ? 'Nothing else to put here.' : 'You have no equipment yet.', 170, 1.5, UI.UI_INK);
-    ctext('The POKE MART sells it.', 196, 1.4, GREY);
-    button(ARR_SHOP, 'TO THE MART', UI.UI_BAR_OK, 1.6);
-  }
-  const pages = Math.max(1, Math.ceil(list.length / 4)); A.page = Math.min(A.page, pages - 1);
-  list.slice(A.page * 4, A.page * 4 + 4).forEach((id, i) => {
-    const r = arrRow(i), free = stored(game.gear, id), other = WHERE_OTHER[where], there = game.gear[other].includes(id);
-    fillRound(r.x, r.y, r.w, r.h, 12, '#f6f4ec'); strokeRound(r.x, r.y, r.w, r.h, 12, UI.UI_TRACK);
-    drawArtIn(g, id, r.x + 6, r.y + 3, 52, 40, 3);
-    text(GEAR[id].name, r.x + 66, r.y + 7, 1.45, UI.UI_INK);
-    const note = free ? `${free} in storage` : there ? `move from the ${PLACE_NAME[other].toLowerCase()}` : 'move from another spot';
-    text(note, r.x + 66, r.y + 27, 1.2, free ? UI.UI_BAR_OK : GREY);
-  });
-  if (pages > 1) { button(ARR_PREV, '<', A.page ? UI.UI_INK : UI.UI_TRACK, 1.8); button(ARR_NEXT, '>', A.page < pages - 1 ? UI.UI_INK : UI.UI_TRACK, 1.8); }
+  // a taken spot
+  const id = game.gear[where][A.slot];
+  drawArtIn(g, id, CX - 40, 104, 80, 80);
+  ctext(GEAR[id].name, 194, 1.8, UI.UI_INK);
+  ctext(`Spot ${A.slot + 1} in the ${PLACE_NAME[where].toLowerCase()}`, 220, 1.3, GREY);
+  button(ARR_REPLACE, 'REPLACE', UI.UI_BAR_OK, 1.6); button(ARR_REMOVE, 'REMOVE', UI.UI_BAR_BAD, 1.6);
   button(ARR_CANCEL, 'CANCEL', UI.UI_TRACK, 1.5, UI.UI_INK);
 }
-const WHERE_OTHER = { home: 'yard', yard: 'home' };
+// what to put in a spot: pictures. Green: one is in storage; the others would be moved here
+function drawPick(A, where) {
+  const list = arrList(where, A.slot), pages = Math.max(1, Math.ceil(list.length / 4)); A.page = Math.min(A.page, pages - 1);
+  fillRect(0, 0, W, W, UI.UI_BG_DAY); bigTitle('PUT HERE', 44, 2.4);
+  if (!list.length) { pic('🎒', CX, 160, 90); big(ARR_SHOP, 'coin', 'MART', GOOD); }
+  list.slice(A.page * 4, A.page * 4 + 4).forEach((id, i) => { const r = arrRow(i); tile(r, stored(game.gear, id) ? GOOD : UI.UI_TRACK, 3); drawArtIn(g, id, r.x + 10, r.y + 10, 134, 94, 5); });
+  if (pages > 1) { arrow(ARR_PREV, -1, A.page > 0); arrow(ARR_NEXT, 1, A.page < pages - 1); }
+  big(PICK_NO, 'no', '', BAD);
+}
 function arrangeTap(x, y) {
   const A = ui.arrange, where = A.where;
   if (!A.menu) {
@@ -861,7 +847,7 @@ function arrangeTap(x, y) {
     A.slot = i; A.page = 0; A.menu = game.gear[where][i] ? 'slot' : 'pick'; sfx('tap');
     return;
   }
-  if (inBox(ARR_CANCEL, x, y)) { A.menu = ''; A.slot = -1; sfx('tap'); return; }
+  if (inBox(A.menu === 'pick' ? PICK_NO : ARR_CANCEL, x, y)) { A.menu = ''; A.slot = -1; sfx('tap'); return; }
   if (A.menu === 'slot') {
     if (inBox(ARR_REPLACE, x, y)) { A.menu = 'pick'; A.page = 0; sfx('tap'); }
     else if (inBox(ARR_REMOVE, x, y)) { game.removeGear(where, A.slot); toast('Back in storage'); A.menu = ''; A.slot = -1; sfx('tap'); }
@@ -869,8 +855,8 @@ function arrangeTap(x, y) {
   }
   const list = arrList(where, A.slot), pages = Math.max(1, Math.ceil(list.length / 4));
   if (!list.length && inBox(ARR_SHOP, x, y)) { ui.arrange = null; openMart(); return; }
-  if (pages > 1 && inBox(ARR_PREV, x, y)) { A.page = Math.max(0, A.page - 1); return; }
-  if (pages > 1 && inBox(ARR_NEXT, x, y)) { A.page = Math.min(pages - 1, A.page + 1); return; }
+  if (pages > 1 && onArrow(ARR_PREV, x, y)) { A.page = Math.max(0, A.page - 1); return; }
+  if (pages > 1 && onArrow(ARR_NEXT, x, y)) { A.page = Math.min(pages - 1, A.page + 1); return; }
   const k = list.slice(A.page * 4, A.page * 4 + 4).findIndex((_, i) => inBox(arrRow(i), x, y));
   if (k < 0) return;
   const id = list[A.page * 4 + k], e = game.placeGear(where, A.slot, id);
@@ -1323,7 +1309,7 @@ function drinkFor(p) {
 
 // ---- choosing: who for, which drink (without anybody: the recipe book), a berry at the end
 const cafePets = () => [...(game.companion ? [game.companion] : []), ...game.pasture].filter((p) => !p.isEgg()).slice(0, 6);
-const whoRow = (i, n) => ({ x: 88, y: 106 + i * Math.min(66, 264 / n), w: 290, h: Math.min(60, 264 / n - 5) });
+const whoRow = (i, n) => (n > 4 ? { x: 72 + (i % 2) * 164, y: 76 + Math.floor(i / 2) * 102, w: 158, h: 96 } : { x: 72 + (i % 2) * 164, y: 76 + Math.floor(i / 2) * 152, w: 158, h: 142 });
 function cafeFor() {  // { guest } or { pet }, or null if that one is gone
   const f = ui.cafe.for, guest = f.guest && game.cafe.guests.find((q) => q.id === f.guest), pet = f.pet && petByUid(f.pet);
   return guest ? { guest } : pet ? { pet } : null;
@@ -1343,43 +1329,39 @@ function renderDrink(now) {
   if (s.step === 'done') { drawDone(s.brew, now, s.title, s.lines, s.fresh); backButton(s.gone ? 'OK' : 'SERVE'); return; }
   panel();
   if (s.step === 'who') {
-    ctext('A DRINK FOR...', 58, 2.2, '#fff6e4');
-    const list = cafePets();
-    list.forEach((p, i) => {
-      const r = whoRow(i, list.length), e = whyNoDrink(p, secs()), m = getFace(p.speciesId, p.shiny), h = r.h;
-      fillRound(r.x, r.y, r.w, h, 12, e ? '#d9cbb5' : '#fff6e4');
-      if (!m || !drawFace(p.speciesId, p.shiny, resolveFace(p.speciesId, p.shiny, 'Normal').face, r.x + 8, r.y + (h - 40) / 2, 1)) drawDrink('latte', r.x + 28, r.y + h / 2 + 10, 1);
-      text(petName(p), r.x + 58, r.y + h / 2 - 17, 1.6, UI.UI_INK);
-      if (e) text(e, r.x + 58, r.y + h / 2 + 4, 1.2, '#a5483a');
-      else { fillRound(r.x + 58, r.y + h / 2 + 5, 110, 9, 4, UI.UI_TRACK); fillRound(r.x + 58, r.y + h / 2 + 5, Math.max(9, 1.1 * p.energy), 9, 4, UI.UI_BAR_OK); text('energy', r.x + 174, r.y + h / 2 + 4, 1.05, GREY); }
-      for (let k = 0; k < RULES.cafe.ownPerDay; k++) { g.globalAlpha = k < drinksLeft(p, secs()) ? 1 : 0.22; drawDrink('espresso', r.x + r.w - 24 - k * 28, r.y + h / 2 + 8, 1.05); g.globalAlpha = 1; }
+    bigTitle('A DRINK FOR...', 40, 2.4, '#fff6e4');
+    const list = cafePets(), at = secs();
+    list.forEach((p, i) => {  // greyed: not now, a tap says why. Cups: what it can still have today
+      const r = whoRow(i, list.length), off = !!whyNoDrink(p, at), z = r.h > 100 ? 1.8 : 1.1, left = drinksLeft(p, at);
+      fillRound(r.x, r.y, r.w, r.h, 20, off ? '#d9cbb5' : '#fff6e4');
+      g.globalAlpha = off ? 0.5 : 1; faceIn(p.speciesId, p.shiny, r.x + 12, r.y + 12, z);
+      for (let k = 0; k < RULES.cafe.ownPerDay; k++) { g.globalAlpha = k < left ? 1 : 0.2; if (z > 1.5) drawDrink('espresso', r.x + 126, r.y + 48 + k * 42, 1.3); else drawDrink('espresso', r.x + 84 + k * 42, r.y + 48, 1.3); }
+      g.globalAlpha = 1; sign('bolt', r.x + 22, r.y + r.h - 22, 12); thickBar(r.x + 40, r.y + r.h - 32, 106, 20, p.energy / 100, '#eda21b');
     });
-    if (!list.length) ctext('Your egg has to hatch first', 220, 1.5, '#fff6e4');
+    if (!list.length) bigTitle('HATCH YOUR EGG FIRST', 220, 2.1, '#fff6e4');
     backButton('BACK'); return;
   }
   if (s.step === 'berry') {
-    drawArtCup(s.brew, CX, 172, 62);
-    ctext('ADD A BERRY?', 40, 2.1, '#fff6e4'); ctext('You might discover something', 64, 1.2, '#f0d9b8');
+    drawDrink(s.brew.recipe, CX, 150, 4); bigTitle('ADD A BERRY?', 176, 2.6, '#fff6e4');
     berryChoices().forEach((q) => {
-      fillRound(q.x, q.y, q.w, q.h, 14, '#fff6e4');
-      if (q.id) { itemIcon(q.id, q.x + q.w / 2 - 18, q.y + 6, 3); ctext(ITEMS[q.id].name.split(' ')[0], q.y + 47, 1.2, UI.UI_INK, q.x + q.w / 2); } else ctext('NO, SERVE IT PLAIN', q.y + 11, 1.4, UI.UI_INK);
+      if (!q.id) { big(q, 'no', 'NO', BAD); return; }
+      fillRound(q.x, q.y, q.w, q.h, 20, '#fff6e4'); itemIcon(q.id, q.x + 22, q.y + 22, 5);
     });
     return;
   }
   // the menu, and the recipe book
   const f = cafeFor(), dex = f && (f.guest ? f.guest.dex : f.pet.speciesId), fav = f && f.pet && c.fav[dex] ? favoriteOf(dex) : '';
-  ctext(!f ? 'RECIPES' : f.guest ? DEX[dex].name : petName(f.pet), 42, 2.1, '#fff6e4');
-  ctext(!f ? `${RECIPE_IDS.filter((id) => knows(c, id)).length} of ${RECIPE_IDS.length} discovered` : f.guest ? `would like a ${RECIPES[f.guest.want].name}` : fav ? `loves ${RECIPES[fav].name}` : 'Which one will it love?', 68, 1.3, '#f0d9b8');
+  if (!f) { bigTitle('DRINKS', 40, 2.4, '#fff6e4'); bigTitle(`${RECIPE_IDS.filter((id) => knows(c, id)).length}/${RECIPE_IDS.length}`, 68, 2.4, '#ffe9a8'); }
+  else faceIn(dex, !!(f.pet && f.pet.shiny), CX - 30, 26, 1.5);
   RECIPE_IDS.forEach((id, i) => {
-    const k = RECIPES[id], known = knows(c, id);
-    drawCard(id, i, { known, off: known ? whyNotDrink(c, game.bag, id) : '', stars: c.book[id] || 0, have: k.berry ? count(game.bag, k.berry) : 0, mark: f && f.guest && f.guest.want === id ? 'WANTED' : fav === id ? 'FAVORITE' : '',
-      pay: f && f.pet ? 0 : payFor(id, 1, false) });
+    const known = knows(c, id);
+    drawCard(id, i, { known, off: known ? whyNotDrink(c, game.bag, id) : '', stars: c.book[id] || 0, want: !!(f && f.guest && f.guest.want === id), fav: fav === id });
   });
   backButton('BACK');
 }
 function berryChoices() {
   const l = canTry(game.cafe, game.bag);
-  return [...l.map((id, i) => ({ id, x: CX + (i - l.length / 2) * 92 + 4, y: 270, w: 84, h: 66 })), { id: '', x: CX - 96, y: 348, w: 192, h: 34 }];
+  return [...l.map((id, i) => ({ id, x: CX + (i - l.length / 2) * 114 + 4, y: 216, w: 106, h: 106 })), { id: '', x: CX - 85, y: 338, w: 170, h: 70 }];
 }
 function drinkTap(x, y) {
   const s = ui.cafe, now = millis();
@@ -1701,54 +1683,43 @@ function pcTap(x, y) {
 // ---------------------------------------------------------------- bag (the shared inventory)
 // What the player owns, with how many and what each is for. Things are used where they
 // apply: healing during an expedition, gifts from the encounter screen.
-const bagRow = (i) => ({ x: 73, y: 92 + i * 78, w: 320, h: 70 });
+const bagRow = (i, n) => ({ x: i === n - 1 && n % 2 ? 156 : 74 + (i % 2) * 164, y: 76 + Math.floor(i / 2) * 160, w: 154, h: 150 });
+const GIVE_YES = { x: CX - 152, y: 286, w: 146, h: 78 }, GIVE_NO = { x: CX + 6, y: 286, w: 146, h: 78 };
 function renderBag() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('BAG', 30, 2.4, UI.UI_INK);
-  if (!game.tripPet()) drawMoney(game.purse.money, CX, 62, 1.6);
-  const list = contents(game.bag);
-  if (!list.length) {
-    pic('🎒', CX, 190, 60);
-    ctext('Your bag is empty', 232, 1.8, UI.UI_INK);
-    ctext('Berries are found on expeditions.', 262, 1.4, GREY);
-    ctext('They belong to you, not to one Pokemon.', 282, 1.4, GREY);
-  }
-  const p = game.tripPet(), t = game.world.trip;
-  if (p && t) ctext(`${petName(p)}  HP ${Math.round(t.hp)}/${maxHp(p)}`, 68, 1.35, t.hp / maxHp(p) <= 0.25 ? UI.UI_BAR_BAD : GREY);
-  list.slice(0, 4).forEach((it, i) => {
-    const r = bagRow(i), usable = p && !whyCantUse(game.world, p, game.bag, it.id);
-    fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, usable ? UI.UI_BAR_OK : UI.UI_TRACK);
-    itemIcon(it.id, r.x + 12, r.y + 11, 4);
-    text(it.name, r.x + 72, r.y + 9, 1.7, UI.UI_INK);
-    const q = `x${it.n}`; text(q, r.x + r.w - 14 - textW(q, 1.9), r.y + 8, 1.9, UI.UI_INK);
-    it.desc.forEach((l, k) => text(l, r.x + 72, r.y + 32 + k * 16, 1.25, GREY));
-    if (usable) { fillRound(r.x + r.w - 62, r.y + 38, 50, 22, 11, UI.UI_BAR_OK); text('USE', r.x + r.w - 62 + (50 - textW('USE', 1.3)) / 2, r.y + 44, 1.3, '#fff'); }
+  bigTitle('BAG', 32, 2.8);
+  const list = contents(game.bag).slice(0, 4), p = game.tripPet(), t = game.world.trip;
+  if (!list.length) { pic('🎒', CX, 184, 110); bigTitle('NOTHING YET', 262, 2.4); }
+  list.forEach((it, i) => {
+    const r = bagRow(i, list.length), usable = p && !whyCantUse(game.world, p, game.bag, it.id);
+    tile(r, usable ? GOOD : UI.UI_TRACK, 3);
+    itemIcon(it.id, r.x + 10, r.y + 40, 6); const s = `x${it.n}`; text(s, r.x + 92, r.y + 62, fit(s, 3, 56), UI.UI_INK);
   });
-  backSign(424);
+  backSign(414);
   if (ui.bagAsk && p && t && ITEMS[ui.bagAsk]) {  // nothing from the bag is ever used without a yes
-    const it = ITEMS[ui.bagAsk], max = maxHp(p), to = Math.min(max, Math.round(t.hp) + healOf(p, ui.bagAsk));
-    fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
-    fillRound(84, 146, 298, 170, 18, '#fff'); strokeRound(84, 146, 298, 170, 18, UI.UI_INK);
-    itemIcon(ui.bagAsk, CX - 18, 156, 3);
-    ctext(`Give ${petName(p)} the ${title(it.name)}?`, 202, 1.4, UI.UI_INK);
-    ctext(`HP ${Math.round(t.hp)} -> ${to} of ${max}`, 224, 1.5, UI.UI_BAR_OK);
-    yesButton(ASK_YES); noButton(ASK_NO);
+    const max = maxHp(p), to = Math.min(max, Math.round(t.hp) + healOf(p, ui.bagAsk));
+    popup(78, 310);
+    itemIcon(ui.bagAsk, 94, 112, 6.2); sign('next', CX - 14, 154, 17, GREY); faceIn(p.speciesId, p.shiny, CX + 20, 110, 2.2);
+    sign('heart', 120, 244, 17); thickBar(146, 230, 226, 28, to / max, '#a6d9b5');  // now, and with the berry
+    const w = Math.max(28, (226 * Math.min(t.hp, max)) / max); fillRound(146, 230, w, 28, 14, GOOD);
+    big(GIVE_YES, 'yes', '', GOOD); big(GIVE_NO, 'no', '', BAD);
   }
 }
 function bagTap(x, y) {
   const p = game.tripPet();
   if (ui.bagAsk) {
     const id = ui.bagAsk;
-    if (inBox(ASK_NO, x, y)) ui.bagAsk = '';
-    else if (inBox(ASK_YES, x, y)) {
+    if (inBox(GIVE_NO, x, y)) ui.bagAsk = '';
+    else if (inBox(GIVE_YES, x, y)) {
       ui.bagAsk = '';
       const r = game.useItem(id);
       if (r.error) { toast(r.error); sfx('deny'); } else { toast(`+${r.healed} HP`); sfx('heart'); }
     }
     return;
   }
-  const i = contents(game.bag).slice(0, 4).findIndex((_, k) => inBox(bagRow(k), x, y));
-  if (i < 0 || !p) { goHome(); return; }
+  const list = contents(game.bag).slice(0, 4), i = list.findIndex((_, k) => inBox(bagRow(k, list.length), x, y));
+  if (i < 0) { if (y > 388) goHome(); return; }
+  if (!p) { toast('For expeditions'); return; }
   const id = contents(game.bag)[i].id, why = whyCantUse(game.world, p, game.bag, id);
   if (why) { toast(why); sfx('deny'); } else { ui.bagAsk = id; sfx('tap'); }
 }
@@ -1756,99 +1727,82 @@ function bagTap(x, y) {
 // ---------------------------------------------------------------- Poke Mart (economy.js, gear.js)
 // Buy equipment, sell berries. Every purchase and sale is written at once; after one, taps are
 // ignored for a moment so a double tap can't buy twice.
-const KIND_NAME = { fun: 'RECREATION', train: 'TRAINING', rest: 'COMFORT', wash: 'COMFORT' };
-const BENEFIT = { fun: 'Happiness', rest: 'Energy', wash: 'Hygiene', hp: 'HP', atk: 'Attack', def: 'Defense', spe: 'Speed' };
-const benefitOf = (d) => BENEFIT[d.stat || d.kind];
-const MART_TABS = { buy: { x: CX - 104, y: 84, w: 100, h: 30 }, sell: { x: CX + 4, y: 84, w: 100, h: 30 } };
-const martRow = (i) => ({ x: 73, y: 124 + i * 70, w: 320, h: 62 });
-const MART_PREV = { x: 103, y: 336, w: 52, h: 32 }, MART_NEXT = { x: 311, y: 336, w: 52, h: 32 };
-const MART_BOX = { x: 73, y: 92, w: 320, h: 292 };
-const MART_BUY = { x: 81, y: 326, w: 96, h: 42 }, MART_PLACE = { x: 185, y: 326, w: 96, h: 42 }, MART_CLOSE = { x: 289, y: 326, w: 96, h: 42 };
-const SELL_ONE = { x: 81, y: 326, w: 96, h: 42 }, SELL_ALL = { x: 185, y: 326, w: 96, h: 42 };
+const MART_TABS = { buy: { x: CX - 122, y: 50, w: 118, h: 42 }, sell: { x: CX + 4, y: 50, w: 118, h: 42 } }, MART_N = 4;
+const martRow = (i, n = 4) => ({ x: i === n - 1 && n % 2 ? 153 : 70 + (i % 2) * 166, y: 102 + Math.floor(i / 2) * 126, w: 160, h: 120 });
+const MART_PREV = { x: 118, y: 388 }, MART_NEXT = { x: 348, y: 388 };
+const MART_CLOSE = { x: CX + 52, y: 286, w: 100, h: 86 }, SELL_CLOSE = { x: CX - 73, y: 318, w: 146, h: 66 };
+const martBuy = (more) => ({ x: CX - 152, y: 286, w: more ? 118 : 194, h: 86 }), MART_PLACE = { x: CX - 26, y: 286, w: 70, h: 86 };  // more: one is in storage, it can be placed
+const SELL_ONE = { x: CX - 152, y: 206, w: 146, h: 96 }, SELL_ALL = { x: CX + 6, y: 206, w: 146, h: 96 };
 function drawMoney(n, cx, y, size = 1.9, col = UI.UI_INK) {
   const t = String(n), tw = textW(t, size), cs = Math.max(2, Math.round(size));
   const w = 11 * cs + 6 + tw, x = cx - w / 2;
   if (!art('sign_coin', x + (11 * cs) / 2, y + 4.25 * size, 12 * cs)) drawArt(g, 'coin', x + (11 * cs) / 2, y + 11 * cs - 1 + (8.5 * size - 11 * cs) / 2, cs, { shadow: false });
   text(t, x + 11 * cs + 6, y, size, col);
 }
-function openMart() { ui.screen = 'mart'; ui.mart = { tab: 'buy', page: 0, ask: '', sold: '' }; }
-const martPages = () => (ui.mart.tab === 'buy' ? Math.ceil(GEAR_IDS.length / 3) : 1);
+function openMart() { ui.screen = 'mart'; ui.mart = { tab: 'buy', page: 0, ask: '' }; }
+const martPages = () => (ui.mart.tab === 'buy' ? Math.ceil(GEAR_IDS.length / MART_N) : 1);
 function martPage(d) { if (ui.mart.ask) return; ui.mart.page = Math.max(0, Math.min(martPages() - 1, ui.mart.page + d)); }
 const sellable = () => contents(game.bag).filter((it) => canSell(it.id));
+// what a thing helps with: a picture
+function helps(d, x, y) { if (d.stat) badge(d.stat, x, y, 20); else sign({ fun: 'ball', rest: 'bolt', wash: 'bubbles' }[d.kind], x, y, 22); }
 function renderMart() {
   const M = ui.mart;
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('POKE MART', 26, 2.3, '#4f7fc4');
-  drawMoney(game.purse.money, CX, 56, 1.9);
-  for (const [k, b] of Object.entries(MART_TABS)) { fillRound(b.x, b.y, b.w, b.h, 15, M.tab === k ? UI.UI_INK : UI.UI_TRACK); ctext(k.toUpperCase(), b.y + 8, 1.5, M.tab === k ? '#fff' : UI.UI_INK, b.x + b.w / 2); }
+  drawMoney(game.purse.money, CX, 22, 2.3);
+  for (const [k, b] of Object.entries(MART_TABS)) { fillRound(b.x, b.y, b.w, b.h, 21, M.tab === k ? UI.UI_INK : UI.UI_TRACK); ctext(k.toUpperCase(), b.y + 12, 2.2, M.tab === k ? '#fff' : UI.UI_INK, b.x + b.w / 2); }
   if (M.tab === 'buy') {
-    GEAR_IDS.slice(M.page * 3, M.page * 3 + 3).forEach((id, i) => {
-      const d = GEAR[id], r = martRow(i), n = owned(game.gear, id), afford = game.purse.money >= d.price;
-      fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
-      drawArtIn(g, id, r.x + 8, r.y + 3, 84, 56, 4);
-      text(d.name, r.x + 102, r.y + 12, Math.min(1.6, (1.6 * 208) / textW(d.name, 1.6)), UI.UI_INK);
-      if (n) { sign('check', r.x + 112, r.y + 45, 8, GOOD); text(`x${n}`, r.x + 126, r.y + 38, 1.5, GOOD); }
-      drawMoney(d.price, r.x + r.w - 50, r.y + 36, 1.9, afford ? UI.UI_INK : UI.UI_BAR_BAD);
+    GEAR_IDS.slice(M.page * MART_N, M.page * MART_N + MART_N).forEach((id, i) => {
+      const d = GEAR[id], r = martRow(i), n = owned(game.gear, id);
+      tile(r); drawArtIn(g, id, r.x + 10, r.y + 8, 140, 70, 5);
+      drawMoney(d.price, r.x + r.w / 2, r.y + 88, 2.3, game.purse.money >= d.price ? UI.UI_INK : BAD);
+      if (n) countDot(n, r.x + 142, r.y + 18);
     });
     const pages = martPages();
-    button(MART_PREV, '<', M.page ? UI.UI_INK : UI.UI_TRACK, 2.6); button(MART_NEXT, '>', M.page < pages - 1 ? UI.UI_INK : UI.UI_TRACK, 2.6);
-    ctext(`${M.page + 1} / ${pages}`, 344, 1.5, GREY);
+    if (pages > 1) { arrow(MART_PREV, -1, M.page > 0); arrow(MART_NEXT, 1, M.page < pages - 1); }
   } else {
-    const list = sellable();
-    if (!list.length) { ctext('No berries to sell.', 170, 1.7, UI.UI_INK); ctext('Berries are found on expeditions.', 198, 1.35, GREY); }
-    list.slice(0, 3).forEach((it, i) => {
-      const r = martRow(i);
-      fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, UI.UI_TRACK);
-      itemIcon(it.id, r.x + 12, r.y + 7, 4);
-      text(it.name, r.x + 72, r.y + 10, 1.5, UI.UI_INK); text(`x${it.n} in the bag`, r.x + 72, r.y + 34, 1.2, GREY);
-      drawMoney(sellPrice(it.id), r.x + r.w - 52, r.y + 12, 1.45); text('each', r.x + r.w - 68, r.y + 38, 1.1, GREY);
+    const list = sellable().slice(0, 4);
+    if (!list.length) { pic('🎒', CX, 190, 90); bigTitle('NO BERRIES', 252, 2.4); }
+    list.forEach((it, i) => {
+      const r = martRow(i, list.length), s = `x${it.n}`;
+      tile(r); itemIcon(it.id, r.x + 20, r.y + 12, 4.6); text(s, r.x + 86, r.y + 32, fit(s, 2.8, 66), UI.UI_INK);
+      drawMoney(sellPrice(it.id), r.x + r.w / 2, r.y + 88, 2.3, '#b8860b');
     });
-    ctext('Keep some for your expeditions!', 344, 1.25, GREY);
   }
-  backSign(396);
+  backSign(404);
   if (!M.ask) return;
   // a closer look: buy (or place what was bought), or sell
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
-  const B = MART_BOX;
-  fillRound(B.x, B.y, B.w, B.h, 18, '#fff'); strokeRound(B.x, B.y, B.w, B.h, 18, UI.UI_INK);
+  popup(66, 334);
   if (M.ask.startsWith('sell:')) {
-    const id = M.ask.slice(5), it = ITEMS[id], n = count(game.bag, id);
-    itemIcon(id, CX - 24, 108, 4);
-    ctext(`Sell ${title(it.name)}?`, 168, 1.6, UI.UI_INK);
-    ctext(`You have ${n}`, 196, 1.4, GREY);
-    drawMoney(sellPrice(id), CX, 222, 1.7); ctext('each', 252, 1.2, GREY);
-    if (M.sold) ctext(M.sold, 286, 1.4, UI.UI_BAR_OK);
-    button(SELL_ONE, 'SELL 1', n ? UI.UI_BAR_OK : UI.UI_TRACK, 1.5); button(SELL_ALL, n > 1 ? `ALL ${n}` : 'ALL', n ? UI.UI_BAR_WARN : UI.UI_TRACK, 1.5);
-    noButton(MART_CLOSE, 'CLOSE');
+    const id = M.ask.slice(5), n = count(game.bag, id), s = `x${n}`;
+    itemIcon(id, CX - 92, 90, 6.5); text(s, CX + 20, 124, fit(s, 4, 110), UI.UI_INK);
+    [[SELL_ONE, 1, GOOD], [SELL_ALL, n, '#e39a1c']].forEach(([b, k, col]) => { big(b, '', '', col); ctext(`x${k}`, b.y + 14, 2.6, '#fff', b.x + b.w / 2); drawMoney(`+${k * sellPrice(id)}`, b.x + b.w / 2, b.y + 56, 2.3, '#fff'); });
+    big(SELL_CLOSE, 'no', '', BAD);
     return;
   }
-  const id = M.ask, d = GEAR[id], n = owned(game.gear, id), afford = game.purse.money >= d.price;
-  drawArtIn(g, id, CX - 70, 102, 140, 76);
-  ctext(d.name, 186, 1.8, UI.UI_INK);
-  d.desc.forEach((l, i) => ctext(l, 212 + i * 18, 1.3, UI.UI_INK));
-  ctext(`${KIND_NAME[d.kind]} · ${benefitOf(d)} · ${d.cap} at a time`, 254, 1.15, GREY);
-  ctext(n ? `You own ${n} (${stored(game.gear, id)} in storage)` : 'You own none yet', 274, 1.25, n ? UI.UI_BAR_OK : GREY);
-  drawMoney(d.price, CX, 294, 1.6, afford ? UI.UI_INK : UI.UI_BAR_BAD);
-  signButton(MART_BUY, 'check', 'BUY', afford ? GOOD : UI.UI_TRACK, afford ? '#fff' : GREY);
-  if (stored(game.gear, id)) button(MART_PLACE, 'PLACE', '#9a6bc0', 1.5);
-  noButton(MART_CLOSE, 'CLOSE');
+  const id = M.ask, d = GEAR[id], more = stored(game.gear, id) > 0, afford = game.purse.money >= d.price, b = martBuy(more), n = owned(game.gear, id);
+  drawArtIn(g, id, CX - 90, 82, 180, 104, 6); if (n) countDot(n, CX + 118, 104, 20);
+  bigTitle(d.name, 196, 2.5);
+  helps(d, CX - 22, 247); sign('up', CX + 26, 247, 18, GOOD);
+  big(b, '', '', afford ? GOOD : UI.UI_TRACK); drawMoney(d.price, b.x + b.w / 2, b.y + 30, more ? 2.3 : 3, afford ? '#fff' : GREY);
+  if (more) big(MART_PLACE, 'home', '', BLUE);
+  big(MART_CLOSE, 'no', '', BAD);
 }
 function martTap(x, y) {
   const M = ui.mart;
   if (millis() < ui.lockUntil) return;  // just bought or sold: no double transactions
   const lock = () => { ui.lockUntil = millis() + RULES.economy.lockMs; };
   if (M.ask) {
-    if (inBox(MART_CLOSE, x, y)) { M.ask = ''; M.sold = ''; sfx('tap'); return; }
+    if (inBox(M.ask.startsWith('sell:') ? SELL_CLOSE : MART_CLOSE, x, y)) { M.ask = ''; sfx('tap'); return; }
     if (M.ask.startsWith('sell:')) {
       const id = M.ask.slice(5), n = count(game.bag, id), k = inBox(SELL_ONE, x, y) ? 1 : inBox(SELL_ALL, x, y) ? n : 0;
       if (!k) return;
       const r = game.sellItem(id, k);
       if (r.error) { toast(r.error); sfx('deny'); return; }
-      lock(); M.sold = `Sold ${r.n} for ${r.money}`; sfx('eat');
-      if (!count(game.bag, id)) { M.ask = ''; M.sold = ''; toast(`Sold ${r.n} for ${r.money}`); }
+      lock(); toast(`+${r.money} coins`); sfx('eat');
+      if (!count(game.bag, id)) M.ask = '';
       return;
     }
-    if (inBox(MART_BUY, x, y)) {
+    if (inBox(martBuy(stored(game.gear, M.ask) > 0), x, y)) {
       const e = game.buyGear(M.ask);
       if (e) { toast(e); sfx('deny'); return; }
       lock(); toast(`Bought: ${GEAR[M.ask].name}`); sfx('medal');
@@ -1859,15 +1813,15 @@ function martTap(x, y) {
   }
   for (const [k, b] of Object.entries(MART_TABS)) if (inBox(b, x, y)) { if (M.tab !== k) { M.tab = k; M.page = 0; sfx('tap'); } return; }
   if (M.tab === 'buy') {
-    if (inBox(MART_PREV, x, y)) { martPage(-1); return; }
-    if (inBox(MART_NEXT, x, y)) { martPage(1); return; }
-    const i = [0, 1, 2].find((k) => inBox(martRow(k), x, y)), id = i === undefined ? null : GEAR_IDS[M.page * 3 + i];
+    if (onArrow(MART_PREV, x, y)) { martPage(-1); return; }
+    if (onArrow(MART_NEXT, x, y)) { martPage(1); return; }
+    const i = [0, 1, 2, 3].find((k) => inBox(martRow(k), x, y)), id = i === undefined ? null : GEAR_IDS[M.page * MART_N + i];
     if (id) { M.ask = id; sfx('tap'); return; }
   } else {
-    const list = sellable(), i = [0, 1, 2].find((k) => inBox(martRow(k), x, y));
-    if (i !== undefined && list[i]) { M.ask = `sell:${list[i].id}`; M.sold = ''; sfx('tap'); return; }
+    const list = sellable().slice(0, 4), i = list.findIndex((_, k) => inBox(martRow(k, list.length), x, y));
+    if (i >= 0) { M.ask = `sell:${list[i].id}`; sfx('tap'); return; }
   }
-  if (y > 380 || y < 80) goHome();
+  if (y > 380) goHome();
 }
 
 // ---------------------------------------------------------------- battle (automatic 1v1)

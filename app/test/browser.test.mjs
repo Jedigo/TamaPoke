@@ -382,7 +382,7 @@ test('the bag: every app tile is on the round screen, the bag lists what is in i
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('bag')); assert.equal(await ev('__tp.ui.screen'), 'bag');
   await tap(233, 424); assert.equal(await ev('__tp.ui.screen'), 'world');
   await ev(`import('./js/items.js').then((m)=>{m.addItem(__tp.game.bag,'oran',3);m.addItem(__tp.game.bag,'pecha',1);__tp.game.save()})`);
-  await ev(`__tp.ui.screen='bag'`); await sleep(300);
+  await ev(`__tp.ui.screen='bag'`); await sleep(300); await shot('bag'); await tap(150, 150); assert.equal(await ev('__tp.ui.screen'), 'bag', 'a berry at home: it says what it is for');
   await open(); assert.deepEqual(await ev('__tp.game.bag'), { oran: 3, pecha: 1 });
   assert.equal(await ev(`JSON.parse(localStorage.getItem('tp.save7')).v`), 7);
 });
@@ -418,12 +418,12 @@ test('cafe: a drink made by hand for a customer pays; a berry makes a new recipe
   // the swipe of a hand is not a page turn; STOP: nothing happened, it still waits
   await tap(112, 230); assert.equal(await C('step'), 'menu'); await tap(132, 170); assert.equal(await C('step'), 'brew'); await swipe(90, 236, 400, 236); assert.equal(await ev('__tp.ui.screen'), 'cafe');
   await tap(233, 430); assert.deepEqual(await ev('[__tp.ui.cafe,__tp.game.cafe.guests.length,__tp.game.purse.money]'), [null, 2, 250]);
-  await tap(112, 230); await tap(132, 170); await make(); assert.equal(await C('step'), 'berry');
+  await tap(112, 230); await sleep(200); await shot('cafe-menu'); await tap(132, 170); await make(); assert.equal(await C('step'), 'berry'); await shot('cafe-berry');
   await tap(233, 300); assert.deepEqual([await C('step'), await C('fresh')], ['done', true]); const paid = await C('result.money');
   assert.deepEqual(await ev(`(()=>{const o=JSON.parse(localStorage.getItem('tp.save7'));return [o.purse.money,o.cafe.guests.length,o.bag.oran||0,o.cafe.book.mocha>0]})()`), [250 + paid, 1, 0, true], 'written at once');
   await sleep(600); await tap(233, 395); assert.equal(await ev('__tp.ui.cafe'), null); assert.equal(await ev('__tp.cafeFloor.list.get(901).phase'), 'drink'); await until('!__tp.cafeFloor.list.has(901)');
   // the machine: who for; the companion
-  await tap(293, 125); assert.equal(await C('step'), 'who'); await tap(200, 125); assert.equal(await C('step'), 'menu'); await tap(132, 170); await make(); assert.equal(await C('step'), 'done');
+  await tap(293, 125); assert.equal(await C('step'), 'who'); await sleep(200); await shot('cafe-who'); await tap(200, 125); assert.equal(await C('step'), 'menu'); await tap(132, 170); await make(); assert.equal(await C('step'), 'done');
   assert.deepEqual(await ev('[__tp.game.companion.energy>=64,__tp.game.companion.drinks]'), [true, 1]); await sleep(600); await tap(233, 395);
   assert.equal(await C('step'), 'enjoy', 'it drinks it'); await until('__tp.ui.cafe===null', 9000);
   await swipe(400, 330, 90, 330); assert.equal(await ev('__tp.ui.screen'), 'world');
@@ -508,8 +508,8 @@ test('explore: a wild Pokemon is met, fought and the HP lasts; a berry heals; fa
   await tap(312, 311); assert.deepEqual(await ev('[__tp.game.world.trip.offer,__tp.game.pets.length]'), [null, 3]);
   // a berry from the bag, with a yes
   await ev(`(()=>{__tp.goTo('trip');__tp.game.world.trip.hp=3;__tp.ui.screen='bag'})()`);
-  await tap(233, 130); assert.equal(await ev('__tp.ui.bagAsk'), 'oran'); await tap(300, 274); assert.deepEqual(await ev('[__tp.ui.bagAsk,__tp.game.bag.oran,__tp.game.world.trip.hp]'), ['', 2, 3], 'NO: nothing used');
-  await tap(233, 130); await tap(166, 274); assert.deepEqual(await ev('[__tp.game.bag.oran,__tp.game.world.trip.hp]'), [1, 3 + Math.round(full * 0.2)]);
+  await shot('bag-trip'); await tap(233, 150); assert.equal(await ev('__tp.ui.bagAsk'), 'oran'); await shot('bag-ask'); await tap(312, 320); assert.deepEqual(await ev('[__tp.ui.bagAsk,__tp.game.bag.oran,__tp.game.world.trip.hp]'), ['', 2, 3], 'NO: nothing used');
+  await tap(233, 150); await tap(154, 320); assert.deepEqual(await ev('[__tp.game.bag.oran,__tp.game.world.trip.hp]'), [1, 3 + Math.round(full * 0.2)]);
   // a fight it can't win: it faints, the fight is shown to the end, then it is home
   await ev(`(()=>{const G=__tp.game;G.world.trip.hp=1;G.world.nodes.entrance.wild=[{id:'w2',dex:123,lv:15,type:'bug',behavior:'territorial',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0}];__tp.goTo('trip');__tp.ui.enc={id:'w2',view:'vs'}})()`);
   await tap(289, 387);
@@ -746,19 +746,21 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   const money = () => ev('__tp.game.purse.money');
   assert.equal(await money(), 250);
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('mart')); assert.equal(await ev('__tp.ui.screen'), 'mart');
-  await tap(233, 150); assert.equal(await ev('__tp.ui.mart.ask'), 'ball');
-  await tap(129, 347); await tap(129, 347);  // a double tap buys one
+  await sleep(300); await shot('mart'); await tap(150, 160); assert.equal(await ev('__tp.ui.mart.ask'), 'ball'); await shot('mart-one');
+  await tap(140, 330); await tap(140, 330);  // a double tap buys one
   assert.equal(await money(), 200); assert.equal(await ev('__tp.game.gear.own.ball'), 1);
   assert.equal(JSON.parse(await ev(`localStorage.getItem('tp.save7')`)).purse.money, 200, 'written at once');
-  await sleep(600); await ev('__tp.game.purse.money=20'); await tap(129, 347);
+  await sleep(600); await ev('__tp.game.purse.money=20'); await shot('mart-own'); await tap(140, 330);
   assert.deepEqual([await money(), await ev('__tp.game.gear.own.ball')], [20, 1], 'not enough money: nothing changes');
-  await tap(337, 347); assert.equal(await ev('__tp.ui.mart.ask'), '');
+  await tap(335, 330); assert.equal(await ev('__tp.ui.mart.ask'), ''); await tap(348, 388); assert.equal(await ev('__tp.ui.mart.page'), 1); await tap(118, 388); assert.equal(await ev('__tp.ui.mart.page'), 0);
+  await ev('__tp.game.bag={oran:7,pecha:4,sitrus:2};__tp.game.purse.money=0'); await tap(296, 70); assert.equal(await ev('__tp.ui.mart.tab'), 'sell'); await sleep(200); await shot('mart-sell'); await tap(150, 160); assert.equal(await ev('__tp.ui.mart.ask'), 'sell:oran'); await shot('mart-sell-one');
+  await tap(154, 254); const one = await money(); assert.deepEqual([await ev('__tp.game.bag.oran'), one > 0], [6, true]); await sleep(600); await tap(312, 254); assert.deepEqual([await ev('__tp.game.bag.oran||0'), await money(), await ev('__tp.ui.mart.ask')], [0, one * 7, '']); await sleep(600); await ev('__tp.game.purse.money=20');
   // put it in the habitat
   await ev(`__tp.ui.screen='apps'`); await tap(...await app('items'));
   assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.arrange.where]'), ['world', 'home']);
   const [sx, sy] = await ev('__tp.gearSlots(__tp.currentScene())[0]');
-  await tap(sx, sy - 10); assert.equal(await ev('__tp.ui.arrange.menu'), 'pick');
-  await tap(233, 155); assert.equal(await ev('__tp.game.gear.home[0]'), 'ball');
+  await tap(sx, sy - 10); assert.equal(await ev('__tp.ui.arrange.menu'), 'pick'); await shot('arrange-pick');
+  await tap(150, 150); assert.equal(await ev('__tp.game.gear.home[0]'), 'ball');
   await tap(233, 402); assert.equal(await ev('__tp.ui.arrange'), null);
   await sleep(300);
   // tapping it: the companion goes over to play

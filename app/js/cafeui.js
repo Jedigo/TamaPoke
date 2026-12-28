@@ -221,27 +221,23 @@ export function drawBrew(b, now) {
 }
 
 // ---- the cards
-export const CARD = (i) => ({ x: 85 + (i % 3) * 101, y: 118 + Math.floor(i / 3) * 124, w: 94, h: 116 });
-export const BACK = { x: CX - 60, y: 378, w: 120, h: 34 };
+export const CARD = (i) => ({ x: 68 + (i % 3) * 112, y: 104 + Math.floor(i / 3) * 140, w: 106, h: 132 });
+export const BACK = { x: CX - 73, y: 388, w: 146, h: 48 };
 export const panel = () => { fillRect(0, 0, W, W, '#8a5a38'); for (let y = 0; y < W; y += 26) fillRect(0, y, W, 2, '#7a4d2e'); };
-export function backButton(label) { signButton(BACK, label === 'BACK' ? 'back' : 'check', label, label === 'BACK' ? CREAM : GOOD, label === 'BACK' ? INK : '#fff'); }
-// o: { known, mark: 'WANTED' | 'FAVORITE' | '', off: why it can't be made, stars, pay: at least this much, have }
+export function backButton(label) { signButton(BACK, label === 'BACK' ? 'back' : 'check', label, label === 'BACK' ? '#e4dccb' : GOOD, label === 'BACK' ? INK : '#fff', 2.1); }
+// a drink to choose: its picture, how well it was made, its berry. o: { known, off: why it can't be made, stars, want: a guest asked for it, fav: a heart }
 export function drawCard(id, i, o) {
-  const r = CARD(i), k = RECIPES[id], berry = k.berry && ITEMS[k.berry];
-  fillRound(r.x, r.y + 3, r.w, r.h, 12, 'rgba(0,0,0,0.25)'); fillRound(r.x, r.y, r.w, r.h, 12, o.known && !o.off ? CREAM : '#d9cbb5');
-  if (o.mark) strokeRound(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 14, '#ffc93c', 4);
-  const cx = r.x + r.w / 2;
-  if (!o.known) { ctext('?', r.y + 22, 4, '#8f7c62', cx); itemIcon(k.berry, cx - 12, r.y + 72, 2); ctext('add this', r.y + 99, 1.05, GREY, cx); return; }
-  g.globalAlpha = o.off ? 0.45 : 1; drawDrink(id, cx - (k.milk ? 2 : 1), r.y + 52, 1.55); g.globalAlpha = 1;
-  const words = k.name.split(' '), last = words.pop(), two = words.length > 0; if (two) ctext(words.join(' '), r.y + 59, 1.05, INK, cx); ctext(last, r.y + (two ? 71 : 65), k.name.length > 9 && !two ? 1.2 : 1.3, INK, cx);
-  drawStars(o.stars, cx, r.y + 90, 6); if (berry) { itemIcon(k.berry, r.x + r.w - 32, r.y + 4, 1.2); text(`${o.have}`, r.x + r.w - 17, r.y + 6, 1.1, o.have ? INK : '#d9483b'); }
-  if (o.pay) { const w = textW(`${o.pay}+`, 1.15); if (!art('sign_coin', cx - w / 2 - 3, r.y + 106, 13)) { fillCircle(cx - w / 2 - 2, r.y + 106, 5, INK); fillCircle(cx - w / 2 - 2, r.y + 106, 4, '#ffc93c'); } text(`${o.pay}+`, cx - w / 2 + 6, r.y + 101, 1.15, '#2f8a4f'); }
-  if (o.mark) { const w = textW(o.mark, 1) + 12; fillRound(cx - w / 2, r.y - 9, w, 15, 7, '#ffc93c'); ctext(o.mark, r.y - 6, 1, INK, cx); }
+  const r = CARD(i), berry = RECIPES[id].berry, cx = r.x + r.w / 2;
+  fillRound(r.x, r.y + 3, r.w, r.h, 18, 'rgba(0,0,0,0.25)'); fillRound(r.x, r.y, r.w, r.h, 18, o.known && !o.off ? CREAM : '#d9cbb5');
+  if (o.want || o.fav) strokeRound(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 18, '#ffc93c', 6);
+  if (!o.known) { ctext('?', r.y + 24, 5, '#8f7c62', cx); itemIcon(berry, cx - 19, r.y + 80, 2.6); return; }
+  g.globalAlpha = o.off ? 0.45 : 1; drawDrink(id, cx - 3, r.y + 80, 2.2); if (berry) itemIcon(berry, r.x + 6, r.y + 6, 1.8); g.globalAlpha = 1;
+  drawStars(o.stars, cx, r.y + 110, 11); if (o.fav) sign('heart', r.x + r.w - 12, r.y + 12, 14);
 }
 export function drawDone(b, now, title, lines, isNew) {
   bench(); const k = Math.min(1, (now - b.t0) / 300);
   drawArtCup(b, CX, 222, 74 * (0.7 + 0.3 * k));
   if (isNew) for (let i = 0; i < 10; i++) { const a = i * 0.63 + now / 1500, r = 128 + Math.sin(now / 300 + i) * 8; fillRect(CX + Math.cos(a) * r - 6, 222 + Math.sin(a) * r * 0.9 - 1.5, 12, 3, '#ffc93c'); fillRect(CX + Math.cos(a) * r - 1.5, 222 + Math.sin(a) * r * 0.9 - 6, 3, 12, '#ffc93c'); }
-  fillRound(CX - 122, 34, 244, 58, 18, 'rgba(255,255,255,0.95)'); ctext(title, 43, Math.min(2, 220 / textW(title, 1)), INK); lines.forEach((s, i) => ctext(s, 69 + i * 14, 1.25, isNew ? '#c2701a' : GREY));
+  fillRound(CX - 136, 32, 272, 68, 20, 'rgba(255,255,255,0.95)'); ctext(title, 43, Math.min(2, 220 / textW(title, 1)), INK); lines.forEach((s, i) => ctext(s, 74 + i * 18, Math.min(1.9, 250 / textW(s, 1)), isNew ? '#c2701a' : GREY));
   drawStars(b.stars(), CX, 356, 15 * k);
 }
