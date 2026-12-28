@@ -2656,13 +2656,13 @@ function renderExplore() {
   { const s = worldOn() ? dest.name : 'EXPLORE'; ctext(s, 26, fit(s, 2.5, 250), UI.UI_INK); }
   dest.areas.forEach((id, i) => {
     const r = areaRow(i), A = AREAS[id], known = game.world.areas.includes(id), here = trip && trip.area === id;
-    fillRound(r.x, r.y, r.w, r.h, 18, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 18, known && (!trip || here) ? '#3f8a5a' : UI.UI_TRACK, known ? 3 : 2);
+    fillRound(r.x, r.y, r.w, r.h, 18, known ? '#fff' : '#ebe4d6'); strokeRound(r.x, r.y, r.w, r.h, 18, known && (!trip || here || worldOn()) ? '#3f8a5a' : UI.UI_TRACK, known ? 3 : 2);
     if (!known) { ctext('?', r.y + 27, 3.8, '#b5ab97'); return; }
     const lv = `Lv ${A.levels[0]}-${A.levels[1]}`, n = A.wild.length, z = n > 5 ? 0.75 : n > 4 ? 0.9 : 1, step = n > 5 ? 37 : n > 4 ? 45 : 52;
     text(A.name, r.x + 14, r.y + 9, fit(A.name, BIG, 212 - textW(lv, BIG)), UI.UI_INK); text(lv, r.x + 236 - textW(lv, BIG), r.y + 9, BIG, GREY);
     A.wild.forEach((w, j) => { const x = r.x + 16 + j * step, y = r.y + (n > 5 ? 40 : 34); if (isMet(w.dex)) faceIn(w.dex, false, x, y, z); else shadowIn(w.dex, x, y, z); });
     if (here && who) faceIn(who.speciesId, who.shiny, r.x + 255, r.y + 15, 1.4);  // it is here right now
-    else if (!trip) { fillRound(r.x + 246, r.y + 9, 74, 68, 16, why ? UI.UI_TRACK : '#3f8a5a'); sign('next', r.x + 283, r.y + 43, 17, '#fff'); }
+    else if (!trip || worldOn()) { fillRound(r.x + 246, r.y + 9, 74, 68, 16, why ? UI.UI_TRACK : '#3f8a5a'); sign('next', r.x + 283, r.y + 43, 17, '#fff'); }
   });
   const b = EXPLORE_WHO;
   if (!who || who.isEgg()) { fillRound(b.x, b.y, b.w, b.h, 16, UI.UI_BAR_OK); const s = who ? 'IT MUST HATCH FIRST' : 'CHOOSE A COMPANION', n = fit(s, 2.2, 236); ctext(s, b.y + 23 - 4.25 * n, n, '#fff'); } else {
@@ -2686,7 +2686,13 @@ function exploreTap(x, y) {
   }
   const p = game.companion, dest = DESTINATIONS[worldOn() ? ui.region : 'forest'];
   if (worldOn() && y > 388) { ui.region = ''; sfx('tap'); return; }
-  if (game.world.trip) { sfx('tap'); goTo('trip'); return; }  // only the map: back to the expedition
+  if (game.world.trip) {  // already out there: off to the place that was tapped, or back to where it is
+    const to = worldOn() && dest.areas.find((_, k) => inBox(areaRow(k), x, y));
+    if (worldOn() && !to) return;
+    if (to && !game.world.areas.includes(to)) { toast('Find the way there first'); sfx('deny'); return; }
+    if (to && game.goThere(to)) { trek.enter(to); goTo('trip'); ui.tripFade = millis(); sfx('play'); toast(title(AREAS[to].name)); } else { sfx('tap'); goTo('trip'); }
+    return;
+  }
   if ((!p || p.isEgg()) && inBox(EXPLORE_WHO, x, y)) { sfx('tap'); needCompanion(); return; }
   const i = dest.areas.findIndex((_, k) => inBox(areaRow(k), x, y));
   if (i < 0) { if (y > 388) goHome(); return; }

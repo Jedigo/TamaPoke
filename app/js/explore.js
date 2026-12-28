@@ -157,6 +157,15 @@ export function travel(w, to) {
   t.area = to;
   return { kind: 'travel', from, to };
 }
+// With the expansion: from the map to any area that was found, the expedition goes on as it is. Not while a beaten
+// Pokemon waits for an answer.
+export function goThere(w, to) {
+  const t = w.trip;
+  if (!t || t.offer || t.area === to || !AREAS[to] || !w.areas.includes(to)) return null;
+  const from = t.area;
+  t.area = to;
+  return { kind: 'travel', from, to };
+}
 // what happened while nobody watched, for the summary
 export const awayLog = (t, now) => (t.away ??= { since: now, items: {}, paths: [], seen: [], friends: [] });
 export const awayCount = (a) => (a ? Object.keys(a.items).length + a.paths.length + a.seen.length + a.friends.length : 0);

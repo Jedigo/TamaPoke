@@ -12,7 +12,7 @@ import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.j
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, migrateV6, aboveCap } from './migrate.js';
 import { skillOf, openRegions } from './regions.js';
-import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
+import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel, goThere } from './explore.js';
 import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
 import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
@@ -422,6 +422,7 @@ export class Game {
   }
   dismissReport() { this.world.report = null; this.save(); }
   // through a pathway that was found: only when the player said yes
+  goThere(to) { const e = worldOn() ? goThere(this.world, to) : null; if (e) this.save(); return e; }
   travel(to) { const e = travel(this.world, to); if (e) this.save(); return e; }
   // called by the trip's pet after each minute of its clock (live: not a catch-up)
   tripMinute(p, epoch, live) {

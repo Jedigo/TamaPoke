@@ -1277,6 +1277,7 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
 | Research Facility | 35-50 | Exterior Grounds, Research Wing, Restricted Chamber | parts, chips |
 | Safari Zone | 15-40 | Open Grasslands, Watering Hole, Quiet Sanctuary | feathers, photos |
 
+  On an expedition the map leads to any area found (HP, finds and the clock stay; no energy), not while a beaten Pokemon waits for an answer.
   Pathways (the user, 2026-12-28): grown over until found, then the trees part and the way appears; the sign's board points along its way (`wayOut`), a picture on top if it leads to another region.
   Every sign has a way on the ground. The game without the expansion keeps its old signs (arrow always right) until the user decides.
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.

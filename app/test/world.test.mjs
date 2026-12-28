@@ -158,3 +158,9 @@ test('pathways: each has a way on the ground once found, none before, and its si
   const ends = (l, p) => l.some(([x, y]) => Math.hypot(x - 233, y - 233) > 225 && Math.abs(Math.atan2(Math.sin(Math.atan2(y - 233, x - 233) - Art.wayOut(p)), Math.cos(Math.atan2(y - 233, x - 233) - Art.wayOut(p)))) < 0.45);
   for (const id of A.AREA_IDS) for (const p of A.AREAS[id].paths) { assert.ok(ends(lines(id, [p.to]), p), `${id} to ${p.to}`); if (id !== 'deep') assert.ok(!ends(lines(id, []), p), `${id} to ${p.to}: not yet`); }
 });
+
+test('the map on an expedition: to any area found, nothing else changes; not to unknown ones, not with an answer open', () => {
+  const g = start(20), w = g.world; assert.equal(g.goThere('entrance'), null, 'nobody is out'); g.companion.sleeping = false; g.companion.energy = 90; assert.equal(g.startTrip('entrance'), ''); assert.equal(g.goThere('coast1'), null, 'not found yet'); w.areas.push('coast1');
+  const was = JSON.stringify({ ...w.trip, area: 0 }), e = g.companion.energy; assert.equal(g.goThere('entrance'), null); assert.deepEqual(g.goThere('coast1'), { kind: 'travel', from: 'entrance', to: 'coast1' }); assert.equal(w.trip.area, 'coast1'); assert.equal(JSON.stringify({ ...w.trip, area: 0 }), was); assert.equal(g.companion.energy, e);
+  w.trip.offer = { id: 1 }; assert.equal(g.goThere('entrance'), null); w.trip.offer = null; RULES.world.on = false; try { assert.equal(g.goThere('entrance'), null); } finally { RULES.world.on = true; }
+});
