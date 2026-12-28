@@ -2,6 +2,7 @@
 // gamejs.h runs it and raster.h paints it. Here: screen, touch, files, clock, save, and what happens when it goes wrong.
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <vector>
 #include <Wire.h>
 #include <Arduino_GFX_Library.h>
 #include "TouchDrvCSTXXX.hpp"
@@ -138,11 +139,22 @@ static void putPak(const String &w) {
   if (f) f.close(); if (b) BIG_FREE(b); xSemaphoreGive(saveDone); if (!good || sum != crc) { LittleFS.remove("/a.new"); Serial.println("\nERR put: not whole"); return; }
   if (paks[1].f) paks[1].f.close(); paks[1].n = 0; good = LittleFS.rename("/a.new", "/a.pak"); Serial.println(good ? "\nPUT ok" : "\nERR put: name"); 
 }
+// FILES: what is on the flash drive. CLEAN old: takes away the original TamaPoke's sprites (/mons), which this game never
+// reads. Only if this game's own pictures are there and the save was read back whole; nothing else is touched (../clean.py makes the backup first)
+static void files(bool clean) {
+  if (clean && (!paks[0].n || !LittleFS.exists("/z.pak"))) { Serial.println("ERR clean: no z.pak"); return; }
+  if (clean) { saveWait(); xSemaphoreTake(saveDone, 0); }
+  std::vector<String> old; size_t n = 0, sum = 0; File d = LittleFS.open("/mons"); if (d && d.isDirectory()) for (File f = d.openNextFile(); f; f = d.openNextFile()) { String q = f.name(); if (q.endsWith(".bin")) { old.push_back(String("/mons/") + q.substring(q.lastIndexOf('/') + 1)); n++; sum += f.size(); } f.close(); }
+  if (d) d.close(); size_t gone = 0; if (clean) for (auto &q : old) { gone += LittleFS.remove(q.c_str()); delay(1); }
+  if (clean) { if (gone == n) LittleFS.rmdir("/mons"); xSemaphoreGive(saveDone); }
+  Serial.printf("FILES old %u (%u bytes), gone %u, used %u of %u, save %s\n", (unsigned)n, (unsigned)sum, (unsigned)gone, (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes(), LittleFS.exists("/pokeweb.sav") ? "there" : "MISSING");
+}
 static void listen() {
   while (Serial.available()) {
     char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
     if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
     else if (w.startsWith("PUT ")) putPak(w);
+    else if (w == "FILES") files(false); else if (w == "CLEAN old") files(true);
     else if (w.startsWith("PRESS ")) press((Press)(w[6] - '0')); else if (w == "STAT") stat(); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
     else if (w == "WIPE") { saveWait(); xSemaphoreTake(saveDone, 0); LittleFS.remove("/pokeweb.sav"); Serial.println("WIPE ok"); Serial.flush(); delay(200); ESP.restart(); }
     else if (w == "OPS") { opClock = opClock ? nullptr : (int64_t(*)())esp_timer_get_time; if (!opClock && frames) for (int i = 0; i < NOPS; i++) if (opN[i]) Serial.printf("OP %-12s %5.1f a frame %7.2f ms\n", OPS[i], (float)opN[i] / frames, opT[i] / 1000.0 / frames); memset(opN, 0, sizeof opN); memset(opT, 0, sizeof opT); if (opClock) stat(); }

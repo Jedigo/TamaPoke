@@ -11,8 +11,8 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=32M,Flas
   --build-property "compiler.optimization_flags=-O2" --build-property "compiler.c.extra_flags=-DQJS_FREERTOS -D_GNU_SOURCE -DNDEBUG -w -mtext-section-literals -mauto-litpools" --build-property "compiler.cpp.extra_flags=-mtext-section-literals -mauto-litpools" \
   --build-property "recipe.hooks.linking.prelink.1.pattern=python3 \"$HERE/hot.py\" move \"{build.path}\"" \
   --build-property "recipe.hooks.prebuild.1.pattern=cp -f \"$P\" \"{build.path}/partitions.csv\"" "$S"
-L="$OUT/image"; F="$OUT/storage.littlefs.bin"; SRC="$ROOT/tools/sdcard/mons"
-if [ ! -f "$F" ]; then  # the flash drive: what the original TamaPoke needs, and z.pak for this game
-  mkdir -p "$L/mons"; cp -u "$SRC"/p[0-9]*.bin "$SRC/thumbs.bin" "$L/mons/"; python3 "$HERE/spritepack.py" "$SRC" "$L/z.pak"
+L="$OUT/image2"; F="$OUT/storage2.littlefs.bin"; SRC="$ROOT/tools/sdcard/mons"
+if [ ! -f "$F" ]; then  # the flash drive: only what this game reads (the original TamaPoke's own files are in out-tamapoke/storage.littlefs.bin)
+  mkdir -p "$L"; python3 "$HERE/spritepack.py" "$SRC" "$L/z.pak"; cp "$T/native/a.pak" "$L/"
   ~/.arduino15/packages/esp32/tools/mklittlefs/*/mklittlefs -c "$L" -b 4096 -p 256 -s $((0x1CE0000)) "$F" | tail -1
 fi
