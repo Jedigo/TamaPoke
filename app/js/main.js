@@ -45,7 +45,7 @@ import { BATH_DONE, bathBody, drawBathScreen, drawBig, smudged } from './bathui.
 import { SPECIES_TYPES } from './types.js';
 import { RECIPES, RECIPE_IDS, TABLES, Floor, knows, whyNot as whyNotDrink, whyNoDrink, drinksLeft, favoriteOf, canTry, withBerry, payFor } from './cafe.js';
 import { Brew } from './brew.js';
-import { drawStars, MACHINE, BARISTA, STOP, BACK, CARD, panel, backButton, drawRoom, drawCounter, drawTable, drawCafeLight, drawWish, drawDrink, drawBrew, drawDone, drawCard, drawArtCup } from './cafeui.js';
+import { drawForSale, drawCase, drawStars, MACHINE, BARISTA, STOP, BACK, CARD, panel, backButton, drawRoom, drawCounter, drawTable, drawCafeLight, drawWish, drawDrink, drawBrew, drawDone, drawCard, drawArtCup } from './cafeui.js';
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
@@ -72,7 +72,7 @@ import { drawSpot, drawLandmark } from './regionart.js';
 import { skillBadge, drawAbility, drawLocked, drawFound, FOUND_MS } from './skillui.js';
 import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
 import { Pop, isPop, popId, popName, flavorOf, FLAVORS, hasStation, knowsPop, recipePrice, whyNoPop, popsLeft } from './cakepop.js';
-import { onPlace, drawPlaces, drawStation, drawBubble, ORDER, drawOrder, ROW, drawOrders, WHO, drawWho, TREAT, TREAT_BACK, drawTreat, BUY, drawShop, FLAVOR, drawBakery, CARD_BUY, drawRecipe, drawBought } from './cakepopui.js';
+import { MINE, lock as drawLock, drawMine, drawMyList, drawStation, drawBubble, ORDER, drawOrder, WHO, drawWho, TREAT, TREAT_BACK, drawTreat, BUY, drawShop, FLAVOR, drawBakery, CARD_BUY, drawRecipe, drawBought } from './cakepopui.js';
 import { audio, sfx } from './audio.js';
 import { FACES, FaceSet, resolveFace, hasFace, usesShinyFaces } from './faces.js';
 import { Expressions, needsOf, FEEL, EXPR, BUBBLE, lookOf, bubblePhase, placeBubble, bubbleFree } from './express.js';
@@ -1229,14 +1229,15 @@ function renderCafe(now) {
   cafeSeen = now;
   cafeFloor.sync(c.guests, (q) => away && secs() - q.at > 4);
   cafeFloor.step(now);
-  drawRoom(now, hour);
+  const have = worldOn() && hasStation(c) ? FLAVORS.filter((f) => knowsPop(c, f)) : [];
+  drawRoom(now, hour, have.length);
   const p = COOK(), pm = p && monOf(p);
   if (pm) {
     const react = cafeReact && cafeReact.uid === p.uid && now - cafeReact.t0 < 1600 ? cafeReact : null;
     const pr = p.sleeping ? present(p.speciesId, pm, 'doze', 0, { now }) : react ? present(p.speciesId, pm, 'happy', now - react.t0, { now, way: 'down', n: 0 }) : { act: PMD_IDLE, t: now, loop: true };
     drawShown(cafeFloor, p.speciesId, p.shiny, pm, p.sleeping ? 'sleep' : react ? 'pet' : 'idle', pr, BARISTA.x, BARISTA.y, guestScale(pm), now, { dir: 0, dirt: smudgesOf(p) });
   }
-  drawCounter(now, true); if (worldOn() && hasStation(c)) drawStation(154, 143, 1.02, FLAVORS.filter((f) => knowsPop(c, f)));
+  drawCounter(now, true); if (have.length) drawCase(have); else if (worldOn()) drawForSale(RULES.world.pop.station, drawLock, (x, y, d) => art('sign_coin', x, y, d)); if (worldOn() && hasStation(c)) drawStation(154, 143, 1.02, FLAVORS.filter((f) => knowsPop(c, f)));
   const items = [...TABLES.map((t, seat) => ({ y: t.y, draw: () => drawTable(t, [...cafeFloor.list.values()].find((a) => a.seat === seat && a.phase === 'drink')?.cup, now) })),
     ...[...cafeFloor.list.values()].map((a) => ({ y: a.y, draw: () => drawCustomer(a, now) }))].sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
@@ -1249,8 +1250,8 @@ function renderCafe(now) {
   }
   if (p && pm) { if (p.sleeping) text('Zz', BARISTA.x + 14, 92, 2, UI.UI_INK); drawExpression(pk(p), p.speciesId, p.shiny, { x: BARISTA.x, top: BARISTA.y - monTop(pm), bottom: BARISTA.y, w: 50 }, now, blocked); }
   fillRound(CX - 54, 16, 108, 34, 16, 'rgba(58,42,36,0.72)'); drawMoney(game.purse.money, CX, 26, 1.7, '#fff');
-  if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'ALL DONE FOR TODAY' : 'TAP THE MACHINE', w = textW(s, 2.1) + 34; fillRound(CX - w / 2, 206, w, 36, 18, 'rgba(58,42,36,0.85)'); ctext(s, 215, 2.1, '#fff'); }
-  if (worldOn()) drawPlaces({ own: hasStation(c), price: RULES.world.pop.station, orders: c.guests.length, drink: drawDrink }, now);
+  if (!cafeFloor.list.size) { const s = c.came >= RULES.cafe.perDay ? 'ALL DONE FOR TODAY' : worldOn() ? 'NOBODY HERE YET' : 'TAP THE MACHINE', w = textW(s, 2.1) + 34; fillRound(CX - w / 2, 206, w, 36, 18, 'rgba(58,42,36,0.85)'); ctext(s, 215, 2.1, '#fff'); }
+  const own = worldOn() && cafePets()[0]; if (own) drawMine(faceAt(own.speciesId, own.shiny), drawDrink);
   drawDock(now);
   drawPlaceDots();
 }
@@ -1272,7 +1273,7 @@ function drawCoins(a, now) {  // what it paid
 }
 function cafeTap(x, y) {
   if (ui.cafe) { if (!worldOn() || !stationTap(x, y)) drinkTap(x, y); return; }
-  const go = worldOn() && onPlace(x, y); if (go) { openPlace(go); return; }
+  if (worldOn() && Math.hypot(x - MINE.x, y - MINE.y) <= MINE.r + 4) { openMine(); return; }
   if (!worldOn() && Math.hypot(x - BOOK.x, y - BOOK.y) <= BOOK.r + 6) { sfx('tap'); ui.cafe = { step: 'menu', for: {} }; return; }
   if (dockTap(x, y)) return;
   let hit = null;
@@ -1281,10 +1282,10 @@ function cafeTap(x, y) {
     if ((a.phase === 'sit' || a.phase === 'in') && Math.abs(x - a.x) < 42 && y > top && y < a.y + 40 && (!hit || a.y > hit.y)) hit = a;
   }
   if (hit) { sfx('tap'); ui.cafe = { step: worldOn() ? 'order' : 'menu', for: { guest: hit.id } }; return; }
+  if (worldOn() && ((x > 126 && x < 340 && y > 144 && y < 200) || (hasStation(game.cafe) && x > 122 && x < 176 && y > 86 && y < 145))) { sfx('tap'); ui.cafe = { step: 'bakery', for: {} }; return; }  // the counter's front: the display case
   const p = COOK();
-  if (p && Math.abs(x - BARISTA.x) < 44 && y > 72 && y < 192) { if (worldOn() && hasStation(game.cafe)) { sfx('tap'); ui.cafe = { step: 'treat', for: { pet: p.uid } }; } else drinkFor(p); return; }
-  if (worldOn() && hasStation(game.cafe) && x > 122 && x < 158 && y > 86 && y < 192) { openPlace('bakery'); return; }
-  if (inBox({ x: MACHINE.x - 12, y: MACHINE.y - 10, w: MACHINE.w + 24, h: 104 }, x, y)) { sfx('tap'); if (worldOn()) openPlace('drinks'); else ui.cafe = { step: 'who', for: {} }; }
+  if (p && Math.abs(x - BARISTA.x) < 44 && y > 72 && y < 192) { treatFor(p); return; }
+  if (inBox({ x: MACHINE.x - 12, y: MACHINE.y - 10, w: MACHINE.w + 24, h: 104 }, x, y)) { sfx('tap'); ui.cafe = { step: worldOn() ? 'menu' : 'who', for: {} }; }
 }
 const treatName = (id) => (isPop(id) ? popName(id) : RECIPES[id].name);
 function drinkFor(p) {
@@ -1378,7 +1379,14 @@ const needsBerry = (id) => (x, y) => { const b = !isPop(id) && RECIPES[id].berry
 const faceAt = (dex, shiny = false) => (x, y, s) => faceIn(dex, shiny, x, y, s);
 const whoFor = (id) => [...game.cafe.guests.map((q) => ({ guest: q.id, want: q.want, face: faceAt(q.dex) })),
   ...cafePets().map((p) => ({ pet: p.uid, off: (isPop(id) ? whyNoPop : whyNoDrink)(p, secs()), left: (isPop(id) ? popsLeft : drinksLeft)(p, secs()), face: faceAt(p.speciesId, p.shiny) }))].slice(0, 9);
-function openPlace(k) { sfx('tap'); ui.cafe = { step: k === 'drinks' ? 'menu' : k, for: {} }; }
+// something for one's own: which one (if there are more), then a drink or, with the station, a cake pop
+const whyNoTreat = (p) => [whyNoDrink(p, secs()), hasStation(game.cafe) ? whyNoPop(p, secs()) : null];
+function openMine() { const l = cafePets(); if (l.length === 1) treatFor(l[0]); else if (l.length) { sfx('tap'); ui.cafe = { step: 'mine', for: {} }; } }
+function treatFor(p) {
+  if (!worldOn() || !hasStation(game.cafe)) { drinkFor(p); return; }
+  const no = whyNoTreat(p); if (no.every(Boolean)) { toast(no[0]); sfx('deny'); return; }
+  sfx('tap'); ui.cafe = { step: 'treat', for: { pet: p.uid } };
+}
 function makeItem(id) {
   const s = ui.cafe, now = millis(), f = cafeFor(), e = whyNotItem(id) || (f && f.pet && (isPop(id) ? whyNoPop : whyNoDrink)(f.pet, secs()));
   if (e) { toast(e); sfx('deny'); return; }
@@ -1392,7 +1400,7 @@ function renderStation(s, now) {
     else drawOrder({ want: f.guest.want, name: treatName(f.guest.want), no: whyNotItem(f.guest.want), own: hasStation(c), face: faceAt(f.guest.dex), drink, berry: needsBerry(f.guest.want) }, now);
     return true;
   }
-  if (s.step === 'orders') { panel(); drawOrders(c.guests.map((q) => ({ want: q.want, no: whyNotItem(q.want), face: faceAt(q.dex), berry: needsBerry(q.want) })), { drink, door: (x, y) => pic('☕', x, y, 64) }, now); }
+  if (s.step === 'mine') { panel(); drawMyList(cafePets().map((p) => ({ face: faceAt(p.speciesId, p.shiny), no: whyNoTreat(p) })), drink); }
   else if (s.step === 'for') { panel(); drawWho(s.item, whoFor(s.item), { drink }); }
   else if (s.step === 'bakery') {
     if (s.got !== undefined) { if (now - s.gotAt < 2600) { drawBought(s.got, now - s.gotAt, now); return true; } s.got = undefined; }
@@ -1403,7 +1411,7 @@ function renderStation(s, now) {
 }
 function stationTap(x, y) {
   const s = ui.cafe, c = game.cafe, back = inBox({ x: BACK.x - 8, y: BACK.y - 4, w: BACK.w + 16, h: BACK.h + 14 }, x, y), f = cafeFor(), shut = () => { sfx('tap'); ui.cafe = null; };
-  if (!['order', 'treat', 'orders', 'for', 'bakery'].includes(s.step)) return false;
+  if (!['order', 'treat', 'mine', 'for', 'bakery'].includes(s.step)) return false;
   if ((s.for.guest || s.for.pet) && !f) { ui.cafe = null; return true; }
   if (s.step === 'order') {
     if (inBox(ORDER.make, x, y)) makeItem(f.guest.want); else if (inBox(ORDER.back, x, y) || !inBox({ x: 68, y: 80, w: 330, h: 306 }, x, y)) shut();
@@ -1411,9 +1419,8 @@ function stationTap(x, y) {
   } else if (s.step === 'treat') {
     const i = [0, 1].findIndex((k) => inBox(TREAT(k), x, y)), no = i >= 0 && (i ? whyNoPop : whyNoDrink)(f.pet, secs());
     if (inBox(TREAT_BACK, x, y)) shut(); else if (no) { toast(no); sfx('deny'); } else if (i >= 0) { sfx('tap'); s.step = i ? 'bakery' : 'menu'; }
-  } else if (s.step === 'orders') {
-    const i = c.guests.findIndex((_, k) => inBox(ROW(k, c.guests.length), x, y));
-    if (back) shut(); else if (i >= 0) { s.for = { guest: c.guests[i].id }; if (whyNotItem(c.guests[i].want)) { sfx('tap'); s.step = 'order'; } else makeItem(c.guests[i].want); }
+  } else if (s.step === 'mine') {
+    const l = cafePets(), q = l.find((_, k) => inBox(WHO(k, l.length), x, y)); if (back) shut(); else if (q) treatFor(q);
   } else if (s.step === 'for') {
     const l = whoFor(s.item), q = l.find((_, k) => inBox(WHO(k, l.length), x, y));
     if (back) { sfx('tap'); s.step = isPop(s.item) ? 'bakery' : 'menu'; } else if (q && q.off) { toast(q.off); sfx('deny'); } else if (q) { s.for = q.guest ? { guest: q.guest } : { pet: q.pet }; makeItem(s.item); }

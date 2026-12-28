@@ -1253,9 +1253,10 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
   XP Share: bought once (2500), switched on and off in the bag. The one that earned the XP and all that fought get 100%, the rest of the team of four 50%.
   The PC is paused and gets none; training points are never shared; candy is not shared.
 - **19c. Cake Pop Station V1 (user brief and approval 2026-12-28; `js/cakepop.js`, `js/cakepopui.js`, `RULES.world.pop`).** No cafe levels, no cafe XP: money buys equipment, equipment opens things to do.
-  The station costs 500, once, and stands on the counter. It brings chocolate; strawberry and vanilla are recipe cards (150 each, provisional).
+  The station costs 500, once: the counter's front becomes a wooden display case, a chalkboard goes up; every flavour fills its place in the case, warm lights come with the second. The cozy wooden look stays, no recolouring, few buttons (the user). It brings chocolate; strawberry and vanilla are recipe cards (150 each, provisional).
   With it about half of the customers ask for a cake pop they can have, the first one after buying surely. It pays 13-19, and 2 more if asked for, as with drinks.
-  In the room: Drinks, Bakery (locked: with its price), Orders (how many wait). A tap on a customer: its order, large, one button makes it. Something else instead still works.
+  In the room one taps the things themselves: a customer (its order, large, one button makes it; something else instead still works), the case or before that its price sign (bakery), the coffee maker (drinks).
+  One button, a face with a cup: something for one's own, which one, then a drink or a cake pop.
   Making one: roll over the board (crumbs stick, it gets round), drag the stick in, lower it into the bowl, put on sprinkles, stars, hearts. No timing, nothing fails, letting go loses nothing.
   For one's own: food and joy, two a day each. The save: `cafe.station`, `cafe.pops`, `cafe.popFirst`, only once bought.
   Temporary art. To be painted, most useful first: the station, three cake pops, the bowl, the cake ball (rough, round), the board, topping pots, order ticket, pointing hand.

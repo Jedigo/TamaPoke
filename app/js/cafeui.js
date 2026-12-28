@@ -73,8 +73,9 @@ function plant(x, y, s = 1) {
   fillRound(x - 9 * s, y - 17 * s, 18 * s, 17 * s, 3, '#c96f4a'); fillRect(x - 11 * s, y - 18 * s, 22 * s, 5 * s, '#dd8660');
 }
 const roomCache = {};
-function room(when) {
-  if (roomCache[when]) return roomCache[when];
+// lv: how far the cafe has come: 0 coffee, 1 the station, 2 and 3 with more flavours
+function room(when, lv = 0) {
+  const key = lv ? when + lv : when; if (roomCache[key]) return roomCache[key];
   const c = pictureOf(0, 0, W, W, (q) => {  // all that never moves
   const R = (x, y, w, h, col) => { q.fillStyle = col; q.fillRect(x, y, w, h); };
   R(0, 0, W, 172, '#ecd3ad'); for (let x = 0; x < W; x += 24) R(x, 0, 12, 172, '#f1dcbb');
@@ -88,12 +89,27 @@ function room(when) {
   fillRect(166, 104, 84, 5, WOOD_D); for (const [i, col] of ['#7a4a26', '#e9cfa6', '#5b7fd0', '#f2a0bd', '#ffd34d'].entries()) { fillRound(170 + i * 16, 88, 12, 16, 3, 'rgba(255,255,255,0.75)'); fillRect(172 + i * 16, 94, 8, 9, col); fillRect(171 + i * 16, 86, 10, 3, WOOD); }
   // a rug in the middle
   fillEllipse(CX, 262, 74, 26, '#a94f45'); fillEllipse(CX, 262, 66, 21, '#cf7a5f'); fillEllipse(CX, 262, 50, 14, '#dd9777');
+  if (lv) cozy(lv);
   plant(412, 214, 1.05); plant(60, 326, 1.1); plant(404, 330, 1.1);
   });
-  return (roomCache[when] = c);
+  return (roomCache[key] = c);
 }
 const put = (c, x, y, w, h) => { const s = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(c, x, y, w, h); g.imageSmoothingEnabled = s; };
-export function drawRoom(now, hour) { put(room(period(hour)), 0, 0, W, W); }
+export function drawRoom(now, hour, lv) { put(room(period(hour), lv), 0, 0, W, W); }
+// small things on the wall: a chalk board, then warm lights
+function cozy(lv) {
+  fillRound(286, 54, 56, 38, 4, WOOD_D); fillRound(289, 57, 50, 32, 3, '#3d4a43'); drawPopArt('pop_chocolate', 302, 87, 0.8); for (const [y, w] of [[64, 18], [71, 14], [78, 18]]) fillRound(316, y, w, 2.6, 1, '#e9e2cf');
+  if (lv > 1) for (const [a, b] of [[46, 180], [346, 424]]) { let px = a, py = 62; for (let i = 1; i <= 16; i++) { const x = a + ((b - a) * i) / 16, y = 62 + 15 * Math.sin((i / 16) * Math.PI); line(px, py, x, y, '#6b4a30', 1.6); px = x; py = y; } for (let i = 0; i < 6; i++) { const k = (i + 0.5) / 6, x = a + (b - a) * k, y = 66 + 15 * Math.sin(k * Math.PI); fillCircle(x, y + 2, 8, 'rgba(255,214,120,0.35)'); fillCircle(x, y + 2, 4.2, '#ffd873'); fillCircle(x - 1, y + 1, 1.5, '#fff6d8'); } }
+}
+// the counter's front is a glass case: every flavour one can make has its place in it
+export function drawForSale(price, lock, coin) {  // not bought yet: a sign on the counter
+  fillRound(166, 154, 134, 36, 9, INK); fillRound(169, 157, 128, 30, 7, CREAM); drawPopArt('pop_chocolate', 186, 185, 0.88); lock(212, 172, 1); coin(238, 172, 24); ctext(String(price), 162.5, 2.3, INK, 272);
+}
+export function drawCase(have) {
+  fillRound(130, 152, 206, 40, 5, WOOD_D); fillRound(132, 153, 202, 37, 4, WOOD_L); fillRect(136, 157, 194, 29, '#fff0d6'); fillRect(136, 181, 194, 5, '#d9a86f');
+  ['chocolate', 'strawberry', 'vanilla'].forEach((f, i) => { for (let k = 0; k < 4; k++) { const x = 144.5 + (i * 4 + k) * 16.1; if (have.includes(f)) drawPopArt(`pop_${f}`, x, 183, 0.8); else fillEllipse(x, 180, 5, 1.6, '#d9b7a4'); } if (i) fillRect(136 + i * 64.6, 157, 3, 29, WOOD_L); });
+  for (const x of [160, 226, 292]) { g.globalAlpha = 0.4; g.beginPath(); g.moveTo(x, 157); g.lineTo(x + 9, 157); g.lineTo(x - 5, 180); g.lineTo(x - 14, 180); g.closePath(); g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }
+}
 // the counter hides the feet of whoever stands behind it
 const BAR = [124, 90, 220, 112];
 let bar = null;

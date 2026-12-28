@@ -1,4 +1,4 @@
-// Draws the Cake Pop Station (cakepop.js): the cafe's three large buttons, what a customer asks for, the bakery with its
+// Draws the Cake Pop Station (cakepop.js): the button for one's own, what a customer asks for, the bakery with its
 // recipe cards, and making a cake pop. Temporary art in the cafe's colours: DESIGN.md §19c lists what should be painted.
 import { g, W, CX, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, ctext, textW } from './gfx.js';
 import { BALL, BOARD, STICK, DIP, POT, READY, FLAVORS, popId, flavorOf } from './cakepop.js';
@@ -31,27 +31,15 @@ export function drawPopArt(id, x, y, s) {
 // the station on the counter, standing on (x, y): s 1 = 46 wide, 44 high. have: the flavours it can make
 export function drawStation(x, y, s, have = FLAVORS) {
   const R = (a, b, w, h, r, c) => fillRound(x + a * s, y + b * s, w * s, h * s, r * s, c);
-  R(-24, -45, 48, 45, 5, INK); R(-22.5, -43.5, 45, 42, 4, '#fdeedd'); R(-22.5, -12, 45, 10.5, 3, '#f7b7c6'); R(-22.5, -14.5, 45, 4, 1.5, '#fff');  // back, tray
-  for (let i = 0; i < 6; i++) { R(-24 + i * 8, -47, 8, 9, 1, i % 2 ? '#fff' : PINK); fillCircle(x + (-20 + i * 8) * s, y - 38 * s, 4 * s, i % 2 ? '#fff' : PINK); }  // awning
+  R(-24, -45, 48, 45, 5, '#6b4327'); R(-22.5, -43.5, 45, 42, 4, '#fff0d6'); R(-22.5, -12, 45, 10.5, 3, '#c58c58'); R(-22.5, -14.5, 45, 4, 1.5, '#e2b480');  // back, tray
+  for (let i = 0; i < 6; i++) { R(-24 + i * 8, -47, 8, 9, 1, i % 2 ? '#fff6e4' : '#b9512f'); fillCircle(x + (-20 + i * 8) * s, y - 38 * s, 4 * s, i % 2 ? '#fff6e4' : '#b9512f'); }  // awning
   FLAVORS.forEach((f, i) => { const px = x + (i - 1) * 13.5 * s, on = have.includes(f); if (on) drawPopArt(popId(f), px, y - 12.5 * s, 0.66 * s); else { line(px, y - 20 * s, px, y - 13 * s, '#d9c7ae', 1.6 * s); fillCircle(px, y - 25 * s, 5.6 * s, '#ead9c0'); } });
 }
 
-// ---- in the room: three large buttons, and what somebody asks for
-export const PLACE = { drinks: { x: 68, y: 326, r: 38 }, bakery: { x: 398, y: 326, r: 38 }, orders: { x: 151, y: 392, r: 31 } };
-export const onPlace = (x, y) => Object.keys(PLACE).find((k) => Math.hypot(x - PLACE[k].x, y - PLACE[k].y) <= PLACE[k].r + 5);
+// ---- in the room
 const coin = (x, y, d) => art('sign_coin', x, y, d);
 export function lock(x, y, s) { g.beginPath(); g.arc(x, y - 5 * s, 5.5 * s, Math.PI, 0); g.strokeStyle = INK; g.lineWidth = 3.4 * s; g.stroke(); fillRound(x - 9 * s, y - 5 * s, 18 * s, 14 * s, 3 * s, INK); fillRound(x - 7.4 * s, y - 3.4 * s, 14.8 * s, 10.8 * s, 2 * s, GOLD); fillCircle(x, y + 1 * s, 2 * s, INK); }
 function priceTag(n, x, y, k = 1, col = INK) { const s = String(n), w = textW(s, 2 * k) + 34 * k; fillRound(x - w / 2, y - 13 * k, w, 26 * k, 13 * k, col); coin(x - w / 2 + 14 * k, y, 20 * k); ctext(s, y - 8.5 * k, 2 * k, '#fff', x + 11 * k); }
-// o: { own: the station is there, price, orders: how many wait, drink(id, x, y, s) }
-export function drawPlaces(o, now) {
-  for (const [k, b] of Object.entries(PLACE)) {
-    fillCircle(b.x, b.y + 3, b.r, 'rgba(0,0,0,0.28)'); fillCircle(b.x, b.y, b.r, INK); fillCircle(b.x, b.y, b.r - 3, k === 'bakery' ? '#ffe3ea' : k === 'drinks' ? '#fff0d2' : '#e3f3e4');
-    if (k === 'drinks') o.drink('cappuccino', b.x - 1, b.y + 18, 1.75);
-    else if (k === 'bakery') { drawPopArt(popId('strawberry'), b.x - 12, b.y + 27, 1.25); drawPopArt(popId('chocolate'), b.x + 11, b.y + 27, 1.45); if (!o.own) { lock(b.x + 26, b.y - 24, 1.25); priceTag(o.price, b.x - 14, b.y + 37, 0.95); } }
-    else { ticket(b.x, b.y, 1); if (o.orders) { fillCircle(b.x + 22, b.y - 21, 14, '#fff'); fillCircle(b.x + 22, b.y - 21, 12, '#e0533f'); ctext(String(o.orders), b.y - 29, 1.95, '#fff', b.x + 22); } }
-  }
-}
-function ticket(x, y, s) { fillRound(x - 14 * s, y - 17 * s, 28 * s, 35 * s, 4 * s, INK); fillRound(x - 12 * s, y - 15 * s, 24 * s, 31 * s, 3 * s, '#fff'); fillRound(x - 7 * s, y - 20 * s, 14 * s, 7 * s, 3 * s, '#e8912d'); for (let i = 0; i < 3; i++) { fillCircle(x - 6 * s, y + (-6 + i * 8) * s, 2.4 * s, PINK); fillRound(x - 1 * s, y + (-7.5 + i * 8) * s, 10 * s, 3 * s, 1.5 * s, '#b9ad9c'); } }
 // a bubble with what it would like; (x, y) is where it points
 export function drawBubble(id, x, y, w, drink) {
   fillRound(x - w / 2 - 2.5, y - w - 10.5, w + 5, w + 1, w * 0.28, INK); fillTri(x - w * 0.17, y - 11, x + w * 0.17, y - 11, x, y + 2, INK);
@@ -59,6 +47,17 @@ export function drawBubble(id, x, y, w, drink) {
 }
 function inBubble(id, x, y, w, drink) { const k = w / 60; if (id.startsWith('pop_')) drawPopArt(id, x, y + 25 * k, 1.7 * k); else drink(id, x - 1, y + 15 * k, 1.45 * k); }
 
+// ---- something for one's own: a button with its face and a cup, then which one
+export const MINE = { x: 151, y: 392, r: 34 };
+export function drawMine(face, drink) { const b = MINE; fillCircle(b.x, b.y + 3, b.r, 'rgba(0,0,0,0.28)'); fillCircle(b.x, b.y, b.r, INK); fillCircle(b.x, b.y, b.r - 3, '#ffe9bf'); face(b.x - 21, b.y - 23, 0.95); fillCircle(b.x + 17, b.y + 19, 17, INK); fillCircle(b.x + 17, b.y + 19, 15, '#fff'); drink('latte', b.x + 16, b.y + 26, 0.78); }
+export function drawMyList(list, drink) {  // list: [{ face, no: [why no drink, why no cake pop, or null: no station yet] }]
+  sign('heart', CX, 50, 22);
+  list.forEach((q, i) => {
+    const r = WHO(i, list.length), tall = r.h > 100, off = q.no.every((e) => e !== ''), pop = q.no[1] !== null; fillRound(r.x, r.y + 3, r.w, r.h, 20, 'rgba(0,0,0,0.25)'); fillRound(r.x, r.y, r.w, r.h, 20, off ? '#cdbfa9' : PAPER);
+    g.globalAlpha = off ? 0.5 : 1; q.face(r.x + (tall ? 17 : 8), r.y + (tall ? 12 : 22), tall ? 1.8 : 1.2);
+    const x = tall ? r.x + (pop ? 32 : 52) : r.x + 80, y = tall ? r.y + 121 : r.y + (pop ? 40 : 58); g.globalAlpha = q.no[0] ? 0.25 : 1; drink('latte', x, y, 1); if (pop) { g.globalAlpha = q.no[1] ? 0.25 : 1; drawPopArt(popId('chocolate'), tall ? r.x + 74 : x + 1, tall ? r.y + 127 : r.y + 84, 1.05); } g.globalAlpha = 1;
+  });
+}
 // ---- a customer's order, large: who, what, and one green button. Below: something else instead
 export const ORDER = { make: { x: 113, y: 236, w: 240, h: 68 }, drinks: { x: 92, y: 314, w: 88, h: 60 }, bakery: { x: 189, y: 314, w: 88, h: 60 }, back: { x: 286, y: 314, w: 88, h: 60 } };
 // o: { want, name, no: why it can't be made, own: the station is there, face(x, y, s), drink, berry(x, y) }
@@ -69,17 +68,6 @@ export function drawOrder(o, now) {
   const m = ORDER.make; big(m, '', o.no ? '' : 'MAKE IT', o.no ? '#cfc6b6' : GOOD, '#fff', 3); if (o.no) { o.berry(m.x + 60, m.y + 10); sign('cross', m.x + 150, m.y + 34, 20, '#d0483a'); }
   for (const k of ['drinks', 'bakery', 'back']) { const b = ORDER[k]; fillRound(b.x, b.y + 3, b.w, b.h, 18, 'rgba(0,0,0,0.2)'); fillRound(b.x, b.y, b.w, b.h, 18, CREAM); if (k === 'back') sign('back', b.x + 44, b.y + 30, 20, INK); }
   o.drink('latte', ORDER.drinks.x + 41, ORDER.drinks.y + 45, 1.45); drawPopArt(popId('chocolate'), ORDER.bakery.x + 42, ORDER.bakery.y + 55, 1.55); if (!o.own) lock(ORDER.bakery.x + 66, ORDER.bakery.y + 40, 1);
-}
-// everybody who waits, one below the other: a tap makes it
-export const ROW = (i, n) => ({ x: 70, y: 88 + (3 - Math.max(1, n)) * 48 + i * 98, w: 326, h: 90 });
-export function drawOrders(list, o, now) {  // list: [{ want, no, face }]
-  ticket(CX, 50, 1.25);
-  list.forEach((q, i) => {
-    const r = ROW(i, list.length); fillRound(r.x, r.y + 3, r.w, r.h, 24, 'rgba(0,0,0,0.25)'); fillRound(r.x, r.y, r.w, r.h, 24, PAPER); q.face(r.x + 16, r.y + 13, 1.6);
-    fillTri(r.x + 92, r.y + 45, r.x + 112, r.y + 34, r.x + 112, r.y + 56, '#fff'); fillRound(r.x + 108, r.y + 6, 98, r.h - 12, 22, '#fff'); inBubble(q.want, r.x + 157, r.y + 43, 72, o.drink);
-    const b = { x: r.x + 222, y: r.y + 13, w: 90, h: 64 }; if (q.no) { fillRound(b.x, b.y, b.w, b.h, 18, '#cfc6b6'); q.berry(b.x + 24, b.y + 11); } else big(b, 'next', '', GOOD);
-  });
-  if (!list.length) { fillRound(83, 150, 300, 150, 28, PAPER); o.door(140, 226); ctext('NOBODY', 196, 2.5, INK, 276); ctext('HERE YET', 226, 2.5, INK, 276); }
 }
 // for whom? customers (with what they asked for) and one's own. list: [{ guest, want, off, face, left }]
 export const WHO = (i, n) => { const rows = Math.ceil(n / 3), tall = rows < 3, h = tall ? 136 : 94, y0 = tall ? 100 + (2 - rows) * 70 : 86, inRow = Math.min(3, n - Math.floor(i / 3) * 3); return { x: CX - inRow * 55 + (i % 3) * 110 + 2, y: y0 + Math.floor(i / 3) * (h + 6), w: 106, h }; };
