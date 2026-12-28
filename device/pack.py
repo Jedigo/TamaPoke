@@ -15,7 +15,7 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
         ('let l = w, r = -1, t = h, u = -1;', 'const [l, r, t, u] = __dev.box(b, p, w, h, nf);'),
         ('for (let i = 0; i < w * h * nf; i++) if (b[p + i] !== 0xff) { const c = i % w, y = Math.floor(i / w) % h; if (c < l) l = c; if (c > r) r = c; if (y < t) t = y; if (y > u) u = y; }', ''),
         ('{ w, h, ...makeFrame(b, off + 3 + n * 2, w, h, pal) }', 'Object.assign(makeFrame(b, off + 3 + n * 2, w, h, pal), { w, h })')],  # not all 302 pictures at once
-      'js/areaart.js': [('  cache.set(id, c);', '  cache.set(id, __big(cache, id, c));')],
+      'js/areaart.js': [('  cache.set(key, c);', '  cache.set(key, __big(cache, key, c));')],
       'js/cafeui.js': [('return (roomCache[key] = c);', 'return (roomCache[key] = __big(roomCache, key, c));')],
       'js/bathui.js': [('  pics.room = c;', "  pics.room = __big(pics, 'room', c);"), ('? Math.sin(now / 35) * 1.5 : 0', '? 0 : 0'), ('q.x + shake + Math.sin(now / 500 + q.ph) * 1.2', 'q.x')],  # the whole body trembling, and all its foam, is a whole screen to paint
       'js/gfx.js': [('{ g.fillStyle = c; g.fillRect(x, y, w, h); }', '{ g.shapeRect(c, x, y, w, h); }'), ('{ rr(x, y, w, h, r); g.fillStyle = c; g.fill(); }', '{ g.shapeRound(c, x, y, w, h, r); }'),  # one call instead of four
