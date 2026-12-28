@@ -128,7 +128,7 @@ tick 9
 shot SHOTS/battle-team.ppm
 js (__tp.ui.bt.swap=false,1)
 tick 2
-tap 290 387
+tap 318 339
 tick 60
 shot SHOTS/battle-fight.ppm
 js (()=>{const b=__tp.ui.bt;b.foes[0].out=true;b.team[1].out=true;b.at=1;b.won=true;b.phase='choose';b.openedAt=0;return 1})()
@@ -137,10 +137,10 @@ shot SHOTS/battle-choose.ppm
 js __fight(10)
 tick 30
 shot SHOTS/v2-gym.ppm
-tap 65 116
+tap 233 42
 tick 3
 shot SHOTS/v2-journey.ppm
-tap 233 424
+tap 233 404
 tick 3
 shot SHOTS/v2-pick.ppm
 js __tp.game.companion.kit=null,__tp.ui.cardUid=__tp.game.companionUid,__tp.ui.cardPage=3,__tp.ui.screen="card"
@@ -151,7 +151,7 @@ tick 4
 shot SHOTS/v2-choose.ppm
 js __fight(25)
 tick 20
-tap 289 387
+tap 318 339
 tick 17
 shot SHOTS/v2-f00.ppm
 tick 23

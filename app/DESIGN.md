@@ -1090,6 +1090,17 @@ stand-in in code. Yes and no stand on a white disc on their green and red button
 No clock and no streak at the top of the habitat, pasture, cafe and expedition (2026-12-26). The time is in
 Settings, the streak on the last page of the stat card.
 
+### 13c. Large pictures and buttons everywhere else (APPROVED 2026-12-27, implemented)
+Bag, mart, equipment, cafe, wild meetings, battles, moves, team, types, results, pasture, nest, letting go. Shared parts are in `js/bigui.js`.
+- No word under 1.9 (16 px), what is tapped is about 7 mm on the device, OK is always the green check mark, every button that decides something has a picture.
+- **Levels are shown in every battle**: before, during, and on who goes next.
+- **Who goes next**: swords = its best attack on the other one, shield = the other one's best attack on it (x2, x1, /2), green is good for the player.
+- **Team**: tap in the order they should fight; the number says it. There is no GO FIRST and no tap on a small face any more.
+- **Stage list**: a tap on the stage (STAGE 19) opens all stages, ten on a page. With Combat V2 the same page has the badges.
+- **Moves**: a tap on a move opens a page that says what it does, with USE IT.
+- The goal of a rematch (Combat V2) is the heading behind "...". A trainer goes by its last name before the fight, by all of it when the fight starts.
+- Still small: STOP in the cafe and the bath, the question before erasing the game, the one-time NEW cards, the card of one Pokemon in the PC, and the portrait viewer (stays as it is).
+
 ## 14. Personalities (APPROVED 2026-12-26, implemented; numbers are first playtest values, `RULES.nature`)
 Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.js`, the card in `js/main.js`.
 

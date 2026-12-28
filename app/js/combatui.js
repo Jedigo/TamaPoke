@@ -7,6 +7,7 @@ import { sign, backSign, goOn, GOOD, INK } from './signs.js';
 import { TIMING } from './fightmove.js';
 import { RULES } from './rules.js';
 import { BOOK, kitOf, unlocked, learnset, equip } from './movebook.js';
+import { big, arrow, onArrow, CREAM } from './bigui.js';
 import { STYLES, GOALS, BADGES, trainerAt, isChampion, last } from './journey.js';
 
 const GREY = '#6c6a72', poly = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = c; g.fill(); };
@@ -85,7 +86,7 @@ export function drawPops(list, spots, k) {
   }
 }
 // what is on somebody, beside its box; and on its body
-export function drawStates(on, x, y) { on.slice(0, 3).forEach((id, i) => mark(id, x, y + i * 25, 10)); }
+export function drawStates(on, x, y, way = 1) { on.slice(0, 3).forEach((id, i) => mark(id, x, y + way * i * 27, 12)); }
 export function drawAura(on, at, now) {
   g.save();
   if (on.includes('guard')) { g.globalAlpha = 0.16 + 0.05 * Math.sin(now / 300); fillCircle(at.x, at.y, 56, '#5fa2ee'); g.globalAlpha = 0.6; strokeCircle(at.x, at.y, 56, '#bfe0ff', 2.5); }
@@ -116,8 +117,8 @@ const CAME = { relay: ['CHARGE!', 'build'], mend: ['HEALED!', 'heal'], cover: ['
 export function drawCame(list, at, t) { list.filter((c) => CAME[c.kind]).forEach((c, i) => { const [s, id] = CAME[c.kind], w = textW(s, 1.5) + 40, x = Math.max(44, Math.min(422 - w, at.x - w / 2)), y = at.y + 8 + i * 29 - Math.min(8, t / 40); fillRound(x, y, w, 26, 13, colOf(id)); mark(id, x + 14, y + 13, 9); text(s, x + 30, y + 7, 1.5, '#fff'); }); }
 
 // ---- the moves of a Pokemon (stat card): its three, and what to put in each place
-const SLOT = (i) => ({ x: 72, y: 104 + i * 66, w: 322, h: 60 }), AUTO = { x: 123, y: 306, w: 220, h: 44 }, ROW = (i) => ({ x: 78, y: 82 + i * 52, w: 310, h: 46 }), PER = 5;
-const PREV = { x: 92, y: 344, w: 50, h: 28 }, NEXT = { x: 324, y: 344, w: 50, h: 28 }, hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+const SLOT = (i) => ({ x: 72, y: 104 + i * 66, w: 322, h: 60 }), AUTO = { x: 123, y: 306, w: 220, h: 44 }, ROW = (i) => ({ x: 66, y: 68 + i * 88, w: 334, h: 78 }), PER = 3;
+const PREV = { x: 118, y: 366 }, NEXT = { x: 348, y: 366 }, USE = { x: CX - 110, y: 288, w: 220, h: 74 }, hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const COND = { poison: 'poison', burn: 'burn', para: 'slow it down' };
 export function tell(m) {
   const V = RULES.v2, pct = (x) => `${Math.round(x * 100)}%`;
@@ -128,28 +129,42 @@ export function tell(m) {
   if (m.need) return 'Big attack that is ready sooner'; if (m.sure) return 'Never misses'; if (m.crit) return 'Often hits extra hard'; if (m.drain) return 'Gets HP back from the hit'; if (m.preys) return 'Stronger on a sick or sleepy one';
   return { power: 'Strong, but misses more often', quick: 'Goes first, and is ready again sooner', build: 'Fills the charge faster', steady: m.kind === 'charged' ? 'Big attack you can count on' : 'You can count on it' }[m.role];
 }
-function moveRow(m, r, on, lock = 0, plain = false) {  // plain: only its name, large
-  fillRound(r.x, r.y, r.w, r.h, 14, lock ? '#e6e1d2' : '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, on ? GOOD : lock ? UI.UI_TRACK : TYPE_COL[m.type], on ? 3.5 : 2);
-  g.globalAlpha = lock ? 0.45 : 1; mark(m.role, r.x + 27, r.y + r.h / 2, 16); g.globalAlpha = 1;
-  if (plain) { const n = Math.min(2.2, (2.2 * 196) / textW(m.name, 2.2)); text(m.name, r.x + 54, r.y + r.h / 2 - 4.25 * n, n, lock ? GREY : INK); }
-  else { text(m.name, r.x + 54, r.y + 8, Math.min(1.6, (1.6 * 200) / textW(m.name, 1.6)), lock ? GREY : INK); const s = tell(m); text(s, r.x + 54, r.y + r.h - 18, Math.min(1.2, (1.2 * 214) / textW(s, 1.2)), GREY); }
-  if (lock) { const l = `Lv.${lock}`; const n = plain ? 1.9 : 1.4; text(l, r.x + r.w - 12 - textW(l, n), r.y + r.h / 2 - 4.25 * n, n, GREY); } else typeIcon(m.type, r.x + r.w - 24, r.y + r.h / 2, 13);
+function moveRow(m, r, on, lock = 0) {  // what kind of move, its name, its type
+  const tall = r.h > 70, mid = r.y + r.h / 2;
+  fillRound(r.x, r.y, r.w, r.h, tall ? 20 : 14, lock ? '#e6e1d2' : '#fff'); strokeRound(r.x, r.y, r.w, r.h, tall ? 20 : 14, on ? GOOD : lock ? UI.UI_TRACK : TYPE_COL[m.type], on ? 6 : tall ? 3 : 2);
+  g.globalAlpha = lock ? 0.45 : 1; mark(m.role, r.x + (tall ? 40 : 27), mid, tall ? 23 : 16); g.globalAlpha = 1;
+  const x = r.x + (tall ? 76 : 54), n = fitN(m.name, tall ? 2.4 : 2.2, tall ? 186 : 196); text(m.name, x, mid - 4.25 * n, n, lock ? GREY : INK);
+  if (lock) { const l = `Lv ${lock}`; text(l, r.x + r.w - 12 - textW(l, 1.9), mid - 8, 1.9, GREY); } else typeIcon(m.type, r.x + r.w - (tall ? 34 : 24), mid, tall ? 16 : 13);
+  if (on) { fillCircle(r.x + r.w - 14, r.y + 10, 17, '#fff'); sign('check', r.x + r.w - 14, r.y + 10, 13); }
+}
+const fitN = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
+// a sentence on one line or two, as large as fits
+function twoLines(s, y, w = 330, n = 2.4) {
+  if (textW(s, n) <= w) { ctext(s, y + 15, n, INK); return; }
+  const cuts = [...s].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0), at = cuts.sort((a, b) => Math.abs(a - s.length / 2) - Math.abs(b - s.length / 2))[0], l = [s.slice(0, at), s.slice(at + 1)], k = Math.min(...l.map((q) => fitN(q, n, w)));
+  l.forEach((q, i) => ctext(q, y + i * 30, k, INK));
 }
 const locked = (p, big) => learnset(p.speciesId).filter((q) => q.level > p.level() && (q.move.kind === 'charged') === big && !unlocked(p.speciesId, p.level()).includes(q.move));
 const choices = (p, slot) => [...unlocked(p.speciesId, p.level()).filter((m) => (m.kind === 'charged') === (slot === 2)).map((move) => ({ move })), ...locked(p, slot === 2).map((q) => ({ move: q.move, lock: q.level }))];
 export function drawMoves(p, name, pick) {
   const kit = kitOf(p.speciesId, p.level(), p.ctype || undefined, p.kit);
   if (pick) {
-    const list = choices(p, pick.slot), pages = Math.ceil(list.length / PER);
-    ctext(pick.slot === 2 ? 'BIG ATTACK' : 'PICK A MOVE', 36, 2.2, INK); ctext(name, 62, 1.3, GREY);
+    const list = choices(p, pick.slot), pages = Math.ceil(list.length / PER), one = pick.move && list.find((q) => q.move.id === pick.move);
+    if (one) {  // what it does
+      const m = one.move, on = kit.includes(m.id);
+      ctext(m.name, 44, fitN(m.name, 2.8, 290), INK); mark(m.role, CX, 138, 48); typeIcon(m.type, CX + 66, 102, 20); twoLines(tell(m), 214);
+      if (one.lock) big(USE, '', `Lv ${one.lock}`, UI.UI_TRACK, GREY); else if (on) big(USE, 'yes', 'IN USE', CREAM, INK); else big(USE, 'yes', 'USE IT', GOOD);
+      return;
+    }
+    ctext(pick.slot === 2 ? 'BIG ATTACK' : 'PICK A MOVE', 30, 2.4, INK);
     list.slice(pick.page * PER, pick.page * PER + PER).forEach((q, i) => moveRow(q.move, ROW(i), kit.includes(q.move.id), q.lock));
-    if (pages > 1) { if (pick.page) button(PREV, '<', '#6f7cb8'); if (pick.page < pages - 1) button(NEXT, '>', '#6f7cb8'); ctext(`${pick.page + 1}/${pages}`, 352, 1.4, GREY); }
+    if (pages > 1) { arrow(PREV, -1, pick.page > 0); arrow(NEXT, 1, pick.page < pages - 1); }
     return;
   }
   ctext('MOVES', 32, 2.5, INK);
   for (let i = 0; i < 3; i++) {
     const id = kit[i === 2 ? kit.findIndex((k) => BOOK[k].kind === 'charged') : i], m = id && (i < 2 ? BOOK[id].kind === 'basic' : true) ? BOOK[id] : null, r = SLOT(i);
-    if (m) { moveRow(m, r, false, 0, true); if (i === 2) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 17, '#7a5cf0', 2.5); } else { const next = locked(p, i === 2)[0]; if (next) moveRow(next.move, r, false, next.level, true); }
+    if (m) { moveRow(m, r, false); if (i === 2) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 17, '#7a5cf0', 2.5); } else { const next = locked(p, i === 2)[0]; if (next) moveRow(next.move, r, false, next.level); }
   }
   const auto = !Array.isArray(p.kit); button(AUTO, auto ? 'IT CHOOSES ITSELF' : 'LET IT CHOOSE', auto ? GOOD : '#8b8794', 1.95);
 }
@@ -157,15 +172,20 @@ export function drawMoves(p, name, pick) {
 export function movesTap(p, pick, x, y) {
   if (pick) {
     const list = choices(p, pick.slot), pages = Math.ceil(list.length / PER);
-    if (pick.page && hit(PREV, x, y)) return { page: pick.page - 1 }; if (pick.page < pages - 1 && hit(NEXT, x, y)) return { page: pick.page + 1 };
-    const q = list.slice(pick.page * PER, pick.page * PER + PER).find((_, i) => hit(ROW(i), x, y)); if (!q) return { close: true };
-    if (q.lock) return { say: `At level ${q.lock}` };
-    const kit = equip(p.speciesId, p.level(), p.ctype || undefined, p.kit, pick.slot, q.move.id);
-    return kit ? { kit } : { say: 'One move has to do damage' };
+    if (pick.move) {  // reading about one
+      const q = list.find((o) => o.move.id === pick.move);
+      if (y > 385 || !q) return { move: '' }; if (!hit(USE, x, y)) return ''; if (q.lock) return { say: `At level ${q.lock}` };
+      if (kitOf(p.speciesId, p.level(), p.ctype || undefined, p.kit).includes(pick.move)) return { move: '' };
+      const kit = equip(p.speciesId, p.level(), p.ctype || undefined, p.kit, pick.slot, pick.move);
+      return kit ? { kit } : { say: 'One move has to do damage' };
+    }
+    if (y > 392) return { close: true };
+    if (pages > 1 && onArrow(PREV, x, y)) return { page: Math.max(0, pick.page - 1) }; if (pages > 1 && onArrow(NEXT, x, y)) return { page: Math.min(pages - 1, pick.page + 1) };
+    const q = list.slice(pick.page * PER, pick.page * PER + PER).find((_, i) => hit(ROW(i), x, y)); return q ? { move: q.move.id } : '';
   }
   if (hit(AUTO, x, y)) return { kit: Array.isArray(p.kit) ? null : kitOf(p.speciesId, p.level(), p.ctype || undefined, null) };
   const i = [0, 1, 2].find((k) => hit(SLOT(k), x, y)); if (i === undefined) return '';
-  if (choices(p, i).filter((q) => !q.lock).length < (i === 2 ? 1 : 2)) return { say: 'It learns more as it grows' };
+  if (!choices(p, i).length) return { say: 'It learns more as it grows' };
   return { open: i };
 }
 
@@ -174,33 +194,35 @@ export function badge(b, x, y, r, got = true) { g.save(); if (!got) g.globalAlph
 export function cup(x, y, r, c = '#ffc93c') { strokeCircle(x - r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); strokeCircle(x + r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); poly([[x - r * 0.6, y - r * 0.8], [x + r * 0.6, y - r * 0.8], [x + r * 0.42, y + r * 0.1], [x, y + r * 0.35], [x - r * 0.42, y + r * 0.1]], c); fillRect(x - r * 0.1, y + r * 0.2, r * 0.2, r * 0.4, c); fillRound(x - r * 0.45, y + r * 0.55, r * 0.9, r * 0.25, r * 0.08, c); sign('star', x, y - r * 0.35, r * 0.28, '#fff', true); }
 export const KIND = { gym: ['GYM', '#c2701a'], rival: ['RIVAL', '#d0483a'], cup: ['CHAMPIONSHIP', '#b8860b'], trainer: ['', INK] };
 // who waits here, over the picture of the two: name, way of fighting; a rematch: what earns its star
-export const MAP_BTN = { x: 41, y: 92, w: 48, h: 48 };
-export function drawTrainer(t) {
-  const lv = ` Lv.${t.level}`, n = Math.min(1.5, (1.5 * 200) / textW(t.name + lv, 1.5)), w = textW(t.name + lv, n) + 68;
-  fillRound(CX - w / 2, 57, w, 28, 14, 'rgba(255,255,255,0.95)'); if (t.kind === 'gym') badge({ type: t.type }, CX - w / 2 + 17, 71, 11); else if (t.kind === 'cup') cup(CX - w / 2 + 17, 71, 12); else if (t.kind === 'rival') mark('power', CX - w / 2 + 17, 71, 10); else fillCircle(CX - w / 2 + 17, 71, 6, '#e0483a');
-  text(t.name, CX - w / 2 + 34, 71 - 4.25 * n, n, KIND[t.kind][1]); text(lv, CX - w / 2 + 34 + textW(t.name, n), 71 - 4.25 * n, n, INK); styleSign(t.style, CX + w / 2 - 16, 71, 10);
-  if (t.goal) { const s = GOALS[t.goal].line, m = textW(s, 1.25) + 36; fillRound(CX - m / 2, 89, m, 22, 11, '#fff3c4'); sign('star', CX - m / 2 + 14, 100, 8, '#c9c2ae', true); text(s, CX - m / 2 + 27, 95, 1.25, INK); } else if (t.star) sign('star', CX, 100, 11, '#ffc93c', true);
-  const b = MAP_BTN; fillCircle(b.x + 24, b.y + 24, 22, '#fff'); badge({ type: 'rock' }, b.x + 24, b.y + 24, 13);
+export const goalLine = (t) => (t.goal ? GOALS[t.goal].line : '');  // what earns the star of a rematch
+export function drawTrainer(t) {  // its last name is enough here; all of it when the fight starts
+  const s = t.name.split(' ').pop(), star = t.goal || t.star, n = fitN(s, 2, 96), w = textW(s, n) + 46 + (star ? 26 : 0), x = CX - w / 2, y = 82;
+  fillRound(x, y - 16, w, 32, 16, 'rgba(255,255,255,0.95)');
+  if (t.kind === 'gym') badge({ type: t.type }, x + 18, y, 12); else if (t.kind === 'cup') cup(x + 18, y, 13); else if (t.kind === 'rival') mark('power', x + 18, y, 11); else styleSign(t.style, x + 18, y, 11);
+  text(s, x + 35, y - 4.25 * n, n, KIND[t.kind][1]); if (star) sign('star', x + w - 19, y, 11, t.goal ? '#c9c2ae' : '#ffc93c', true);
 }
 export const styleWord = (t) => STYLES[t.style].word;
-// the whole way: badges, the thirty stages, the cup. A tap goes there
-const DOT = (n) => ({ x: 98 + ((n - 1) % 10) * 30, y: 214 + Math.floor((n - 1) / 10) * 42 }), BADGE_AT = (i) => ({ x: 107 + i * 63, y: 140 - Math.abs(i - 2) * -5 });
-export function drawJourney(pl) {
-  fillRect(0, 0, W, W, UI.UI_BG_DAY); ctext('YOUR JOURNEY', 34, 2.1, INK);
-  const j = pl.journey, best = Math.min(pl.challengeStage, last()), stars = Object.keys(j.stars).length, s = `${stars}/${last()}`; sign('star', CX - 24, 73, 10); text(s, CX - 8, 66, 1.6, INK);
-  BADGES.forEach((b, i) => { const q = BADGE_AT(i); badge(b, q.x, q.y, 25, b.n < pl.challengeStage); });
-  for (let n = 1; n <= last(); n++) {
-    const q = DOT(n), t = trainerAt(n, pl), done = n < pl.challengeStage, c = t.kind === 'gym' ? TYPE_COL[t.type] : t.kind === 'rival' ? '#d0483a' : t.kind === 'cup' ? '#e0a818' : GOOD;
-    if (n === best) strokeCircle(q.x, q.y, 16, '#ffc93c', 4);
-    fillCircle(q.x, q.y, t.kind === 'trainer' ? 10 : 13, done || n === best ? c : '#cfc8b6'); if (j.stars[n]) sign('star', q.x, q.y, 8, '#fff3a0', true); else if (done) sign('check', q.x, q.y, 6, '#fff', true); else ctext(String(n), q.y - 5, 1.15, '#fff', q.x);
+// all the stages, ten on a page: a tap goes there. With Combat V2 (v) also the badges, the rival and the cup
+const DOT = (n, v) => { const i = (n - 1) % 10; return { x: 93 + (i % 5) * 70, y: (v ? 206 : 160) + Math.floor(i / 5) * (v ? 78 : 92) }; }, BADGE_AT = (i) => ({ x: 93 + i * 70, y: 112 }), J_PREV = { x: 112, y: 362 }, J_NEXT = { x: 354, y: 362 };
+const pagesOf = () => Math.ceil(last() / 10);
+export function drawJourney(pl, page, now, v) {  // now: the stage it is at
+  const best = Math.min(pl.challengeStage, last()), stars = v ? pl.journey.stars : {};
+  fillRect(0, 0, W, W, UI.UI_BG_DAY); ctext(!v ? 'STAGES' : isChampion(pl) ? 'CHAMPION!' : 'BADGES', v ? 30 : 60, 2.5, INK);
+  if (v) BADGES.forEach((b, i) => { const q = BADGE_AT(i); badge(b, q.x, q.y, 32, b.n < pl.challengeStage); });
+  for (let n = page * 10 + 1; n <= Math.min(last(), page * 10 + 10); n++) {
+    const q = DOT(n, v), kind = v ? trainerAt(n, pl) : { kind: 'trainer' }, done = n < pl.challengeStage, c = n > best ? '#cfc8b6' : kind.kind === 'gym' ? TYPE_COL[kind.type] : kind.kind === 'rival' ? '#d0483a' : kind.kind === 'cup' ? '#e0a818' : done ? GOOD : '#4a86dd';
+    if (n === now) strokeCircle(q.x, q.y, 33, '#ffc93c', 6);
+    fillCircle(q.x, q.y, 29, c); ctext(String(n), q.y - 11, 2.6, '#fff', q.x);
+    if (done) { fillCircle(q.x + 21, q.y - 21, 12, '#fff'); if (stars[n]) sign('star', q.x + 21, q.y - 21, 10, '#ffc93c', true); else sign('check', q.x + 21, q.y - 21, 9); }
   }
-  g.save(); if (!isChampion(pl)) g.globalAlpha = 0.3; cup(CX, 352, 30); g.restore(); if (isChampion(pl)) ctext(j.cups > 1 ? `CHAMPION x${j.cups}` : 'CHAMPION!', 383, 1.5, '#b8860b');
-  backSign(424);
+  arrow(J_PREV, -1, page > 0); arrow(J_NEXT, 1, page < pagesOf() - 1); backSign(404);
 }
-export function journeyTap(pl, x, y) {
-  const best = Math.min(pl.challengeStage, last()), b = BADGES.find((_, i) => { const q = BADGE_AT(i); return Math.hypot(x - q.x, y - q.y) < 31; }); if (b) return b.n <= best ? b.n : -1;
-  if (Math.hypot(x - CX, y - 352) < 34) return best === last() ? last() : -1;
-  for (let n = 1; n <= last(); n++) { const q = DOT(n); if (Math.abs(x - q.x) <= 15 && Math.abs(y - q.y) <= 20) return n <= best ? n : -1; } return 0;
+export function journeyTap(pl, page, v, x, y) {  // { stage }, { page }, { locked }, { close } or null
+  const best = Math.min(pl.challengeStage, last()), go = (n) => (n <= best ? { stage: n } : { locked: true });
+  if (onArrow(J_PREV, x, y)) return page > 0 ? { page: page - 1 } : null; if (onArrow(J_NEXT, x, y)) return page < pagesOf() - 1 ? { page: page + 1 } : null;
+  if (y > 382) return { close: true };
+  const b = v && BADGES.find((_, i) => { const q = BADGE_AT(i); return Math.hypot(x - q.x, y - q.y) < 35; }); if (b) return go(b.n);
+  for (let n = page * 10 + 1; n <= Math.min(last(), page * 10 + 10); n++) { const q = DOT(n, v); if (Math.hypot(x - q.x, y - q.y) < 36) return go(n); } return null;
 }
 // before the first fight: who it is. t: ms
 export function drawIntro(t, foe, ms, face) {

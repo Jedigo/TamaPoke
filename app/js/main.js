@@ -792,9 +792,9 @@ const whyNotHere = (p, it) => (yardGear.room(it) < 1 ? 'full' : whyNotGear(p, it
 // ---- arranging (Apps > ITEMS): spots show only now. Tap an empty spot to put something
 // there, a taken one to replace or remove it. Moving is free; removed pieces go to storage.
 const ARR_DONE = { x: CX - 80, y: 370, w: 160, h: 56 };
-const ARR_PANEL = { x: 63, y: 88, w: 340, h: 300 }, arrRow = (i) => ({ x: 74 + (i % 2) * 162, y: 94 + Math.floor(i / 2) * 122, w: 154, h: 114 });
-const ARR_PREV = { x: 126, y: 372 }, ARR_NEXT = { x: 340, y: 372 }, PICK_NO = { x: CX - 60, y: 344, w: 120, h: 56 }, ARR_CANCEL = { x: CX - 70, y: 344, w: 140, h: 34 };
-const ARR_REPLACE = { x: 89, y: 262, w: 140, h: 44 }, ARR_REMOVE = { x: 237, y: 262, w: 140, h: 44 }, ARR_SHOP = { x: CX - 100, y: 246, w: 200, h: 76 };
+const arrRow = (i) => ({ x: 74 + (i % 2) * 162, y: 94 + Math.floor(i / 2) * 122, w: 154, h: 114 });
+const ARR_PREV = { x: 126, y: 372 }, ARR_NEXT = { x: 340, y: 372 }, PICK_NO = { x: CX - 60, y: 344, w: 120, h: 56 }, ARR_CANCEL = { x: CX - 73, y: 316, w: 146, h: 66 };
+const ARR_REPLACE = { x: CX - 152, y: 220, w: 146, h: 84 }, ARR_REMOVE = { x: CX + 6, y: 220, w: 146, h: 84 }, ARR_SHOP = { x: CX - 100, y: 246, w: 200, h: 76 };
 const PLACE_NAME = { home: 'HABITAT', yard: 'PASTURE' };
 function openArrange() {
   const where = ui.home === 'pasture' ? 'yard' : 'home';
@@ -818,16 +818,8 @@ function drawArrange(now) {
   const A = ui.arrange, where = A.where;
   if (!A.menu) { fillRound(CX - 86, 58, 172, 40, 20, 'rgba(42,42,54,0.85)'); ctext('TAP A SPOT', 69, 2.2, '#fff'); big(ARR_DONE, 'yes', 'DONE', GOOD); return; }
   if (A.menu === 'pick') { drawPick(A, where); return; }
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
-  const P = ARR_PANEL;
-  fillRound(P.x, P.y, P.w, P.h, 18, '#fff'); strokeRound(P.x, P.y, P.w, P.h, 18, UI.UI_INK);
-  // a taken spot
-  const id = game.gear[where][A.slot];
-  drawArtIn(g, id, CX - 40, 104, 80, 80);
-  ctext(GEAR[id].name, 194, 1.8, UI.UI_INK);
-  ctext(`Spot ${A.slot + 1} in the ${PLACE_NAME[where].toLowerCase()}`, 220, 1.3, GREY);
-  button(ARR_REPLACE, 'REPLACE', UI.UI_BAR_OK, 1.6); button(ARR_REMOVE, 'REMOVE', UI.UI_BAR_BAD, 1.6);
-  button(ARR_CANCEL, 'CANCEL', UI.UI_TRACK, 1.5, UI.UI_INK);
+  popup(66, 334); drawArtIn(g, game.gear[where][A.slot], CX - 90, 82, 180, 124, 6);
+  big(ARR_REPLACE, 'swap', 'SWAP', BLUE); big(ARR_REMOVE, 'cross', 'REMOVE', BAD); big(ARR_CANCEL, 'back', 'BACK', CREAM, UI.UI_INK, 2.1);
 }
 // what to put in a spot: pictures. Green: one is in storage; the others would be moved here
 function drawPick(A, where) {
@@ -914,60 +906,46 @@ function drawPlaceDots() {  // which of the places this is
   }
 }
 // nobody in the habitat: how to choose somebody
-const CHOOSE = { x: CX - 130, y: 206, w: 260, h: 56 };
+const ASK_YES = { x: CX - 152, y: 286, w: 146, h: 78 }, ASK_NO = { x: CX + 6, y: 286, w: 146, h: 78 };  // on every card that asks
+const CHOOSE = { x: CX - 130, y: 232, w: 260, h: 80 };
 function drawChoose(now) {
   const hatched = game.pets.some((p) => !p.isEgg());
   if (ui.home === 'pasture') {
-    const s = hatched ? 'Tap a Pokemon to choose your companion' : 'The egg hatches soon. Tap it to help!', w = textW(s, 1.4) + 24;
-    fillRound(CX - w / 2, 72, w, 24, 12, 'rgba(42,42,54,0.85)'); ctext(s, 78, 1.4, '#fff');
+    const s = hatched ? 'TAP A POKEMON' : 'TAP THE EGG', w = textW(s, 2.1) + 30;
+    fillRound(CX - w / 2, 68, w, 34, 17, 'rgba(42,42,54,0.85)'); ctext(s, 76, 2.1, '#fff');
     return;
   }
   const b = CHOOSE, k = 2 * Math.sin(now / 300);
-  fillRound(b.x - k, b.y - k, b.w + 2 * k, b.h + 2 * k, 18, UI.UI_BAR_OK);
-  strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 15, 'rgba(255,255,255,0.6)');
-  ctext('CHOOSE A COMPANION', b.y + 20, 1.9, '#fff');
-  const s = 'Everyone is in the pasture', w = textW(s, 1.4) + 24;
-  fillRound(CX - w / 2, b.y - 34, w, 24, 12, 'rgba(42,42,54,0.85)'); ctext(s, b.y - 28, 1.4, '#fff');
+  big({ x: b.x - k, y: b.y - k, w: b.w + 2 * k, h: b.h + 2 * k }, 'pasture', 'CHOOSE', GOOD);
 }
 // the companion is out exploring: say so, and offer the way there
 function drawAway(now) {
   const p = game.companion, t = game.world.trip, b = CHOOSE, k = 2 * Math.sin(now / 300);
   if (!t) return;
-  const th = thumbs.get(p.speciesId);
-  fillCircle(CX, b.y - 86, 36, 'rgba(255,255,255,0.88)'); strokeCircle(CX, b.y - 86, 36, 'rgba(42,42,54,0.7)', 2);
-  if (th) drawThumb(th, CX - 40, b.y - 126, 1.6, false);
-  const s = `${petName(p)} is exploring`, w = textW(s, 1.5) + 24;
-  fillRound(CX - w / 2, b.y - 38, w, 26, 13, 'rgba(42,42,54,0.85)'); ctext(s, b.y - 31, 1.5, '#fff');
-  fillRound(b.x - k, b.y - k, b.w + 2 * k, b.h + 2 * k, 18, '#3f8a5a');
-  strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 15, 'rgba(255,255,255,0.6)');
-  ctext('GO TO THE EXPEDITION', b.y + 12, 1.7, '#fff'); ctext(AREAS[t.area].name, b.y + 33, 1.25, 'rgba(255,255,255,0.85)');
+  faceIn(p.speciesId, p.shiny, CX - 50, b.y - 136, 2.5); fillCircle(CX + 58, b.y - 124, 26, '#fff'); pic('🧭', CX + 58, b.y - 124, 42);
+  big({ x: b.x - k, y: b.y - k, w: b.w + 2 * k, h: b.h + 2 * k }, 'explore', 'GO THERE', LEAF);
   const note = tripNote(t);
-  if (note) { const nw = textW(note, 1.25) + 22; fillRound(CX - nw / 2, b.y + b.h + 8, nw, 22, 11, 'rgba(226,85,122,0.92)'); ctext(note, b.y + b.h + 14, 1.25, '#fff'); }
+  if (note) { const n = fit(note, BIG, 300), nw = textW(note, n) + 26; fillRound(CX - nw / 2, b.y + b.h + 10, nw, 30, 15, 'rgba(226,85,122,0.95)'); ctext(note, b.y + b.h + 25 - 4.25 * n, n, '#fff'); }
 }
 // one line about what waits on the expedition, for the habitat: never more than a hint
 function tripNote(t) {
   const pal = wildOf(game.world, t.area).find((x) => !x.hidden && wantsToJoin(x));
-  if (t.offer) return `The wild ${DEX[t.offer.dex].name} waits for your answer`;
-  if (pal) return `A wild ${DEX[pal.dex].name} wants to join you!`;
+  if (t.offer) return `CATCH ${DEX[t.offer.dex].name}?`;
+  if (pal) return `${DEX[pal.dex].name} WANTS TO JOIN!`;
   if (awayCount(t.away)) return 'It has something to show you';
   return '';
 }
 // a pasture pet was tapped: its name, and what can be done
-const VISIT = { stats: { x: CX - 138, y: 374, w: 92, h: 44 }, choose: { x: CX - 38, y: 374, w: 176, h: 44 } };
+const VISIT = { stats: { x: CX - 150, y: 340, w: 96, h: 68 }, choose: { x: CX - 44, y: 340, w: 194, h: 68 } };
 function drawVisit(p) {
-  const name = careTag(p), kn = knownNature(p), tw = textW(name, 1.7) + 20 + (kn ? TAG_SIGN : 0), a = actorOf(p), m = monOf(p);
+  const name = careTag(p), kn = knownNature(p), tw = textW(name, BIG) + 20 + (kn ? TAG_SIGN : 0), a = actorOf(p), m = monOf(p);
   const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, true) : 48), half = tw / 2;
   const ty = Math.max(74, top - TAG_H - 6), room = Math.sqrt(Math.max(0, 226 ** 2 - (ty - CY) ** 2)) - half;
   const tx = Math.max(CX - room, Math.min(CX + room, a.x));
   fillRound(tx - half, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
-  ctext(name, ty + 5, 1.7, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - half + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
+  ctext(name, ty + 4, BIG, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - half + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
-  for (const [k, label, col] of [['stats', 'STATS', '#6f7cb8'], ['choose', 'MAKE COMPANION', UI.UI_BAR_OK]]) {
-    const b = VISIT[k];
-    fillRound(b.x, b.y + 2, b.w, b.h, 15, 'rgba(0,0,0,0.25)');
-    fillRound(b.x, b.y, b.w, b.h, 15, col);
-    ctext(label, b.y + 15, 1.7, '#fff', b.x + b.w / 2);
-  }
+  big(VISIT.stats, '', 'STATS', BLUE); big(VISIT.choose, 'home', 'CHOOSE', GOOD);  // the house: it comes to live there
 }
 function makeCompanion(p) {
   const old = game.companion, err = game.setCompanion(p);
@@ -997,9 +975,9 @@ function carePic(name, x, y, s) { if (!art(PIC[name], x + 8 * s, y + 8 * s, 16 *
 function heartPic(x, y, w) { if (!art('sign_heart', x, y, w)) drawMap('HEART', x - 0.91 * w, y - 0.79 * w, w / 17); }
 const SNACK_COL = { ICON_FOOD: PAL.r, ICON_BERRY_B: PAL.b, ICON_BERRY_G: PAL.g, ICON_CANDY: PAL.p };
 const CARE_MS = 10000;  // they close by themselves
-const DECIDE = { x: CX - 128, y: 372, w: 256, h: 48 };  // evolve / goodbye, at the bottom of the screen
-const TO_PASTURE = { x: CX - 78, y: 388, w: 156, h: 32 };
-const FAT_NOTE = { y: 426, h: 20, label: 'Overweight: tires faster' };
+const DECIDE = { x: CX - 128, y: 360, w: 256, h: 60 };  // evolve / goodbye, at the bottom of the screen
+const TO_PASTURE = { x: CX - 105, y: 350, w: 210, h: 62 };
+const FAT_NOTE = { y: 416, h: 28, label: 'TOO HEAVY' };
 const deciding = (p) => !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton());
 
 function drawWeight(x, y) {  // a little kettlebell: this pet is overweight
@@ -1030,9 +1008,7 @@ function drawCare(p, now) {
   ctext(name, ty + 5, 1.8, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
   if (!deciding(p)) {
-    const b = TO_PASTURE;
-    fillRound(b.x, b.y, b.w, b.h, 14, 'rgba(242,239,225,0.94)');
-    ctext('SEND TO PASTURE', b.y + 10, 1.4, UI.UI_INK);
+    big(TO_PASTURE, 'pasture', 'PASTURE', CREAM, UI.UI_INK);
   }
   const mx = (spots[0][0] + spots[1][0]) / 2, my = (spots[0][1] + spots[2][1]) / 2;
   const k = Math.min(1, 0.4 + (now - ui.selT0) / 200);  // they pop out from the pet
@@ -1051,15 +1027,15 @@ function drawCare(p, now) {
     }
   });
   if (p.overweight()) {
-    const f = FAT_NOTE, w = textW(f.label, 1.3) + 34;
+    const f = FAT_NOTE, w = textW(f.label, BIG) + 40;
     fillRound(CX - w / 2, f.y, w, f.h, f.h / 2, 'rgba(42,42,54,0.85)');
-    drawWeight(CX - w / 2 + 14, f.y + 10);
-    text(f.label, CX - w / 2 + 26, f.y + 4.5, 1.3, '#fff');
+    drawWeight(CX - w / 2 + 16, f.y + 14);
+    text(f.label, CX - w / 2 + 30, f.y + 6, BIG, '#fff');
   }
   if (!deciding(p)) return;
   const b = DECIDE, evo = p.wantEvolveButton(), run = !evo && p.canRunawayNow();
   const label = evo ? STR.EVO_TAP : fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p));
-  const n = evo ? 2.6 : Math.min(1.7, (1.7 * (b.w - 20)) / textW(label, 1.7));
+  const n = evo ? 2.8 : fit(label, 2.2, b.w - 20);
   fillRound(b.x, b.y, b.w, b.h, 16, evo ? UI.UI_BAR_BAD : run ? C(0x3a, 0x44, 0x5a) : UI.UI_BAR_WARN);
   strokeRound(b.x + 3, b.y + 3, b.w - 6, b.h - 6, 13, evo ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(now * 0.006)})` : 'rgba(255,255,255,0.4)');
   ctext(label, b.y + b.h / 2 - 4.25 * n, n, evo ? '#fff' : run ? C(0xc8, 0xd2, 0xe0) : UI.UI_INK);
@@ -1123,20 +1099,17 @@ function drawCelebration() {
 }
 
 // "release this one?", in the PC. It says exactly who.
+const KEEP = { x: CX - 152, y: 280, w: 146, h: 86 }, LET_GO = { x: CX + 6, y: 280, w: 146, h: 86 };
 function drawConfirm(p) {
   if (!ui.confirmUntil) return;
   if (!timeLeft(ui.confirmUntil) || !p) { ui.confirmUntil = 0; return; }
-  const name = fmt(STR.RELEASE_FMT, petName(p)), n = Math.min(2.2, (2.2 * 250) / textW(name, 2.2));
-  fillRound(94, 138, 278, 166, 16, '#fff');
-  strokeRound(94, 138, 278, 166, 16, UI.UI_INK);
-  ctext(name, 152, n, UI.UI_INK);
-  ctext(`${p.shiny ? 'shiny ' : ''}${DEX[p.speciesId].name}  Lv.${p.level()}`, 180, 1.6, DEX[p.speciesId].accent);
-  ctext('It leaves for good.', 204, 1.5, UI.UI_BAR_BAD);
-  signButton({ x: 108, y: 234, w: 120, h: 52 }, 'check', 'RELEASE', BAD); signButton({ x: 238, y: 234, w: 120, h: 52 }, 'cross', 'KEEP', GOOD);  // green is the safe one
+  popup(72, 322); faceIn(p.speciesId, p.shiny, CX - 48, 92, 2.4);
+  bigTitle(`LET ${petName(p).toUpperCase()} GO?`, 208, 2.6); ctext('FOR EVER', 240, 2.2, BAD);
+  big(KEEP, 'pokeball', 'KEEP', GOOD); big(LET_GO, 'openball', 'LET GO', BAD);  // green is the safe one
 }
 // answers it; returns true if it was the YES button
 function confirmTap(p, x, y) {
-  const yes = RULES.allowRelease && timeLeft(ui.confirmUntil) && x >= 118 && x <= 218 && y >= 234 && y <= 286;
+  const yes = RULES.allowRelease && timeLeft(ui.confirmUntil) && inBox(LET_GO, x, y);
   ui.confirmUntil = 0;
   if (yes) p.release();
   return yes;
@@ -1684,7 +1657,6 @@ function pcTap(x, y) {
 // What the player owns, with how many and what each is for. Things are used where they
 // apply: healing during an expedition, gifts from the encounter screen.
 const bagRow = (i, n) => ({ x: i === n - 1 && n % 2 ? 156 : 74 + (i % 2) * 164, y: 76 + Math.floor(i / 2) * 160, w: 154, h: 150 });
-const GIVE_YES = { x: CX - 152, y: 286, w: 146, h: 78 }, GIVE_NO = { x: CX + 6, y: 286, w: 146, h: 78 };
 function renderBag() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   bigTitle('BAG', 32, 2.8);
@@ -1702,15 +1674,15 @@ function renderBag() {
     itemIcon(ui.bagAsk, 94, 112, 6.2); sign('next', CX - 14, 154, 17, GREY); faceIn(p.speciesId, p.shiny, CX + 20, 110, 2.2);
     sign('heart', 120, 244, 17); thickBar(146, 230, 226, 28, to / max, '#a6d9b5');  // now, and with the berry
     const w = Math.max(28, (226 * Math.min(t.hp, max)) / max); fillRound(146, 230, w, 28, 14, GOOD);
-    big(GIVE_YES, 'yes', '', GOOD); big(GIVE_NO, 'no', '', BAD);
+    big(ASK_YES, 'yes', '', GOOD); big(ASK_NO, 'no', '', BAD);
   }
 }
 function bagTap(x, y) {
   const p = game.tripPet();
   if (ui.bagAsk) {
     const id = ui.bagAsk;
-    if (inBox(GIVE_NO, x, y)) ui.bagAsk = '';
-    else if (inBox(GIVE_YES, x, y)) {
+    if (inBox(ASK_NO, x, y)) ui.bagAsk = '';
+    else if (inBox(ASK_YES, x, y)) {
       ui.bagAsk = '';
       const r = game.useItem(id);
       if (r.error) { toast(r.error); sfx('deny'); } else { toast(`+${r.healed} HP`); sfx('heart'); }
@@ -1828,7 +1800,7 @@ function martTap(x, y) {
 // Pick a stage; the companion fights. The fight is resolved up front (battle.js) and
 // the result applied immediately, then played back as an animation. Tap = 3x speed.
 const INTRO_MS = 1600, OUTRO_MS = 2200;
-const BT_ME = { x: 160, y: 350 }, BT_FOE = { x: 306, y: 214 };
+const BT_ME = { x: 146, y: 352 }, BT_FOE = { x: 320, y: 200 };
 
 function openBattle() {
   startEffort();
@@ -1863,28 +1835,24 @@ function nextBout() {
 }
 // Who fights next: what stands over there or comes next, with its type, and everybody of one's own.
 // One tap on a card sends it. The one still standing may stay.
-const sendCard = (i, n) => ({ x: CX - (n * 108 - 8) / 2 + i * 108, y: 232, w: 100, h: 144 });
+const sendCard = (i, n) => ({ x: CX - (n * 118 - 6) / 2 + i * 118, y: 186, w: 112, h: 190 });
 const hpBar = (x, y, w, share, h = 12) => { fillRound(x, y, w, h, h / 2, UI.UI_TRACK); if (share > 0) fillRound(x, y, Math.max(h, w * share), h, h / 2, share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD); };
 function renderChoose() {
   const bt = ui.bt, foe = bt.foes[bt.at], n = bt.team.length;
   g.drawImage(sceneCanvas(currentScene()), 0, 0); fillRect(0, 0, W, W, 'rgba(20,20,40,0.55)');
-  ctext(bt.won ? 'COMING NEXT' : 'STILL STANDING', 28, 1.7, '#ffe08a');
-  fillRound(103, 52, 260, 112, 18, 'rgba(255,255,255,0.95)');
-  faceIn(foe.f.dex, !!foe.f.shiny, 118, 68, 2);
-  const name = foe.f.name.slice(0, 11); text(name, 212, 66, Math.min(1.9, (1.9 * 138) / textW(name, 1.9)), UI.UI_INK);
-  typeChip(foe.f.type, 212, 88, 138, 30); hpBar(212, 128, 138, foe.hp / foe.f.maxHp); text(`Lv.${foe.f.level}`, 212, 146, 1.2, GREY);
-  teamDots(bt.foes, CX, 178);
-  if (v2()) { if (bt.team.gift) V2.mark(bt.team.gift.kind, 392, 207, 13); if (bt.team.trap) V2.mark(bt.team.trap.kind, 74, 207, 13); if (foe.st && foe.st.cond) V2.mark(foe.st.cond, 340, 77, 11); }
-  ctext('WHO DO YOU SEND?', 200, 2.1, '#fff');
+  fillRound(113, 26, 240, 116, 22, 'rgba(255,255,255,0.96)'); faceIn(foe.f.dex, !!foe.f.shiny, 130, 42, 2);
+  typeIcon(foe.f.type, 248, 54, 15); text(`Lv ${foe.f.level}`, 272, 45, 2.2, UI.UI_INK); hpBar(232, 76, 106, foe.hp / foe.f.maxHp, 20); teamDots(bt.foes, 285, 118);
+  if (v2()) { if (bt.team.gift) V2.mark(bt.team.gift.kind, 396, 164, 13); if (bt.team.trap) V2.mark(bt.team.trap.kind, 70, 164, 13); if (foe.st && foe.st.cond) V2.mark(foe.st.cond, 209, 50, 12); }
+  bigTitle('WHO GOES NEXT?', 156, 2.4, '#fff', 280);
   bt.team.forEach((x, i) => {
-    const r = sendCard(i, n), mid = r.x + r.w / 2, stays = x === bt.cur && !x.out;
-    g.globalAlpha = x.out ? 0.45 : 1;
-    fillRound(r.x, r.y, r.w, r.h, 16, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 16, stays ? '#ffc93c' : UI.UI_INK, stays ? 4 : 1.5);
-    faceIn(x.f.dex, !!x.f.shiny, mid - 32, r.y + 11, 1.6);
-    typeChip(x.f.type, r.x + 7, r.y + 84, r.w - 14, 22); hpBar(r.x + 10, r.y + 113, r.w - 20, x.hp / x.f.maxHp);
-    const label = x.out ? 'OUT' : stays ? 'STAY' : x.f.name.slice(0, 11); ctext(label, r.y + 129, Math.min(1.25, (1.25 * 88) / textW(label, 1.25)), x.out ? BAD : stays ? '#c2701a' : UI.UI_INK, mid);
+    const r = sendCard(i, n), mid = r.x + r.w / 2, stays = x === bt.cur && !x.out, m = matchup(x.f, foe.f), mine = bestOf(m.mine), its = bestOf(m.theirs);
+    g.globalAlpha = x.out ? 0.5 : 1;
+    tile(r, stays ? '#ffc93c' : UI.UI_INK, stays ? 5 : 2); faceIn(x.f.dex, !!x.f.shiny, mid - 28, r.y + 12, 1.4); hpBar(r.x + 12, r.y + 77, 88, x.hp / x.f.maxHp, 13);
+    typeIcon(x.f.type, r.x + 20, r.y + 108, 11); text(`Lv ${x.f.level}`, r.x + 38, r.y + 100, 2, UI.UI_INK);
+    // the swords: its best attack on the other one; the shield: the other one's best attack on it
+    if (mine) { icon('battle', r.x + 22, r.y + 138, 12); effectChip(mine, r.x + 70, r.y + 138, false, 0.76); } if (its) { natureSign('brave', r.x + 22, r.y + 169, 12); effectChip(its, r.x + 70, r.y + 169, true, 0.76); }
     g.globalAlpha = 1;
-    if (x.out) sign('cross', mid, r.y + 43, 24, BAD); else if (v2() && x.st && x.st.cond) V2.mark(x.st.cond, r.x + r.w - 16, r.y + 18, 11);
+    if (x.out) sign('cross', mid, r.y + 42, 28, BAD); else if (v2() && x.st && x.st.cond) V2.mark(x.st.cond, r.x + r.w - 16, r.y + 18, 12);
   });
 }
 function chooseTap(x, y) {
@@ -2020,34 +1988,23 @@ function renderBattle(now) {
   g.restore();
 
   // info boxes
-  const box = (f, cur, full, x, y, tag) => {
-    const meter = f.moves.length > 2, h = meter ? 54 : 44;
-    fillRound(x, y, 170, h, 10, 'rgba(255,255,255,0.92)');
-    strokeRound(x, y, 170, h, 10, UI.UI_INK, 1.5);
-    typeIcon(f.type, x + 17, y + 13, 8);
-    text(`${f.shiny ? '*' : ''}${f.name.slice(0, 10)}`, x + 30, y + 6, Math.min(1.7, 170 / textW(f.name.slice(0, 10), 1.7)), UI.UI_INK);
-    if (tag) text(tag, x + 10, y - 16, 1.3, UI.UI_BAR_WARN);
-    const share = cur / f.maxHp, bw = 130;
-    sign('heart', x + 17, y + 31, 7); fillRound(x + 30, y + 23, bw, 14, 5, UI.UI_TRACK);
-    if (share > 0) fillRound(x + 30, y + 23, bw * share, 14, Math.min(5, (bw * share) / 2), share > 0.5 ? UI.UI_BAR_OK : share > 0.2 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD);
-    if (!meter) return;  // the charge meter: from the level that has a charged attack
-    sign('star', x + 17, y + 45, 6, '#7a5cf0'); fillRound(x + 30, y + 41, bw, 7, 3, UI.UI_TRACK);
-    if (full > 0) fillRound(x + 30, y + 41, Math.max(4, (bw * full) / 100), 7, 3, full >= 100 && Math.floor(now / 120) % 2 ? '#fff27a' : '#7a5cf0');
+  const box = (f, cur, full, x, y, boss) => {
+    const meter = f.moves.length > 2, h = meter ? 74 : 61, name = `${f.shiny ? '*' : ''}${f.name.slice(0, 11)}`, lv = `Lv ${f.level}`, room = 154 - textW(lv, BIG);
+    fillRound(x, y, 206, h, 14, 'rgba(255,255,255,0.95)'); strokeRound(x, y, 206, h, 14, boss ? '#e0a818' : UI.UI_INK, boss ? 4 : 2);
+    typeIcon(f.type, x + 20, y + 19, 12); { const n = fit(name, 1.95, room); text(name, x + 37, y + 19 - 4.25 * n, n, UI.UI_INK); } text(lv, x + 196 - textW(lv, BIG), y + 11, BIG, GREY);
+    hpBar(x + 12, y + 35, 182, cur / f.maxHp, 18);
+    if (meter) thickBar(x + 12, y + 58, 182, 9, full / 100, full >= 100 && Math.floor(now / 120) % 2 ? '#ffd35a' : '#7a5cf0');  // the charge: from the level that has a charged attack
   };
-  box(bt.foe, hp[1], charge[1], 70, 84, bt.foe.stage && bt.foe.stage.boss ? (bt.trainer ? V2.KIND[bt.trainer.kind][0].slice(0, 5) : 'BOSS') : '');
-  box(bt.me, hp[0], charge[0], 207, 356, '');
-  if (bt.foes && bt.foes.length > 1) teamDots(bt.foes, 205, 72, over || !v2() ? null : bt.foes[bt.at]);
-  if (bt.team && bt.team.length > 1) teamDots(bt.team, 292, 422, over || !v2() ? null : bt.cur);
+  box(bt.foe, hp[1], charge[1], 66, 82, bt.foe.stage && bt.foe.stage.boss); box(bt.me, hp[0], charge[0], 196, 326);
+  if (bt.foes && bt.foes.length > 1) teamDots(bt.foes, CX, 60, over || !v2() ? null : bt.foes[bt.at]);
+  if (bt.team && bt.team.length > 1) teamDots(bt.team, 290, 416, over || !v2() ? null : bt.cur);
 
-  if (v2()) { V2.drawStates(bt.onNow[1], 55, 98); V2.drawStates(bt.onNow[0], 391, 367); if (pops.length) V2.drawPops(pops, mid.map((q) => ({ x: q.x, y: q.y - 34 })), te - HIT_AT); }
+  if (v2()) { V2.drawStates(bt.onNow[1], 288, 96); V2.drawStates(bt.onNow[0], 414, 338, -1); if (pops.length) V2.drawPops(pops, mid.map((q) => ({ x: q.x, y: q.y - 34 })), te - HIT_AT); }
   // the attack's name, next to whoever uses it
   if (move) {
-    const mine = evs[idx].who === 0, big = move.kind === 'charged', n = big ? 1.9 : 1.5, w2 = textW(move.name, n) + (big ? 40 : 34), h = big ? 30 : 23;
-    const x = mine ? Math.min(400 - w2, 300 - w2 / 2) : Math.max(62, 155 - w2 / 2), y = mine ? 350 - h : 144;
-    fillRound(x, y, w2, h, h / 2, TYPE_COL[move.type]);
-    if (big) strokeRound(x, y, w2, h, h / 2, '#fff', 2);
-    typeIcon(move.type, x + h / 2 + 1, y + h / 2, h / 2 - 3);
-    text(move.name, x + h + 2, y + h / 2 - 4.2 * n, n, '#fff');
+    const mine = evs[idx].who === 0, charged = move.kind === 'charged', n = fit(move.name, 2.4, 170), h = 40, w2 = textW(move.name, n) + 62, x = mine ? 48 : 418 - w2, y = 214;
+    fillRound(x, y, w2, h, 20, TYPE_COL[move.type]); strokeRound(x, y, w2, h, 20, charged ? '#ffe27a' : '#fff', charged ? 4 : 2); typeIcon(move.type, x + 22, y + 20, 14);
+    text(move.name, x + 46, y + h / 2 - 4.25 * n, n, '#fff');
   }
 
   if (pop) {
@@ -2066,10 +2023,10 @@ function renderBattle(now) {
   else if (idx < 0) {
     const label = bt.wild ? AREAS[bt.area].name : bt.free ? 'TEST BATTLE' : bt.team && !bt.first ? `${bt.me.name.slice(0, 11)} AGAINST` : bt.foe.stage.last ? 'FINAL STAGE' : `STAGE ${bt.stage}${bt.foe.stage.boss ? ' BOSS' : ''}`;
     fillRound(83, 196, 300, 70, 16, 'rgba(42,42,54,0.9)');
-    ctext(label, 206, 1.6, UI.UI_BAR_WARN);
+    ctext(label, 204, fit(label, BIG, 280), UI.UI_BAR_WARN);
     ctext(`${bt.foe.name}!`, 229, 2.6, '#fff');
   }
-  if (bt.fast && !over) ctext('>> x3', 40, 1.5, '#fff');
+  if (bt.fast && !over) ctext('>> x3', 24, BIG, '#fff');
   if (v2() && bt.me.friend && (over || (idx < 0 && bt.isNew[0] && bt.clock > ballAt + 900))) moodOf(bt.me.friend.dex, bt.me.friend.shiny, !over || bt.won ? 'Joyous' : 'Worried', 52, 262, 1.1, 'heart');
   const prize = over && bt.final && bt.clock - bt.endAt > OUTRO_MS ? prizeOf(bt) : null;
   if (prize) { V2.drawPrize(prize, now - (bt.prizeAt ||= now)); return; }
@@ -2100,82 +2057,55 @@ function battleIntro(bt, ballAt) {
 
 // "+45 XP" or "+45 XP   LEVEL UP! Lv.12"
 const coin = (x, y) => art('sign_coin', x, y, 23) || drawArt(g, 'coin', x, y + 10, 2, { shadow: false });
-// the experience it got: a number and the bar that fills up to the next level
-function drawGain(r, p, y) {
-  if (r.gained) { sign('star', CX - 92, y + 9, 13); ctext(`LEVEL ${r.level}!`, y, 2.3, GOOD, CX + 8); } else ctext(p && !p.xpNeeded() ? 'TOP LEVEL' : `+${r.amount} XP`, y, 2, UI.UI_INK);
-  const need = p ? p.xpNeeded() : 0, k = need ? Math.min(1, p.xp / need) : 1;
-  fillRound(CX - 110, y + 25, 220, 14, 7, UI.UI_TRACK); fillRound(CX - 110, y + 25, Math.max(14, 220 * k), 14, 7, r.gained ? '#ffc93c' : GOOD);
+const gainWord = (r, p) => (r.gained ? `LEVEL ${r.level}!` : p && !p.xpNeeded() ? 'TOP LEVEL' : `+${r.amount} XP`);
+const xpShare = (p) => { const need = p ? p.xpNeeded() : 0; return need ? Math.min(1, p.xp / need) : 1; };
+const RES_OK = { x: CX - 80, y: 312, w: 160, h: 62 };
+const winWord = (won, y, n) => ctext(won ? 'YOU WIN!' : 'LOST...', y, n, won ? GOOD : BAD);
+// one fought: its face, the bar up to the next level, and the coins (or what else there is to show)
+function drawResult(head, r, p, below) {
+  popup(70, 326); head();
+  if (p) faceIn(p.speciesId, p.shiny, 94, 140, 1.8);
+  const s = gainWord(r, p); text(s, 184, 146, fit(s, 2.8, 190), r.gained ? GOOD : UI.UI_INK); thickBar(184, 182, 190, 28, xpShare(p), r.gained ? '#ffc93c' : GOOD);
+  if (r.learned.length) { const l = `NEW: ${r.learned.join(', ')}`; bigTitle(l, 226, 2.2, '#7a5cf0'); }
+  below(r.learned.length ? 278 : 264); big(RES_OK, 'yes', 'OK', GOOD);
 }
-function learnedLine(r, y) { const s = `NEW: ${r.learned.join(', ')}`; ctext(s, y, Math.min(1.8, (1.8 * 290) / textW(s, 1.8)), '#7a5cf0'); }
-const xpLine = (r, p) => (r.gained ? `+${r.amount} XP  LEVEL UP! Lv.${r.level}` : p && !p.xpNeeded() ? 'Top level' : `+${r.amount} XP`);
+const coinsWon = (n, y) => { if (n) { const s = `+${n}`, w = textW(s, 3.4) + 54; art('sign_coin', CX - w / 2 + 24, y, 46); text(s, CX - w / 2 + 54, y - 14, 3.4, '#b8860b'); } };
 function renderBattleResult() {
   if (ui.bt.wild) return renderWildResult();
-  const bt = ui.bt, cleared = bt.won && !bt.free && bt.stage === game.player.challengeStage - 1;
-  if (bt.free) { fillRound(73, 168, 320, 110, 18, 'rgba(255,255,255,0.95)'); strokeRound(73, 168, 320, 110, 18, UI.UI_INK); ctext(bt.won ? 'YOU WIN!' : 'LOST...', 196, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD); goOn(254); return; }
-  const list = bt.reward.list;
-  if (list.length > 1) return renderTeamResult(bt, list, cleared);
-  const r = { ...list[0], money: bt.reward.money + bt.reward.first };
-  fillRound(73, 118, 320, 200, 18, 'rgba(255,255,255,0.95)');
-  strokeRound(73, 118, 320, 200, 18, UI.UI_INK);
-  ctext(bt.won ? 'YOU WIN!' : 'LOST...', 134, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
-  if (cleared) { const s = bt.stage >= RULES.battle.stages ? 'ALL STAGES!' : `STAGE ${bt.stage}`, w = textW(s, 1.7); sign('check', CX - w / 2 - 12, 181, 9, GOOD); ctext(s, 174, 1.7, UI.UI_INK, CX + 6); }
-  const p = petByUid(r.uid), y = cleared ? 204 : 190;
-  drawGain(r, p, y);
-  signRow([...(r.money ? [{ draw: coin, t: `+${r.money}`, c: '#b8860b' }] : []), { s: 'heart', t: `+${r.bond}` }, ...(r.joy ? [{ s: 'ball', t: `${r.joy > 0 ? '+' : ''}${r.joy}` }] : [])], y + 56);
-  if (r.learned.length) learnedLine(r, y + 77); else signRow([{ s: 'bolt', t: `-${RULES.battle.cost.energy}`, c: GREY }, { s: 'berry', t: `-${RULES.battle.cost.fullness}`, c: GREY }], y + 82, 1.4, 8);
-  goOn(307);
+  const bt = ui.bt;
+  if (bt.free) { popup(120, 230); winWord(bt.won, 170, 3.7); big({ ...RES_OK, y: 260 }, 'yes', 'OK', GOOD); return; }
+  const list = bt.reward.list, money = bt.reward.money + bt.reward.first;
+  if (list.length > 1) return renderTeamResult(bt, list, money);
+  drawResult(() => winWord(bt.won, 90, 3.7), list[0], petByUid(list[0].uid), (y) => coinsWon(money, y));
 }
 
 // several fought: a row for each, with its experience
-function renderTeamResult(bt, list, cleared) {
-  const h = 128 + list.length * 46, top = CY - h / 2, pay = bt.reward.money + bt.reward.first;
-  fillRound(63, top, 340, h, 18, 'rgba(255,255,255,0.95)'); strokeRound(63, top, 340, h, 18, UI.UI_INK);
-  ctext(bt.won ? 'YOU WIN!' : 'LOST...', top + 14, 3, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
-  signRow([...(cleared ? [{ s: 'check', t: bt.stage >= RULES.battle.stages ? 'ALL STAGES!' : `STAGE ${bt.stage}`, c: GOOD }] : []), ...(pay ? [{ draw: coin, t: `+${pay}`, c: '#b8860b' }] : []), { s: 'bolt', t: `-${RULES.battle.cost.energy}`, c: GREY }], top + 62, 1.5, 9);
-  list.forEach((r, i) => {
-    const p = petByUid(r.uid), y = top + 80 + i * 46, need = p ? p.xpNeeded() : 0, k = need ? Math.min(1, p.xp / need) : 1; if (!p) return;
-    faceIn(p.speciesId, p.shiny, 86, y, 0.85);
-    const s = r.learned.length ? `NEW: ${r.learned.join(', ')}` : r.gained ? `LEVEL ${r.level}!` : need ? `+${r.amount} XP` : 'TOP LEVEL'; text(s, 134, y, Math.min(1.6, (1.6 * 240) / textW(s, 1.6)), r.learned.length ? '#7a5cf0' : r.gained ? GOOD : UI.UI_INK);
-    fillRound(134, y + 20, 240, 13, 6, UI.UI_TRACK); fillRound(134, y + 20, Math.max(13, 240 * k), 13, 6, r.gained ? '#ffc93c' : GOOD);
+function renderTeamResult(bt, list, money) {
+  popup(54, 360, 312); winWord(bt.won, money ? 68 : 84, 3);
+  if (money) { const s = `+${money}`, w = textW(s, 2.6) + 42; art('sign_coin', CX - w / 2 + 17, 117, 34); text(s, CX - w / 2 + 42, 106, 2.6, '#b8860b'); }
+  list.slice(0, 3).forEach((r, i) => {
+    const p = petByUid(r.uid), y = 144 + i * 64; if (!p) return;
+    faceIn(p.speciesId, p.shiny, 92, y, 1.25);
+    const s = r.learned.length ? `NEW: ${r.learned.join(', ')}` : gainWord(r, p); text(s, 160, y, fit(s, 2.2, 210), r.learned.length ? '#7a5cf0' : r.gained ? GOOD : UI.UI_INK);
+    thickBar(160, y + 25, 210, 24, xpShare(p), r.gained ? '#ffc93c' : GOOD);
   });
-  goOn(top + h - 20);
+  big({ ...RES_OK, y: 342, h: 58 }, 'yes', 'OK', GOOD);
 }
 
 // after a fight out there: what it brought and how much HP is left for the rest of the trip
 function renderWildResult() {
-  const bt = ui.bt, r = bt.reward, p = petByUid(bt.uid), name = p ? petName(p) : 'It';
-  fillRound(73, 112, 320, 212, 18, 'rgba(255,255,255,0.95)');
-  strokeRound(73, 112, 320, 212, 18, UI.UI_INK);
-  ctext(bt.won ? 'YOU WIN!' : bt.fainted ? 'FAINTED' : 'LOST...', 126, 3.2, bt.won ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
-  const offer = wildOffer(bt), hp = [Math.max(0, (100 * bt.hp) / bt.maxHp)], y = 170;
-  if (bt.fainted) ctext(`${name} goes home to rest`, y, 1.4, UI.UI_INK);
-  drawGain(r, p, bt.fainted ? y + 24 : y);
-  if (offer) {  // beaten: it may come along. No chance involved, only room.
-    const room = game.canTake() ? 1 : 0;
-    if (r.learned.length) ctext(`NEW: ${r.learned.join(', ')}`, 156, 1.25, '#7a5cf0');
-    faceIn(offer.dex, false, 98, 218);
-    ctext(room > 0 ? 'TAKE IT ALONG?' : 'NO ROOM', 220, 1.8, room > 0 ? UI.UI_INK : BAD, CX + 26);
-    placeFor(CX + 26, 252);
-    if (room > 0) yesButton(WIN_TAKE, 'CAPTURE'); else button(WIN_TAKE, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
-    noButton(WIN_GO, 'NO');
-    return;
-  }
-  const below = bt.fainted ? y + 84 : y + 56;
-  signRow([...(r.money ? [{ draw: coin, t: `+${r.money}`, c: '#b8860b' }] : []), { s: 'heart', t: `+${r.bond}` }, ...(r.joy ? [{ s: 'ball', t: `${r.joy > 0 ? '+' : ''}${r.joy}` }] : []), { s: 'bolt', t: `-${RULES.battle.cost.energy}`, c: GREY }], below);
-  if (r.learned.length) learnedLine(r, below + 17);
-  else if (p && p.wantEvolveButton()) signRow([{ s: 'star', t: 'can evolve at home!', c: '#7a5cf0' }], below + 25, 1.4, 9);
-  else if (!bt.fainted) { text('HP', CX - 112, below + 18, 1.6, UI.UI_INK); fillRound(CX - 82, below + 18, 192, 15, 7, UI.UI_TRACK); fillRound(CX - 82, below + 18, Math.max(15, 1.92 * hp[0]), 15, 7, hp[0] > 50 ? UI.UI_BAR_OK : hp[0] > 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD); }
-  goOn(306);
+  const bt = ui.bt, r = bt.reward, p = petByUid(bt.uid), offer = wildOffer(bt);
+  if (offer) { drawCatch(offer, 'YOU WIN!', r); return; }  // beaten: it may come along. No chance involved, only room
+  drawResult(() => (bt.fainted ? ctext('FAINTED', 90, 3.7, BAD) : winWord(bt.won, 90, 3.7)), r, p, (y) => {
+    if (bt.fainted) { pic('🏠', CX - 24, y, 50); pic('💤', CX + 30, y, 38); }  // it goes home to rest
+    else if (r.money) coinsWon(r.money, y);
+    else { const k = Math.max(0, bt.hp) / bt.maxHp; sign('heart', 114, y, 17); hpBar(142, y - 14, 210, k, 28); }
+  });
 }
 // places for Pokemon: filled ones are taken
 function homes(have, max, cx, y) { for (let i = 0; i < Math.max(have, max); i++) { const x = cx + (i - (Math.max(have, max) - 1) / 2) * 24; if (i < have) fillCircle(x, y, 8, UI.UI_BAR_OK); else strokeCircle(x, y, 7, GREY, 2); } }
-// ... or that it goes to the PC, when the team is full
-function placeFor(cx, y) {
-  if (game.roomLeft() > 0 || !game.canTake()) { homes(game.ownedCount(), RULES.maxOwned, cx, y); return; }
-  toPc(cx, y);
-}
 function toPc(cx, y, s = 'GOES TO THE PC') { const w = textW(s, 1.4); fillRound(cx - w / 2 - 22, y - 12, w + 44, 25, 12, '#5b7fb8'); drawPcSign(cx - w / 2 - 6, y, 9); ctext(s, y - 6, 1.4, '#fff', cx + 10); }
-const WIN_TAKE = { x: 89, y: 270, w: 146, h: 44 }, WIN_GO = { x: 243, y: 270, w: 134, h: 44 };
+const WIN_TAKE = { x: CX - 152, y: 286, w: 168, h: 84 }, WIN_GO = { x: CX + 28, y: 286, w: 124, h: 84 };
 // the beaten wild Pokemon of this fight, while the player hasn't decided about it
 const wildOffer = (bt) => { const t = game.world.trip; return bt.won && t && t.offer && t.offer.id === bt.wildId ? t.offer : null; };
 
@@ -2288,24 +2218,28 @@ function captureCard(c, k) {
   fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
   fillRound(73, 120, 320, 226, 18, 'rgba(255,255,255,0.97)'); strokeRound(73, 120, 320, 226, 18, UI.UI_INK);
   cardFace(c.dex, 'joined', CX - 40, 134);
-  ctext('CAPTURED!', 226, 2.2, '#3f8a5a');
-  const head = `${name} Lv.${c.lv} joined you`;
-  ctext(head, 256, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
-  if (c.pc) toPc(CX, 288, 'IT IS IN THE PC'); else homes(game.ownedCount(), RULES.maxOwned, CX, 288);
-  if (pet && pet.needsType()) ctext('Choose its type next', 305, 1.2, '#7a5cf0');
-  goOn(330);
+  ctext('CAPTURED!', 226, 2.9, '#3f8a5a'); bigTitle(`${name} Lv ${c.lv}`, 262, 2.2);
+  if (c.pc) toPcDot(CX, 306); else homes(game.ownedCount(), RULES.maxOwned, CX, 304);
+  goOn(332);
   g.globalAlpha = 1;
 }
 
 // Before the fight: both sides, how every attack works on the other, energy. The numbers
 // come from the functions the fight itself uses (battle.js matchup).
-const BT_FIGHT = { x: 214, y: 366, w: 150, h: 42 }, BT_SWAP = { x: 102, y: 366, w: 100, h: 42 };
+const BT_FIGHT = { x: 238, y: 306, w: 160, h: 66 }, BT_SWAP = { x: 68, y: 306, w: 160, h: 66 };
+const WILD_FIGHT = { x: 204, y: 350, w: 188, h: 52 }, WILD_BACK = { x: 74, y: 350, w: 120, h: 52 };
+const STAGE_PREV = { x: 122, y: 62 }, STAGE_NEXT = { x: 344, y: 62 }, STAGE_PICK = { x: 158, y: 12, w: 150, h: 58 };
 const ON_ME = { super: 'weak', neutral: 'neutral', weak: 'super', immune: 'super' };  // colors of what hits the player
-function effectMark(kind, mult, x, y, onMe = false) {  // "SUPER x1.25": green is good for the player
-  const e = EFFECT[kind];
-  fillRound(x, y, 92, 18, 9, onMe ? EFFECT[ON_ME[kind]].col : e.col);
-  text(`${e.label} x${mult}`, x + (92 - textW(`${e.label} x${mult}`, 1.15)) / 2, y + 4, 1.15, '#fff');
+// how hard an attack hits: up or down, and how many times. Green is good for the player
+const times = (mult) => (mult === 0.5 ? '/2' : `x${mult}`);
+function effectChip(o, x, y, onMe = false, k = 1) {
+  const up = o.kind === 'super', flat = o.kind === 'neutral', c = flat ? '#8b8794' : up !== onMe ? GOOD : BAD, n = k > 0.9 ? 2.2 : BIG, w = 68 * k, h = 36 * k;
+  fillRound(x - w / 2, y - h / 2, w, h, h / 2, c); if (!flat) sign(up ? 'up' : 'down', x - w * 0.24, y, 11 * k, '#fff');
+  const s = times(o.mult); ctext(s, y - 4.25 * n, Math.min(n, (n * w * 0.52) / textW(s, n)), '#fff', flat ? x : x + w * 0.2);
 }
+const FORCE = { super: 2, neutral: 1, weak: 0, immune: -1 };
+// the attack that works best on the other one
+const bestOf = (rows) => rows.filter((o) => !o.move.job).sort((a, b) => FORCE[b.kind] - FORCE[a.kind])[0];
 // who comes along: chosen on the TEAM screen, else the companion and whoever is ready
 const teamList = () => [game.companion, ...game.pasture].filter((p) => p && !p.isEgg() && !p.away);
 function teamOf(bt) {
@@ -2314,10 +2248,6 @@ function teamOf(bt) {
 const typeLater = new Set();  // LATER was the answer to choosing a type: not asked again for a team until the app is closed
 // the chosen team, in order; kept until the app is closed. Taking somebody out makes it smaller (`size`), only a new order doesn't
 function setTeam(ids, size = ui.teamSize) { ui.bt.ids = ui.teamIds = ids; ui.teamSize = size; }
-// one tap puts somebody first; the others keep their order
-function leadWith(p) { setTeam([p.uid, ...teamOf(ui.bt).map((q) => q.uid).filter((u) => u !== p.uid)].slice(0, RULES.battle.team)); sfx('play'); }
-// the team's faces on the screen before a fight: the first one has a gold frame
-const teamFace = (i, n) => ({ x: 146 - n * 22 + i * 44, y: 325, w: 32, h: 32 });
 let foesKept = { k: '' };
 const teamLevel = (team) => (team.length ? Math.round(team.reduce((n, p) => n + p.level(), 0) / team.length) : 0);
 function foesOf(stage, size, lv = 0) {
@@ -2334,30 +2264,32 @@ function asTeam(pets) {
 function renderBattlePick(now) {
   const bt = ui.bt;
   if (bt.swap) return renderTeam();
-  if (bt.map) return V2.drawJourney(game.player);
+  if (bt.map) return V2.drawJourney(game.player, bt.mapPage, bt.stage, v2());
   const b = RULES.battle, team = teamOf(bt), p = team[0], trainer = v2() ? trainerAt(bt.stage, game.player, teamLevel(team)) : null, foes = foesOf(bt.stage, Math.max(1, team.length), teamLevel(team)), foe = foes[0], boss = foes[foes.length - 1].stage.boss;
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   const best = Math.min(game.player.challengeStage, b.stages), cleared = bt.stage < game.player.challengeStage;
-  const stageHead = () => {
-    const s = trainer ? (trainer.kind === 'cup' ? (trainer.again ? 'TITLE DEFENCE' : 'FINAL') : trainer.again ? `${bt.stage} REMATCH` : `${bt.stage} ${V2.KIND[trainer.kind][0]}`.trim().replace(/^(\d+)$/, 'STAGE $1')) : `STAGE ${bt.stage}${boss ? ' BOSS' : ''}`, w = textW(s, 2) + (cleared ? 62 : 34);
-    fillRound(CX - w / 2, 18, w, 34, 17, 'rgba(255,255,255,0.94)'); ctext(s, 26, 2, boss ? '#c2701a' : UI.UI_INK, CX - (cleared ? 12 : 0)); if (cleared) sign('check', CX + w / 2 - 20, 35, 9, GOOD);
-    for (const [on, x, k] of [[bt.stage > 1, 122, -1], [bt.stage < best, 344, 1]]) if (on) { fillCircle(x, 42, 17, 'rgba(255,255,255,0.94)'); fillTri(x + k * 9, 42, x - k * 5, 33, x - k * 5, 51, UI.UI_INK); }
+  const stageHead = () => {  // the stage; a tap on it opens the list of all stages
+    const s = trainer ? (trainer.kind === 'cup' ? 'FINAL' : trainer.kind === 'trainer' ? `STAGE ${bt.stage}` : `${bt.stage} ${V2.KIND[trainer.kind][0]}`) : `${boss ? 'BOSS' : 'STAGE'} ${bt.stage}`;
+    fillRound(STAGE_PICK.x, 22, STAGE_PICK.w, 40, 20, 'rgba(255,255,255,0.95)'); const n = fit(s, 2.2, 104); ctext(s, 42 - 4.25 * n, n, boss ? '#c2701a' : UI.UI_INK, CX - 12);
+    fillTri(CX + 52, 37, CX + 68, 37, CX + 60, 48, UI.UI_INK); if (cleared) { fillCircle(STAGE_PICK.x + 8, 28, 12, '#fff'); sign('check', STAGE_PICK.x + 8, 28, 10, GOOD); }
+    if (bt.stage > 1) arrow(STAGE_PREV, -1, true); if (bt.stage < best) arrow(STAGE_NEXT, 1, true);
+    if (trainer) V2.drawTrainer(trainer);
   };
-  stageHead();
-  if (!p) { ctext('No companion to fight', 200, 1.7, UI.UI_INK); return; }
+  if (!p) { stageHead(); ctext('NOBODY CAN FIGHT', 200, 2.2, UI.UI_INK); backSign(403); return; }
+  if (!p.ctype) ui.vsMore = false;
   const why = whyCantFight(p, true), me = fighterFromPet(p), ask = team.find((q) => q.needsType());  // ask: its type comes first
-  drawMatch(p, me, foe, sceneCanvas(currentScene()), team.length > 1 && !why && !ask ? teamEase(team, foes, bt.stage) : undefined, ask);
-  if (!ui.vsMore) { stageHead(); if (team.length > 1) { team.forEach((q, i) => { const r = teamFace(i, team.length); faceIn(q.speciesId, q.shiny, r.x, r.y, 0.8); faceMark(q, r.x + r.w - 2, r.y + 2); if (!i) strokeRound(r.x - 4, r.y - 4, r.w + 8, r.h + 8, 9, '#ffc93c', 4); }); teamDots(newTeam(foes), 326, 343); } if (trainer) V2.drawTrainer(trainer); }
-  const status = why === 'Resting' ? `Rest ${Math.ceil(cooldownLeftS(p) / 60)}m` : why;
-  if (ui.vsMore) ctext(`ENERGY ${p.energy}   a fight uses ${b.cost.energy}`, 336, 1.35, p.energy < b.minEnergy ? UI.UI_BAR_BAD : UI.UI_INK);
-  button(BT_SWAP, 'TEAM', '#6f7cb8');
-  if (ask) button(BT_FIGHT, 'CHOOSE TYPE', UI.UI_BAR_WARN, 1.6, UI.UI_INK);
-  else button(BT_FIGHT, status ? status.toUpperCase() : 'FIGHT!', status ? UI.UI_TRACK : UI.UI_BAR_OK, status ? 1.5 : 2.1, status ? GREY : '#fff');
-  backSign(431);
+  drawMatch(p, me, foe, sceneCanvas(currentScene()), team.length > 1 && !why && !ask ? teamEase(team, foes, bt.stage) : undefined, ask, trainer);
+  if (ui.vsMore) return;
+  stageHead();
+  big(BT_SWAP, '', '', BLUE); team.forEach((q, i) => { const x = BT_SWAP.x + 80 - team.length * 25 + 7 + i * 50, y = BT_SWAP.y + 15; faceIn(q.speciesId, q.shiny, x, y, 0.9); faceMark(q, x + 34, y + 2); });
+  const status = why === 'Resting' ? `REST ${Math.ceil(cooldownLeftS(p) / 60)}m` : why && why.toUpperCase();
+  if (ask) big(BT_FIGHT, '', 'PICK A TYPE', UI.UI_BAR_WARN, UI.UI_INK, 2.2);
+  else if (status) big(BT_FIGHT, '', status, UI.UI_TRACK, GREY, 2.2); else big(BT_FIGHT, 'battle', 'FIGHT!', GOOD, '#fff', 2.2);
+  backSign(403);
 }
 // both fighters and how each one's attacks work on the other: the ladder and wild fights
 // first the simple view: who, and how it will probably go. "..." shows every attack and number
-const VS_MORE = { x: 356, y: 270, w: 50, h: 50 };
+const VS_MORE = { x: 365, y: 246, w: 46, h: 46 };
 const odds = new Map();  // how a fight will probably go: a few tries of the real thing (battle.js), worked out once per matchup
 function easeOf(me, foe) {
   const k = [me.name, me.level, me.type, me.hp, me.atk, me.def, me.spa, me.spd, me.spe, foe.dex, foe.level, foe.hp, ...(v2() ? [me.nature, foe.nature, ...me.moves.map((m) => m.id), ...foe.moves.map((m) => m.id)] : [])].join();
@@ -2377,9 +2309,9 @@ function teamEase(pets, foes, stage) {
   return teamOdds.n < 16 ? null : teamOdds.won >= 12 ? 'easy' : teamOdds.won >= 6 ? 'fair' : 'hard';
 }
 const standing = [{}, {}];
-function drawMatch(p, me, foe, bg, ease, ask = p.ctype ? null : p) {
-  if (ui.vsMore) return drawVersus(p, me, foe);
-  const now = millis(), GROUND = 218;
+function drawMatch(p, me, foe, bg, ease, ask = p.ctype ? null : p, trainer = null) {
+  if (ui.vsMore) return drawVersus(p, me, foe, trainer);
+  const now = millis(), GROUND = 176;
   g.drawImage(bg, 0, 0, W, W); fillRect(0, 0, W, W, 'rgba(20,20,40,0.18)');
   const side = (f, dex, shiny, cx, who) => {
     const m = getMon(dex, shiny, 'b'), idle = m && m.acts[PMD_IDLE];
@@ -2392,20 +2324,19 @@ function drawMatch(p, me, foe, bg, ease, ask = p.ctype ? null : p) {
         g.save(); if (who && m.facing === 'right') { g.translate(cx, 0); g.scale(-1, 1); drawPmd(g, m, PMD_IDLE, 0, GROUND, now, true, false, z); } else drawPmd(g, m, PMD_IDLE, cx, GROUND, now, true, false, z); g.restore();
       }
     }
-    const label = f.name.slice(0, 11), n = Math.min(1.7, (1.7 * 118) / textW(label, 1.7)), w = textW(label, n) + 44;
-    fillRound(cx - w / 2, 234, w, 26, 13, 'rgba(255,255,255,0.94)');
-    if (f.type) typeIcon(f.type, cx - w / 2 + 14, 247, 9);
-    text(label, cx - w / 2 + 30, 247 - 4.25 * n, n, UI.UI_INK);
+    const label = f.name.slice(0, 11), n = fit(label, BIG, 112), w = Math.max(textW(label, n), 60) + 54, x = cx - w / 2;
+    fillRound(x, 188, w, 48, 16, 'rgba(255,255,255,0.95)'); if (f.type) typeIcon(f.type, x + 20, 212, 14);
+    text(label, x + 41, 203 - 4.25 * n, n, UI.UI_INK); text(`Lv ${f.level}`, x + 41, 215, 2, GREY);
   };
-  side(me, p.speciesId, p.shiny, 140, 0); side(foe, foe.dex, false, 326, 1);
-  if (ask) { const s = ask === p ? 'CHOOSE ITS TYPE FIRST' : `${petName(ask).slice(0, 11).toUpperCase()} NEEDS A TYPE`; fillRound(83, 276, 300, 44, 22, 'rgba(255,255,255,0.94)'); ctext(s, 291, Math.min(1.6, (1.6 * 270) / textW(s, 1.6)), UI.UI_INK); return; }
-  if (ease === null) { fillRound(CX - 127, 270, 230, 50, 25, 'rgba(255,255,255,0.94)'); ctext('...', 284, 2.4, GREY, CX - 12); } else easeSign(ease || easeOf(me, foe), CX - 12, 270, 230, 50, 2.4);
-  const b = VS_MORE; fillCircle(b.x + 25, b.y + 25, 20, '#f2efe1'); sign('dots', b.x + 25, b.y + 25, 13, UI.UI_INK);
+  side(me, p.speciesId, p.shiny, 144, 0); side(foe, foe.dex, false, 322, 1);
+  if (ask) return;
+  if (ease === null) { fillRound(CX - 144, 245, 240, 48, 24, 'rgba(255,255,255,0.94)'); ctext('...', 258, 2.5, GREY, CX - 24); } else easeSign(ease || easeOf(me, foe), CX - 24, 245, 240, 48, 2.5);
+  const b = VS_MORE; fillCircle(b.x + 23, b.y + 25, 23, 'rgba(0,0,0,0.18)'); fillCircle(b.x + 23, b.y + 23, 23, '#fff'); sign('dots', b.x + 23, b.y + 23, 14, UI.UI_INK);
 }
 // on a face of the team: asleep (it wakes up for the fight), or its type is still to be chosen
 function faceMark(p, x, y) {
   if (!p.sleeping && !p.needsType()) return;
-  fillCircle(x, y, 9, p.sleeping ? '#dfe4fb' : UI.UI_BAR_WARN); if (p.sleeping) sign('moon', x, y, 7); else ctext('?', y - 6, 1.4, UI.UI_INK, x);
+  fillCircle(x, y, 12, p.sleeping ? '#dfe4fb' : UI.UI_BAR_WARN); if (p.sleeping) sign('moon', x, y, 9); else ctext('?', y - 8, 1.9, UI.UI_INK, x);
 }
 // a framed portrait; a thumbnail while there is none
 function faceIn(dex, shiny, x, y, s = 1) {
@@ -2416,61 +2347,42 @@ function faceIn(dex, shiny, x, y, s = 1) {
 }
 // the simple view and the numbers change places. True if the tap was for that
 function matchTap(p, x, y) {
-  if (ui.vsMore ? y > 166 && y < 352 : p.ctype && inBox({ x: VS_MORE.x - 6, y: VS_MORE.y - 6, w: 62, h: 62 }, x, y)) { ui.vsMore = !ui.vsMore; sfx('tap'); return true; }
+  if (ui.vsMore || p.ctype && inBox({ x: VS_MORE.x - 8, y: VS_MORE.y - 8, w: 62, h: 60 }, x, y)) { ui.vsMore = !ui.vsMore; sfx('tap'); return true; }
   return false;
 }
-function drawVersus(p, me, foe) {
-  const m = matchup(me, foe);
-  const side = (f, dex, cx, type) => {
-    faceIn(dex, f === me && p.shiny, cx - 30, 58, 1.5);
-    const label = `${f.name.slice(0, 11)} Lv.${f.level}`;
-    ctext(label, 128, Math.min(1.35, (1.35 * 148) / textW(label, 1.35)), UI.UI_INK, cx);
-    if (type) typeChip(type, cx - 44, 143, 88, 19);
-    else { fillRound(cx - 44, 143, 88, 19, 9, UI.UI_BAR_BAD); ctext('NO TYPE YET', 148, 1.15, '#fff', cx); }
-  };
-  side(me, p.speciesId, 152, p.ctype);
-  side(foe, foe.dex, 314, foe.type);
-  ctext('VS', 88, 2, GREY);
-  const row = (o, y, locked, onMe) => {
-    typeIcon(o.move.type, 88, y + 9, 9);
-    text(o.move.name, 102, y + 3, 1.35, locked ? GREY : UI.UI_INK);
-    if (o.move.kind === 'charged') text('CHARGED', 222, y + 4, 1.1, '#7a5cf0');
-    if (o.move.job) { V2.mark(o.move.role, 332, y + 9, 9); return; }
-    if (locked) text(`at Lv.${o.level}`, 304, y + 4, 1.2, GREY); else effectMark(o.kind, o.mult, 286, y, onMe);
-  };
-  ctext('YOUR ATTACKS', 170, 1.2, GREY);
-  (v2() ? me.moves.map(() => null) : moveSlots(p.speciesId)).forEach((s, i) => row(m.mine[i] || s, 183 + i * 21, !m.mine[i]));
-  if (p.ctype) {
-    ctext('ITS ATTACKS ON YOU', 250, 1.2, GREY);
-    m.theirs.forEach((o, i) => row(o, 263 + i * 21, false, true));
-  } else { ctext('Two types to choose from. Pick one', 268, 1.4, UI.UI_INK); ctext('before its first fight.', 286, 1.4, UI.UI_INK); }
+function drawVersus(p, me, foe, trainer) {
+  const m = matchup(me, foe), goal = trainer && V2.goalLine(trainer);
+  fillRect(0, 0, W, W, UI.UI_BG_DAY); if (goal) sign('star', 88, 47, 13, '#ffc93c', true); bigTitle(goal ? goal.toUpperCase() : 'WHO HITS HARDER?', 36, 2.3, UI.UI_INK, 280);
+  [[77, me, foe, m.mine, p.shiny], [239, foe, me, m.theirs, false]].forEach(([x, f, o, rows, shiny], i) => {
+    tile({ x, y: 72, w: 150, h: 304 }); faceIn(f.dex ?? p.speciesId, shiny, x + 39, 86, 1.8); ctext(`Lv ${f.level}`, 168, 2.2, UI.UI_INK, x + 75);
+    sign('next', x + 42, 216, 14, GREY); faceIn(o.dex ?? p.speciesId, !i ? false : p.shiny, x + 72, 196, 1);
+    rows.slice(0, 3).forEach((r, k) => { const y = 267 + k * 42; typeIcon(r.move.type, x + 34, y, 17); if (r.move.job) V2.mark(r.move.role, x + 100, y, 16); else effectChip(r, x + 100, y, !!i); });
+  });
+  backSign(404);
 }
 // who comes along and in which order: a tap puts somebody in or takes it out. The companion stays the companion
-const teamRow = (i, n) => { const step = n > 4 ? 48 : 60; return { x: 83, y: (n > 4 ? 88 : 96) + i * step, w: 300, h: step - (n > 4 ? 4 : 10) }; };
-const leadBtn = (r) => ({ x: r.x + 146, y: r.y + r.h / 2 - 3, w: 98, h: 26 });
+const teamRow = (i, n) => (n > 4 ? { x: 65 + (i % 3) * 114, y: 74 + Math.floor(i / 3) * 154, w: 108, h: 146 } : { x: 74 + (i % 2) * 164, y: 66 + Math.floor(i / 2) * 160, w: 154, h: 150 });
 function renderTeam() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('YOUR TEAM', 32, 2.4, UI.UI_INK); ctext(`up to ${RULES.battle.team}`, 64, 1.4, GREY);
+  bigTitle('YOUR TEAM', 30, 2.5);
   const list = teamList(), team = teamOf(ui.bt);
-  list.forEach((p, i) => {
-    const r = teamRow(i, list.length), at = team.indexOf(p), why = whyCantFight(p, true), y = r.y + r.h / 2;
-    fillRound(r.x, r.y, r.w, r.h, 14, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, at >= 0 ? GOOD : UI.UI_TRACK, at >= 0 ? 3 : 1.5);
-    faceIn(p.speciesId, p.shiny, r.x + 8, y - 20); faceMark(p, r.x + 47, y - 17);
-    text(`${petName(p).slice(0, 11)} Lv.${p.level()}`, r.x + 60, y - 17, 1.45, UI.UI_INK);
-    if (p.ctype) typeChip(p.ctype, r.x + 60, y + 1); else text('pick a type', r.x + 60, y + 4, 1.2, UI.UI_BAR_BAD);
-    if (why && p.ctype) text(why, r.x + 146, y + 4, 1.2, UI.UI_BAR_BAD);
-    if (at >= 0 && team.length > 1) { const b = leadBtn(r); fillRound(b.x, b.y, b.w, b.h, 13, at ? '#ece6d6' : '#ffc93c'); ctext(at ? 'GO FIRST' : 'FIRST', b.y + 8, 1.25, UI.UI_INK, b.x + b.w / 2); }
-    if (at >= 0) { fillCircle(r.x + 272, y, 17, GOOD); ctext(`${at + 1}`, y - 8, 1.9, '#fff', r.x + 272); } else strokeCircle(r.x + 272, y, 16, UI.UI_TRACK, 3);
+  list.forEach((p, i) => {  // the number is the order they fight in: the order they were tapped
+    const r = teamRow(i, list.length), at = team.indexOf(p), wide = r.w > 120, z = wide ? 2 : 1.6, fx = r.x + r.w / 2 - 20 * z - (wide ? 7 : 0), s = `Lv ${p.level()}`;
+    tile(r, at >= 0 ? GOOD : UI.UI_TRACK, at >= 0 ? 5 : 2);
+    g.globalAlpha = whyCantFight(p, true) && p.ctype ? 0.5 : 1; faceIn(p.speciesId, p.shiny, fx, r.y + 18, z); g.globalAlpha = 1; faceMark(p, fx + 2, r.y + 22);
+    if (p.ctype) typeIcon(p.ctype, r.x + (wide ? 30 : 20), r.y + r.h - 24, wide ? 14 : 11); else { fillCircle(r.x + (wide ? 30 : 20), r.y + r.h - 24, 13, UI.UI_BAR_WARN); ctext('?', r.y + r.h - 34, 2.4, '#fff', r.x + (wide ? 30 : 20)); }
+    text(s, r.x + (wide ? 54 : 36), r.y + r.h - 32, fit(s, 2, 68), UI.UI_INK);
+    const cx = r.x + r.w - (wide ? 24 : 16), cy = r.y + (wide ? 28 : 18);
+    if (at >= 0) countDot(at + 1, cx, cy, wide ? 21 : 18); else strokeCircle(cx, cy, wide ? 18 : 15, UI.UI_TRACK, 4);
   });
-  backSign(424);
+  backSign(412);
 }
 function teamTap(x, y) {
   const bt = ui.bt, list = teamList(), p = list.find((_, i) => inBox(teamRow(i, list.length), x, y)), ids = teamOf(bt).map((q) => q.uid);
-  if (!p) { bt.swap = false; sfx('tap'); return; }
+  if (!p) { if (y > 384) { bt.swap = false; sfx('tap'); } return; }
   const why = whyCantFight(p, true);
   if (p.needsType()) openType(p);
   else if (why) { toast(why); sfx('deny'); }
-  else if (ids.length > 1 && ids.includes(p.uid) && inBox(leadBtn(teamRow(list.indexOf(p), list.length)), x, y)) { if (ids[0] !== p.uid) leadWith(p); }
   else if (!ids.includes(p.uid)) { if (ids.length >= RULES.battle.team) { toast(`Only ${RULES.battle.team} can come`); sfx('deny'); return; } setTeam([...ids, p.uid], ids.length + 1); sfx('play'); }
   else if (ids.length > 1) { setTeam(ids.filter((u) => u !== p.uid), ids.length - 1); sfx('tap'); }
   else { toast('Somebody has to fight'); sfx('deny'); }
@@ -2478,38 +2390,29 @@ function teamTap(x, y) {
 
 // ---------------------------------------------------------------- type chooser
 // For species with two types: each pet fights with one of them, chosen once (DESIGN.md §5i).
-const TYPE_BTN = [{ x: 74, y: 92, w: 106, h: 46 }, { x: 286, y: 92, w: 106, h: 46 }], TYPE_OK = { x: 133, y: 352, w: 200, h: 42 }, TYPE_LATER = { x: 173, y: 400, w: 120, h: 30 };
-const TYPE_YES = { x: 104, y: 240, w: 124, h: 50 }, TYPE_NO = { x: 238, y: 240, w: 124, h: 50 };
+const TYPE_BTN = [{ x: 68, y: 146, w: 160, h: 196 }, { x: 238, y: 146, w: 160, h: 196 }], TYPE_LATER = { x: 100, y: 354, w: 84, h: 58 }, TYPE_OK = { x: 192, y: 354, w: 170, h: 58 };
+const TYPE_YES = ASK_YES, TYPE_NO = ASK_NO;
 function openType(p) { p.askType = false; ui.type = { uid: p.uid, pick: 0, sure: false, back: ui.screen }; ui.screen = 'type'; }
 function closeType() { ui.screen = ui.type.back; ui.type = null; }
 function renderType() {
   const p = anyPet(ui.type.uid);
   if (!p || !p.needsType()) { closeType(); return; }
-  const types = p.typeChoices(), sel = types[ui.type.pick], d = defends(sel), t = thumbs.get(p.speciesId);
+  const types = p.typeChoices(), sel = types[ui.type.pick];
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('CHOOSE ITS TYPE', 30, 2.1, UI.UI_INK);
-  const who = p.nick ? `${p.nick} (${DEX[p.speciesId].name})` : DEX[p.speciesId].name;
-  ctext(who, 56, Math.min(1.6, (1.6 * 280) / textW(who, 1.6)), DEX[p.speciesId].accent);
-  if (t) drawThumb(t, CX - 40, 74, 2, false);
-  types.forEach((ty, i) => {
-    const b = TYPE_BTN[i], on = i === ui.type.pick;
-    g.globalAlpha = on ? 1 : 0.55;
-    typeChip(ty, b.x, b.y + 6, b.w, 34);
-    g.globalAlpha = 1;
-    if (on) outline({ x: b.x, y: b.y + 6, w: b.w, h: 34 });
+  bigTitle('CHOOSE ITS TYPE', 34, 2.3); faceIn(p.speciesId, p.shiny, CX - 34, 64, 1.7);
+  types.forEach((ty, i) => {  // up: takes less from these, down: takes more
+    const b = TYPE_BTN[i], on = i === ui.type.pick, cx = b.x + b.w / 2, d = defends(ty), s = ty.toUpperCase();
+    tile(b, TYPE_COL[ty], on ? 6 : 3, on ? TYPE_COL[ty] : '#fff'); if (on) strokeRound(b.x, b.y, b.w, b.h, 20, UI.UI_INK, 3);
+    fillCircle(cx, b.y + 48, 37, '#fff'); typeIcon(ty, cx, b.y + 48, 32); ctext(s, b.y + 96, fit(s, 2.4, 146), on ? '#fff' : UI.UI_INK, cx);
+    [['up', [...d.strong, ...d.resists], GOOD], ['down', d.weak, BAD]].forEach(([k, l, c], j) => {
+      const y = b.y + 138 + j * 36; if (!l.length) return;
+      fillCircle(b.x + 24, y, 14, '#fff'); sign(k, b.x + 24, y, 9, c); l.slice(0, 3).forEach((q, m) => { fillCircle(b.x + 60 + m * 34, y, 15, '#fff'); typeIcon(q, b.x + 60 + m * 34, y, 13); });
+    });
   });
-  let y = chipRows('WEAK TO', d.weak, 164, EFFECT.weak.col);
-  y = chipRows('RESISTS', d.resists, y, EFFECT.super.col);
-  if (d.strong.length) chipRows('STRONGLY RESISTS', d.strong, y, EFFECT.super.col);
-  button(TYPE_OK, `CHOOSE ${sel.toUpperCase()}`, TYPE_COL[sel], 1.8);
-  ctext('later', TYPE_LATER.y + 8, 1.5, GREY);
+  big(TYPE_LATER, 'back', '', CREAM, UI.UI_INK); big(TYPE_OK, 'yes', 'OK', GOOD);
   if (!ui.type.sure) return;
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.45)');
-  fillRound(84, 146, 298, 166, 18, '#fff'); strokeRound(84, 146, 298, 166, 18, UI.UI_INK);
-  ctext(petName(p), 160, 1.7, UI.UI_INK);
-  ctext(`fights as ${sel.toUpperCase()}?`, 182, 1.9, TYPE_COL[sel]);
-  ctext('This can not be changed for now.', 212, 1.3, GREY);
-  yesButton(TYPE_YES); noButton(TYPE_NO);
+  popup(92, 294); faceIn(p.speciesId, p.shiny, CX - 92, 116, 2); typeIcon(sel, CX + 52, 156, 40);
+  bigTitle(`${sel.toUpperCase()}?`, 226, 3.2, TYPE_COL[sel]); big(TYPE_YES, 'yes', '', GOOD); big(TYPE_NO, 'no', '', BAD);
 }
 function typeTap(x, y) {
   const s = ui.type, p = anyPet(s.uid), types = p ? p.typeChoices() : [];
@@ -2532,19 +2435,21 @@ function battleTap(x, y) {
   const bt = ui.bt;
   if (!bt) { goHome(); return; }
   if (bt.phase === 'pick') {
-    if (bt.map) { const n = V2.journeyTap(game.player, x, y); if (n < 0) { toast('Not there yet'); sfx('deny'); return; } if (n) bt.stage = n; bt.map = false; sfx('tap'); return; }
-    if (v2() && !bt.swap && !ui.vsMore && inBox(V2.MAP_BTN, x, y)) { bt.map = true; sfx('tap'); return; }
+    if (bt.map) {
+      const r = V2.journeyTap(game.player, bt.mapPage, v2(), x, y); if (!r) return;
+      if (r.locked) { toast('Not there yet'); sfx('deny'); return; }
+      sfx('tap'); if (r.page !== undefined) { bt.mapPage = r.page; return; } if (r.stage) bt.stage = r.stage; bt.map = false; return;
+    }
     if (bt.swap) {
       teamTap(x, y); return;
     }
-    if (y >= 20 && y <= 62) {
-      if (x < 160 && bt.stage > 1) { bt.stage--; sfx('tap'); return; }
-      if (x > 306 && bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages)) { bt.stage++; sfx('tap'); return; }
-    }
+    if (ui.vsMore) { ui.vsMore = false; sfx('tap'); return; }
+    if (bt.stage > 1 && onArrow(STAGE_PREV, x, y)) { bt.stage--; sfx('tap'); return; }
+    if (bt.stage < Math.min(game.player.challengeStage, RULES.battle.stages) && onArrow(STAGE_NEXT, x, y)) { bt.stage++; sfx('tap'); return; }
+    if (inBox(STAGE_PICK, x, y)) { bt.map = true; bt.mapPage = Math.floor((bt.stage - 1) / 10); sfx('tap'); return; }
     if (inBox(BT_SWAP, x, y)) { bt.swap = true; sfx('tap'); return; }
-    const team = teamOf(bt), p = team[0], face = ui.vsMore || team.length < 2 ? -1 : team.findIndex((_, i) => { const r = teamFace(i, team.length); return inBox({ x: r.x - 6, y: r.y - 5, w: 44, h: 45 }, x, y); });
-    if (face >= 0) { if (face) leadWith(team[face]); return; }
-    if (p && (ui.vsMore || !team.some((q) => q.needsType())) && matchTap(p, x, y)) return;
+    const team = teamOf(bt), p = team[0];
+    if (p && !team.some((q) => q.needsType()) && matchTap(p, x, y)) return;
     if (p && inBox(BT_FIGHT, x, y)) {
       const why = whyCantFight(p, true), ask = team.find((q) => q.needsType());
       if (ask) openType(ask);
@@ -2552,7 +2457,7 @@ function battleTap(x, y) {
       else startBattle(asTeam(team), foesOf(bt.stage, team.length, teamLevel(team)), { stage: bt.stage, ids: bt.ids, ...(v2() ? { trainer: trainerAt(bt.stage, game.player, teamLevel(team)) } : {}) });
       return;
     }
-    if (y > 411) { goHome(); ui.bt = null; }
+    if (y > 381) { goHome(); ui.bt = null; }
     return;
   }
   if (bt.phase === 'choose') { chooseTap(x, y); return; }
@@ -2636,7 +2541,6 @@ function exploreTap(x, y) {
 // points it out. Nothing here moves the companion over the ground directly.
 const trek = new Trek();
 const TRIP_BAG = { x: CX - 78, y: 394, r: 23 }, TRIP_HOME = { x: CX + 78, y: 394, r: 23 };
-const ASK_YES = { x: 104, y: 250, w: 124, h: 48 }, ASK_NO = { x: 238, y: 250, w: 124, h: 48 };
 const nowEpoch = () => Math.floor(Date.now() / 1000);
 const itemPhrase = (id, n) => { const nm = title(ITEMS[id].name); return n > 1 ? `${n} ${nm.replace(/y$/, 'ies')}` : `${/^[AEIOU]/.test(nm) ? 'an' : 'a'} ${nm}`; };
 let trekLast = 0;
@@ -2825,21 +2729,16 @@ function renderTrip(now) {
   if (now - ui.tripFade < 500) fillRect(0, 0, W, W, `rgba(16,28,22,${1 - (now - ui.tripFade) / 500})`);
 
   const away = awayCount(t.away) ? t.away : null;
-  if (t.offer) drawJoin(t.offer, `You beat a wild ${DEX[t.offer.dex].name}.`, 'Take it along?', 'fainted');
+  if (t.offer) drawCatch(t.offer);
   else if (ui.enc) drawMeet(now);
   else if (ui.tripAsk.startsWith('go:')) {
-    const B = AREAS[ui.tripAsk.slice(3)];
-    fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
-    fillRound(84, 150, 298, 166, 18, '#fff'); strokeRound(84, 150, 298, 166, 18, UI.UI_INK);
-    ctext('GO ON TO THE', 164, 1.4, GREY); ctext(`${B.name}?`, 186, 2, UI.UI_INK);
-    ctext(`Wild Pokemon there: Lv.${B.levels[0]}-${B.levels[1]}`, 220, 1.3, GREY);
-    button(ASK_YES, 'GO', '#3f8a5a', 1.7); button(ASK_NO, 'STAY', UI.UI_TRACK, 1.7, UI.UI_INK);
+    const B = AREAS[ui.tripAsk.slice(3)], l = B.wild.slice(0, 6), rows = Math.ceil(l.length / 3);
+    popup(82, 304); bigTitle(`${B.name}?`, 108, 2.7);
+    l.forEach((w, i) => { const row = Math.floor(i / 3), n = Math.min(3, l.length - row * 3), x = CX + ((i % 3) - (n - 1) / 2) * 92 - 26, y = (rows > 1 ? 146 : 178) + row * 66; if (isMet(w.dex)) faceIn(w.dex, false, x, y, 1.3); else shadowIn(w.dex, x, y, 1.3); });
+    big(ASK_YES, 'next', 'GO', GOOD); big(ASK_NO, 'cross', 'STAY', CREAM, UI.UI_INK);
   } else if (ui.tripAsk === 'leave') {
-    fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
-    fillRound(84, 150, 298, 166, 18, '#fff'); strokeRound(84, 150, 298, 166, 18, UI.UI_INK);
-    ctext('GO HOME?', 168, 2.2, UI.UI_INK);
-    ctext('What you found stays in the bag.', 200, 1.3, GREY); ctext('The paths you found stay open.', 218, 1.3, GREY);
-    button(ASK_YES, 'GO HOME', '#3f8a5a', 1.7); button(ASK_NO, 'STAY', UI.UI_TRACK, 1.7, UI.UI_INK);
+    popup(92, 294); pic('🏠', CX, 164, 92); bigTitle('GO HOME?', 230, 3);
+    big(ASK_YES, 'yes', '', GOOD); big(ASK_NO, 'no', '', BAD);
   } else if (away) {
     tripCard({ p, sg: 'star', friends: away.friends, seen: away.seen, found: away.items, paths: away.paths });
   }
@@ -2847,9 +2746,9 @@ function renderTrip(now) {
 
 // ---- meeting a wild Pokemon: who it is, how it behaves, what can be done. Nothing happens
 // without a tap here; leaving costs nothing.
-const MEET = { x: 73, y: 126, w: 320, h: 226 }, MEET_A = { x: 89, y: 296, w: 140, h: 44 }, MEET_B = { x: 237, y: 296, w: 140, h: 44 };
-const MEET_C = { x: 89, y: 246, w: 140, h: 44 }, MEET_D = { x: 237, y: 246, w: 140, h: 44 }, MEET_WIDE = { x: 89, y: 246, w: 288, h: 44 };
-const JOIN = { x: 73, y: 132, w: 320, h: 214 }, JOIN_YES = { x: 89, y: 288, w: 150, h: 46 }, JOIN_NO = { x: 247, y: 288, w: 130, h: 46 };
+const MEET = { x: 67, y: 66, w: 332, h: 328 }, MEET_A = { x: 78, y: 292, w: 150, h: 84 }, MEET_B = { x: 238, y: 292, w: 150, h: 84 };
+const MEET_C = { x: 78, y: 196, w: 150, h: 84 }, MEET_D = { x: 238, y: 196, w: 150, h: 84 }, MEET_WIDE = { x: 78, y: 196, w: 310, h: 84 };
+const JOIN_YES = ASK_YES, JOIN_NO = ASK_NO;
 const MOOD = {
   friendly: { label: 'FRIENDLY', col: '#3f8a5a' },
   curious: { label: 'CURIOUS', col: '#4a7fc0' },
@@ -2866,44 +2765,37 @@ function drawMeet(now) {
   const x = wildById(game.world, ui.enc.id), p = game.tripPet();
   if (!x || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') return drawWildVs(x, p);
-  if (ui.enc.view === 'join') return drawJoin(x, `${DEX[x.dex].name} wants to join you!`, game.roomLeft() > 0 || !game.canTake() ? 'It would live in the pasture.' : 'Your team is full');
-  const b = MEET, mood = MOOD[x.behavior] || MOOD.curious, F = RULES.explore.friend;
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)');
-  fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
-  const ready = wantsToJoin(x), at = nowEpoch();
-  cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', b.x + 13, b.y + 11);
-  text(`Wild ${DEX[x.dex].name}`, b.x + 104, b.y + 16, Math.min(1.7, (1.7 * 196) / textW(`Wild ${DEX[x.dex].name}`, 1.7)), UI.UI_INK);
-  text(`Lv.${x.lv}`, b.x + 104, b.y + 40, 1.5, GREY);
-  typeChip(x.type, b.x + 160, b.y + 37, 84, 19);
-  fillRound(b.x + 104, b.y + 64, textW(mood.label, 1.2) + 18, 19, 9, mood.col); text(mood.label, b.x + 113, b.y + 69, 1.2, '#fff');
+  if (ui.enc.view === 'join') return drawJoin(x, 'WANTS TO JOIN!');
+  const F = RULES.explore.friend, ready = wantsToJoin(x), at = nowEpoch(), name = DEX[x.dex].name;
+  popup(MEET.y, MEET.h, MEET.w);
+  cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', 88, 92);
+  text(name, 188, 86, fit(name, 2.7, 196), UI.UI_INK); text(`Lv ${x.lv}`, 188, 118, 2.2, GREY); typeIcon(x.type, 288, 127, 16);
   if (canBefriend(x)) {  // friendship: of this one, while it is around
-    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(b.x + 238 + i * 22, b.y + 74, 20); }
+    for (let i = 0; i < F.max; i++) { g.globalAlpha = i < x.friend ? 1 : 0.22; heartPic(204 + i * 38, 160, 32); }
     g.globalAlpha = 1;
   }
-  // what can be done with it (a fact of the game, not something it says)
-  ctext(ready ? 'It wants to join you!' : canBefriend(x) ? 'Play or share Pecha Berries to befriend it.' : 'Only a fight wins it over.', b.y + 98, 1.2, ready ? '#e2557a' : GREY);
-  if (ready) button(MEET_WIDE, 'INVITE IT TO JOIN', '#e2557a', 1.7);
-  else if (canBefriend(x)) {
+  if (ready) big(MEET_WIDE, 'heart', 'INVITE', '#e2557a');
+  else if (canBefriend(x)) {  // grey: not now, a tap says why
     const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
-    button(MEET_C, wait ? 'IN A MOMENT' : 'PLAY', wait ? UI.UI_TRACK : '#3f8a5a', wait ? 1.3 : 1.8, wait ? GREY : '#fff');
-    button(MEET_D, '', noFeed ? UI.UI_TRACK : '#d9689a', 1.4);
-    itemIcon('pecha', MEET_D.x + 10, MEET_D.y + 9, 2);
-    text(noFeed && n ? 'ENOUGH' : `GIVE  x${n}`, MEET_D.x + 42, MEET_D.y + 15, 1.4, noFeed ? GREY : '#fff');
-  }
-  button(MEET_A, 'BATTLE', UI.UI_BAR_BAD, 1.7); button(MEET_B, 'LEAVE IT', UI.UI_TRACK, 1.6, UI.UI_INK);
+    big(MEET_C, 'ball', 'PLAY', wait ? UI.UI_TRACK : LEAF, wait ? GREY : '#fff'); big(MEET_D, 'pecha', `x${n}`, noFeed ? UI.UI_TRACK : '#d9689a', noFeed ? GREY : '#fff');
+  } else bigTitle('FIGHT TO WIN IT', 230, 2.3, GREY);
+  big(MEET_A, 'battle', 'FIGHT', BAD); big(MEET_B, 'back', 'BYE', CREAM, UI.UI_INK);
 }
-// "take it along?": after a fight it lost, or when it became a friend. Certain with a yes,
-// if there is room; never without one.
-function drawJoin(x, head, sub, kind = 'wantsJoin') {
-  const b = JOIN, room = game.canTake() ? 1 : 0;
-  fillRect(0, 0, W, W, 'rgba(20,20,40,0.4)');
-  fillRound(b.x, b.y, b.w, b.h, 18, 'rgba(255,255,255,0.97)'); strokeRound(b.x, b.y, b.w, b.h, 18, UI.UI_INK);
-  cardFace(x.dex, kind, CX - 40, b.y - 4);
-  ctext(head, b.y + 84, Math.min(1.5, (1.5 * 290) / textW(head, 1.5)), UI.UI_INK);
-  ctext(`Lv.${x.lv}   ${sub}`, b.y + 104, 1.2, GREY);
-  placeFor(CX, b.y + 133);
-  if (room > 0) yesButton(JOIN_YES); else button(JOIN_YES, 'NO ROOM', UI.UI_TRACK, 1.5, GREY);
-  noButton(JOIN_NO, 'NOT NOW');
+// a wild Pokemon wants to come along: yes or no
+function drawJoin(x, line) {
+  const room = game.canTake();
+  popup(76, 314); cardFace(x.dex, 'wantsJoin', CX - 40, 98); if (room && game.roomLeft() < 1) toPcDot(CX - 62, 112);
+  bigTitle(DEX[x.dex].name, 208, 2.9); bigTitle(line, 244, 2.2, '#e2557a');
+  big(JOIN_YES, 'yes', '', room ? GOOD : UI.UI_TRACK); big(JOIN_NO, 'no', '', BAD);
+}
+const toPcDot = (x, y) => { fillCircle(x, y, 20, '#5b7fb8'); drawPcSign(x, y, 13); };  // the team is full: it goes to the PC
+// a beaten one: catch it? head: YOU WIN! right after the fight; r: what the fighter got
+function drawCatch(offer, head = '', r = null) {
+  const room = game.canTake(), extra = r && (r.learned.length ? `NEW: ${r.learned.join(', ')}` : r.gained ? `LEVEL ${r.level}!` : '');
+  popup(66, 334); if (head) ctext(head, 84, 2.7, GOOD);
+  faceIn(offer.dex, false, CX - 48, head ? 120 : 104, 2.4); if (room && game.roomLeft() < 1) toPcDot(CX - 70, 134);
+  bigTitle(room ? `CATCH ${DEX[offer.dex].name}?` : 'NO ROOM', extra ? 226 : 232, 2.9, room ? UI.UI_INK : BAD); if (extra) bigTitle(extra, 259, BIG, r.learned.length ? '#7a5cf0' : GOOD);
+  big(WIN_TAKE, 'pokeball', 'CATCH', room ? GOOD : UI.UI_TRACK, room ? '#fff' : GREY, 2.5); big(WIN_GO, 'no', 'NO', BAD);
 }
 // ---- joining as friends (DESIGN.md §8c; joinfx.js): no ball. The Pokemon is ALREADY in the
 // pasture and saved when this starts; the scene only shows it, and a tap ends it at once.
@@ -3047,25 +2939,21 @@ function endJoin() {
 const joining = () => !!ui.join;
 // the matchup before a wild fight: the same preview as on the ladder, plus the HP it has left
 function drawWildVs(x, p) {
-  const me = meOf(game.world, p), foe = foeOf(x), b = RULES.battle, why = whyCantBattle(game.world, p, x.id);
-  fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('WILD POKEMON', 26, 1.8, UI.UI_INK);
-  if (ui.vsMore) ctext(`${AREAS[game.world.trip.area].name}: it starts with full HP`, 45, 1.2, GREY);
-  drawMatch(p, me, foe, areaCanvas(game.world.trip.area));
-  if (!ui.vsMore) { fillRound(CX - 62, 20, 124, 32, 16, 'rgba(255,255,255,0.94)'); ctext('WILD', 27, 2, '#3f8a5a'); }
-  const share = me.hp / me.maxHp;
-  if (!ui.vsMore) { fillRound(CX - 104, 326, 208, 28, 14, 'rgba(255,255,255,0.94)'); meter('heart', CX - 86, 340, 160, share * 100, 15); }
-  else ctext(`HP ${me.hp}/${me.maxHp}   ENERGY ${p.energy} (a fight uses ${b.cost.energy})`, 336, 1.25, share <= 0.25 || p.energy < b.minEnergy ? UI.UI_BAR_BAD : UI.UI_INK);
-  signButton(BT_SWAP, 'back', 'BACK', '#e4dccb', UI.UI_INK);
-  if (!p.ctype) button(BT_FIGHT, 'CHOOSE TYPE', UI.UI_BAR_WARN, 1.6, UI.UI_INK);
-  else button(BT_FIGHT, why ? why.toUpperCase() : 'FIGHT!', why ? UI.UI_TRACK : UI.UI_BAR_OK, why ? 1.5 : 2.1, why ? GREY : '#fff');
+  const me = meOf(game.world, p), foe = foeOf(x), why = whyCantBattle(game.world, p, x.id);
+  if (!p.ctype) ui.vsMore = false;
+  drawMatch(p, me, foe, areaCanvas(game.world.trip.area)); if (ui.vsMore) return;
+  fillRound(CX - 60, 22, 120, 40, 20, 'rgba(255,255,255,0.95)'); ctext('WILD', 33, 2.3, LEAF);
+  fillRound(CX - 120, 306, 240, 34, 17, 'rgba(255,255,255,0.95)'); meter('heart', CX - 100, 323, 190, (100 * me.hp) / me.maxHp, 20);
+  big(WILD_BACK, 'back', '', CREAM, UI.UI_INK);
+  if (!p.ctype) big(WILD_FIGHT, '', 'PICK A TYPE', UI.UI_BAR_WARN, UI.UI_INK); else if (why) big(WILD_FIGHT, '', why.toUpperCase(), UI.UI_TRACK, GREY); else big(WILD_FIGHT, 'battle', 'FIGHT!', GOOD);
 }
 function meetTap(x, y) {
   const wd = wildById(game.world, ui.enc.id), p = game.tripPet();
   if (!wd || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') {
-    if (inBox(BT_SWAP, x, y)) { ui.enc.view = 'card'; sfx('tap'); return; }
-    if (matchTap(p, x, y) || !inBox(BT_FIGHT, x, y)) return;
+    if (ui.vsMore) { ui.vsMore = false; sfx('tap'); return; }
+    if (inBox(WILD_BACK, x, y)) { ui.enc.view = 'card'; sfx('tap'); return; }
+    if (matchTap(p, x, y) || !inBox(WILD_FIGHT, x, y)) return;
     if (p.needsType()) { openType(p); return; }
     startWildFight(wd.id);
     return;
@@ -3129,7 +3017,7 @@ function tripCard({ p, sg, col, word = '', joined = [], friends = [], seen = [],
 function drawReport() {
   const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
   if (ui.join && ui.join.kind === 'guest' && ui.join.phase !== 'ask') return;  // it arrives, or celebrates and leaves: the card waits
-  if (r.guest) return drawJoin(r.guest, `${name} came home with a friend!`, `A wild ${title(DEX[r.guest.dex].name)} wants to join.`);
+  if (r.guest) return drawJoin(r.guest, 'WANTS TO JOIN!');
   const [sg, col] = { tired: ['moon'], fainted: ['down', BAD], home: ['home', GOOD] }[r.reason] || ['home', GOOD];
   tripCard({ p, sg, col, word: 'HOME!', joined: r.joined, friends: r.away?.friends, seen: r.away?.seen, found: r.found, wins: r.wins, paths: r.away?.paths });
 }
@@ -3142,7 +3030,7 @@ function tripTap(x, y) {
     return;
   }
   if (t.offer) {  // a beaten one the player hasn't decided about yet
-    if (inBox(JOIN_YES, x, y)) startCapture(t.offer.id); else if (inBox(JOIN_NO, x, y)) { game.declineOffer(); sfx('tap'); }
+    if (inBox(WIN_TAKE, x, y)) startCapture(t.offer.id); else if (inBox(WIN_GO, x, y)) { game.declineOffer(); sfx('tap'); }
     return;
   }
   if (ui.enc) return meetTap(x, y);
@@ -3205,28 +3093,22 @@ function scenesTap(x, y) {
 }
 
 // ---------------------------------------------------------------- nest
+const TAKE_EGG = { x: CX - 110, y: 302, w: 220, h: 74 };
 function renderNest(now) {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
   ctext('NEST', 56, 3, UI.UI_INK);
   fillEllipse(CX, 250, 90, 30, '#b48a55');
   fillEllipse(CX, 244, 76, 22, '#8a6a3a');
   const ready = game.nestReady(), full = game.roomLeft() < 1;
-  if (ready) drawMap('EGG', CX - 48, 140 + Math.sin(now / 300) * 3, 3);
-  if (full) { ctext(`No room: ${game.ownedCount()}/${RULES.maxOwned} Pokemon`, 296, 1.8, UI.UI_INK); ctext('Put one in the PC first', 322, 1.5, GREY); }
-  else if (ready) {
-    ctext('A new egg is waiting!', 296, 2, UI.UI_INK);
-    fillRound(123, 330, 220, 52, 14, UI.UI_BAR_OK);
-    ctext('TAKE EGG', 346, 2.2, '#fff');
-  } else if (game.player.registeredCount() === 0) ctext('Hatch your first egg first', 300, 1.8, UI.UI_INK);
-  else {
-    const s = game.nestWaitS();
-    ctext('Next egg in', 290, 1.8, UI.UI_INK);
-    ctext(`${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`, 316, 3, UI.UI_INK);
-  }
+  if (ready) drawMap('EGG', CX - 64, 112 + Math.sin(now / 300) * 3, 4);
+  if (full) { bigTitle('NO ROOM', 300, 2.8); drawPcSign(CX, 352, 24); }
+  else if (ready) big(TAKE_EGG, 'yes', 'TAKE IT', GOOD);
+  else if (game.player.registeredCount() === 0) bigTitle('HATCH YOUR EGG FIRST', 308, 2.2);
+  else { const s = game.nestWaitS(); ctext(`${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`, 312, 3.6, UI.UI_INK); }
   backSign(414);
 }
 function nestTap(x, y) {
-  if (game.nestReady() && x >= 123 && x <= 343 && y >= 330 && y <= 382) {
+  if (game.nestReady() && inBox(TAKE_EGG, x, y)) {
     const egg = game.takeNestEgg();
     sfx('hatch');
     goTo('pasture');
@@ -3268,7 +3150,7 @@ function trainMenuTap(x, y) {
 
 // ---------------------------------------------------------------- training sessions
 // The exercise itself is in minigames.js, its drawing in trainui.js.
-const TRAIN_EXIT = { x: CX, y: 420, r: 22 };
+const TRAIN_EXIT = { x: CX, y: 416, r: 30 };
 function startTraining(p, stat) {
   const why = p.whyCantTrain();
   if (why) { toast(why); sfx('deny'); return; }
@@ -3280,19 +3162,14 @@ function startTraining(p, stat) {
 }
 // shared result box for every training session
 const STAT_NAME = { hp: 'HP', atk: 'ATTACK', def: 'DEFENSE', spe: 'SPEED' };
-function trainingResult(r, p, detail) {
-  const won = r.points && r.full && p.train[r.stat] >= RULES.training.statCap;  // to the top just now: a badge
-  fillRound(73, 108, 320, 206, 20, 'rgba(255,255,255,0.94)');
-  strokeRound(73, 108, 320, 206, 20, UI.UI_INK);
-  if (won) { badge(r.stat, CX, 76, 34); }
-  ctext(`${r.rating.toUpperCase()}!`, 122, 3, r.rating === 'excellent' ? UI.UI_BAR_OK : r.rating === 'good' ? UI.UI_BAR_WARN : UI.UI_INK);
-  ctext(detail, 156, 1.5, UI.UI_INK);
-  ctext(r.points ? `${STAT_NAME[r.stat]} TRAINING +${r.points}` : 'NO TRAINING POINTS LEFT', 184, 1.8, r.points ? UI.UI_BAR_BAD : UI.UI_INK);
-  const t = RULES.training;
-  ctext(`${STAT_NAME[r.stat]} ${p.train[r.stat]}/${t.statCap}   TOTAL ${p.trainingUsed()}/${t.totalCap}`, 208, 1.5, UI.UI_INK);
-  ctext(xpLine(r, p), 236, 1.8, r.gained ? UI.UI_BAR_OK : UI.UI_INK);
-  const note = won && !r.learned.length ? `${BADGE[r.stat][0]}! ${STAT_NAME[r.stat]} is fully trained` : r.learned.length ? `New attack: ${r.learned.join(', ')}` : r.full === 'total' ? 'All training potential used. XP still counts.' : r.full === 'stat' ? `${STAT_NAME[r.stat]} is at its limit. XP still counts.` : `Energy -${t.energy}`;
-  ctext(note, 266, r.learned.length || won ? 1.5 : 1.25, r.learned.length ? '#7a5cf0' : won ? BADGE[r.stat][1] : '#6c6a72');
+const TRAIN_OK = { x: CX - 80, y: 306, w: 160, h: 66 };
+function trainingResult(r, p) {
+  const won = r.points && r.full && p.train[r.stat] >= RULES.training.statCap, note = r.learned.length ? `NEW: ${r.learned.join(', ')}` : won ? `${BADGE[r.stat][0]}!` : r.gained ? `LEVEL ${r.level}!` : '';  // won: to the top just now, a badge
+  popup(76, 314); bigTitle(`${r.rating.toUpperCase()}!`, 98, 3.5, r.rating === 'excellent' ? GOOD : r.rating === 'good' ? '#c98a12' : UI.UI_INK);
+  badge(r.stat, 114, 182, won ? 31 : 27); thickBar(154, 166, 170, 32, p.train[r.stat] / RULES.training.statCap, BADGE[r.stat][1]);
+  if (r.points) text(`+${r.points}`, 334, 168, fit(`+${r.points}`, 3.2, 56), GOOD); else sign('check', 352, 182, 15, GOOD);  // nothing more to gain here
+  sign('star', 114, 246, 25); thickBar(154, 230, 170, 32, xpShare(p), r.gained ? '#ffc93c' : GOOD); text('XP', 336, 237, 2.4, UI.UI_INK);
+  if (note) bigTitle(note, 278, 2.1, r.learned.length ? '#7a5cf0' : won ? BADGE[r.stat][1] : GOOD); big(TRAIN_OK, 'yes', 'OK', GOOD);
 }
 function renderTraining(now) {
   const t = ui.train, p = petByUid(t.uid);
@@ -3311,13 +3188,11 @@ function renderTraining(now) {
   const help = MINIGAMES[t.stat].helper;
   DRAW[t.stat]({ game: t.game, mon, front, now, helper: help ? getMon(help, false) : null });
   if (t.result) {
-    trainingResult(t.result, p, `${MINIGAMES[t.stat].name}  ${Math.round(100 * t.game.score())}%`);
-    ctext('tap to continue', 292, 1.25, '#6c6a72');
+    trainingResult(t.result, p);
     return;
   }
-  if (t.game.state === 'ready') ctext(MINIGAMES[t.stat].hint, 396, 1.4, '#fff');
-  fillCircle(TRAIN_EXIT.x, TRAIN_EXIT.y, 15, 'rgba(255,255,255,0.75)');
-  ctext('x', TRAIN_EXIT.y - 10, 2, UI.UI_INK);
+  if (t.game.state === 'ready') ctext(MINIGAMES[t.stat].hint, 372, fit(MINIGAMES[t.stat].hint, BIG, 340), '#fff');
+  fillCircle(TRAIN_EXIT.x, TRAIN_EXIT.y, 24, 'rgba(255,255,255,0.85)'); sign('cross', TRAIN_EXIT.x, TRAIN_EXIT.y, 14, BAD);
 }
 // presses count on touch-down, so timing feels exact
 function trainingPress(x, y) {
@@ -3448,10 +3323,11 @@ function movesPageTap(p, x, y) {
     const i = moveSlots(p.speciesId).findIndex((_, k) => inBox(moveBox(k), x, y)); if (i < 0) return false;
     ui.cardSub = 'move'; ui.cardMove = i; sfx('tap'); return true;
   }
-  const r = V2.movesTap(p, ui.kit, x, y); if (!r) return false;
+  const r = V2.movesTap(p, ui.kit, x, y); if (!r) return !!ui.kit;
   if (r.say) { toast(r.say); sfx('deny'); } else sfx(r.kit ? 'play' : 'tap');
   if (r.open !== undefined) ui.kit = { uid: p.uid, slot: r.open, page: 0 };
   if (r.page !== undefined) ui.kit.page = r.page;
+  if (r.move !== undefined) ui.kit.move = r.move;
   if (r.close) ui.kit = null;
   if (r.kit !== undefined) { p.kit = r.kit; p.save(); ui.kit = null; }
   return true;
@@ -3503,7 +3379,7 @@ function renderCard(now) {
   if (SUBS[ui.cardSub]) SUBS[ui.cardSub](p, d);
   else {
     [mainPage, levelPage, trainPage, movesPage, medalsPage][ui.cardPage](p, d, now);
-    for (let i = 0; i < CARD_PAGES; i++) {
+    if (!ui.kit) for (let i = 0; i < CARD_PAGES; i++) {
       const x = CX + (i - (CARD_PAGES - 1) / 2) * 26;
       if (i === ui.cardPage) fillCircle(x, 378, 6, UI.UI_INK); else strokeCircle(x, 378, 5, UI.UI_INK, 1.6);
     }
@@ -3806,7 +3682,7 @@ function findOut(now) {
   const two = watching('pasture') && palNews(game.pals, here().filter((q) => canPlay(q)).map((q) => q.uid));  // two have become best friends
   if (two) { ui.found = { uid: two[0], mate: two[1], t0: now }; closeCare(); sfx('medal'); }
 }
-const FOUND = { x: 73, y: 74, w: 320, h: 318 }, FOUND_OK = { x: CX - 70, y: 336, w: 140, h: 42 };
+const FOUND = { x: 73, y: 60, w: 320, h: 346 }, FOUND_OK = { x: CX - 85, y: 314, w: 170, h: 72 };
 // a framed portrait, d wide (2 px for each of its own)
 function bigFace(p, kind, x, y) {
   fillRound(x, y, 92, 92, 16, '#fff'); strokeRound(x, y, 92, 92, 16, UI.UI_INK, 2);
@@ -3822,8 +3698,8 @@ function drawBestFriends(f, now) {
   bigFace(p, 'bestie', Math.round(CX - 108 - near * 24), 98); bigFace(q, 'bestie', Math.round(CX + 16 + near * 24), 98);
   if (t > 400) heartPic(CX, 146, 44 * Math.min(1, (t - 400) / 200) + 3 * Math.sin(now / 220));
   const name = `${petName(p)} and ${petName(q)}`; ctext(name, 214, Math.min(1.8, (1.8 * 280) / textW(name, 1.8)), UI.UI_INK);
-  ctext('BEST FRIENDS!', 246, 2.9, PAL_COL); ctext('They like to be together.', 292, 1.5, GREY);
-  yesButton(FOUND_OK, 'OK');
+  ctext('BEST FRIENDS!', 256, 3.1, PAL_COL);
+  big(FOUND_OK, 'yes', 'OK', GOOD);
 }
 function drawDiscovery(now) {
   if (ui.found && ui.found.mate) { drawBestFriends(ui.found, now); return; }
@@ -3834,8 +3710,8 @@ function drawDiscovery(now) {
   bigFace(p, n.mind, CX - 46, 92);
   natureSign(p.nature, CX + 50, 176, 27 * pop * k);
   const name = `${petName(p)} is`; ctext(name, 212, Math.min(1.9, (1.9 * 270) / textW(name, 1.9)), UI.UI_INK);
-  ctext(`${n.word}!`, 240, 3.6, n.col); ctext(n.line, 292, 1.5, GREY);
-  yesButton(FOUND_OK, 'OK');
+  ctext(`${n.word}!`, 246, 4, n.col);
+  big(FOUND_OK, 'yes', 'OK', GOOD);
 }
 
 // ---------------------------------------------------------------- input
