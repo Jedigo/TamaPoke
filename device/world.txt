@@ -126,3 +126,16 @@ shot SHOTS/first2.ppm
 js (()=>{__tp.ui.sight=null;__tp.ui.gain={item:'lily',n:1,until:Date.now()+1800};return 1})()
 tick 14
 shot SHOTS/again.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;w.trip.area='entrance';__tp.trek.enter('entrance');__tp.ui.enc=__tp.ui.sight=__tp.ui.gain=null;__tp.ui.toastUntil=0;Object.assign(w.nodes.entrance??={bushes:{}},{wild:[{id:'w9',dex:10,lv:3,type:'bug',behavior:'curious',hidden:false,spot:1,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0}],finds:[],next:Date.now()/1000+3600,seq:9});__tp.trek.mobs.clear();__tp.trek.shown='w9';__tp.trek.seen=0;return 1})()
+tick 30
+js (()=>{__tp.ui.leap={id:'w9',t0:Date.now(),meet:false};return __tp.trek.mobs.size})()
+tick 5
+shot SHOTS/leap1.ppm
+tick 40
+shot SHOTS/leap2.ppm
+js (()=>{__tp.ui.gain={item:'path',n:1,until:Date.now()+1800};return 1})()
+tick 14
+shot SHOTS/newpath.ppm
+js (()=>{__tp.ui.gain={item:'empty',n:1,until:Date.now()+1800};return 1})()
+tick 14
+shot SHOTS/empty.ppm

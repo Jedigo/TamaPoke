@@ -105,7 +105,7 @@ const ui = {
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
-  gain: null, tripWas: '',
+  gain: null, leap: null, tripWas: '',
   cardUid: 0,             // whose stat card is open
   type: null,             // the type chooser: {uid, pick, sure, back}
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
@@ -2700,7 +2700,7 @@ function exploreTap(x, y) {
     const to = worldOn() && dest.areas.find((_, k) => inBox(areaRow(k), x, y));
     if (worldOn() && !to) return;
     if (to && !game.world.areas.includes(to)) { toast('Find the way there first'); sfx('deny'); return; }
-    if (to && game.goThere(to)) { trek.enter(to); goTo('trip'); ui.tripFade = millis(); sfx('play'); toast(title(AREAS[to].name)); } else { sfx('tap'); goTo('trip'); }
+    if (to && game.goThere(to)) { trek.enter(to); goTo('trip'); ui.tripFade = millis(); sfx('play'); } else { sfx('tap'); goTo('trip'); }
     return;
   }
   if ((!p || p.isEgg()) && inBox(EXPLORE_WHO, x, y)) { sfx('tap'); needCompanion(); return; }
@@ -2746,6 +2746,9 @@ function updateTrip(now) {
     }
   }
   if (trek.state === 'idle') expr.feel(me, p, now);
+  if (ui.leap && ui.leap.meet && now - ui.leap.t0 > LEAP_MS + 700) {
+    ui.leap.meet = false; if (!ui.enc && !ui.sight && !ui.tripAsk && trek.mobs.has(ui.leap.id) && !(trek.goal && trek.goal.by === 'player')) openMeet(ui.leap.id);
+  }
   for (const e of events) {
     game.tripEvent(e);
     if (e.kind === 'found') {
@@ -2759,18 +2762,17 @@ function updateTrip(now) {
       ui.tripTell = { what: 'sad', until: now + 1600 };
       if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
       const b = AREAS[t.area].bushes.find((q) => q.id === e.bush);
-      if (e.by === 'player') if (b && !canGather(game.world, b)) ui.sight = { kind: 'locked', skill: b.skill, t0: now }; else toast(b && ITEMS[b.item].drawn ? 'Nothing here yet' : 'No berries here yet');
+      if (e.by === 'player') if (b && !canGather(game.world, b)) ui.sight = { kind: 'locked', skill: b.skill, t0: now }; else ui.gain = { item: 'empty', n: 1, until: now + GAIN_MS };  // an empty bush and a clock: later
     } else if (e.kind === 'mark') {
       if (e.first) { ui.sight = { kind: 'found', area: e.area, t0: now }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
       // found: it is on the map for good. Going through is only ever done when the player says so.
       if (e.found && worldOn()) ui.opening = { area: game.world.trip.area, to: e.to, t0: now };
-      if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
+      if (e.found) { ui.gain = { item: 'path', n: 1, until: now + GAIN_MS }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
       if (e.by === 'player') ui.tripAsk = `go:${e.to}`;
     } else if (e.kind === 'save') game.save();
     else if (e.kind === 'reveal') {  // it was in the grass
-      toast(`A wild ${DEX[e.dex].name}!`); sfx('play'); expr.show(me, 'discover', now); game.save();
-      if (e.by === 'player') openMeet(e.id);
+      ui.leap = { id: e.id, t0: now, meet: e.by === 'player' }; sfx('play'); expr.show(me, 'discover', now); game.save();  // it jumps out; its card comes after that
     } else if (e.kind === 'meet') openMeet(e.id);
     else if (e.kind === 'greet') {  // they say hello: both show it
       const mb = trek.mobs.get(e.id), o = wk(e.id);
@@ -2778,7 +2780,7 @@ function updateTrip(now) {
     }
     else if (e.kind === 'social') {  // they played: one step closer
       p.addJoy(RULES.explore.friend.joy); sfx('heart'); game.save();
-      if (e.ready) { toast(`The wild ${DEX[e.dex].name} wants to join you!`); expr.show(wk(e.id), 'wantsJoin', now); }
+      if (e.ready) expr.show(wk(e.id), 'wantsJoin', now);
       if (e.by === 'player') openMeet(e.id);
     }
   }
@@ -2825,17 +2827,30 @@ function drawExplorer(p, a, now) {
 }
 // a wild Pokemon in the area: the same sprites, a little smaller than the companion's world
 function drawMob(mb, now) {
+  const t = ui.leap && ui.leap.id === mb.id ? now - ui.leap.t0 : LEAP_MS;
+  if (t >= LEAP_MS || !mb.from) { drawWild(mb, now); return; }
+  // out of the grass in a high arc, growing on the way, leaves all around
+  const k = Math.max(0, t / LEAP_MS), s = Math.min(1, 0.25 + k * 1.2), [x, y] = mb.from, X = x + (mb.x - x) * k, Y = y + (mb.y - y) * k - Math.sin(k * Math.PI) * 38;
+  g.save(); g.translate(X, Y); g.scale(s, s); g.translate(-mb.x, -mb.y); drawWild(mb, now, 1); g.restore();
+  for (let i = 0; i < 9; i++) { const d = 14 + k * 46; fillRect(x + Math.cos(i * 0.7) * d - 4, y - 14 + Math.sin(i * 0.7) * d * 0.7 - 3, 8, 6, i % 2 ? '#8fdc78' : '#4f9e4a'); }
+}
+function drawWild(mb, now, see = 0) {
   const m = getMon(mb.dex, false), near = Math.hypot(mb.x - trek.a.x, mb.y - trek.a.y);
-  fillEllipse(mb.x, mb.y, 14, 4.5, 'rgba(0,0,0,0.22)');
+  if (!see) fillEllipse(mb.x, mb.y, 14, 4.5, 'rgba(0,0,0,0.22)');
   if (!m) return;
   const s = worldScale(m, true), idle = m.acts[PMD_IDLE], top = mb.y - (idle ? (idle.base || idle.h) * s : 40) - 6;
   const warns = mb.behavior === 'territorial' && near < 85 && !mb.pose;
   if (warns && !mb.warnT0) mb.warnT0 = now; else if (!warns) mb.warnT0 = 0;
   if (warns) mb.pose = { act: 'warn', t: now - mb.warnT0, way: mb.way };  // it braces itself (Charge), then stands its ground
-  g.save(); g.globalAlpha = Math.min(1, (now - mb.born) / 600) * (mb.fade ?? 1);
+  g.save(); g.globalAlpha = Math.max(see, ui.leap && ui.leap.id === mb.id ? 1 : 0, Math.min(1, (now - mb.born) / 600)) * (mb.fade ?? 1);
   drawOut(mb, mb.dex, false, m, mb, '', now);
   g.restore();
   mb.top = top; mb.wide = idle ? idle.w * s * 0.7 : 30;
+  const lt = ui.leap && ui.leap.id === mb.id ? now - ui.leap.t0 : -1;
+  if (lt >= LEAP_MS && lt < LEAP_SIGN) {  // here it is!
+    const k = Math.min(1, (lt - LEAP_MS) / 160); stamp(g, `wild!${Math.round(k * 4)}`, mb.x, top - 16 - 4 * Math.abs(Math.sin(now / 220)), [-22, -22, 44, 46], (q) => { q.scale(k, k); for (const [r, c, dy] of [[19, 'rgba(0,0,0,0.25)', 2], [19, UI.UI_INK, 0], [16.5, '#ffd34d', 0]]) { q.beginPath(); q.arc(0, dy, r, 0, 7); q.fillStyle = c; q.fill(); } q.fillStyle = UI.UI_INK; q.fillRect(-2.5, -10, 5, 12); q.fillRect(-2.5, 5, 5, 5); });
+    return;
+  }
   if (expr.of(wk(mb.id), now)) return;  // its bubble is drawn over the lighting (renderTrip)
   // a territorial one warns when the companion comes close; it never starts anything.
   // Its face once, then a small sign for as long as the companion stays near.
@@ -2905,7 +2920,7 @@ function renderTrip(now) {
   if (gain) {
     const k = 1 - (ui.gain.until - now) / GAIN_MS, s = Math.min(1, k * 8), id = ui.gain.item, gy = gain.y + 22 * (1 - Math.min(1, k * 3)), r = gain.r * s;
     fillCircle(gain.x, gy + 2, r, 'rgba(0,0,0,0.2)'); fillCircle(gain.x, gy, r, '#fffdf4'); strokeCircle(gain.x, gy, r, GOOD, 3);
-    if (s === 1) { if (ITEMS[id].drawn) drawFind(g, id, gain.x, gy, 20); else itemIcon(id, gain.x - 20, gy - 20, 40 / 12); }
+    if (s === 1) { if (id === 'path') { g.save(); const z = worldOn() ? 0.85 : 1.4; g.translate(gain.x, gy + (worldOn() ? 22 : 20)); g.scale(z, z); drawPath(g, 0, 0, true, 0, true, worldOn() ? 0 : null); g.restore(); } else if (id === 'empty') drawLater(gain.x, gy); else if (ITEMS[id].drawn) drawFind(g, id, gain.x, gy, 20); else itemIcon(id, gain.x - 20, gy - 20, 40 / 12); }
     if (s === 1 && ui.gain.n > 1) { fillCircle(gain.x + 25, gy + 21, 14, '#fff'); ctext(`${ui.gain.n}`, gy + 13, 2, UI.UI_INK, gain.x + 25); }
   }
 
@@ -2965,7 +2980,13 @@ function cardFace(dex, kind, x, y) {
 }
 // a treasure somebody else can open, or a landmark on its way into the journal (skillui.js)
 let ways = { key: '', set: null };  // asked in every frame: only looked up again once there is another pathway
+const LEAP_MS = 450, LEAP_SIGN = 2600;  // a wild Pokemon jumps out of the grass; how long the "!" is over it
 const GAIN_MS = 1800;  // how long the picture of a find stays
+// nothing to pick here now: a bare bush and a clock
+function drawLater(x, y) {
+  g.save(); g.translate(x, y + 13); g.scale(0.56, 0.56); drawBush(g, 0, 0, 'oran', false, 0, true); g.restore();
+  fillCircle(x + 22, y + 19, 13, '#fff'); strokeCircle(x + 22, y + 19, 11.5, UI.UI_INK, 2.5); line(x + 22, y + 19, x + 22, y + 12, UI.UI_INK, 2.5); line(x + 22, y + 19, x + 27, y + 21, UI.UI_INK, 2.5);
+}
 const openWays = (id) => {
   if (!worldOn()) return null; const key = `${id}:${game.world.paths.length}`; if (ways.key !== key || ways.of !== game.world.paths) ways = { key, of: game.world.paths, set: new Set(AREAS[id].paths.filter((p) => pathKnown(game.world, id, p.to)).map((p) => p.to)) };
   return ways.set;
@@ -3188,7 +3209,7 @@ function meetTap(x, y) {
     if (why) { toast(why); sfx('deny'); } else if (trek.play(wd.id, millis())) { ui.enc = null; sfx('play'); }
   } else if (inBox(MEET_D, x, y)) {  // a Pecha Berry from the bag: this tap is the yes
     const r = game.feedWild(wd.id, 'pecha');
-    if (r.error) { toast(r.error); sfx('deny'); } else { sfx('heart'); ui.enc.fedUntil = millis() + 2400; if (r.ready) toast(`The wild ${DEX[r.dex].name} wants to join you!`); }
+    if (r.error) { toast(r.error); sfx('deny'); } else { sfx('heart'); ui.enc.fedUntil = millis() + 2400; }
   }
 }
 // FIGHT! was tapped: resolved and applied now (wild.js), then played back like a ladder fight
@@ -3256,7 +3277,7 @@ function tripTap(x, y) {
     const to = ui.tripAsk.slice(3), from = t.area;
     if (inBox(ASK_YES, x, y)) {
       ui.tripAsk = '';
-      if (game.travel(to)) { trek.enter(to, from); ui.tripFade = now; sfx('play'); toast(title(AREAS[to].name)); }
+      if (game.travel(to)) { trek.enter(to, from); ui.tripFade = now; sfx('play'); }
     } else if (inBox(ASK_NO, x, y)) ui.tripAsk = '';
     return;
   }

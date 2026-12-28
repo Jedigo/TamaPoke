@@ -482,6 +482,9 @@ their data is already there.
 ### 7e. Exploring (slice 2, built)
 - **A find** (the user, 2026-12-28, instead of a line of words): the first thing of its kind flies into the journal, on a card like
   that of a landmark (`drawFirst`); found again, and berries: a big picture of it over the companion.
+- **No lines of words out there** (the user, 2026-12-28): a wild Pokemon jumps out of the grass with leaves and a yellow "!" over it
+  (`ui.leap`; its card, if the player sent the companion there, comes after that); a new pathway: a signpost in a round picture;
+  nothing to pick yet: a bare bush and a clock. Wanting to join is the heart over it, the place is the name at the top.
 - **Low HP or tired** (the user, 2026-12-28, instead of a red line of words over the place): the button that helps glows (`tripHelp`).
   At a quarter of the HP the bag, with the berry that heals; with none, the house with a heart. Tired: the house with a lightning sign.
 - **By itself:** the companion wanders, pauses, and every 5-12 s has an idea. In this order: a

@@ -532,6 +532,18 @@ test('explore: a wild Pokemon is met, fought and the HP lasts; a berry heals; fa
   await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
 });
 
+test('explore: the app tells in pictures: a wild one jumps out of the grass, then its card; a new path; an empty bush', opt, async () => {
+  await seed(v3()); await open(); await okNews(); const t0 = errors.length;
+  const put = (o, more = '') => ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;if(!G.world.trip)G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');Object.assign(__tp.RULES.explore.auto,{gather:0,path:0,rustle:0,social:0});Object.assign(G.world.nodes.entrance??={bushes:{}},{wild:${JSON.stringify(o)},finds:[],next:Date.now()/1000+3600,seq:3});__tp.trek.mobs.clear();__tp.trek.seen=0;__tp.trek.nextIdea=Date.now()+9e6;__tp.ui.toastUntil=0;${more}})()`);
+  const send1 = (kind, done) => until(`(()=>{const t=__tp.trek;if(${done})return true;const q=t.things().find((x)=>x.kind==='${kind}');if(q&&!(t.goal&&t.goal.id===q.id))t.point(q,Date.now());return false})()`, 25000);
+  await put([{ id: 'w1', dex: 10, lv: 3, type: 'bug', behavior: 'curious', hidden: true, spot: 0, until: Date.now() / 1000 + 3600, friend: 0, socialAt: 0, fed: 0 }]);
+  await until(`__tp.trek.rustles.length===1`); await send1('rustle', '__tp.ui.leap'); assert.deepEqual(await ev('[__tp.ui.leap.id,__tp.ui.enc,__tp.ui.toastUntil]'), ['w1', null, 0], 'first it jumps, no words');
+  await sleep(200); await shot('leap1'); await sleep(600); await shot('leap2'); await until(`__tp.ui.enc&&__tp.ui.enc.id==='w1'`, 4000);
+  await put([], `__tp.ui.enc=null;__tp.game.world.paths=[];`); await send1('path', '__tp.ui.gain'); assert.deepEqual(await ev('[__tp.ui.gain.item,__tp.ui.toastUntil,__tp.ui.tripAsk.slice(0,3)]'), ['path', 0, 'go:']);
+  await ev(`__tp.ui.tripAsk='';__tp.ui.gain.until=Date.now()+1500`); await sleep(400); await shot('new-path');
+  await put([], `__tp.ui.gain=null;for(const q of __tp.trek.things())if(q.kind==='bush')__tp.game.world.nodes.entrance.bushes[q.id]=Date.now()/1000+9e5;`); await send1('bush', '__tp.ui.gain'); assert.deepEqual(await ev('[__tp.ui.gain.item,__tp.ui.toastUntil]'), ['empty', 0]); await sleep(400); await shot('empty-bush');
+  assert.equal(errors.length, t0, errors.slice(t0).join());
+});
 test('explore: the app shows what helps with low HP or when tired: a glowing button, no words over the place', opt, async () => {
   await seed(v3()); await open(); await okNews(); const t0 = errors.length;
   await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.bag={oran:2};G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');G.world.trip.hp=1})()`); await sleep(300); await shot('help-hp');

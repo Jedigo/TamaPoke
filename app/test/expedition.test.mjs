@@ -647,7 +647,7 @@ test('on screen: rustling grass is looked into, and a wild Pokemon that leaves i
   assert.deepEqual(trek.rustles.map((r) => r.id), ['w1']); assert.equal(trek.mobs.size, 0);
   const ev = sendTo(trek, g, 'rustle', 'w1').concat(watch(trek, g, 3, 9e6));
   assert.equal(Wd.wildById(g.world, 'w1').hidden, false); assert.ok(trek.mobs.has('w1') && !trek.rustles.length);
-  const [gx, gy] = A.AREAS.entrance.grass[3], m = trek.mobs.get('w1'); assert.ok(Math.hypot(m.home.x - gx, m.home.y - gy) < 12, 'it comes out where it hid');
+  const [gx, gy] = A.AREAS.entrance.grass[3], m = trek.mobs.get('w1'); assert.deepEqual(m.from, [gx, gy], 'it comes out where it hid'); assert.ok(Math.hypot(m.home.x - gx, m.home.y - gy) < 60, 'and lands beside the companion');
   assert.ok(ev.length >= 0);
   // it leaves while the companion is on its way
   let t = 9.1e6; while (!trek.point(trek.things().find((q) => q.kind === 'wild'), t)) { watch(trek, g, 0.5, t); t += 500; }

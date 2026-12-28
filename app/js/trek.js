@@ -104,14 +104,15 @@ export class Trek {
       // out of the grass where it hid; else somewhere around, or from the edge if it just arrived
       let [px, py] = A.grass[x.spot];
       const special = isLegend(x.dex);  // it stands where everybody sees it, and stays there
-      if (this.shown === x.id) py += 4;
+      const [gx, gy] = [px, py];
+      if (this.shown === x.id) { py += 4; const beside = [46, -46].find((d) => this.field.walkable(px + d, py)); if (beside) px += beside; }  // it lands beside the companion, not behind it
       else if (special) for (let i = 0; i < 200; i++) { const [rx, ry] = this.field.randomSpot(this.rand); if (ry > 190 && ry < 320 && Math.hypot(rx - 233, ry - 240) < 115 && Math.hypot(rx - this.a.x, ry - this.a.y) > 55) { px = rx; py = ry; break; } }
       else for (let i = 0; i < 30; i++) {
         const [rx, ry] = this.field.randomSpot(this.rand), edge = Math.hypot(rx - 233, ry - 233) > 130;
         if (Math.hypot(rx - this.a.x, ry - this.a.y) > 70 && (this.first || edge)) { px = rx; py = ry; break; }
       }
       if (!this.field.walkable(px, py)) [px, py] = this.field.randomSpot(this.rand);
-      this.mobs.set(x.id, { id: x.id, dex: x.dex, behavior: x.behavior, special, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
+      this.mobs.set(x.id, { from: [gx, gy], id: x.id, dex: x.dex, behavior: x.behavior, special, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
     }
     this.first = false; this.shown = '';
     return changed;
