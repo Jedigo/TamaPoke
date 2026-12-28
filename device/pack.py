@@ -19,6 +19,7 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
       'js/evolveui.js': [('const CALM = false,', 'const CALM = true,')],
       'js/cafeui.js': [('return (roomCache[key] = c);', 'return (roomCache[key] = __big(roomCache, key, c));')],
       'js/bathui.js': [('  pics.room = c;', "  pics.room = __big(pics, 'room', c);"), ('? Math.sin(now / 35) * 1.5 : 0', '? 0 : 0'), ('q.x + shake + Math.sin(now / 500 + q.ph) * 1.2', 'q.x')],  # the whole body trembling, and all its foam, is a whole screen to paint
+      'js/stamp.js': [('const stamps = new Map()', 'const stamps = new __Lru()'), ('const STEP_MS = 0;', 'const STEP_MS = 90;')],
       'js/gfx.js': [('{ g.fillStyle = c; g.fillRect(x, y, w, h); }', '{ g.shapeRect(c, x, y, w, h); }'), ('{ rr(x, y, w, h, r); g.fillStyle = c; g.fill(); }', '{ g.shapeRound(c, x, y, w, h, r); }'),  # one call instead of four
         ('{ g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeCircle(c, x, y, r); }'), ('{ g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }', '{ g.shapeEllipse(c, x, y, rx, ry); }'),
         ("{ g.font = font(n); return g.measureText(s).width; }", "{ return g.shapeWidth(s, Math.round(8.5 * n)); }")],

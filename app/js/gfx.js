@@ -1,5 +1,6 @@
 // Canvas drawing helpers shared by every screen (466x466 logical space).
 import { PAL, MAPS } from './data.js';
+import { sharpness } from './stamp.js';
 
 export const W = 466, CX = 233, CY = 233;
 export const canvas = document.getElementById('screen');
@@ -18,6 +19,7 @@ export function resize() {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const size = canvas.getBoundingClientRect().width;
   canvas.width = canvas.height = Math.round(size * dpr);
+  sharpness(Math.max(1, Math.min(3, Math.ceil((canvas.width || W) / W - 0.05))));
   g.setTransform(canvas.width / W, 0, 0, canvas.height / W, 0, 0);
   g.imageSmoothingEnabled = false;
 }

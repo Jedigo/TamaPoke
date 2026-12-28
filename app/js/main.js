@@ -69,7 +69,8 @@ import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf,
 import { count } from './items.js';
 import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
-import { drawSpot, drawLandmark, drawRegion } from './regionart.js';
+import { drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
+import { stamp, calm } from './stamp.js';
 import { skillBadge, drawAbility, drawLocked, drawFound, FOUND_MS } from './skillui.js';
 import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
 import { Pop, isPop, popId, popName, flavorOf, FLAVORS, hasStation, knowsPop, recipePrice, whyNoPop, popsLeft } from './cakepop.js';
@@ -2873,15 +2874,15 @@ function renderTrip(now) {
   g.drawImage(areaCanvas(t.area, openWays(t.area)), 0, 0);
   if (ui.opening) {  // a path just found: the trees part
     const { area, to, t0 } = ui.opening, k = (now - t0 - 250) / 1300;
-    if (k >= 1 || area !== t.area) ui.opening = null; else { const o = openWays(area); o.delete(to); g.globalAlpha = 1 - Math.max(0, k); g.drawImage(areaCanvas(area, o), 0, 0); g.globalAlpha = 1; }
+    if (k >= 1 || area !== t.area) ui.opening = null; else { const o = new Set(openWays(area)); o.delete(to); g.globalAlpha = 1 - Math.max(0, k); g.drawImage(areaCanvas(area, o), 0, 0); g.globalAlpha = 1; }
   }
-  areaAnim(t.area, g, now);
+  const soft = calm(now); areaAnim(t.area, g, soft);
   // the things of the area and the companion, nearest last
-  const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = A.bushes.map((b) => ({ y: b.y, draw: () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), now, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
-  for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), now, on('mark', m.id)) });
-  for (const r of trek.rustles) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, now, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id) });
+  const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = A.bushes.map((b) => ({ y: b.y, draw: () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), soft, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
+  for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), soft, on('mark', m.id)) });
+  for (const r of trek.rustles) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, soft, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id) });
   for (const mb of trek.mobs.values()) list.push({ y: mb.y, draw: () => drawMob(mb, now) });
-  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), now, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r) => drawRegion(g, regionOf(w.to), x, y, r) : null) });
+  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), soft, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r, q = g) => drawRegion(q, regionOf(w.to), x, y, r) : null, regionOf(w.to)) });
   list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
   list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
   drawLighting(g, now, sceneHour(), false);
@@ -2913,7 +2914,7 @@ function renderTrip(now) {
   fillRound(CX - 126, 45, 252, 34, 17, 'rgba(30,50,40,0.75)');
   tripBar(CX - 106, 62, 84, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.25 ? UI.UI_BAR_WARN : blink, 'heart');
   tripBar(CX + 14, 62, 84, p.energy / 100, low ? blink : UI.UI_BAR_WARN, 'bolt');
-  if (worldOn()) skillBadge(t.skill, 102, 62, 13);
+  if (worldOn()) stamp(g, `skill:${t.skill}:13`, 102, 62, [-16, -16, 32, 32], (q) => drawSkill(q, t.skill, 0, 0, 13));
 
   // bottom: the bag, Apps, going home
   roundButton(TRIP_BAG, '🎒'); roundButton(TRIP_HOME, '🏠');
@@ -2961,7 +2962,11 @@ function cardFace(dex, kind, x, y) {
   if (lk.sym) drawSymbol(lk.sym, x + 76, y + 6);
 }
 // a treasure somebody else can open, or a landmark on its way into the journal (skillui.js)
-const openWays = (id) => (worldOn() ? new Set(AREAS[id].paths.filter((p) => pathKnown(game.world, id, p.to)).map((p) => p.to)) : null);
+let ways = { key: '', set: null };  // asked in every frame: only looked up again once there is another pathway
+const openWays = (id) => {
+  if (!worldOn()) return null; const key = `${id}:${game.world.paths.length}`; if (ways.key !== key || ways.of !== game.world.paths) ways = { key, of: game.world.paths, set: new Set(AREAS[id].paths.filter((p) => pathKnown(game.world, id, p.to)).map((p) => p.to)) };
+  return ways.set;
+};
 function drawSight(now) {
   const v = ui.sight, w = game.world, face = (d) => (x, y, s) => faceIn(d, false, x, y, s), once = (l) => [...new Set(l)];
   if (v.kind === 'found') { drawFound({ area: v.area, marks: w.x.marks }, Math.min(1, (now - v.t0) / FOUND_MS)); if (now - v.t0 > 7000) ui.sight = null; return; }

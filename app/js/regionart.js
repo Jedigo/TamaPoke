@@ -4,6 +4,7 @@
 import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, pond, path, palm } from './scenes.js';
 import { AREAS } from './areas.js';
 import { REGIONS } from './regions.js';
+import { stamp, plain, wave, wave2, fade } from './stamp.js';
 
 const W = 466, C = 233;
 const box = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -66,13 +67,13 @@ const SKIN = {
     more: (g, r, i) => { for (let n = 0; n < 70; n++) tuft(g, Math.round(60 + r() * 340), Math.round(110 + r() * 260), i === 2 ? '#7fa552' : '#b89f4a'); if (i === 2) for (let n = 0; n < 24; n++) flower(g, Math.round(70 + r() * 320), Math.round(120 + r() * 240), n % 2 ? '#fff' : '#ff9ab8'); }, fly: 'petal' },
 };
 const FLY = {  // the cheap moving layer: a few small things
-  petal: (g, t, i, k) => { g.fillStyle = `rgba(255,${190 + i * 9},${200 - i * 12},${0.8 * k.a})`; g.fillRect(k.x, k.y, 4, 3); },
-  glint: (g, t, i) => { const a = Math.max(0, Math.sin(t / 500 + i * 1.9)); g.fillStyle = `rgba(255,255,255,${a * 0.8})`; g.fillRect(70 + ((i * 137) % 330), 130 + ((i * 83) % 220), 3, 3); },
+  petal: (g, t, i, k) => { g.fillStyle = fade(`255,${190 + i * 9},${200 - i * 12}`, 0.8 * k.a); g.fillRect(k.x, k.y, 4, 3); },
+  glint: (g, t, i) => { const a = Math.max(0, wave(t / 500 + i * 1.9)); g.fillStyle = fade('255,255,255', a * 0.8); g.fillRect(70 + ((i * 137) % 330), 130 + ((i * 83) % 220), 3, 3); },
   mist: (g, t, i) => { if (i < 3) ellipse(g, ((t / 60 + i * 190) % 620) - 80, 170 + i * 70, 90, 14, 'rgba(235,245,245,0.13)'); },
-  spark: (g, t, i) => { const a = Math.max(0, Math.sin(t / 420 + i * 2.3)); g.fillStyle = `rgba(200,235,255,${a * 0.9})`; g.fillRect(60 + ((i * 151) % 340), 120 + ((i * 97) % 240), 2 + (i % 2), 2 + (i % 2)); },
-  dust: (g, t, i, k) => { g.fillStyle = `rgba(255,246,200,${0.55 * k.a})`; g.fillRect(k.x, 470 - k.y, 2, 2); },
-  snow: (g, t, i, k) => { g.fillStyle = `rgba(255,255,255,${0.95 * k.a})`; g.fillRect(k.x, k.y, 3, 3); },
-  ember: (g, t, i, k) => { g.fillStyle = `rgba(255,${120 + i * 14},50,${0.85 * k.a})`; g.fillRect(k.x, 480 - k.y, 3, 3); },
+  spark: (g, t, i) => { const a = Math.max(0, wave(t / 420 + i * 2.3)); g.fillStyle = fade('200,235,255', a * 0.9); g.fillRect(60 + ((i * 151) % 340), 120 + ((i * 97) % 240), 2 + (i % 2), 2 + (i % 2)); },
+  dust: (g, t, i, k) => { g.fillStyle = fade('255,246,200', 0.55 * k.a); g.fillRect(k.x, 470 - k.y, 2, 2); },
+  snow: (g, t, i, k) => { g.fillStyle = fade('255,255,255', 0.95 * k.a); g.fillRect(k.x, k.y, 3, 3); },
+  ember: (g, t, i, k) => { g.fillStyle = fade(`255,${120 + i * 14},50`, 0.85 * k.a); g.fillRect(k.x, 480 - k.y, 3, 3); },
   light: (g, t, i) => { if (Math.floor(t / 600 + i * 0.7) % 3 === 0) circle(g, 80 + ((i * 149) % 310), i % 2 ? 108 : 372, 3, ['#7ff0c0', '#ffd34d', '#ff7a6a'][i % 3]); },
 };
 export function regionArt(id) {
@@ -97,7 +98,7 @@ export function regionArt(id) {
       A.obstacles.map((o, n) => [...o, n]).sort((a, b) => a[1] - b[1]).forEach(([x, y, q, n]) => S.ob(g, r, x, y, q, n, i));
       if (S.dark) { box(g, 0, 0, W, W, `rgba(20,20,50,${S.dark})`); ellipse(g, C, 240, 150, 110, 'rgba(255,240,200,0.08)'); }
     },
-    anim(g, t) { for (let n = 0; n < 7; n++) { const q = (t / 8000 + n * 0.143) % 1; FLY[S.fly](g, t, n, { x: 60 + ((n * 53) % 340) + Math.sin(t / 900 + n) * 16, y: 90 + q * 300, a: Math.sin(q * Math.PI) }); } },
+    anim(g, t) { for (let n = 0; n < 7; n++) { const q = (t / 8000 + n * 0.143) % 1; FLY[S.fly](g, t, n, { x: 60 + ((n * 53) % 340) + wave(t / 900 + n) * 16, y: 90 + q * 300, a: wave(q * Math.PI) }); } },
   };
 }
 
@@ -189,25 +190,33 @@ export function drawMark(g, kind, x, y, r) { const [k, c] = kind.split(':'); g.s
 export const markIn = (area) => (AREAS[area] && AREAS[area].marks ? AREAS[area].marks[0].kind : '');
 
 // ---- things standing in an area. ready: something is there; able: this companion can get at a treasure spot
-export function drawSpot(g, b, ready, able, now, pointed) {
-  const sway = pointed ? Math.sin(now / 70) * 2 : 0, x = b.x + sway, y = b.y;
+export function drawSpot(g, b, ready, able, now, pointed, big = false) {
+  const put = big ? plain : stamp;
+  const sway = pointed ? wave(now / 70) * 2 : 0, x = b.x + sway, y = b.y;
   if (b.skill) {  // a treasure spot: stones and earth, with the ability it needs over it
-    ellipse(g, x + 2, y + 3, 25, 11, 'rgba(0,0,0,0.25)'); ellipse(g, x, y, 23, 12, '#7a5c40');
-    if (!ready) { ellipse(g, x, y - 1, 14, 7, '#4a3626'); return; }
-    for (const [a, c, r] of [[-11, -4, 9], [10, -4, 10], [0, -10, 10]]) rock(g, x + a, y + c, r, able ? '#c4b48c' : '#9a958c');
-    const bob = able ? 2.5 * Math.sin(now / 260) : 0; g.save(); g.globalAlpha *= able ? 1 : 0.6; drawSkill(g, b.skill, x, y - 34 + bob, 12); g.restore();
-    if (able) for (let i = 0; i < 3; i++) { const a = now / 500 + i * 2.1; box(g, x + Math.cos(a) * 24 - 1.5, y - 14 + Math.sin(a) * 16 - 1.5, 3, 3, '#fff6a8'); }
+    put(g, `treasure:${!!ready}:${!!able}`, x, y, [-32, -32, 64, 52], (g) => {
+      ellipse(g, 2, 3, 25, 11, 'rgba(0,0,0,0.25)'); ellipse(g, 0, 0, 23, 12, '#7a5c40');
+      if (!ready) { ellipse(g, 0, -1, 14, 7, '#4a3626'); return; }
+      for (const [a, c, r] of [[-11, -4, 9], [10, -4, 10], [0, -10, 10]]) rock(g, a, c, r, able ? '#c4b48c' : '#9a958c');
+    });
+    if (!ready) return;
+    put(g, `skill:${b.skill}:${!!able}`, x, y - 34 + (able ? 2.5 * wave(now / 260) : 0), [-15, -15, 30, 30], (g) => { g.globalAlpha = able ? 1 : 0.6; drawSkill(g, b.skill, 0, 0, 12); });
+    if (able) for (let i = 0; i < 3; i++) { const a = now / 500 + i * 2.1; box(g, x + wave2(a) * 24 - 1.5, y - 14 + wave(a) * 16 - 1.5, 3, 3, '#fff6a8'); }
     return;
   }
-  ellipse(g, x + 2, y + 4, 19, 7, 'rgba(0,0,0,0.22)');
-  if (!ready) { ellipse(g, x, y + 2, 15, 6, 'rgba(90,70,50,0.35)'); return; }
-  ellipse(g, x, y - 12, 21, 21, 'rgba(255,255,240,0.45)'); drawFind(g, b.item, x, y - 12, 16);
-  const k = Math.max(0, Math.sin(now / 380 + b.x)); box(g, x + 13, y - 28, 3 * k + 1, 3 * k + 1, '#fff');
+  stamp(g, `find:${ready ? b.item : ''}`, x, y, [-24, -36, 48, 50], (g) => {
+    ellipse(g, 2, 4, 19, 7, 'rgba(0,0,0,0.22)');
+    if (!ready) { ellipse(g, 0, 2, 15, 6, 'rgba(90,70,50,0.35)'); return; }
+    ellipse(g, 0, -12, 21, 21, 'rgba(255,255,240,0.45)'); drawFind(g, b.item, 0, -12, 16);
+  });
+  if (!ready) return;
+  const k = Math.max(0, wave(now / 380 + b.x)); box(g, x + 13, y - 28, 3 * k + 1, 3 * k + 1, '#fff');
 }
 export function drawLandmark(g, m, seen, now, pointed) {
-  const sway = pointed ? Math.sin(now / 70) * 1.5 : 0;
-  ellipse(g, m.x + 2, m.y + 4, 24, 8, 'rgba(0,0,0,0.25)'); drawMark(g, m.kind, m.x + sway, m.y - 20, 27);
+  const sway = pointed ? wave(now / 70) * 1.5 : 0;
+  const all = (g, x, y, s) => { ellipse(g, x + 2, y + 4, 24, 8, 'rgba(0,0,0,0.25)'); drawMark(g, m.kind, x + s, y - 20, 27); };
+  if (pointed) all(g, m.x, m.y, sway); else stamp(g, `mark:${m.kind}`, m.x, m.y, [-34, -54, 68, 70], (g) => all(g, 0, 0, 0));
   if (seen) return;
-  const bob = 3 * Math.sin(now / 380); circle(g, m.x + 24, m.y - 44 + bob, 11, INK); circle(g, m.x + 24, m.y - 44 + bob, 9.5, '#ffe27a'); box(g, m.x + 22.5, m.y - 50 + bob, 3, 7, INK); box(g, m.x + 22.5, m.y - 41 + bob, 3, 3, INK);
+  stamp(g, 'mark!', m.x + 24, m.y - 44 + 3 * wave(now / 380), [-12, -12, 24, 24], (g) => { circle(g, 0, 0, 11, INK); circle(g, 0, 0, 9.5, '#ffe27a'); box(g, -1.5, -6, 3, 7, INK); box(g, -1.5, 3, 3, 3, INK); });
 }
 export { rng };

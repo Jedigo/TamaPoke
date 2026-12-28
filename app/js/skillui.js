@@ -10,7 +10,7 @@ import { AREAS, AREA_IDS } from './areas.js';
 export const LOOK_OK = { x: CX - 75, y: 316, w: 150, h: 66 };
 export const FOUND_MS = 900;  // until a landmark is in its place
 export const skillBadge = (k, x, y, r) => drawSkill(g, k, x, y, r);
-const treasure = (k, x, y, s) => { g.save(); g.translate(x, y); g.scale(s, s); drawSpot(g, { x: 0, y: 0, skill: k }, true, true, 0, false); g.restore(); };
+const treasure = (k, x, y, s) => { g.save(); g.translate(x, y); g.scale(s, s); drawSpot(g, { x: 0, y: 0, skill: k }, true, true, 0, false, true); g.restore(); };
 
 // a tap on the badge of the stat card: the Pokemon, its sign, what it opens, and where (known regions in colour)
 export function drawAbility(o) {

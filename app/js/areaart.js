@@ -4,12 +4,14 @@
 import { AREAS } from './areas.js';
 import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, path, pond } from './scenes.js';
 import { regionArt } from './regionart.js';
+import { stamp, wave, wave2, fade } from './stamp.js';
 
 const W = 466, CX = 233, CY = 233;
 const LEAF = ['#2f7a40', '#3f9450', '#5fb468'];
 
 // which way a pathway leaves, as an angle: outward from the middle. The sign, the way on the ground and the gap agree
-export const wayOut = (p) => Math.atan2(p.y - CY, p.x - CX);
+const ways = new Map();  // pathways do not move
+export const wayOut = (p) => { let a = ways.get(p); if (a === undefined) ways.set(p, a = Math.atan2(p.y - CY, p.x - CX)); return a; };
 const turn = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 // trees all around the rim; `gaps` are the directions (degrees, 0 = right, 90 = down) left open. also: open too (the other trees stay where they are); shut: grown over, as long as nobody found it
 function rim(g, r, gaps, draw, also = [], shut = []) {
@@ -66,12 +68,12 @@ const ART = {
     },
     anim(g, t) {  // butterflies, and leaves drifting down
       for (let i = 0; i < 2; i++) {
-        const x = 233 + Math.sin(t / 2300 + i * 2.4) * 130, y = 240 + Math.sin(t / 1700 + i * 3.1) * 90, f = Math.sin(t / 90 + i) > 0 ? 4 : 2;
+        const x = 233 + wave(t / 2300 + i * 2.4) * 130, y = 240 + wave(t / 1700 + i * 3.1) * 90, f = wave(t / 90 + i) > 0 ? 4 : 2;
         g.fillStyle = ['#fff6a8', '#cde7ff'][i]; g.fillRect(x - f, y, f, 3); g.fillRect(x + 1, y, f, 3);
       }
       for (let i = 0; i < 4; i++) {
-        const k = ((t / 9000 + i * 0.27) % 1), x = 70 + i * 96 + Math.sin(t / 700 + i) * 14, y = 80 + k * 320;
-        g.fillStyle = `rgba(120,180,90,${0.75 * Math.sin(k * Math.PI)})`; g.fillRect(x, y, 4, 2); g.fillRect(x + 1, y + 1, 3, 2);
+        const k = ((t / 9000 + i * 0.27) % 1), x = 70 + i * 96 + wave(t / 700 + i) * 14, y = 80 + k * 320;
+        g.fillStyle = fade('120,180,90', 0.75 * wave(k * Math.PI)); g.fillRect(x, y, 4, 2); g.fillRect(x + 1, y + 1, 3, 2);
       }
     },
   },
@@ -102,9 +104,9 @@ const ART = {
     anim(g, t) {  // light on the water, a dragonfly
       for (let i = 0; i < 4; i++) {
         const a = t / 1500 + i * 1.6;
-        g.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t / 220 + i)})`; g.fillRect(312 + Math.cos(a) * 20, 300 + Math.sin(a * 1.3) * 14, 4, 2);
+        g.fillStyle = fade('255,255,255', 0.35 + 0.35 * wave(t / 220 + i)); g.fillRect(312 + wave2(a) * 20, 300 + wave(a * 1.3) * 14, 4, 2);
       }
-      const x = 300 + Math.sin(t / 900) * 60, y = 270 + Math.cos(t / 700) * 34, f = Math.sin(t / 60) > 0 ? 5 : 3;
+      const x = 300 + wave(t / 900) * 60, y = 270 + wave2(t / 700) * 34, f = wave(t / 60) > 0 ? 5 : 3;
       g.fillStyle = '#9fe8ff'; g.fillRect(x - f, y, f, 2); g.fillRect(x + 1, y, f, 2); g.fillStyle = '#2a6c8a'; g.fillRect(x - 1, y - 1, 2, 5);
     },
   },
@@ -127,8 +129,8 @@ const ART = {
     },
     anim(g, t) {  // dust in the light, a pair of eyes now and then
       for (let i = 0; i < 6; i++) {
-        const k = ((t / 7000 + i * 0.17) % 1), x = 190 + i * 18 + Math.sin(t / 900 + i) * 8, y = 200 + k * 90;
-        g.fillStyle = `rgba(255,246,190,${0.6 * Math.sin(k * Math.PI)})`; g.fillRect(x, y, 2, 2);
+        const k = ((t / 7000 + i * 0.17) % 1), x = 190 + i * 18 + wave(t / 900 + i) * 8, y = 200 + k * 90;
+        g.fillStyle = fade('255,246,190', 0.6 * wave(k * Math.PI)); g.fillRect(x, y, 2, 2);
       }
       if (Math.floor(t / 2600) % 4 === 0 && (t % 2600) < 1500) { g.fillStyle = '#fff6a8'; g.fillRect(64, 196, 3, 2); g.fillRect(71, 196, 3, 2); }
     },
@@ -156,7 +158,10 @@ const BERRY = { oran: ['#4a92c5', '#9fd3f5'], sitrus: ['#e6ba63', '#fff0b0'], pe
 const BERRY_AT = [[-10, -4], [8, -9], [-1, -17], [12, 1], [-13, -13]];
 // a berry bush, anchored at its foot; with berries when it is ready, bare when it was picked
 const BUSH = 1.65;  // big enough for small fingers
-export function drawBush(g, x, y, ...o) { g.save(); g.translate(x, y); g.scale(BUSH, BUSH); oneBush(g, 0, 0, ...o); g.restore(); }
+export function drawBush(g, x, y, item, ready, now, pointed = false) {
+  if (pointed) liveBush(g, x, y, item, ready, now, true); else stamp(g, `bush:${item}:${!!ready}`, x, y, [-40, -52, 84, 74], (q) => liveBush(q, 0, 0, item, ready, 0));
+}
+function liveBush(g, x, y, ...o) { g.save(); g.translate(x, y); g.scale(BUSH, BUSH); oneBush(g, 0, 0, ...o); g.restore(); }
 function oneBush(g, x, y, item, ready, now, pointed = false) {
   const sway = pointed ? Math.sin(now / 70) * 1.5 : 0;
   ellipse(g, x + 2, y + 2, 21, 8, 'rgba(0,0,0,0.2)');
@@ -180,16 +185,18 @@ function oldSign(g, x, y, sway) {
 }
 // a pathway. Not found yet: something glints between the trees. Found: a signpost, its board
 // a pointer the way the path goes (dir, an angle). mark(x, y, r): a small picture of the region behind it
-export function drawPath(g, x, y, known, now, pointed = false, dir = null, mark = null) {
+export function drawPath(g, x, y, known, now, pointed = false, dir = null, mark = null, rid = '') {
   if (!known) {
-    const k = 0.5 + 0.5 * Math.sin(now / 260), bob = 3 * Math.sin(now / 420);
-    circle(g, x, y - 22 + bob, 13 + k * 2, `rgba(255,255,255,${0.18 + 0.14 * k})`);
-    circle(g, x, y - 22 + bob, 10, 'rgba(42,42,54,0.72)');
-    g.fillStyle = '#ffe58a'; g.font = 'bold 15px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'top'; g.fillText('?', x - 4.5, y - 30 + bob);
-    for (let i = 0; i < 3; i++) { const a = now / 500 + i * 2.1; g.fillStyle = `rgba(255,240,170,${0.5 + 0.5 * Math.sin(now / 150 + i)})`; g.fillRect(x + Math.cos(a) * 19 - 1, y - 22 + bob + Math.sin(a) * 15 - 1, 3, 3); }
+    const k = 0.5 + 0.5 * wave(now / 260), bob = 3 * wave(now / 420);
+    circle(g, x, y - 22 + bob, 13 + k * 2, fade('255,255,255', 0.18 + 0.14 * k));
+    stamp(g, 'path?', x, y - 22 + bob, [-12, -12, 24, 24], (q) => { circle(q, 0, 0, 10, 'rgba(42,42,54,0.72)'); q.fillStyle = '#ffe58a'; q.font = 'bold 15px ui-monospace, Menlo, Consolas, monospace'; q.textBaseline = 'top'; q.fillText('?', -4.5, -8); });
+    for (let i = 0; i < 3; i++) { const a = now / 500 + i * 2.1; g.fillStyle = fade('255,240,170', 0.5 + 0.5 * wave(now / 150 + i)); g.fillRect(x + wave2(a) * 19 - 1, y - 22 + bob + wave(a) * 15 - 1, 3, 3); }
     return;
   }
   const sway = pointed ? Math.sin(now / 70) * 1.2 : 0;
+  if (pointed) sign(g, x, y, sway, dir, mark); else stamp(g, `sign:${dir === null ? 'old' : Math.round(dir * 100)}:${rid}`, x, y, [-34, -68, 68, 78], (q) => sign(q, 0, 0, 0, dir, mark && ((...o) => mark(...o, q))));
+}
+function sign(g, x, y, sway, dir, mark) {
   if (dir === null) { oldSign(g, x, y, sway); return; }
   ellipse(g, x + 2, y + 1, 12, 4, 'rgba(0,0,0,0.22)');
   g.fillStyle = '#1b1b25'; g.fillRect(x - 3.5, y - 40, 7, 41); g.fillStyle = '#7b5531'; g.fillRect(x - 2, y - 39, 4, 39);
@@ -204,15 +211,15 @@ export function drawPath(g, x, y, known, now, pointed = false, dir = null, mark 
 export function drawRustle(g, x, y, now, pointed = false) {
   const k = now / (pointed ? 45 : 85), burst = (now % 1900) / 1900;
   for (let i = -3; i <= 3; i++) {
-    const sway = Math.sin(k + i * 1.7) * 3.2, h = 15 - Math.abs(i) * 2;
+    const sway = wave(k + i * 1.7) * 3.2, h = 15 - Math.abs(i) * 2;
     g.strokeStyle = i % 2 ? '#3d8a44' : '#63b55d'; g.lineWidth = 3; g.lineCap = 'round';
     g.beginPath(); g.moveTo(x + i * 5, y + 4); g.lineTo(x + i * 5 + sway, y + 4 - h); g.stroke();
   }
   if (burst < 0.45) for (let i = 0; i < 3; i++) {
-    const a = burst / 0.45, lx = x + (i - 1) * 11 + Math.sin(a * 5 + i) * 4, ly = y - 12 - a * 20;
-    g.fillStyle = `rgba(150,220,120,${1 - a})`; g.fillRect(lx, ly, 4, 3);
+    const a = burst / 0.45, lx = x + (i - 1) * 11 + wave(a * 5 + i) * 4, ly = y - 12 - a * 20;
+    g.fillStyle = fade('150,220,120', 1 - a); g.fillRect(lx, ly, 4, 3);
   }
-  const b = 2 * Math.sin(now / 230);
+  const b = 2 * wave(now / 230);
   circle(g, x, y - 30 + b, 8, 'rgba(42,42,54,0.72)');
   g.fillStyle = '#b8f0a0'; g.fillRect(x - 1.5, y - 35 + b, 3, 6); g.fillRect(x - 1.5, y - 27 + b, 3, 3);
 }
