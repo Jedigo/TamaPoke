@@ -1005,7 +1005,7 @@ nothing on. Running it again changes nothing.
 10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
 11. The stat card's nine pages: ✅ **five since 2026-12-27 (§13)**
 
-12. Four playstyles (peaceful XP, bakery, nine regions, friendships, legendary Pokemon, journal): **PROPOSED 2026-12-28, NOT IMPLEMENTED (§19; device audit §20)**
+12. World Expansion V2 (ten regions, peaceful XP, Rare Candy, XP Share, journal, abilities, special encounters, cake pops): **built 2026-12-28, only in the test version, waiting for the user's playtest (§19; device §20)**
 
 The earlier economy-first plan is superseded.
 
@@ -1241,52 +1241,50 @@ nearest one counts up to 14 px beside it. The bath waits for a missing sprite in
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.
 - Battles of two against two at once, as a separate experiment.
 
-## 19. Four playstyles: the expansion (PROPOSED in the user's brief of 2026-12-28; NOT IMPLEMENTED, nothing here is approved for building)
-Goal: caretaker, trainer, explorer and cafe owner are equally valid. A Pokemon can reach level 50 and evolve without a battle.
-Feasibility and measurements: §20. Names, levels and numbers are provisional.
+## 19. World Expansion V2 (user brief of 2026-12-28, APPROVED; built, ON ONLY IN THE TEST VERSION; every name, level and number is provisional)
+Goal: raising, exploring, battling and the cafe are equally valid, and Pokemon can be found on purpose instead of waiting for eggs.
+Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js` (test.html) turns it on. It goes into the game when the user approves the test build.
 
-- **19a. Peaceful XP (NOT IMPLEMENTED).** XP also from befriending wild Pokemon, finding areas, gathering and looking into things,
-  meaningful care, play, and cafe work with the companion. As fast as battling, never by age, never for repeated tapping.
-  *Conflict:* §5b says XP comes only from battles and training, and that care and play give none. Approving 19a replaces that rule.
-  Today a battle-free way exists already, but only by training: 36 sessions to Lv.16, 107 to 36, 172 to 50.
-- **19b. Rare Candy, XP Share (NOT IMPLEMENTED).** Candy: one level, no training points; from exploring, friendship, milestones,
-  perhaps the Mart. XP Share: bought once, on or off; active and fighting Pokemon 100%, the other owned ones 50%, also for peaceful XP.
-  Training points stay with the one that trains. *Open:* does "owned" include the PC, where no time passes (§16)?
-- **19c. Bakery (NOT IMPLEMENTED).** Chocolate, strawberry and vanilla cake pops: roll, stick, dip, decorate. For customers or one's own
-  Pokemon. Later cookies, muffins, cupcakes, smoothies, and orders of a drink with a snack. Same money and bag.
-- **19d. World (NOT IMPLEMENTED).** Nine regions of three areas. Levels say how hard fights are, not who may go there.
+- **19a. Peaceful XP (built; `RULES.world.xp`, `js/world.js`).** From befriending, new areas, landmarks, species met for the first time, gathering, treasure,
+  meals, baths, cleaning, toys, cafe customers and treats. Safeguards: a wait and a daily limit for each Pokemon; care counts only if it was
+  needed; nothing for tapping or for existing. This replaces the rule in §5b while the expansion is on. Befriending gives XP by the wild one's level, at most 5 above the companion.
+  Pace (`tools/peace.mjs`): about as many days to Lv.50 as with fights, held between 0.75 and 1.35 times by a test. Playing both ways is faster than either.
+- **19b. Rare Candy, XP Share (built).** Candy: exactly one level, no training points, never above 50; from treasure spots, full journal pages and the Mart (600).
+  XP Share: bought once (2500), switched on and off in the bag. The one that earned the XP and all that fought get 100%, the rest of the team of four 50%.
+  The PC is paused and gets none; training points are never shared; candy is not shared.
+- **19c. Cake pops (built; `js/cakepop.js`, `js/cakepopui.js`).** From the cafe menu: flavour, roll, stick, dip, decorate. Sprinkles make the stars. Sold to any customer,
+  or for one's own: food and joy, two a day each. Nothing can fail. Temporary art.
+- **19d. Ten regions of three areas (built; `js/regions.js`, pictures `js/regionart.js`, screens `js/worldui.js`).** Levels say how hard fights are, never who may go there.
+  Areas are data: one of eight layouts (`tools/layouts.mjs`, half of them mirrored), a landmark, a treasure spot, things to gather, inhabitants. Shared parts draw them, each region in its own colours.
+  Explore opens a map of the regions; unknown ones show "?" until a pathway is found.
 
-| Region | Levels | Areas |
-|---|---|---|
-| Forest (exists) | 1-15 | Forest Entrance, Woodland Trail, Deep Woods |
-| Meadow | 3-20 | Flower Fields, Rolling Hills, Hidden Grove |
-| Coast | 5-25 | Sandy Beach, Tide Pools, Secluded Cove |
-| Wetlands | 10-30 | Riverbank, Marsh, Misty Lake |
-| Caverns | 15-35 | Cave Entrance, Crystal Cavern, Underground Lake |
-| Ancient Ruins | 20-40 | Forgotten Garden, Old Sanctuary, Hidden Chamber |
-| Mountain | 25-45 | Foothills, Snowy Pass, Frozen Summit |
-| Volcanic Highlands | 30-50 | Hot Springs, Ashlands, Volcanic Crater |
-| Abandoned Research Facility | 35-50 | Exterior Grounds, Research Wing, Restricted Chamber |
+| Region | Levels | Areas | Found there |
+|---|---|---|---|
+| Forest | 1-15 | Forest Entrance, Woodland Trail, Deep Woods | herbs, mushrooms |
+| Meadow | 3-20 | Flower Fields, Rolling Hills, Hidden Grove | flowers, honey |
+| Coast | 5-25 | Sandy Beach, Tide Pools, Secluded Cove | shells, pearls |
+| Wetlands | 10-30 | Riverbank, Marsh, Misty Lake | water lilies, roots |
+| Caverns | 15-35 | Cave Entrance, Crystal Cavern, Underground Lake | stones, fossils |
+| Ancient Ruins | 20-40 | Forgotten Garden, Old Sanctuary, Hidden Chamber | shards, relics |
+| Mountain | 25-45 | Foothills, Snowy Pass, Frozen Summit | snow berries, crystals |
+| Volcanic Highlands | 30-50 | Hot Springs, Ashlands, Volcanic Crater | minerals, warm stones |
+| Research Facility | 35-50 | Exterior Grounds, Research Wing, Restricted Chamber | parts, chips |
+| Safari Zone | 15-40 | Open Grasslands, Watering Hole, Quiet Sanctuary | feathers, photos |
 
-- **19e. Regional finds (NOT IMPLEMENTED).** Forest berries and plants; Meadow flowers and honey; Coast shells and treasures; Wetlands
-  water plants; Caverns fossils and evolution stones; Ruins relics; Mountain crystals and rare berries; Highlands minerals; Facility
-  odd technology. To sell, use in cafe recipes, or show. No complex crafting.
-- **19f. Expedition abilities (NOT IMPLEMENTED).** One per Pokemon from shared categories in data (finds things near water, digs, finds
-  flowers, moves rocks, looks into electrical things). A bonus, never needed to explore. Was noted in §18a.
-- **19g. Lasting wild friendships (NOT IMPLEMENTED).** Wild Pokemon remember; they like different berries, toys and activities; XP also when
-  nobody joins; old friends visit the pasture or cafe without taking a place. *Note:* the brief names four places; with the PC it is 34.
-- **19h. Legendary Pokemon (NOT IMPLEMENTED).** Articuno: Frozen Summit. Zapdos: Research Facility. Moltres: Volcanic Crater. Mewtwo:
-  Restricted Chamber. Mew: peaceful surprise meetings. Clues, then a special meeting, then win or earn its trust, then invite it. Counts
-  as a normal place, one of each at a time, meetable when full, found again some time after a release, no random legendary eggs.
-  Exciting, but normal Pokemon stay useful. *Conflict:* eggs can be legendary today (about 3% from 25 species in the collection on).
-- **19i. Journal (NOT IMPLEMENTED).** Places, friends, rare finds, legendary clues, milestones: the peaceful counterpart of the badges, in pictures.
+- **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
+- **19f. Safari Zone.** No fights (`RULES.world.peaceful`), only befriending as everywhere. No steps, fees, balls or luck.
+- **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area
+  (the rare find, sometimes a candy). Everything else is there for all. Later: by species instead of type.
+- **19h. Journal.** A page per region: three landmarks, two finds, species met, clues to the special one. A full row of landmarks gives a candy, both finds 250 coins, once.
+- **19i. Special ones.** Articuno (Frozen Summit), Zapdos (Research Wing), Moltres (Volcanic Crater), Mewtwo (Restricted Chamber) come once the landmarks of their region are found;
+  Mew after 12 landmarks, every day in another known area (it glitters on the map). Win it over (5 hearts) or beat it, then invite it. It stays 90 minutes and comes back 20 hours later. One of each at a time.
+  Not in fights before it is asked, not lost by losing. Eggs are unchanged and can still be legendary.
+- **19j. Joining level.** Whoever joins is at most 5 levels above the best Pokemon owned: a strong region is no shortcut past raising them.
+- **19k. NOT to be built (the user, 2026-12-28):** lasting friendships with wild Pokemon in any form: no memory of earlier meetings, no friendship lists or meters, no visitors through friendship.
+- **19l. The save.** One new field `world.x`, and `peace`, `pops`, `popDay` for each Pokemon, only when used. Opened without the expansion, everything unknown is kept aside (`kept`) and is back later.
+- **Later, not decided:** finds as cafe ingredients, evolution stones that do something, regional weather, more kinds of baking.
 
-### 19j. Proposed order (waiting for the user)
-1. Device groundwork, nothing visible. 2. Peaceful XP, Rare Candy, XP Share. 3. Cake pops. 4. Lasting friendships and the journal.
-5. Meadow and Coast, with finds and abilities. 6. Wetlands and Caverns. 7. Ruins and Mountain, Articuno. 8. Highlands and Facility,
-Moltres, Zapdos, Mewtwo; Mew last. Every slice: previews first, web, then device.
-
-## 20. Device audit for §19 (2026-12-28; version 41d528f on the 1.75C; no code was changed)
+## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
 
 | What | Total | Used | Free |
@@ -1318,3 +1316,12 @@ M = measured or counted from the real files, C = calculated from them, E = estim
 - Save: only what differs from the default; friendships per species, not per meeting. New fields are optional, so old saves open. An older
   version drops areas it does not know: update the device before a newer save goes onto it.
 
+### 20b. After building it (2026-12-28, on the computer; the device was not connected)
+Computer build with the device's own engine and compiled code; nothing here was measured on the board.
+- **App part:** 2,917,408 of 3,145,728 bytes with the expansion off, 228 KB free. The normal device build leaves its drawing code out (`pack.py`; `WORLD=1` packs it, only for tries on the computer).
+- **Pictures:** with it off, all 116 check pictures are the same as before it, also when short of memory. With it on, all 30 areas, the map, the journal and cake pops draw without an error, also when short of memory.
+- **Working memory of code and objects** (computer, 64 bit): 3.84 MB before, 4.03 off, 4.38 on. On the board that is about 0.13 MB more when off and 0.4 MB more when on (E). The lowest free seen
+  there was 0.68 MB and one background needs 0.42 in one piece: **switched on as it is, it would be too tight.** Before it goes onto the device: load a region's data and drawing code when it is entered and drop them after, then measure on the board.
+- **Save:** 4.8 KB for a small test save, 18.3 KB with every area visited and everything known.
+- **Areas kept as pictures:** at most four in the web version; the device drops the oldest by itself.
+- **Flash drive:** `device/clean.py` removes the original TamaPoke's unused files (about 20 MB) after checking the backups. Not run yet: needs the device.

@@ -90,7 +90,7 @@ export function regionArt(id) {
       S.more(g, r, i);
       for (const [x, y] of A.grass) { ellipse(g, x, y + 3, 24, 11, 'rgba(0,0,0,0.12)'); for (let n = 0; n < 14; n++) { const a = Math.round(x - 20 + r() * 40), b = Math.round(y - 8 + r() * 14); if (bare) ellipse(g, a, b, 5, 3.4, n % 2 ? edge : dark); else tuft(g, a, b, n % 3 ? edge === '#c6ae74' || !S.fly ? '#5ea24f' : dark : light); } }
       // the outside, open where a way leaves
-      g.save(); g.beginPath(); g.rect(0, 0, W, W); g.arc(C, C, 204, 0, Math.PI * 2, true); g.fillStyle = S.out[i]; g.fill(); g.restore();
+      g.beginPath(); g.arc(C, C, 304, 0, Math.PI * 2); g.strokeStyle = S.out[i]; g.lineWidth = 200; g.stroke();  // a thick ring: the device knows no shapes with holes
       if (S.sea) { g.beginPath(); g.arc(C, C, 206, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 5; g.stroke(); g.beginPath(); g.arc(C, C, 220, 0.3, 5.2); g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 3; g.stroke(); }
       for (const [, l] of out) path(g, l.slice(1), 24, way, edge);
       let k = 0; for (const [dist, step, size] of [[250, 13, 34], [222, 15, 28]]) for (let a = 0; a < 360; a += step) { const q = ((a + r() * 6) * Math.PI) / 180, d = dist + r() * 8, s = size - 4 + r() * 8; k++; if (!out.some(([o]) => Math.abs(Math.atan2(Math.sin(q - o), Math.cos(q - o))) < 0.22)) S.rim(g, C + Math.cos(q) * d, C + Math.sin(q) * d, s, k, i); }

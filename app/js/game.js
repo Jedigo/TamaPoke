@@ -11,7 +11,7 @@ import { newPals, cleanPals, keepOnly, together } from './friends.js';
 import { Pet, Player, PET_TICK_MS, CER_NONE, CER_RELEASE, millis } from './pet.js';
 import { RULES } from './rules.js';
 import { migrateV3, migrateV4, migrateV5, migrateV6, aboveCap } from './migrate.js';
-import { skillOf } from './regions.js';
+import { skillOf, openRegions } from './regions.js';
 import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel } from './explore.js';
 import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
@@ -24,6 +24,7 @@ import { worldOn, peaceXp, notePeace, dueGifts, ownedBy, joinLevel, legendGot } 
 import { servePop, givePop } from './cakepop.js';
 import { cleanBag, addItem, takeItem, count, ITEMS } from './items.js';
 
+if (RULES.world.on) openRegions();  // World Expansion V2: off in the game, see rules.js
 const SAVE_KEY = 'tp.save7';
 const V6_SAVE_KEY = 'tp.save6';  // read once, never written again
 const V5_SAVE_KEY = 'tp.save5';  // read once, never written again

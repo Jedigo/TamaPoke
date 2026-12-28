@@ -7,6 +7,9 @@ files = [('shim.js', root + '/device/shim.js'), ('js/_bench.js', root + '/device
 files += [('js/' + f, app + 'js/' + f) for f in sorted(os.listdir(app + 'js')) if f.endswith('.js') and (not skip.match(f) or f in ('studiodata.js', 'testtools.js'))]
 files += [('anims.json', app + 'anims.json')]
 def patch(name, b):  # the web game's file stays as it is; only the device's copy changes
+    # World Expansion V2 is off here until the user approves it: its drawing code would only take working memory
+    if not os.environ.get('WORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js'):
+        return ('\n'.join('export const %s = () => null;' % n for n in re.findall(r'^export (?:function|const) (\w+)', b.decode(), re.M)) + '\n').encode()
     P = { 'js/sprites.js': [('const make = (sil) => {', 'const make = (sil) => { return __frame(idx, off, w, h, pal, sil);'),
         ('for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }', 'bottom = __dev.low(b, off, w, h);'),
         ('let l = w, r = -1, t = h, u = -1;', 'const [l, r, t, u] = __dev.box(b, p, w, h, nf);'),
@@ -23,6 +26,7 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
       'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));'), ('for (let i = 0; i < 10; i++) {  // fireflies', 'for (let i = 0; i < 5; i++) {')],
       'js/main.js': [('const monCache = new Map();', 'const monCache = new __Lru();'), ('const faceCache = new Map();', 'const faceCache = new __Lru();'),
         ('g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s)', 'g.drawImage(__small(it.i, sceneCanvas), r.x, r.y, r.s, r.s)')] }
+    if os.environ.get('WORLD'): P['js/rules.js'].append(('  world: {\n    on: false,', '  world: {\n    on: true,'))  # only to try World Expansion V2 on the computer; never for the device before it is approved
     for was, now in P.get(name, []):
         assert b.count(was.encode()) == 1, name + ' changed: ' + was
         b = b.replace(was.encode(), now.encode())
