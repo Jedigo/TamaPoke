@@ -151,3 +151,10 @@ test('a cake pop for one\'s own: two a day; the station in the save, and without
   RULES.world.on = false; try { const off = Cf.cleanCafe(JSON.parse(JSON.stringify(c)), NOW()); assert.deepEqual([off.station, off.pops.strawberry, off.guests.map((q) => q.want)], [1, 3, ['latte', 'latte']]); } finally { RULES.world.on = true; }
   assert.ok(!('station' in Cf.cleanCafe(Cf.newCafe(NOW()), NOW())), 'nothing new in a save without it');
 });
+
+test('pathways: each has a way on the ground once found, none before, and its sign points along it', async () => {
+  const Art = await import('../js/areaart.js'), lines = (id, open) => { const l = []; const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'moveTo' ? (...a) => { o.p = [a]; } : k === 'lineTo' || k === 'quadraticCurveTo' ? (...a) => (o.p ||= []).push(a) : k === 'stroke' ? () => { if (o.lineWidth >= 20 && o.p) l.push(o.p[0], o.p.at(-1)); } : k === 'arc' || k === 'beginPath' ? () => { o.p = null; } : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } });
+    const real = globalThis.document; globalThis.document = { createElement: () => ({ getContext: () => g }) }; try { Art.areaCanvas(id, new Set(open)); } finally { globalThis.document = real; } return l; };
+  const ends = (l, p) => l.some(([x, y]) => Math.hypot(x - 233, y - 233) > 225 && Math.abs(Math.atan2(Math.sin(Math.atan2(y - 233, x - 233) - Art.wayOut(p)), Math.cos(Math.atan2(y - 233, x - 233) - Art.wayOut(p)))) < 0.45);
+  for (const id of A.AREA_IDS) for (const p of A.AREAS[id].paths) { assert.ok(ends(lines(id, [p.to]), p), `${id} to ${p.to}`); if (id !== 'deep') assert.ok(!ends(lines(id, []), p), `${id} to ${p.to}: not yet`); }
+});

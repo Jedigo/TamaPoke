@@ -79,12 +79,12 @@ export function regionArt(id) {
   const A = AREAS[id], S = A && SKIN[A.dest]; if (!S) return null;
   const i = REGIONS[A.dest].areas.findIndex((a) => a[0] === id), [ground, dark, light, way, edge] = S.base[i], bare = S.bare || (S.bareAt && i >= S.bareAt);
   return {
-    draw(g, r) {
+    draw(g, r, open) {
       box(g, 0, 0, W, W, ground); speckle(g, r, 700, [dark, light], 4);
       if (S.tiles && i) for (let x = 20; x < W; x += 40) { box(g, x, 0, 1.5, W, dark); box(g, 0, x, W, 1.5, dark); }
       for (const [x, y, a, b] of [[190, 250, 110, 60], [300, 180, 80, 44]]) ellipse(g, x, y, a, b, 'rgba(255,255,220,0.10)');
       // a way from the middle to each pathway, and out into the open there
-      const out = A.paths.map((p) => { const a = Math.atan2(p.y - C, p.x - C); return [a, [[A.spawn[0], A.spawn[1]], [(A.spawn[0] + p.x) / 2 + 20 * Math.sin(a), (A.spawn[1] + p.y) / 2 + 12], [p.x, p.y + 12], [C + Math.cos(a) * 270, C + Math.sin(a) * 270]]]; });
+      const out = A.paths.filter((p) => !open || open.has(p.to)).map((p) => { const a = Math.atan2(p.y - C, p.x - C); return [a, [[A.spawn[0], A.spawn[1]], [(A.spawn[0] + p.x) / 2 + 20 * Math.sin(a), (A.spawn[1] + p.y) / 2 + 12], [p.x, p.y + 12], [C + Math.cos(a) * 270, C + Math.sin(a) * 270]]]; });
       for (const [, l] of out) path(g, l, 24, way, edge);
       if (!bare) for (let n = 0; n < 60; n++) tuft(g, Math.round(40 + r() * 390), Math.round(90 + r() * 310), dark);
       S.more(g, r, i);

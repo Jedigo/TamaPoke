@@ -63,12 +63,12 @@ import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
 import { friendMax, canGather, markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
 import { Trek } from './trek.js';
-import { areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
+import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
 import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
-import { drawSpot, drawLandmark } from './regionart.js';
+import { drawSpot, drawLandmark, drawRegion } from './regionart.js';
 import { skillBadge, drawAbility, drawLocked, drawFound, FOUND_MS } from './skillui.js';
 import { drawMap as drawWorldMap, mapTap, drawJournal, journalTap, drawXp } from './worldui.js';
 import { Pop, isPop, popId, popName, flavorOf, FLAVORS, hasStation, knowsPop, recipePrice, whyNoPop, popsLeft } from './cakepop.js';
@@ -99,7 +99,7 @@ const ui = {
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
   cafe: null,             // choosing or making a drink: { step, for: { guest | pet }, brew }
   puffs: [],              // where a pile was just cleared away
-  sight: null, region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
+  sight: null, opening: null, region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
@@ -2748,6 +2748,7 @@ function updateTrip(now) {
       if (e.first) { ui.sight = { kind: 'found', area: e.area, t0: now }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
       // found: it is on the map for good. Going through is only ever done when the player says so.
+      if (e.found && worldOn()) ui.opening = { area: game.world.trip.area, to: e.to, t0: now };
       if (e.found) { toast(`A path to the ${title(AREAS[e.to].name)}!`); sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); game.save(); }
       if (e.by === 'player') ui.tripAsk = `go:${e.to}`;
     } else if (e.kind === 'save') game.save();
@@ -2846,14 +2847,18 @@ function renderTrip(now) {
   if (!t || !p) { ui.home = ui.screen = 'world'; renderPlace(now); return; }
   if (trek.area !== t.area || !trek.a) trek.enter(t.area);
   const A = AREAS[t.area], a = followTrip(p, now), at = nowEpoch();
-  g.drawImage(areaCanvas(t.area), 0, 0);
+  g.drawImage(areaCanvas(t.area, openWays(t.area)), 0, 0);
+  if (ui.opening) {  // a path just found: the trees part
+    const { area, to, t0 } = ui.opening, k = (now - t0 - 250) / 1300;
+    if (k >= 1 || area !== t.area) ui.opening = null; else { const o = openWays(area); o.delete(to); g.globalAlpha = 1 - Math.max(0, k); g.drawImage(areaCanvas(area, o), 0, 0); g.globalAlpha = 1; }
+  }
   areaAnim(t.area, g, now);
   // the things of the area and the companion, nearest last
   const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = A.bushes.map((b) => ({ y: b.y, draw: () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), now, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
   for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), now, on('mark', m.id)) });
   for (const r of trek.rustles) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, now, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id) });
   for (const mb of trek.mobs.values()) list.push({ y: mb.y, draw: () => drawMob(mb, now) });
-  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), now, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark) });
+  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), now, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r) => drawRegion(g, regionOf(w.to), x, y, r) : null) });
   list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
   list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
   drawLighting(g, now, sceneHour(), false);
@@ -2933,6 +2938,7 @@ function cardFace(dex, kind, x, y) {
   if (lk.sym) drawSymbol(lk.sym, x + 76, y + 6);
 }
 // a treasure somebody else can open, or a landmark on its way into the journal (skillui.js)
+const openWays = (id) => (worldOn() ? new Set(AREAS[id].paths.filter((p) => pathKnown(game.world, id, p.to)).map((p) => p.to)) : null);
 function drawSight(now) {
   const v = ui.sight, w = game.world, face = (d) => (x, y, s) => faceIn(d, false, x, y, s), once = (l) => [...new Set(l)];
   if (v.kind === 'found') { drawFound({ area: v.area, marks: w.x.marks }, Math.min(1, (now - v.t0) / FOUND_MS)); if (now - v.t0 > 7000) ui.sight = null; return; }
