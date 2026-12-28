@@ -293,6 +293,7 @@ export const RULES = {
     softTypes: { super: 1.5, weak: 0.75, immune: 0.75 },  // another way for types to count, a switch in the test version
     // when a species learns what: its three attacks as before, and more
     learn: { first: 1, second: 5, trick: 8, charged: 10, basic2: 15, charged2: 20, tactic: 25, basic3: 30, charged3: 40, mastery: 50 },
+    fullBar: 3.2,  // reading about a move: this power fills the bar
     charge: { hit: 20, taken: 15, tactic: 30 },  // a move without damage charges too
     // conditions: one at a time, never refreshed; when one is over nobody can give it another for `rest` of its turns
     poison: { share: 0.075, turns: 4 }, burn: { atk: 0.55, share: 0.03, turns: 4 }, para: { speed: 0.5, turns: 4 }, sleep: { turns: [1, 2] }, rest: 3,

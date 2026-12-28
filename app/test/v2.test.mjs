@@ -33,6 +33,11 @@ test('the moves by themselves: always at least one attack, at every level; a cho
   assert.deepEqual(M.kitOf(6, 50, 'fire', ['nonsense', 'surf', 3]), M.kitOf(6, 50, 'fire', []).slice(0, 3)); assert.equal(M.kitOf(6, 50, 'fire', []).length, 3);
   const k = M.equip(6, 50, 'fire', null, 1, 'roost'); assert.ok(k.includes('roost')); assert.equal(M.equip(6, 50, 'fire', k, 0, 'will-o-wisp'), null, 'not two without damage'); assert.equal(M.equip(6, 50, 'fire', k, 2, 'roost'), null); assert.equal(M.equip(6, 5, 'fire', null, 1, 'roost'), null, 'not learned yet');
 });
+test('every move has a sentence of its own that says what it looks like', async () => {
+  const { LOOKS } = await import('../js/movetext.js'), ids = Object.keys(M.BOOK), all = Object.values(LOOKS);
+  assert.deepEqual(Object.keys(LOOKS).sort(), ids.sort()); assert.equal(new Set(all).size, all.length, 'none twice');
+  for (const [id, s] of Object.entries(LOOKS)) assert.ok(/^[A-Z].{8,44}[.!]$/.test(s), `${id}: ${s}`);
+});
 test('evolving loses nothing: what was learned stays, and so does the choice', on(() => {
   for (let d = 1; d <= 151; d++) for (const e of [].concat(DEX[d].evolvesTo || [])) if (e && d !== 133) for (const lv of [16, 36, 50]) { const now = M.unlocked(e, lv), was = M.unlocked(d, lv); for (const m of was) assert.ok(now.includes(m), `${d}->${e} ${m.id}`); }
   const g = game(), p = g.companion; p.joinWild(4, 30); p.ctype = 'fire'; p.kit = M.equip(4, 30, 'fire', null, 1, 'will-o-wisp'); const chosen = [...p.kit]; p.evolve(); assert.equal(p.speciesId, 5); assert.deepEqual(M.kitOf(5, 30, 'fire', p.kit), chosen); assert.deepEqual(B.fighterFromPet(p).moves.map((m) => m.id), chosen);

@@ -8,6 +8,7 @@ import { TIMING } from './fightmove.js';
 import { RULES } from './rules.js';
 import { BOOK, kitOf, unlocked, learnset, equip } from './movebook.js';
 import { big, arrow, onArrow, CREAM } from './bigui.js';
+import { LOOKS } from './movetext.js';
 import { STYLES, GOALS, BADGES, trainerAt, isChampion, last } from './journey.js';
 
 const GREY = '#6c6a72', poly = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = c; g.fill(); };
@@ -119,15 +120,17 @@ export function drawCame(list, at, t) { list.filter((c) => CAME[c.kind]).forEach
 // ---- the moves of a Pokemon (stat card): its three, and what to put in each place
 const SLOT = (i) => ({ x: 72, y: 104 + i * 66, w: 322, h: 60 }), AUTO = { x: 123, y: 306, w: 220, h: 44 }, ROW = (i) => ({ x: 66, y: 68 + i * 88, w: 334, h: 78 }), PER = 3;
 const PREV = { x: 118, y: 366 }, NEXT = { x: 348, y: 366 }, USE = { x: CX - 110, y: 288, w: 220, h: 74 }, hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
-const COND = { poison: 'poison', burn: 'burn', para: 'slow it down' };
-export function tell(m) {
-  const V = RULES.v2, pct = (x) => `${Math.round(x * 100)}%`;
-  if (m.job) return { poison: 'Poisons: hurts a little every turn', burn: 'Burns: its body attacks get weaker', para: 'Paralyzes: it gets slow', sleep: 'Puts it to sleep for a moment', guard: 'Takes less damage for a while', focus: 'Hits harder for a while', heal: `Gets back ${pct(V.heal.share)} of its HP`,
-    relay: 'Gives its charge to the next one', cover: 'Protects the next one', mend: 'Heals the next one', cheer: 'The next one hits harder', hazard: 'Hurts whoever comes in next', jam: 'Blocks the charge of whoever is next', endure: 'Low on HP: survives one big hit', decoy: 'A doll takes the next hits', rest: 'Sleeps, and wakes up healthy', drum: 'Pays HP to hit twice as hard' }[m.job];
-  if (m.cond) return m.kind === 'charged' ? `Big attack, can ${COND[m.cond[0]]}` : `Can ${COND[m.cond[0]]}`;
-  if (m.last) return 'Huge, but then it faints'; if (m.tired) return 'Huge, but then it needs a rest'; if (m.recoil) return 'Huge, but it hurts itself a bit'; if (m.brave) return 'Stronger the fewer HP it has';
-  if (m.need) return 'Big attack that is ready sooner'; if (m.sure) return 'Never misses'; if (m.crit) return 'Often hits extra hard'; if (m.drain) return 'Gets HP back from the hit'; if (m.preys) return 'Stronger on a sick or sleepy one';
-  return { power: 'Strong, but misses more often', quick: 'Goes first, and is ready again sooner', build: 'Fills the charge faster', steady: m.kind === 'charged' ? 'Big attack you can count on' : 'You can count on it' }[m.role];
+// what a move does in a fight: [picture, words], from its numbers. null: nothing special, just the hit
+export function does(m) {
+  const V = RULES.v2, often = (c) => (c >= 0.45 ? 'Often' : 'Sometimes'), verb = { poison: 'poisons', burn: 'burns', para: 'numbs' };
+  const of = { poison: 'the foe loses HP every turn', burn: 'the foe gets weaker', para: 'the foe gets slow' };
+  if (m.job) return [m.job, { poison: 'The foe loses HP every turn.', burn: 'The foe gets weaker and loses a bit of HP.', para: 'The foe gets slow.', sleep: 'The foe sleeps for a turn or two.', guard: `Hits hurt only half as much for ${V.guard.turns} turns.`, focus: `Its attacks hit harder for ${V.focus.turns} turns.`,
+    heal: 'Gets back some of its HP.', relay: 'The next teammate starts charged up.', cover: 'The next teammate gets hurt less.', mend: 'The next teammate gets HP back.', cheer: 'The next teammate hits harder.', hazard: 'Hurts the next foe that comes in.', jam: 'The next foe starts with less charge.',
+    endure: 'One big hit can not knock it out.', decoy: 'Costs some HP. The doll takes the hits.', rest: 'Sleeps, but gets a lot of HP back.', drum: `Costs some HP. Hits twice as hard for ${V.drum.turns} turns.` }[m.job]];
+  if (m.cond) return [m.cond[0], `${often(m.cond[1])} ${verb[m.cond[0]]}: ${of[m.cond[0]]}.`];
+  if (m.last) return ['tired', 'But then it faints.']; if (m.tired) return ['tired', 'But then it must rest for a turn.']; if (m.recoil) return ['endure', 'But it hurts itself a little.']; if (m.brave) return ['endure', 'Stronger when it has little HP left.'];
+  if (m.need) return ['quick', 'Ready sooner than other big attacks.']; if (m.sure) return ['steady', 'Never misses.']; if (m.crit) return ['power', 'Often hits extra hard.']; if (m.drain) return ['heal', 'Gets some HP back with each hit.']; if (m.preys) return ['status', 'Extra strong on a sick or sleepy foe.'];
+  return { power: ['power', 'Hits hard, but sometimes misses.'], quick: ['quick', 'Hits first, and is soon ready again.'], build: ['build', 'Fills the big attack faster.'] }[m.role] || null;
 }
 function moveRow(m, r, on, lock = 0) {  // what kind of move, its name, its type
   const tall = r.h > 70, mid = r.y + r.h / 2;
@@ -138,11 +141,19 @@ function moveRow(m, r, on, lock = 0) {  // what kind of move, its name, its type
   if (on) { fillCircle(r.x + r.w - 14, r.y + 10, 17, '#fff'); sign('check', r.x + r.w - 14, r.y + 10, 13); }
 }
 const fitN = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
-// a sentence on one line or two, as large as fits
-function twoLines(s, y, w = 330, n = 2.4) {
-  if (textW(s, n) <= w) { ctext(s, y + 15, n, INK); return; }
-  const cuts = s.split('').map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0), at = cuts.sort((a, b) => Math.abs(a - s.length / 2) - Math.abs(b - s.length / 2))[0], l = [s.slice(0, at), s.slice(at + 1)], k = Math.min(...l.map((q) => fitN(q, n, w)));
-  l.forEach((q, i) => ctext(q, y + i * 30, k, INK));
+// a sentence in as few lines as it needs, all about as long
+const cut = (s, w, n) => { const out = ['']; for (const q of s.split(' ')) { const k = out[out.length - 1]; if (k && textW(`${k} ${q}`, n) > w) out.push(q); else out[out.length - 1] = k ? `${k} ${q}` : q; } return out; };
+export function wrap(s, w, n) { const l = cut(s, w, n); let best = l; if (l.length > 1) for (let v = w - 12; v > w / 2; v -= 12) { const o = cut(s, v, n); if (o.length > l.length || o.some((q) => textW(q, n) > w)) break; best = o; } return best; }
+// reading about a move (the user's choice, 2026-12-28): what it looks like, how strong it is, what else it does
+const TELL = { w: 330, n: 2.35, does: 274, small: 1.95 };
+export function moveLines(m) { const d = does(m); return { looks: wrap(LOOKS[m.id], TELL.w, TELL.n), does: d ? wrap(d[1], TELL.does, TELL.small) : [] }; }
+function strength(m, y, w = 210) { mark('power', CX - w / 2 - 22, y, 14); fillRound(CX - w / 2, y - 10, w, 20, 10, '#ddd5c3'); fillRound(CX - w / 2, y - 10, Math.max(20, w * Math.min(1, m.pow / RULES.v2.fullBar)), 20, 10, '#d9583b'); }
+function drawTell(m) {
+  const d = does(m), l = moveLines(m), h = 11.5 * TELL.n;
+  ctext(m.name, 40, fitN(m.name, 2.8, 250), INK); typeIcon(m.type, CX, 98, 27);
+  l.looks.forEach((q, i) => ctext(q, 160 - (l.looks.length * h) / 2 + i * h + 1.2 * TELL.n, TELL.n, INK));
+  if (m.pow) strength(m, d ? 208 : 236);
+  if (d) { const y = m.pow ? 252 : 236; fillRound(64, y - 27, 338, 54, 20, '#fff'); mark(d[0], 92, y, 18); l.does.forEach((q, i) => text(q, 120, y - l.does.length * 10.5 + i * 21 + 2, TELL.small, INK)); }
 }
 const locked = (p, big) => learnset(p.speciesId).filter((q) => q.level > p.level() && (q.move.kind === 'charged') === big && !unlocked(p.speciesId, p.level()).includes(q.move));
 const choices = (p, slot) => [...unlocked(p.speciesId, p.level()).filter((m) => (m.kind === 'charged') === (slot === 2)).map((move) => ({ move })), ...locked(p, slot === 2).map((q) => ({ move: q.move, lock: q.level }))];
@@ -152,7 +163,7 @@ export function drawMoves(p, name, pick) {
     const list = choices(p, pick.slot), pages = Math.ceil(list.length / PER), one = pick.move && list.find((q) => q.move.id === pick.move);
     if (one) {  // what it does
       const m = one.move, on = kit.includes(m.id);
-      ctext(m.name, 44, fitN(m.name, 2.8, 290), INK); mark(m.role, CX, 138, 48); typeIcon(m.type, CX + 66, 102, 20); twoLines(tell(m), 214);
+      drawTell(m);
       if (one.lock) big(USE, '', `Lv ${one.lock}`, UI.UI_TRACK, GREY); else if (on) big(USE, 'yes', 'IN USE', CREAM, INK); else big(USE, 'yes', 'USE IT', GOOD);
       return;
     }

@@ -367,7 +367,7 @@ test('studio: what was chosen and published plays in the real game: every one of
 });
 test('combat v2: every move and every tactic draws without errors', opt, async () => {
   await seed(v3()); await open(); await okNews();
-  const n = await ev(`(async()=>{const {BOOK}=await import('./js/movebook.js'),V=await import('./js/combatui.js'),{drawMove}=await import('./js/battlefx.js'),a={x:150,y:300},b={x:300,y:180};let n=0;for(const m of Object.values(BOOK))for(const kind of ['hit','dodge'])for(let t=0;t<1800;t+=60){const e={kind,move:m.id,crit:true,eff:'super'};if(m.job)V.drawTactic(m,a,b,t,e);else{drawMove(m,a,b,t,kind==='dodge');V.drawAccent(m,a,b,t,e)}if(!V.tell(m))throw new Error(m.id);n++}return n})()`);
+  const n = await ev(`(async()=>{const {BOOK}=await import('./js/movebook.js'),V=await import('./js/combatui.js'),{drawMove}=await import('./js/battlefx.js'),a={x:150,y:300},b={x:300,y:180};let n=0;for(const m of Object.values(BOOK))for(const kind of ['hit','dodge'])for(let t=0;t<1800;t+=60){const e={kind,move:m.id,crit:true,eff:'super'};if(m.job)V.drawTactic(m,a,b,t,e);else{drawMove(m,a,b,t,kind==='dodge');V.drawAccent(m,a,b,t,e)}if(!V.moveLines(m).looks[0])throw new Error(m.id);n++}return n})()`);
   assert.ok(n > 10000);
 });
 test('every attack of the library draws without errors', opt, async () => {
@@ -665,7 +665,9 @@ test('stat card: five pages, the details behind "...", and words for the picture
   await page(2); await sleep(200); await shot('card2'); await tap(396, 306); assert.equal(await ev('__tp.ui.cardSub'), 'numbers'); await sleep(200); await shot('card-numbers'); await tap(233, 411);
   await tap(130, 287); assert.equal(await ev('__tp.ui.cardSub'), 'auto'); await sleep(200); await shot('card-auto'); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardSub,__tp.ui.cardPage]'), ['card', '', 2]);
   await page(3); await sleep(200); await shot('card3');
-  await tap(233, 266); assert.equal(await ev('__tp.ui.kit.slot'), 2); await sleep(200); await shot('card-pick'); await tap(233, 107); assert.equal(await ev('typeof __tp.ui.kit.move'), 'string'); await sleep(200); await shot('card-tell'); await tap(233, 411); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.kit]'), ['card', null], 'back, one step at a time');
+  await tap(233, 266); assert.equal(await ev('__tp.ui.kit.slot'), 2); await sleep(200); await shot('card-pick'); await tap(233, 107); assert.equal(await ev('typeof __tp.ui.kit.move'), 'string'); await sleep(200); await shot('card-tell');
+  assert.deepEqual(await ev(`(async()=>{const {BOOK}=await import('./js/movebook.js'),V=await import('./js/combatui.js'),{textW}=await import('./js/gfx.js');return Object.values(BOOK).filter((m)=>{const l=V.moveLines(m),d=V.does(m);return l.looks.length>2||l.does.length>2||l.looks.some((s)=>textW(s,2.35)>330)||l.does.some((s)=>textW(s,1.95)>274)||(d&&!d[1])||(!m.pow&&!d)}).map((m)=>m.id)})()`), [], 'what every move does fits');
+  await tap(233, 411); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.kit]'), ['card', null], 'back, one step at a time');
   await ev('__tp.RULES.v2.on=false'); await tap(233, 312); assert.deepEqual(await ev('[__tp.ui.cardSub,__tp.ui.cardMove]'), ['move', 2]); await sleep(200); await shot('card-move'); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardSub]'), ['card', '']); await ev('__tp.RULES.v2.on=true');
   await page(4); await sleep(200); await shot('card4'); await says(86, 124, /LEVEL 10/); await says(160, 316, /Won 12, lost 6/);
   await tap(30, 233); assert.equal(await ev('__tp.ui.screen'), 'card', 'a tap beside things keeps it open');

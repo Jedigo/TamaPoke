@@ -1209,6 +1209,9 @@ trick, so there is a choice from level 8), 10 charged, 15, 20 charged, 25 (for t
 another way to fight, such as Hyper Beam that needs a rest, Explosion, Reversal, Substitute, Rest). What a Pokemon knows follows from its
 species, its earlier forms and its level, so nothing is lost by evolving and nothing new has to be saved but the choice (`kit`, null = by
 itself). Choices that no longer fit are filled in. One of the two basic moves has to do damage. Stat card page 5: tap a move to change it.
+**Reading about a move** (user, 2026-12-28, layout A of three): its name and type, one sentence of its own about what it looks like (`movetext.js`,
+209 of them), a bar for how strong it is (full at `RULES.v2.fullBar`), and one line with a picture for what else it does. That line
+is made from the numbers of `movebook.js` (`does` in `combatui.js`), so it cannot disagree with the fight.
 Kinds: steady, strong but less accurate, quick (first in the first round, next turn sooner), charging, status, guard, boost, healing, team.
 
 **Conditions**, one at a time, never refreshed, then 3 turns of immunity: poison 7.5% per turn for 4; burn physical attack x0.55
