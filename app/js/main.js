@@ -98,7 +98,7 @@ const ui = {
   type: null,             // the type chooser: {uid, pick, sure, back}
   galleryPage: 0, galleryDetail: 0, galleryPmd: null,
   faces: { dex: 25, shiny: false, pick: 0 },  // the portrait preview (Settings)
-  cardPage: 0, appsPage: 0, resetAsk: false, vsMore: false,
+  cardPage: 0, cardSub: '', credits: false, appsPage: 0, resetAsk: false, vsMore: false,
   actT0: 0, actTaps: 0,   // effort of the current battle/session, menus included
   confirmUntil: 0, choiceKind: 0, choiceUntil: 0,
   bath: null, train: null, trainUid: 0,
@@ -133,7 +133,7 @@ function needCompanion(awayToo = false) {
   return null;
 }
 const cardPet = () => anyPet(ui.cardUid) || game.companion;
-function openCard(p) { ui.confirmUntil = 0; ui.cardUid = p.uid; ui.cardFrom = ''; ui.screen = 'card'; ui.cardPage = 0; }
+function openCard(p) { ui.confirmUntil = 0; ui.cardUid = p.uid; ui.cardFrom = ''; ui.screen = 'card'; ui.cardPage = 0; ui.cardSub = ''; }
 const petName = (p) => p.nick || DEX[p.speciesId].name;
 const startEffort = () => { ui.actT0 = millis(); ui.actTaps = 0; };
 const endEffort = (p, kind) => { if (p) p.track(kind, (millis() - ui.actT0) / 1000, ui.actTaps); startEffort(); };
@@ -901,7 +901,7 @@ const DOCK_APPS = { x: CX, y: 408, r: 30 };
 const DOCK_NEST = { x: CX - 78, y: 394, r: 24 };
 const DOCK_GO = { x: CX + 78, y: 394, r: 22 };  // to the other place, like swiping
 // the picture for one of these, or the emoji itself
-const PICS = { '📖': 'app_pokedex', '🌳': 'app_pasture', '🎒': 'app_bag' };
+const PICS = { '📖': 'app_pokedex', '🌳': 'app_pasture', '🎒': 'app_bag', '⚔️': 'app_battle', '🧭': 'app_explore' };
 function pic(e, x, y, d) { if (!PICS[e] || !art(PICS[e], x, y, d)) emoji(e, x, y, Math.round(d * 0.85)); }
 function drawDock(now) {
   fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)');
@@ -3168,16 +3168,33 @@ function foundCard(head, lines, items) {
 // the companion is home again: why, how long it was out, what it brought
 function drawReport() {
   const r = game.world.report, p = petByUid(r.uid), name = p ? petName(p) : 'Your companion';
-  const why = { tired: 'It got tired and came home to rest.', fainted: 'It fainted, but it is fine again.', home: 'You called it home.' }[r.reason] || '';
   if (ui.join && ui.join.kind === 'guest' && ui.join.phase !== 'ask') return;  // it arrives, or celebrates and leaves: the card waits
   if (r.guest) return drawJoin(r.guest, `${name} came home with a friend!`, `A wild ${title(DEX[r.guest.dex].name)} wants to join.`);
-  const n = Object.values(r.found).reduce((x, v) => x + v, 0), names = (list) => list.slice(0, 3).map((d) => title(DEX[d].name)).join(', ');
-  const lines = [why, `${r.mins} min, last in the ${title(AREAS[r.area].name)}`];
-  if (r.wins) lines.push(`Fights won: ${r.wins}`);
-  if (r.joined.length) lines.push(`Joined you: ${names(r.joined)}`);
-  if (p && !p.away && p.wantEvolveButton()) lines.push('It can evolve now!');
-  lines.push(...pathLines(r.away), ...seenLines(r.away).slice(0, Math.max(0, 5 - lines.length)));
-  foundCard(`${name} IS HOME`, [...lines.slice(0, 5), n ? 'It brought:' : 'It found no berries this time.'], r.found);
+  // who it met: joined (ball), played with (heart), only seen
+  const a = r.away, met = [...new Set([...r.joined, ...(a ? a.friends : []), ...(a ? a.seen : [])])].slice(0, 4), paths = a ? a.paths.slice(0, 1) : [];
+  const got = Object.keys(r.found).filter((id) => ITEMS[id] && r.found[id] > 0).slice(0, r.wins ? 3 : 4), rows = (met.length ? 78 : 0) + (got.length || r.wins ? 58 : 0) + (paths.length ? 56 : 0);
+  const tight = rows > 150 ? 12 : 0, h = 170 + rows - tight; let y = CY - h / 2;
+  fillRect(0, 0, W, W, 'rgba(20,20,40,0.35)'); fillRound(62, y, 342, h, 26, '#fffdf6'); strokeRound(62, y, 342, h, 26, UI.UI_INK, 2.5);
+  if (p) faceIn(p.speciesId, p.shiny, CX - 32, y + 15, 1.6);
+  const [sg, col] = { tired: ['moon'], fainted: ['down', BAD], home: ['home', GOOD] }[r.reason] || ['home', GOOD];
+  fillCircle(CX + 36, y + 21, 16, '#fff'); strokeCircle(CX + 36, y + 21, 16, UI.UI_INK, 1.6); sign(sg, CX + 36, y + 21, sg === 'home' ? 9 : 11, col);
+  if (p && !p.away && p.wantEvolveButton()) sign('evolve', CX - 38, y + 21, 15);
+  ctext('HOME!', y + 94 - tight / 2, 2.6, UI.UI_INK); y += 130 - tight;
+  met.forEach((dex, i) => {
+    const x = CX + (i - (met.length - 1) / 2) * 78;
+    faceIn(dex, false, x - 28, y, 1.4);
+    if (r.joined.includes(dex)) { fillCircle(x + 28, y + 3, 14, '#fff'); drawBall(x + 28, y + 3, 0, 1.6); } else if (a.friends.includes(dex)) sign('heart', x + 28, y + 2, 14);
+  });
+  if (met.length) y += 78;
+  const cells = [...got.map((id) => ({ id, n: r.found[id] })), ...(r.wins ? [{ n: r.wins }] : [])], step = Math.min(122, 318 / Math.max(1, cells.length)), n = cells.length > 3 ? 2.1 : 2.6;
+  cells.forEach((c, i) => {
+    const w = 46 + textW(`x${c.n}`, n), x = CX + (i - (cells.length - 1) / 2) * step - w / 2;
+    if (c.id) itemIcon(c.id, x, y, 3.4); else pic('⚔️', x + 20, y + 21, 40);
+    text(`x${c.n}`, x + 46, y + 21 - 4.25 * n, n, UI.UI_INK);
+  });
+  if (cells.length) y += 58;
+  for (const id of paths) { const s = AREAS[id].name; fillRound(86, y, 294, 46, 15, '#e3f0e2'); pic('🧭', 112, y + 23, 34); const k = fit(s, 2.1, 226); text(s, 140, y + 23 - 4.25 * k, k, '#2f7a4c'); y += 56; }
+  sign('next', CX, y + 17, 12, GREY);
 }
 function tripTap(x, y) {
   const t = game.world.trip, p = game.tripPet(), now = millis();
@@ -3384,107 +3401,124 @@ function trainingPress(x, y) {
 }
 
 // ---------------------------------------------------------------- stat card
-// Pages: 0 identity, 1 care, 2 combat stats + training, 3 type + attacks, 4 progress, 5 battle record, 6 medals
-// the stat card's pages, in order (swipe between them)
-const PG = { main: 0, care: 1, stats: 2, auto: 3, attacks: 4, progress: 5, battle: 6, medals: 7, about: 8 };
-const NAT = { x: 364, y: 150 }, PAL_AT = { x: 102, y: 150 }, BADGE_AT = [{ x: 364, y: 207 }, { x: 102, y: 207 }];  // trained to the top: at most two
-const CARD_PAGES = 9, CARD_TYPE = { x: 133, y: 84, w: 200, h: 38 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 326, w: 200, h: 36 }, CARD_EVO = { x: 123, y: 262, w: 220, h: 44 };
+// Five pages (swipe between them), pictures first; what needs words or numbers is one tap deeper
+// (ui.cardSub: about, numbers, auto). DESIGN.md §13. No text here is smaller than BIG.
+const PG = { main: 0, level: 1, train: 2, moves: 3, medals: 4 }, CARD_PAGES = 5, BIG = 1.9;
+const NAT = { x: 364, y: 140 }, PAL_AT = { x: 102, y: 134 }, BADGE_AT = [{ x: 364, y: 200 }, { x: 102, y: 200 }];  // trained to the top: at most two
+const MORE = { x: 396, y: 306 }, HOLD_MS = 3000, TRAIN_BTN = { x: 133, y: 317, w: 200, h: 48 }, CARD_EVO = { x: 113, y: 310, w: 240, h: 52 }, CARD_TYPE = { x: 123, y: 58, w: 220, h: 40 };
 const STAT_COL = { hp: UI.UI_BAR_OK, atk: UI.UI_BAR_BAD, def: PAL.B, spe: UI.UI_BAR_WARN };
 const GREY = '#6c6a72';
-function cardStat(y, label, val, max, color) {
-  text(label, 96, y, 2, UI.UI_INK);
-  text(String(val), 330, y, 2, UI.UI_INK);
-  const bx = 150, bw = 310 - bx, fw = Math.min(bw, (val * bw) / max);
-  fillRound(bx, y + 2, bw, 11, 3, UI.UI_TRACK);
-  if (fw > 2) fillRound(bx, y + 2, fw, 11, 3, color);
+const fit = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
+function thickBar(x, y, w, h, share, col) {
+  fillRound(x, y, w, h, h / 2, '#ddd5c3');
+  if (share > 0) fillRound(x, y, Math.max(h, w * Math.min(1, share)), h, h / 2, col);
 }
-// how it's doing: only information, nothing here asks for anything
-function renderCarePage(p, d) {
-  ctext('CARE', 34, 2.8, UI.UI_INK);
-  ctext(`${petName(p)}  Lv.${p.level()}`, 66, 1.6, d.accent);
-  [['FOOD', p.fullness, UI.UI_BAR_OK], ['JOY', p.joy, C(0xd4, 0x52, 0x7e)], ['ENERGY', p.energy, UI.UI_BAR_WARN], ['HYGIENE', p.hygiene, PAL.B], ['WEIGHT', p.weight, GREY]]
-    .forEach(([label, v, col], i) => {
-      const y = 98 + i * 34, bx = 166, bw = 160;
-      text(label, 76, y, 1.7, UI.UI_INK);
-      fillRound(bx, y + 1, bw, 13, 4, UI.UI_TRACK);
-      if (v > 1) fillRound(bx, y + 1, Math.max(6, (bw * v) / 100), 13, 4, col);
-      text(String(Math.round(v)), 340, y, 1.7, UI.UI_INK);
-    });
-  if (p.overweight()) { drawWeight(112, 273); text('Overweight: tires faster', 126, 267, 1.4, UI.UI_INK); }
-  else ctext('Weight is fine', 267, 1.4, GREY);
-  fillRound(143, 290, 180, 34, 12, '#fff');
-  strokeRound(143, 290, 180, 34, 12, UI.UI_TRACK);
-  ctext(p.sleeping ? 'SLEEPING  Zz' : 'AWAKE', 301, 1.7, UI.UI_INK);
-  ctext(boxed(p) ? 'It rests in the PC' : inPasture(p) ? 'It looks after itself in the pasture' : 'Your companion', 338, 1.35, GREY);
+function moreButton() { const b = MORE; fillCircle(b.x, b.y + 2, 23, 'rgba(0,0,0,0.18)'); fillCircle(b.x, b.y, 23, '#fff'); strokeCircle(b.x, b.y, 23, UI.UI_TRACK, 2); sign('dots', b.x, b.y, 14, UI.UI_INK); }
+function kettlebell(x, y, r, c = GREY) { strokeCircle(x, y - r * 0.45, r * 0.42, c, r * 0.24); fillCircle(x, y + r * 0.3, r * 0.68, c); }
+function flame(x, y, r) {
+  fillCircle(x, y + r * 0.3, r * 0.66, '#e5562f'); fillTri(x, y - r, x - r * 0.6, y + r * 0.1, x + r * 0.6, y + r * 0.1, '#e5562f');
+  fillCircle(x, y + r * 0.45, r * 0.36, '#ffc93c'); fillTri(x, y - r * 0.2, x - r * 0.33, y + r * 0.35, x + r * 0.33, y + r * 0.35, '#ffc93c');
 }
-// ---- passive training (DESIGN.md §10d): the player's choice, per Pokemon. Off until turned on;
-// then only the stats switched on here. It goes with the Pokemon wherever it lives and when it evolves.
-const AUTO_MASTER = { x: 296, y: 96, w: 76, h: 32 }, autoRow = (i) => ({ x: 296, y: 150 + i * 38, w: 76, h: 30 });
-const AUTO_STATS = [['hp', 'HP', ''], ['atk', 'ATTACK', '+SP.ATK'], ['def', 'DEFENSE', '+SP.DEF'], ['spe', 'SPEED', '']];
+function trophy(x, y, r) {
+  for (const k of [-1, 1]) strokeCircle(x + k * r * 0.6, y - r * 0.35, r * 0.32, '#e0a21c', r * 0.16);
+  fillRound(x - r * 0.6, y - r * 0.85, r * 1.2, r * 1.1, r * 0.35, '#ffc93c'); fillRect(x - r * 0.12, y + r * 0.2, r * 0.24, r * 0.45, '#e0a21c'); fillRound(x - r * 0.5, y + r * 0.6, r, r * 0.26, r * 0.1, '#e0a21c');
+}
+// how it is, without a word to read
+function mainPage(p, d, now) {
+  const name = `${p.shiny ? '*' : ''}${petName(p)}`;
+  ctext(name, 32, fit(name, 3, 220), d.accent); ctext(`Lv ${p.level()}`, 64, 2.1, GREY);
+  drawPmd(g, monOf(p), PMD_IDLE, CX, 218, now, true, false, 5);
+  const kn = knownNature(p);  // its personality, or that there is something to find out
+  if (kn) natureSign(p.nature, NAT.x, NAT.y, 22); else { fillCircle(NAT.x, NAT.y, 24, UI.UI_TRACK); ctext('?', NAT.y - 11, 2.6, GREY, NAT.x); }
+  const pal = anyPet(friendOf(game.pals, p.uid));  // its best friend
+  if (pal) { faceIn(pal.speciesId, pal.shiny, PAL_AT.x - 20, PAL_AT.y - 20); heartPic(PAL_AT.x + 21, PAL_AT.y - 20, 21); }
+  badgesOf(p.train).forEach((k, i) => { const b = BADGE_AT[i]; badge(k, b.x, b.y, 21); });  // a tap says what it is for
+  const w = weightAt(p); if (w) { fillCircle(w.x, w.y, 24, '#fff'); strokeCircle(w.x, w.y, 24, UI.UI_BAR_WARN, 3); kettlebell(w.x, w.y, 14, '#c98516'); }
+  [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 118, 244 + i * 33, 200, v, 23));
+  moreButton();
+}
+// where the kettlebell stands while it is overweight: a place no badge or friend has
+const weightAt = (p) => (!p.overweight() ? null : badgesOf(p.train).length < 2 ? BADGE_AT[1] : anyPet(friendOf(game.pals, p.uid)) ? { x: 60, y: 254 } : PAL_AT);
+function levelPage(p, d) {
+  const need = p.xpNeeded(), final = d.evolvesTo === 0, ready = p.canEvolveNow();
+  ctext(`Lv ${p.level()}`, 50, 6.4, UI.UI_INK);
+  sign('star', 92, 146, 19); thickBar(120, 132, 260, 28, need ? p.xp / need : 1, UI.UI_BAR_OK);
+  if (final) { faceIn(p.speciesId, p.shiny, CX - 40, 212, 2); ctext(STR.FINAL_FORM, 314, 2.2, UI.UI_INK); return; }
+  faceIn(p.speciesId, p.shiny, 92, 212, 2); sign('next', CX, 252, 20, '#8b8794');
+  fillRound(291, 209, 86, 86, 12, '#e4dccb'); strokeRound(291, 209, 86, 86, 12, UI.UI_INK, 1.6);
+  const t = p.speciesId === 133 ? null : thumbs.get(d.evolvesTo);  // Eevee: nobody knows yet
+  if (t) drawThumb(t, 294, 212, Math.min(3, 70 / Math.max(t.w, t.h)), true, 80); else ctext('?', 234, 5, UI.UI_INK, 334);
+  if (ready) signButton(CARD_EVO, 'evolve', 'EVOLVE!', GOOD, '#fff', 2.5); else ctext(`Lv ${evolveLevel(p.speciesId)}`, 312, 2.6, UI.UI_INK, 334);
+}
+// ---- training: four thick bars, and passive training (DESIGN.md §10d): the player's choice, per Pokemon. Off
+// until turned on; then only the stats switched on. It goes with the Pokemon wherever it lives and when it evolves.
+const AUTO_MASTER = { x: 226, y: 266, w: 84, h: 42 }, AUTO_OPEN = { x: 76, y: 262, w: 144, h: 50 }, autoRow = (i) => ({ x: 83, y: 90 + i * 70, w: 300, h: 60 });
+const AUTO_STATS = [['hp', 'HP'], ['atk', 'ATTACK'], ['def', 'DEFENSE'], ['spe', 'SPEED']];
 function toggleSwitch(b, on, dim = false) {
-  fillRound(b.x, b.y, b.w, b.h, b.h / 2, dim ? UI.UI_TRACK : on ? UI.UI_BAR_OK : '#b9b7c2');
+  fillRound(b.x, b.y, b.w, b.h, b.h / 2, dim ? UI.UI_TRACK : on ? GOOD : '#b9b7c2');
   fillCircle(on ? b.x + b.w - b.h / 2 : b.x + b.h / 2, b.y + b.h / 2, b.h / 2 - 4, '#fff');
-  ctext(on ? 'ON' : 'OFF', b.y + b.h / 2 - 7, 1.3, dim ? GREY : '#fff', on ? b.x + b.w / 2 - 10 : b.x + b.w / 2 + 10);
 }
-function renderAutoPage(p) {
-  const pt = p.pt, t = RULES.training;
-  ctext('PASSIVE TRAINING', 34, 2.2, UI.UI_INK);
-  ctext(`${petName(p)}: training equipment, by itself`, 64, 1.3, GREY);
-  text('ALLOWED', 76, 104, 1.9, UI.UI_INK);
-  toggleSwitch(AUTO_MASTER, pt.on);
-  AUTO_STATS.forEach(([k, name, also], i) => {
-    const r = autoRow(i), full = p.trainingFull(k), col = pt.on ? UI.UI_INK : GREY;
-    text(name, 76, r.y + 4, 1.6, col);
-    if (also) text(also, 76 + textW(name, 1.6) + 6, r.y + 8, 1.1, GREY);
-    text(full ? 'MAX' : `${p.train[k]}/${t.statCap}`, 222, r.y + 6, 1.4, full ? UI.UI_BAR_BAD : col);
-    toggleSwitch(r, pt[k], !pt.on);
+function trainPage(p) {
+  const cap = RULES.training.statCap, away = inPasture(p);
+  ctext('TRAINING', 36, 2.5, UI.UI_INK);
+  AUTO_STATS.forEach(([k], i) => {
+    const y = 98 + i * 45, v = p.train[k];
+    badge(k, 90, y, 17); thickBar(120, y - 12, 210, 24, v / cap, BADGE[k][1]);
+    if (v >= cap) sign('star', 356, y, 17); else text(String(v), 343, y - 11, 2.6, UI.UI_INK);
   });
-  const none = pt.on && !AUTO_STATS.some(([k]) => pt[k]), used = p.trainingUsed();
-  const lines = !pt.on ? ['Off: it never trains by itself.', 'Toys, cushions and basins it uses anyway.']
-    : none ? ['Choose at least one to train.', ''] : ['When it is rested and cared for, it may use', `that equipment. Slow: ${inPasture(p) ? 'about a tenth' : 'about a quarter'} of your sessions.`];
-  lines.forEach((l, i) => ctext(l, 306 + i * 18, 1.2, none && !i ? UI.UI_BAR_BAD : GREY));
-  ctext(`TOTAL ${used}/${t.totalCap}`, 346, 1.3, UI.UI_INK);
+  text('BY ITSELF', 82, 279, 2, UI.UI_INK); sign('next', 200, 287, 9, GREY); toggleSwitch(AUTO_MASTER, p.pt.on);
+  moreButton();
+  const b = TRAIN_BTN, label = boxed(p) ? 'IN THE PC' : away ? 'MAKE COMPANION' : 'TRAIN';  // training is for the companion
+  fillRound(b.x, b.y, b.w, b.h, 16, away ? UI.UI_BAR_OK : UI.UI_BAR_BAD); const n = fit(label, 2.5, 180); ctext(label, b.y + b.h / 2 - 4.25 * n, n, '#fff');
 }
-function autoTap(p, x, y) {
-  const flip = (k) => { p.pt = { ...p.pt, [k]: !p.pt[k] }; p.save(); sfx('tap'); return true; };
-  if (inBox(AUTO_MASTER, x, y)) return flip('on');
-  const i = AUTO_STATS.findIndex((_, n) => inBox(autoRow(n), x, y));
-  if (i >= 0) { if (!p.pt.on) { toast('Turn passive training on first'); sfx('deny'); return true; } return flip(AUTO_STATS[i][0]); }
-  return y > 90 && y < 360;  // the rest of the page does nothing (no accidental way out)
+function autoPage(p) {
+  ctext('TRAINS BY ITSELF', 44, 2.2, UI.UI_INK);
+  AUTO_STATS.forEach(([k, name], i) => {
+    const r = autoRow(i);
+    fillRound(r.x, r.y, r.w, r.h, 18, '#fff'); strokeRound(r.x, r.y, r.w, r.h, 18, UI.UI_TRACK);
+    badge(k, r.x + 37, r.y + 30, 19); text(name, r.x + 73, r.y + 22, 2.1, UI.UI_INK); if (p.train[k] >= RULES.training.statCap) sign('star', r.x + 180, r.y + 30, 13);
+    toggleSwitch({ x: r.x + 201, y: r.y + 9, w: 84, h: 42 }, p.pt[k], !p.pt.on);
+  });
 }
+const flipAuto = (p, k) => { p.pt = { ...p.pt, [k]: !p.pt[k] }; p.save(); sfx('tap'); };
 const ATTRS_SHOWN = ['hp', 'atk', 'spa', 'def', 'spd', 'spe'];
 const ATTR_NAME = { hp: 'HP', atk: 'ATTACK', spa: 'SP.ATK', def: 'DEFENSE', spd: 'SP.DEF', spe: 'SPEED' };
+function numbersPage(p) {
+  const top = Math.max(...ATTRS_SHOWN.map((k) => p.stat(k)));
+  ctext('NUMBERS', 36, 2.5, UI.UI_INK);
+  ATTRS_SHOWN.forEach((k, i) => {
+    const y = 84 + i * 42, v = p.stat(k);
+    text(ATTR_NAME[k], 74, y, 2, UI.UI_INK); text(String(v), 180, y - 2, 2.4, UI.UI_INK); thickBar(228, y - 1, 156, 20, v / top, STAT_COL[TRAINED_BY[k]]);
+  });
+  ctext(`TRAINED ${p.trainingUsed()} OF ${RULES.training.totalCap}`, 344, BIG, GREY);
+}
 // its combat type and the attacks it uses by itself in battle
-function renderAttacksPage(p, d) {
+const moveBox = (i) => ({ x: 73, y: 108 + i * 84, w: 320, h: 72 });
+function movesPage(p) {
   if (v2()) {
     if (ui.kit && ui.kit.uid !== p.uid) ui.kit = null;
     V2.drawMoves(p, `${petName(p)}  Lv.${p.level()}`, ui.kit);
-    if (!ui.kit) { if (p.needsType()) button({ x: 133, y: 62, w: 200, h: 34 }, 'CHOOSE ITS TYPE', UI.UI_BAR_BAD, 1.6); else typeChip(p.ctype, 173, 68, 120, 24); }
-    return;
+    if (ui.kit) return;
+  } else {
+    ctext('MOVES', 32, 2.5, UI.UI_INK);
+    moveSlots(p.speciesId).forEach(({ move: m, level }, i) => {
+      const r = moveBox(i), y = r.y + r.h / 2, off = p.level() < level, big = m.kind === 'charged', tag = off ? `Lv ${level}` : '';
+      fillRound(r.x, r.y, r.w, r.h, 18, off ? '#e6e1d2' : '#fff'); strokeRound(r.x, r.y, r.w, r.h, 18, off ? UI.UI_TRACK : TYPE_COL[m.type], 3);
+      g.globalAlpha = off ? 0.45 : 1; typeIcon(m.type, r.x + 40, y, 23); g.globalAlpha = 1;
+      const n = fit(m.name, 2.4, off || big ? 172 : 225); text(m.name, r.x + 77, y - 4.25 * n, n, off ? GREY : UI.UI_INK);
+      if (off) text(tag, r.x + r.w - 12 - textW(tag, BIG), y - 8, BIG, UI.UI_BAR_BAD); else if (big) { fillCircle(r.x + 287, y, 20, '#7a5cf0'); sign('star', r.x + 287, y, 13, '#ffe27a', true); }
+    });
   }
-  ctext('TYPE & ATTACKS', 34, 2.4, UI.UI_INK);
-  ctext(`${petName(p)}  Lv.${p.level()}`, 64, 1.5, d.accent);
-  if (p.needsType()) button(CARD_TYPE, 'CHOOSE ITS TYPE', UI.UI_BAR_BAD, 1.7);
-  else {
-    typeChip(p.ctype, 173, 86, 120, 26);
-    const other = p.typeChoices().filter((x) => x !== p.ctype);
-    ctext(other.length ? `one of its two types (also ${other[0]})` : 'its only type', 118, 1.25, GREY);
-  }
-  moveSlots(p.speciesId).forEach(({ move: m, level }, i) => {
-    const y = 142 + i * 62, off = p.level() < level, x = 78;
-    fillRound(x, y, 310, 54, 14, off ? '#e6e1d2' : '#fff');
-    strokeRound(x, y, 310, 54, 14, off ? UI.UI_TRACK : TYPE_COL[m.type], 2);
-    text(m.name, x + 14, y + 8, 1.65, off ? GREY : UI.UI_INK);
-    typeChip(m.type, x + 14, y + 29);
-    text(m.cat === 'physical' ? 'PHYSICAL' : 'SPECIAL', x + 102, y + 33, 1.2, GREY);
-    const tag = off ? `at Lv.${level}` : m.kind === 'charged' ? 'CHARGED' : 'BASIC';
-    text(tag, x + 296 - textW(tag, 1.35), y + 9, 1.35, off ? UI.UI_BAR_BAD : m.kind === 'charged' ? '#7a5cf0' : GREY);
-    if (p.ctype === m.type) text('own type +10%', x + 296 - textW('own type +10%', 1.15), y + 33, 1.15, TYPE_COL[m.type]);
-  });
-  ctext('It picks its attacks by itself', 334, 1.3, GREY);
+  if (p.needsType()) { button(CARD_TYPE, 'CHOOSE ITS TYPE', UI.UI_BAR_BAD, 2); return; }
+  const ty = p.ctype.toUpperCase(), w = textW(ty, 2) + 46;
+  fillRound(CX - w / 2, 62, w, 32, 16, TYPE_COL[p.ctype]); typeIcon(p.ctype, CX - w / 2 + 17, 78, 12); text(ty, CX - w / 2 + 35, 70, 2, '#fff');
 }
 function movesPageTap(p, x, y) {
-  const r = V2.movesTap(p, ui.kit, x, y); if (!r) return y > 90 && y < 360;
+  if (!v2()) {  // what kind of attack it is
+    const q = moveSlots(p.speciesId).find((_, i) => inBox(moveBox(i), x, y)); if (!q) return false;
+    const m = q.move; toast(p.level() < q.level ? `It learns this at Lv.${q.level}` : `${m.kind === 'charged' ? 'Big attack' : 'Basic attack'}${p.ctype === m.type ? ', its own type: +10%' : ''}`); sfx('tap'); return true;
+  }
+  const r = V2.movesTap(p, ui.kit, x, y); if (!r) return false;
   if (r.say) { toast(r.say); sfx('deny'); } else sfx(r.kit ? 'play' : 'tap');
   if (r.open !== undefined) ui.kit = { uid: p.uid, slot: r.open, page: 0 };
   if (r.page !== undefined) ui.kit.page = r.page;
@@ -3492,146 +3526,95 @@ function movesPageTap(p, x, y) {
   if (r.kit !== undefined) { p.kit = r.kit; p.save(); ui.kit = null; }
   return true;
 }
+// ---- medals: a tap says in words what one is for
+const medalAt = (i) => ({ x: 86 + (i % 4) * 98, y: 124 + Math.floor(i / 4) * 96 }), WINS_AT = { x: 160, y: 316 }, STREAK_AT = { x: 290, y: 316 };
+function medalsPage(p) {
+  ctext('MEDALS', 36, 2.6, UI.UI_INK);
+  for (let i = 0; i < MED_COUNT; i++) {
+    const { x, y } = medalAt(i), ok = p.hasMedal(1 << i);
+    if (ok) { fillTri(x - 22, y + 50, x - 4, y + 22, x + 2, y + 34, '#d0483a'); fillTri(x + 22, y + 50, x + 4, y + 22, x - 2, y + 34, '#d0483a'); }
+    fillCircle(x, y, 38, ok ? '#d99a16' : '#d8cfbc'); fillCircle(x, y, 32, ok ? '#ffd35a' : '#e6dfcf');
+    g.globalAlpha = ok ? 1 : 0.38;
+    if (i < 3) ctext(['10', '25', '50'][i], y - 12, 3, UI.UI_INK, x);
+    else if (i === 4) { flame(x, y - 4, 20); ctext('7', y + 1, BIG, UI.UI_INK, x); }
+    else if (i === 7) kettlebell(x, y, 19, UI.UI_INK);
+    else sign({ 3: 'berry', 5: 'heart', 6: 'evolve' }[i], x, y, 19);
+    g.globalAlpha = 1;
+  }
+  trophy(WINS_AT.x - 24, WINS_AT.y, 22); text(String(p.battleWins || 0), WINS_AT.x + 8, WINS_AT.y - 13, 3, UI.UI_INK);
+  flame(STREAK_AT.x - 20, STREAK_AT.y - 1, 22); text(String(p.streak), STREAK_AT.x + 10, STREAK_AT.y - 13, 3, UI.UI_INK);
+}
 const ageText = (p) => { const d = Math.floor(p.ageMinutes / 1440), h = Math.floor((p.ageMinutes % 1440) / 60); return d ? `${d}d ${h}h` : `${h}h`; };
+function aboutPage(p, d) {
+  const name = `${p.shiny ? '*' : ''}${petName(p)}`;
+  ctext(name, 34, fit(name, 2.8, 220), d.accent); if (p.nick) ctext(d.name, 66, 2, GREY);
+  sign('heart', 100, 122, 16); thickBar(128, 110, 240, 24, p.bond / 100, C(0xd4, 0x52, 0x7e));
+  kettlebell(100, 166, 14, p.overweight() ? '#c98516' : GREY); thickBar(128, 154, 240, 24, p.weight / 100, p.overweight() ? UI.UI_BAR_WARN : '#8b8794');
+  [['FAVORITE', p.berryKnown ? '' : '?'], ['AGE', ageText(p)], ['SLIP-UPS', String(p.careMistakes)], ['BEST STREAK', String(p.bestStreak)]].forEach(([a, b], i) => {
+    const y = 204 + i * 38;
+    text(a, 94, y, 2, GREY); if (b) text(b, 372 - textW(b, 2.2), y - 1, 2.2, UI.UI_INK); else sign('berry', 356, y + 8, 14, p.lovesBerry(0) ? '#d0483a' : p.lovesBerry(1) ? '#4a7fc5' : '#5a9a3c', true);
+  });
+}
+const SUBS = { about: aboutPage, numbers: numbersPage, auto: autoPage };
 function renderCard(now) {
   const p = cardPet();
   if (!p || p.isEgg()) { goHome(); return; }
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  const d = DEX[p.speciesId], t = RULES.training;
-  if (ui.cardPage === PG.main) {  // how it is, without a word to read
-    const name = `${p.shiny ? '*' : ''}${petName(p)}`;
-    ctext(name, 34, Math.min(3, (3 * 230) / textW(name, 3)), d.accent); ctext(`Lv ${p.level()}`, 66, 1.8, GREY);
-    drawPmd(g, monOf(p), PMD_IDLE, CX, 212, now, true, false, 4);
-    const kn = knownNature(p);  // its personality, or that there is something to find out
-    if (kn) { natureSign(p.nature, NAT.x, NAT.y, 19); ctext(kn.word, NAT.y + 25, 1.25, kn.col, NAT.x); }
-    const pal = anyPet(friendOf(game.pals, p.uid));  // its best friend
-    if (pal) {
-      const lk = lookOf(pal.speciesId, pal.shiny, 'bestie', !!getFace(pal.speciesId, pal.shiny));
-      fillRound(PAL_AT.x - 23, PAL_AT.y - 23, 46, 46, 9, '#fff'); strokeRound(PAL_AT.x - 23, PAL_AT.y - 23, 46, 46, 9, UI.UI_INK, 1.6);
-      if (!lk.face || !drawFace(pal.speciesId, pal.shiny, lk.face, PAL_AT.x - 20, PAL_AT.y - 20, 1)) { const th = thumbs.get(pal.speciesId); if (th) drawThumb(th, PAL_AT.x - 20, PAL_AT.y - 20, 1, false, 40); }
-      heartPic(PAL_AT.x + 21, PAL_AT.y - 20, 19); ctext('FRIEND', PAL_AT.y + 28, 1.25, PAL_COL, PAL_AT.x);
-    }
-    if (!kn) { fillCircle(NAT.x, NAT.y, 19, UI.UI_TRACK); ctext('?', NAT.y - 10, 2.2, GREY, NAT.x); }
-    badgesOf(p.train).forEach((k, i) => { const b = BADGE_AT[i]; badge(k, b.x, b.y, 16); });  // a tap says what it is for
-    [['berry', p.fullness], ['ball', p.joy], ['bolt', p.energy], ['bubbles', p.hygiene]].forEach(([s, v], i) => meter(s, 130, 240 + i * 34, 196, v, 20));
-  } else if (ui.cardPage === PG.about) {
-    const head = fmt(STR.NAME_FMT, p.shiny ? '*' : '', petName(p), p.level());
-    ctext(head, 34, textW(head, 3) <= 220 ? 3 : 2, d.accent);
-    if (p.nick) ctext(`(${d.name})`, 66, 2, GREY);
-    drawPmd(g, monOf(p), PMD_IDLE, CX, 206, now, true, false, 4);
-    const sx = 138, sy = 224;
-    fillTri(sx + 8, sy, sx + 1, sy + 18, sx + 15, sy + 18, UI.UI_BAR_BAD);
-    fillTri(sx + 8, sy + 7, sx + 4, sy + 18, sx + 12, sy + 18, UI.UI_BAR_WARN);
-    text(fmt(STR.STREAK_FMT, p.streak, p.bestStreak), sx + 24, sy + 2, 2, UI.UI_INK);
-    cardStat(254, STR.VIN, p.bond, 100, C(0xd4, 0x52, 0x7e));
-    cardStat(278, STR.STAT_WGT, p.weight, 100, PAL.c);
-    const berry = !p.berryKnown ? STR.BERRY_UNK : p.lovesBerry(0) ? STR.BERRY_RED : p.lovesBerry(1) ? STR.BERRY_BLUE : STR.BERRY_GREEN;
-    ctext(`${berry}   AGE ${ageText(p)}`, 308, 1.8, UI.UI_INK);
-    ctext(STR.RENAME_HINT, 324, 1.3, GREY);
-  } else if (ui.cardPage === 1) {
-    renderCarePage(p, d);
-  } else if (ui.cardPage === 2) {
-    ctext('STATS', 34, 2.8, UI.UI_INK);
-    ctext(`Lv.${p.level()} ${d.name}`, 66, 1.5, GREY);
-    text('IN BATTLE', 158, 90, 1.2, GREY);
-    text('TRAINING', 262, 90, 1.2, GREY);
-    // six attributes, four trainings: Attack and Defense training count for two each
-    const top = Math.max(...ATTRS.filter((k) => k !== 'hp').map((k) => p.stat(k)));
-    ATTRS_SHOWN.forEach((k, i) => {
-      const y = 106 + i * 27, v = p.stat(k);
-      text(ATTR_NAME[k], 60, y + 2, 1.5, UI.UI_INK);
-      text(String(v), 138, y, 1.9, UI.UI_INK);
-      if (k !== 'hp') { fillRound(178, y + 5, 46, 8, 3, UI.UI_TRACK); fillRound(178, y + 5, Math.max(4, (46 * v) / top), 8, 3, STAT_COL[TRAINED_BY[k]]); }
-    });
-    for (const [k, y, h] of [['hp', 106, 20], ['atk', 133, 47], ['def', 187, 47], ['spe', 241, 20]]) {
-      const pts = p.train[k], bw = 92, my = y + h / 2;
-      if (h > 20) { line(232, y + 4, 232, y + h - 4, STAT_COL[k], 3); }
-      fillRound(244, my - 6, bw, 12, 4, UI.UI_TRACK);
-      if (pts) fillRound(244, my - 6, Math.max(5, (bw * pts) / t.statCap), 12, 4, STAT_COL[k]);
-      if (pts >= t.statCap) { badge(k, 356, my, 9); text('MAX', 372, my - 6, 1.3, BADGE[k][1]); } else text(`${pts}/${t.statCap}`, 344, my - 7, 1.5, UI.UI_INK);
-    }
-    const used = p.trainingUsed(), left = t.totalCap - used;
-    ctext(`TOTAL TRAINING ${used}/${t.totalCap}`, 278, 1.7, UI.UI_INK);
-    ctext(left ? `${left} points left to train` : 'All potential used. Training still gives XP.', 300, 1.3, GREY);
-    const away = inPasture(p);  // training is for the companion
-    fillRound(TRAIN_BTN.x, TRAIN_BTN.y, TRAIN_BTN.w, TRAIN_BTN.h, 12, away ? UI.UI_BAR_OK : UI.UI_BAR_BAD);
-    ctext(boxed(p) ? 'IN THE PC' : away ? 'MAKE COMPANION' : 'TRAIN', TRAIN_BTN.y + 10, 1.8, UI.UI_BG_DAY);
-  } else if (ui.cardPage === PG.auto) {
-    renderAutoPage(p, d);
-  } else if (ui.cardPage === PG.attacks) {
-    renderAttacksPage(p, d);
-  } else if (ui.cardPage === PG.progress) {
-    ctext(STR.PROGRESS, 44, 2.8, UI.UI_INK);
-    ctext(fmt(STR.LVL_FMT, p.level()), 84, 5, UI.UI_INK);
-    const need = p.xpNeeded(), bx = 93, bw = 280, by = 146, bh = 22;
-    fillRound(bx, by, bw, bh, 6, UI.UI_TRACK);
-    const fw = need ? ((bw - 4) * p.xp) / need : bw - 4;
-    if (fw > 1) fillRound(bx + 2, by + 2, fw, bh - 4, 5, UI.UI_BAR_OK);
-    ctext(need ? `${p.xp} / ${need} XP to Lv.${p.level() + 1}` : 'Top level reached', by + 30, 1.7, UI.UI_INK);
-    ctext('from battles and training', by + 50, 1.3, GREY);
-    ctext(STR.EVO_LABEL, 236, 1.8, GREY);
-    if (d.evolvesTo === 0) ctext(STR.FINAL_FORM, 270, 2, UI.UI_INK);
-    else if (p.canEvolveNow()) {
-      fillRound(CARD_EVO.x, CARD_EVO.y, CARD_EVO.w, CARD_EVO.h, 12, UI.UI_BAR_OK);
-      ctext('READY: EVOLVE?', CARD_EVO.y + 14, 2, '#fff');
-    } else {
-      ctext(`Possible at Lv.${evolveLevel(p.speciesId)}`, 264, 2, UI.UI_INK);
-      ctext('always your choice', 290, 1.3, GREY);
-    }
-    ctext(fmt(STR.MISTAKES_FMT, p.careMistakes), 326, 1.6, p.careMistakes > 0 ? UI.UI_BAR_BAD : UI.UI_INK);
-  } else if (ui.cardPage === PG.battle) {
-    ctext(STR.BATTLE, 44, 2.8, UI.UI_INK);
-    ctext(`WINS ${p.battleWins || 0}   LOSSES ${p.battleLosses || 0}`, 82, 1.8, UI.UI_INK);
-    const n = RULES.battle.stages;
-    ctext(`STAGES BEATEN ${p.stages.length}/${n}`, 112, 1.6, GREY);
-    for (let i = 1; i <= n; i++) {
-      const x = 80 + ((i - 1) % 10) * 34, y = 154 + Math.floor((i - 1) / 10) * 40, ok = p.stages.includes(i), boss = i % RULES.battle.bossEvery === 0;
-      fillCircle(x, y, 14, ok ? (boss ? UI.UI_BAR_WARN : UI.UI_BAR_OK) : UI.UI_TRACK);
-      ctext(String(i), y - 6, 1.3, ok ? '#fff' : '#848284', x);
-    }
-    const a = p.act;
-    ctext(`${a.battles} battles + ${a.trainings} trainings`, 282, 1.5, UI.UI_INK);
-    ctext(`${Math.round(a.sec / 60)} min, ${a.taps} taps${a.from > 1 ? ` since Lv.${a.from}` : ''}`, 304, 1.5, UI.UI_INK);
-    ctext(p.legacy ? 'older battles: wins and losses only' : 'effort so far', 328, 1.2, GREY);
-  } else {
-    let got = 0;
-    for (let i = 0; i < MED_COUNT; i++) if (p.hasMedal(1 << i)) got++;
-    ctext(fmt(STR.MEDALS_FMT, got, MED_COUNT), 48, 3, UI.UI_INK);
-    for (let i = 0; i < MED_COUNT; i++) {
-      const x = 28 + (i % 2) * 206, y = 104 + Math.floor(i / 2) * 54, ok = p.hasMedal(1 << i);
-      fillRound(x, y, 196, 44, 10, ok ? UI.UI_BAR_OK : UI.UI_TRACK);
-      if (ok) { fillCircle(x + 22, y + 22, 11, UI.UI_BG_DAY); text('v', x + 17, y + 12, 2, UI.UI_BAR_OK); }
-      const desc = MEDALS.desc[i], n = textW(desc, 2) > 140 ? 1.6 : 2;
-      text(desc, x + 42, y + 14, n, ok ? UI.UI_BG_DAY : '#848284');
+  const d = DEX[p.speciesId];
+  if (SUBS[ui.cardSub]) SUBS[ui.cardSub](p, d);
+  else {
+    [mainPage, levelPage, trainPage, movesPage, medalsPage][ui.cardPage](p, d, now);
+    for (let i = 0; i < CARD_PAGES; i++) {
+      const x = CX + (i - (CARD_PAGES - 1) / 2) * 26;
+      if (i === ui.cardPage) fillCircle(x, 378, 6, UI.UI_INK); else strokeCircle(x, 378, 5, UI.UI_INK, 1.6);
     }
   }
-  for (let i = 0; i < CARD_PAGES; i++) {
-    const x = CX + (i - (CARD_PAGES - 1) / 2) * 24;
-    if (i === ui.cardPage) fillCircle(x, 378, 5, UI.UI_INK);
-    else strokeCircle(x, 378, 4, UI.UI_INK, 1.5);
-  }
-  backSign(406);
+  backSign(411);
 }
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function cardTap(x, y) {
-  const p = cardPet();
-  if (ui.cardPage === PG.about && y < 84) { openRename(p); return; }
-  const pal = ui.cardPage === PG.main && anyPet(friendOf(game.pals, p.uid));
-  if (pal && Math.hypot(x - PAL_AT.x, y - PAL_AT.y - 6) < 40) { toast(`Best friends with ${petName(pal)}!`); sfx('tap'); return; }
-  const bg = ui.cardPage === PG.main ? badgesOf(cardPet().train).find((_, i) => Math.hypot(x - BADGE_AT[i].x, y - BADGE_AT[i].y) < 28) : null;
-  if (bg) { toast(`${BADGE[bg][0]}! ${STAT_NAME[bg]} is fully trained`); sfx('tap'); return; }
-  if (ui.cardPage === PG.main && Math.hypot(x - NAT.x, y - NAT.y - 8) < 36) { toast(knownNature(p)?.line || 'Care for it to find out!'); sfx('tap'); return; }
-  if (ui.cardPage === PG.attacks && v2() && !(p.needsType() && !ui.kit && y < 100) && movesPageTap(p, x, y)) return;
-  if (ui.cardPage === PG.attacks && p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); return; }
-  if (ui.cardPage === PG.auto && autoTap(p, x, y)) return;
-  goHome();
-  if (ui.cardPage === PG.stats && inBox(TRAIN_BTN, x, y)) { if (boxed(p)) openPc(p.uid); else if (p.away) toast('It trains when it is home'); else if (inPasture(p)) makeCompanion(p); else openTraining(p); }
-  else if (ui.cardPage === PG.progress && p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
-    if (p.away) { toast('It can evolve when it is home'); return; }
-    if (boxed(p)) { toast('Take it out of the PC first'); return; }
-    if (inPasture(p)) { toast('Make it your companion first'); return; }
-    goTo('world');
-    openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
+  const p = cardPet(), pg = ui.cardPage, near = (b, r) => Math.hypot(x - b.x, y - b.y) < r, say = (s) => { toast(s); sfx('tap'); };
+  if (ui.cardSub) {
+    const i = ui.cardSub === 'auto' ? AUTO_STATS.findIndex((_, n) => inBox(autoRow(n), x, y)) : -1;
+    if (y > 385) { ui.cardSub = ''; sfx('tap'); } else if (ui.cardSub === 'about' && y < 88) openRename(p);
+    else if (i >= 0) { if (p.pt.on) flipAuto(p, AUTO_STATS[i][0]); else { toast('Turn BY ITSELF on first'); sfx('deny'); } }
+    return;
+  }
+  if (pg === PG.moves && !(p.needsType() && !ui.kit && y < 100) && movesPageTap(p, x, y)) return;
+  if (y > 388) { goHome(); return; }  // BACK; a tap beside something never closes the card
+  if ((pg === PG.main || pg === PG.train) && near(MORE, 36)) { ui.cardSub = pg === PG.main ? 'about' : 'numbers'; sfx('tap'); return; }
+  if (pg === PG.main) {
+    if (y < 88) { openRename(p); return; }
+    const pal = anyPet(friendOf(game.pals, p.uid)), bg = badgesOf(p.train).find((_, i) => near(BADGE_AT[i], 30)), w = weightAt(p);
+    if (w && near(w, 30)) say('Too heavy! Training helps');
+    else if (pal && near(PAL_AT, 34)) say(`Best friends with ${petName(pal)}!`);
+    else if (bg) say(`${BADGE[bg][0]}! ${STAT_NAME[bg]} is fully trained`);
+    else if (near(NAT, 34)) say(knownNature(p)?.line || 'Care for it to find out!');
+  } else if (pg === PG.level) {
+    const need = p.xpNeeded();
+    if (y > 120 && y < 172) say(need ? `${p.xp} of ${need} XP` : 'Top level reached');
+    else if (p.canEvolveNow() && inBox(CARD_EVO, x, y)) {  // also after "Keep form"
+      if (p.away) { toast('It can evolve when it is home'); return; }
+      if (boxed(p)) { toast('Take it out of the PC first'); return; }
+      if (inPasture(p)) { toast('Make it your companion first'); return; }
+      goTo('world');
+      openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
+    }
+  } else if (pg === PG.train) {
+    if (inBox(AUTO_MASTER, x, y)) { flipAuto(p, 'on'); if (p.pt.on && !AUTO_STATS.some(([k]) => p.pt[k])) ui.cardSub = 'auto'; }  // on, but nothing chosen yet
+    else if (inBox(AUTO_OPEN, x, y)) { ui.cardSub = 'auto'; sfx('tap'); }
+    else if (inBox(TRAIN_BTN, x, y)) {
+      if (p.away) { toast('It trains when it is home'); return; }
+      goHome();
+      if (boxed(p)) openPc(p.uid); else if (inPasture(p)) makeCompanion(p);
+      else { openTraining(p); if (p.trainingUsed() >= RULES.training.totalCap) toast('Fully trained: it still gets XP'); }
+    }
+  } else if (pg === PG.moves) { if (p.needsType() && inBox(CARD_TYPE, x, y)) { sfx('tap'); openType(p); } }
+  else {
+    const i = Array.from({ length: MED_COUNT }, (_, k) => k).findIndex((k) => near(medalAt(k), 44));
+    if (i >= 0) say(`${MEDALS.desc[i]}${p.hasMedal(1 << i) ? '!' : ': not yet'}`);
+    else if (near(WINS_AT, 44)) say(`Won ${p.battleWins || 0}, lost ${p.battleLosses || 0}`);
+    else if (near(STREAK_AT, 44)) say(`${p.streak} days in a row`);
   }
 }
 
@@ -3656,7 +3639,7 @@ function renderCombatNews() {
   ['Every Pokemon has its own attacks:', 'a 2nd one at Lv.5, a charged one at Lv.10.', 'It uses them by itself.'].forEach((l, i) => ctext(l, 134 + i * 20, 1.4, UI.UI_INK));
   ['Each one fights with one type.', 'Before a fight you see what works well.'].forEach((l, i) => ctext(l, 206 + i * 20, 1.4, UI.UI_INK));
   const n = game.pets.filter((p) => p.needsType()).length;
-  if (n) [`${n} of your Pokemon ${n > 1 ? 'have' : 'has'} two types:`, 'you choose which one, when you like.', 'Stats > TYPE & ATTACKS, or before a fight.'].forEach((l, i) => ctext(l, 262 + i * 20, 1.4, i ? GREY : UI.UI_BAR_BAD));
+  if (n) [`${n} of your Pokemon ${n > 1 ? 'have' : 'has'} two types:`, 'you choose which one, when you like.', 'Stats > MOVES, or before a fight.'].forEach((l, i) => ctext(l, 262 + i * 20, 1.4, i ? GREY : UI.UI_BAR_BAD));
   ctext('Levels, training and records are the same.', 334, 1.3, GREY);
   fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
   ctext('OK', 378, 2.2, '#fff');
@@ -3684,7 +3667,7 @@ function renderMartNews() {
   ['Wins in battles and on expeditions earn', 'money; spare berries can be sold.', 'The MART (in Apps) sells toys, cushions,', 'basins and training equipment.'].forEach((l, i) => ctext(l, 146 + i * 20, 1.35, UI.UI_INK));
   ['ITEMS (in Apps) places them in the', 'habitat or the pasture. Your Pokemon', 'use them by themselves.'].forEach((l, i) => ctext(l, 236 + i * 20, 1.35, UI.UI_INK));
   ctext('Passive training is off until you allow', 304, 1.25, GREY);
-  ctext('it: Stats > PASSIVE TRAINING.', 322, 1.25, GREY);
+  ctext('it: Stats > TRAINING.', 322, 1.25, GREY);
   fillRound(163, 366, 140, 42, 12, UI.UI_BAR_OK);
   ctext('OK', 378, 2.2, '#fff');
 }
@@ -3773,22 +3756,19 @@ function galleryTap(x, y) {
 }
 
 // ---------------------------------------------------------------- settings
+const SET_ROWS = ['sound', 'faces', 'update', 'credits', 'reset'], setRow = (i) => ({ x: 103, y: 116 + i * 50, w: 260, h: 44 });
 function renderSettings() {
   fillRect(0, 0, W, W, UI.UI_BG_DAY);
-  ctext('SETTINGS', 60, 3, UI.UI_INK);
-  ctext(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 110, 5, UI.UI_INK);
-  fillRound(113, 200, 240, 52, 12, audio.enabled ? UI.UI_BAR_OK : UI.UI_TRACK);
-  ctext(audio.enabled ? STR.SND_ON : STR.SND_OFF, 216, 2, audio.enabled ? '#fff' : UI.UI_INK);
-  fillRound(133, 160, 200, 32, 12, '#fff'); strokeRound(133, 160, 200, 32, 12, UI.UI_TRACK);
-  ctext('PORTRAITS', 170, 1.5, UI.UI_INK);
-  fillRound(113, 268, 240, 52, 12, UI.UI_TRACK);
-  ctext('RESET GAME', 284, 2, UI.UI_INK);
-  fillRound(113, 336, 240, 40, 12, '#fff');
-  strokeRound(113, 336, 240, 40, 12, UI.UI_TRACK);
-  ctext('CHECK FOR UPDATE', 349, 1.6, UI.UI_INK);
-  ctext(`version ${BUILD}`, 386, 1.4, '#6c6a72');
-  ctext('Sprites and portraits: PMD SpriteCollab,', 404, 1.05, '#6c6a72'); ctext('CC BY-NC 4.0 (portrait-credits.txt)', 416, 1.05, '#6c6a72');
-  ctext('tap outside: back', 432, 1.15, '#6c6a72');
+  if (ui.credits) {
+    ctext('CREDITS', 50, 2.5, UI.UI_INK);
+    [['Sprites and portraits:', GREY], ['PMD SpriteCollab', UI.UI_INK], ['CC BY-NC 4.0', UI.UI_INK], ['Every artist by name:', GREY], ['portrait-credits.txt', UI.UI_INK], ['sprite-credits.txt', UI.UI_INK], [`version ${BUILD}`, GREY]].forEach(([s, c], i) => ctext(s, 104 + i * 36, fit(s, 2, 330), c));
+    backSign(411); return;
+  }
+  ctext('SETTINGS', 36, 2.4, UI.UI_INK);
+  ctext(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/^0(?=\d)/, ''), 66, 4, UI.UI_INK);
+  const look = { sound: [audio.enabled ? 'SOUND ON' : 'SOUND OFF', audio.enabled ? GOOD : UI.UI_TRACK, audio.enabled ? '#fff' : UI.UI_INK], faces: ['PORTRAITS', '#fff', UI.UI_INK], update: ['UPDATE', '#fff', UI.UI_INK], credits: ['CREDITS', '#fff', UI.UI_INK], reset: ['RESET GAME', '#ead2cb', '#a5342a'] };
+  SET_ROWS.forEach((k, i) => { const r = setRow(i), [s, bg, ink] = look[k]; fillRound(r.x, r.y, r.w, r.h, 15, bg); strokeRound(r.x, r.y, r.w, r.h, 15, UI.UI_TRACK); ctext(s, r.y + 14, 2, ink); });
+  backSign(411);
   if (!ui.resetAsk) return;
   // starting over: only by holding, so it can't happen by tapping around
   const b = RESET_HOLD, k = touch && !touch.held && inBox(b, touch.x0, touch.y0) && inBox(b, touch.x, touch.y) ? Math.min(1, (millis() - touch.t0) / HOLD_MS) : 0;
@@ -3802,14 +3782,10 @@ function renderSettings() {
 const RESET_HOLD = { x: 93, y: 220, w: 280, h: 46 }, RESET_NO = { x: 93, y: 282, w: 280, h: 54 };
 function settingsTap(x, y) {
   if (ui.resetAsk) { if (!inBox(RESET_HOLD, x, y)) { ui.resetAsk = false; sfx('tap'); } return; }
-  if (x >= 133 && x <= 333 && y >= 156 && y <= 194) { sfx('tap'); ui.screen = 'faces'; return; }
-  if (x >= 113 && x <= 353 && y >= 200 && y <= 252) { audio.setEnabled(!audio.enabled); sfx('tap'); return; }
-  if (x >= 113 && x <= 353 && y >= 268 && y <= 320) {
-    ui.resetAsk = true; sfx('tap');
-    return;
-  }
-  if (x >= 113 && x <= 353 && y >= 336 && y <= 376) { sfx('tap'); checkUpdate(true); return; }
-  goHome();
+  if (ui.credits) { if (y > 385) { ui.credits = false; sfx('tap'); } return; }
+  const k = SET_ROWS[SET_ROWS.findIndex((_, i) => inBox(setRow(i), x, y))];
+  if (k === 'faces') ui.screen = 'faces'; else if (k === 'sound') audio.setEnabled(!audio.enabled); else if (k === 'update') checkUpdate(true); else if (k === 'credits') ui.credits = true; else if (k === 'reset') ui.resetAsk = true;
+  if (k) sfx('tap'); else if (y > 385) goHome();
 }
 
 // ---------------------------------------------------------------- portrait preview (from Settings)
@@ -3881,9 +3857,9 @@ function render(now) {
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   drawDiscovery(now);
   if (timeLeft(ui.toastUntil)) {
-    const w = textW(ui.toast, 1.7) + 28;
+    const n = fit(ui.toast, BIG, 330), w = textW(ui.toast, n) + 28;
     fillRound(CX - w / 2, 54, w, 32, 16, 'rgba(42,42,54,0.9)');
-    ctext(ui.toast, 62, 1.7, '#fff');
+    ctext(ui.toast, 69 - 4.25 * n, n, '#fff');
   }
   g.restore();
 }
@@ -4078,7 +4054,7 @@ function onSwipe(dir) {  // dir +1 = right
   if (ui.screen === 'pc') { pcPage(dir > 0 ? -1 : 1); return; }
   if (ui.screen === 'type' || (ui.screen === 'battle' && ui.bt && ui.bt.phase !== 'pick')) return;
   if (game.starterPet() || game.player.news || ui.train) return;
-  if (ui.screen === 'card') { ui.kit = null; ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
+  if (ui.screen === 'card') { if (ui.cardSub) { ui.cardSub = ''; return; } ui.kit = null; ui.cardPage = Math.max(0, Math.min(CARD_PAGES - 1, ui.cardPage + (dir > 0 ? -1 : 1))); return; }
   if (ui.screen === ui.home) {
     const all = places(), i = Math.max(0, all.indexOf(ui.home));
     if (!game.activeCeremony() && !ui.tripAsk) goTo(all[(i + (dir > 0 ? -1 : 1) + all.length) % all.length]);

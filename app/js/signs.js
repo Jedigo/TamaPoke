@@ -44,9 +44,9 @@ const FACE = {
 export function natureSign(id, x, y, r) { const c = NATURES[id].col; fillCircle(x, y, r + Math.max(1, r * 0.1), '#fff'); fillCircle(x, y, r, c); FACE[id](x, y, r, c); }
 
 // a button with a sign, and the word small beside it
-export function signButton(b, name, word, col, ink = '#fff') {
+export function signButton(b, name, word, col, ink = '#fff', big = 1.5) {
   fillRound(b.x, b.y + 2, b.w, b.h, 13, 'rgba(0,0,0,0.2)'); fillRound(b.x, b.y, b.w, b.h, 13, col);
-  const r = Math.min(b.h * 0.3, 15), room = b.w - r * 2 - 26, n = word ? Math.min(1.5, (1.5 * room) / textW(word, 1.5)) : 0, w = r * 2 + (word ? 8 + textW(word, n) : 0), x = b.x + (b.w - w) / 2, y = b.y + b.h / 2;
+  const r = Math.min(b.h * 0.3, 15), room = b.w - r * 2 - 26, n = word ? Math.min(big, (big * room) / textW(word, big)) : 0, w = r * 2 + (word ? 8 + textW(word, n) : 0), x = b.x + (b.w - w) / 2, y = b.y + b.h / 2;
   if ((name === 'check' || name === 'cross') && artReady()) { fillCircle(x + r, y, r * 1.2, '#fffdf4'); sign(name, x + r, y, r * 0.78, ink); }  // green on green, red on red: on a white disc
   else sign(name, x + r, y, r, ink);
   if (word) text(word, x + r * 2 + 8, y - 4.25 * n, n, ink);
@@ -55,8 +55,8 @@ export const yesButton = (b, word = 'YES') => signButton(b, 'check', word, GOOD)
 export const noButton = (b, word = 'NO') => signButton(b, 'cross', word, BAD);
 // the way back, at the bottom of a screen
 export function backSign(y, word = 'BACK') {
-  const w = 104, h = 32;
-  fillRound(CX - w / 2, y - h / 2, w, h, h / 2, '#e4dccb'); sign('back', CX - 26, y, 11, INK); text(word, CX - 8, y - 6, 1.4, INK);
+  const w = 124, h = 36;
+  fillRound(CX - w / 2, y - h / 2, w, h, h / 2, '#e4dccb'); sign('back', CX - 36, y, 13, INK); text(word, CX - 14, y - 8, 1.9, INK);
 }
 export function goOn(y) { sign('next', CX, y, 9, '#a9a294'); }  // "tap to continue"
 // a need or a store of something: a sign and a thick bar

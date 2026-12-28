@@ -1003,7 +1003,7 @@ nothing on. Running it again changes nothing.
    - Switching: the user's idea (2026-12-27; built, §17: also a pick when the other side's faints): as in the real games, one stays in until it faints, then the player picks the next one, seeing what is coming next with its type. Fights themselves stay automatic. No switching by themselves. Open: also a pick when the other side's faints (stay or swap)?
      Simulated (`tools/picks.mjs`), three against three. Wins with the first one and every later one picked by type alone / knowing how each fight would go: pick only when one's own faints 53% / 56%, when either faints 54% / 58%. With types counting as in the real games (x2 and x0.5 instead of x1.25 and x0.75; own type x1.25; one hit up to 50% instead of 40%): 56% / 59% and 58% / 63%. So for the type hint to help, types must count more. Not checked: what that does to the 30 numbered fights and wild ones
 10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
-11. Later: the stat card's nine pages: remove, combine, simplify (the needs are shown twice)
+11. The stat card's nine pages: ✅ **five since 2026-12-27 (§13)**
 
 The earlier economy-first plan is superseded.
 
@@ -1057,8 +1057,19 @@ Playtest: a five-year-old could do most of it, but there is much small text. One
   the corner (food, bubbles, moon, toy, star = can evolve); beside it when there is no room above. A tap on it goes straight to the snacks, the bath, sleep, the toy or the question.
 - YES is a green check, NO a red cross, BACK an arrow, everywhere. Where the answer destroys something,
   green is the safe one.
-- Stat card: page 1 is the Pokemon and four bars. The old first page (streak, bond, weight, berry, age,
-  name) is the last page. Releasing is only in the PC (§16); holding the companion itself does nothing.
+- Stat card (APPROVED from previews 2026-12-27, built): five pages instead of nine. Main (needs, personality, friend,
+  badges, a kettlebell while overweight), Level (XP bar, the next evolution as a dark shape), Training (four thick bars,
+  the switch for passive training, TRAIN), Moves, Medals (with wins and streak). One tap deeper: "..." on Main (bond,
+  weight, berry, age, slip-ups, best streak), "..." on Training (the six battle numbers), BY ITSELF (which stats).
+  Pictures say what they are when tapped. Taken out: the second set of need bars, the effort counts, the 30 stage
+  circles. Only BACK closes it. Releasing is only in the PC (§16); holding the companion itself does nothing.
+- Text on redrawn screens is at least 16 px (size 1.9, about 1.5 mm on the device). Older screens follow one by one.
+- Home from an expedition (built): its face with why it came (moon tired, arrow down fainted, house called), faces of
+  whom it met (ball joined, heart played), what it brought, fights won, a new path. No sentences.
+- Settings (built): five large rows; the credits and the version have their own page.
+- PROPOSED, previews sent 2026-12-27, waiting for a yes: a new speed symbol (the bolt is also energy), the two "while
+  you were away" cards, Explore with dark shapes of who lives there, a PC with eight large places a page, bigger
+  bushes and tap areas on the expedition, the training menu, details of a move.
 - RESET GAME opens a question; only a 3 second hold erases.
 - Before a fight: both stand in the arena facing each other, with the sprites of the fight, and one sign:
   EASY / FAIR / HARD with stars (16 tries of the real simulation). "..." shows attacks, numbers and energy.

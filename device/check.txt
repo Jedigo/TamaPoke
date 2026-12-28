@@ -143,7 +143,7 @@ shot SHOTS/v2-journey.ppm
 tap 233 424
 tick 3
 shot SHOTS/v2-pick.ppm
-js __tp.game.companion.kit=null,__tp.ui.cardUid=__tp.game.companionUid,__tp.ui.cardPage=4,__tp.ui.screen="card"
+js __tp.game.companion.kit=null,__tp.ui.cardUid=__tp.game.companionUid,__tp.ui.cardPage=3,__tp.ui.screen="card"
 tick 5
 shot SHOTS/v2-moves.ppm
 tap 233 195

@@ -116,7 +116,7 @@ const CAME = { relay: ['CHARGE!', 'build'], mend: ['HEALED!', 'heal'], cover: ['
 export function drawCame(list, at, t) { list.filter((c) => CAME[c.kind]).forEach((c, i) => { const [s, id] = CAME[c.kind], w = textW(s, 1.5) + 40, x = Math.max(44, Math.min(422 - w, at.x - w / 2)), y = at.y + 8 + i * 29 - Math.min(8, t / 40); fillRound(x, y, w, 26, 13, colOf(id)); mark(id, x + 14, y + 13, 9); text(s, x + 30, y + 7, 1.5, '#fff'); }); }
 
 // ---- the moves of a Pokemon (stat card): its three, and what to put in each place
-const SLOT = (i) => ({ x: 72, y: 104 + i * 64, w: 322, h: 56 }), AUTO = { x: 143, y: 300, w: 180, h: 32 }, ROW = (i) => ({ x: 78, y: 82 + i * 52, w: 310, h: 46 }), PER = 5;
+const SLOT = (i) => ({ x: 72, y: 104 + i * 66, w: 322, h: 60 }), AUTO = { x: 123, y: 306, w: 220, h: 44 }, ROW = (i) => ({ x: 78, y: 82 + i * 52, w: 310, h: 46 }), PER = 5;
 const PREV = { x: 92, y: 344, w: 50, h: 28 }, NEXT = { x: 324, y: 344, w: 50, h: 28 }, hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const COND = { poison: 'poison', burn: 'burn', para: 'slow it down' };
 export function tell(m) {
@@ -128,11 +128,12 @@ export function tell(m) {
   if (m.need) return 'Big attack that is ready sooner'; if (m.sure) return 'Never misses'; if (m.crit) return 'Often hits extra hard'; if (m.drain) return 'Gets HP back from the hit'; if (m.preys) return 'Stronger on a sick or sleepy one';
   return { power: 'Strong, but misses more often', quick: 'Goes first, and is ready again sooner', build: 'Fills the charge faster', steady: m.kind === 'charged' ? 'Big attack you can count on' : 'You can count on it' }[m.role];
 }
-function moveRow(m, r, on, lock = 0) {
+function moveRow(m, r, on, lock = 0, plain = false) {  // plain: only its name, large
   fillRound(r.x, r.y, r.w, r.h, 14, lock ? '#e6e1d2' : '#fff'); strokeRound(r.x, r.y, r.w, r.h, 14, on ? GOOD : lock ? UI.UI_TRACK : TYPE_COL[m.type], on ? 3.5 : 2);
   g.globalAlpha = lock ? 0.45 : 1; mark(m.role, r.x + 27, r.y + r.h / 2, 16); g.globalAlpha = 1;
-  text(m.name, r.x + 54, r.y + 8, Math.min(1.6, (1.6 * 200) / textW(m.name, 1.6)), lock ? GREY : INK); const s = tell(m); text(s, r.x + 54, r.y + r.h - 18, Math.min(1.2, (1.2 * 214) / textW(s, 1.2)), GREY);
-  if (lock) { const l = `Lv.${lock}`; text(l, r.x + r.w - 12 - textW(l, 1.4), r.y + r.h / 2 - 6, 1.4, GREY); } else typeIcon(m.type, r.x + r.w - 24, r.y + r.h / 2, 13);
+  if (plain) { const n = Math.min(2.2, (2.2 * 196) / textW(m.name, 2.2)); text(m.name, r.x + 54, r.y + r.h / 2 - 4.25 * n, n, lock ? GREY : INK); }
+  else { text(m.name, r.x + 54, r.y + 8, Math.min(1.6, (1.6 * 200) / textW(m.name, 1.6)), lock ? GREY : INK); const s = tell(m); text(s, r.x + 54, r.y + r.h - 18, Math.min(1.2, (1.2 * 214) / textW(s, 1.2)), GREY); }
+  if (lock) { const l = `Lv.${lock}`; const n = plain ? 1.9 : 1.4; text(l, r.x + r.w - 12 - textW(l, n), r.y + r.h / 2 - 4.25 * n, n, GREY); } else typeIcon(m.type, r.x + r.w - 24, r.y + r.h / 2, 13);
 }
 const locked = (p, big) => learnset(p.speciesId).filter((q) => q.level > p.level() && (q.move.kind === 'charged') === big && !unlocked(p.speciesId, p.level()).includes(q.move));
 const choices = (p, slot) => [...unlocked(p.speciesId, p.level()).filter((m) => (m.kind === 'charged') === (slot === 2)).map((move) => ({ move })), ...locked(p, slot === 2).map((q) => ({ move: q.move, lock: q.level }))];
@@ -145,12 +146,12 @@ export function drawMoves(p, name, pick) {
     if (pages > 1) { if (pick.page) button(PREV, '<', '#6f7cb8'); if (pick.page < pages - 1) button(NEXT, '>', '#6f7cb8'); ctext(`${pick.page + 1}/${pages}`, 352, 1.4, GREY); }
     return;
   }
-  ctext('MOVES', 34, 2.6, INK);
+  ctext('MOVES', 32, 2.5, INK);
   for (let i = 0; i < 3; i++) {
     const id = kit[i === 2 ? kit.findIndex((k) => BOOK[k].kind === 'charged') : i], m = id && (i < 2 ? BOOK[id].kind === 'basic' : true) ? BOOK[id] : null, r = SLOT(i);
-    if (m) { moveRow(m, r, false); if (i === 2) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 17, '#7a5cf0', 2.5); } else { const next = locked(p, i === 2)[0]; if (next) moveRow(next.move, r, false, next.level); }
+    if (m) { moveRow(m, r, false, 0, true); if (i === 2) strokeRound(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 17, '#7a5cf0', 2.5); } else { const next = locked(p, i === 2)[0]; if (next) moveRow(next.move, r, false, next.level, true); }
   }
-  const auto = !Array.isArray(p.kit); button(AUTO, auto ? 'IT CHOOSES ITSELF' : 'LET IT CHOOSE', auto ? GOOD : '#8b8794', 1.45); ctext('Tap a move to change it', 344, 1.3, GREY);
+  const auto = !Array.isArray(p.kit); button(AUTO, auto ? 'IT CHOOSES ITSELF' : 'LET IT CHOOSE', auto ? GOOD : '#8b8794', 1.95);
 }
 // a tap on that page: '' nothing, else what the game should do: { open, page, close, kit, say }
 export function movesTap(p, pick, x, y) {

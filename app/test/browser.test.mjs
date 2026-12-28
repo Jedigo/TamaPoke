@@ -110,7 +110,7 @@ test('reset: the old game is not written back while the page reloads', opt, asyn
   assert.equal(await ev('__tp.game.ownedCount()'), 6);
   await okNews();
   await ev(`window.__old=1;__tp.ui.screen='settings'`);
-  await tap(233, 294);
+  await tap(233, 338);
   assert.equal(await ev('__tp.game.ownedCount()'), 6);  // a tap only asks
   await holdAt(233, 243, 3300);
   await until(`!window.__old&&${READY}`);
@@ -210,7 +210,7 @@ test('stat card in the pasture: care page, no release there', opt, async () => {
   const uid = await ev('__tp.game.pasture[1].uid'), card = () => ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=0})()`);
   await card(); await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(200);
   for (const uidAny of [uid, 1]) { await ev(`__tp.ui.cardUid=${uidAny}`); await sleep(150); assert.equal(await ev('__tp.ui.screen'), 'card'); }
-  await card(); await ev('__tp.ui.cardPage=8'); await holdAt(233, 353, 3300); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.game.activeCeremony()]'), [0, null]);
+  await card(); await ev('__tp.ui.cardPage=4'); await holdAt(233, 353, 3300); assert.deepEqual(await ev('[__tp.ui.confirmUntil,__tp.game.activeCeremony()]'), [0, null]);
 });
 test('the PC: in, out, a swap with a full team, and releasing only there with a hold and a question', opt, async () => {
   await seed(v3()); await open(); await okNews();
@@ -342,7 +342,7 @@ test('combat v2: moves, journey, a gym from start to badge and the switches, onl
   const page = async () => { await send('Page.navigate', { url: `${base}test.html` }); await sleep(300); await until(`!!window.__tp&&document.querySelectorAll('#lab button').length>30`); }; await page(); assert.equal(await ev('__tp.RULES.v2.on'), true);
   const press = (label) => ev(`[...document.querySelectorAll('#lab button')].find((x)=>x.textContent.startsWith(${JSON.stringify(label)})).click()`);
   await ev(`(()=>{const G=__tp.game;[6,9,3].forEach((d,i)=>{const p=G.pets[i];if(!p)return;p.joinWild(d,45);if(!p.ctype)p.chooseType(p.typeChoices()[0]);p.askType=false;p.away=false});G.player.challengeStage=10;G.flush()})()`);
-  await press('Its moves'); await sleep(300); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardPage]'), ['card', 4]); await tap(233, 195); await sleep(200); assert.equal(await ev('__tp.ui.kit.slot'), 1); await shot('v2-moves'); await tap(233, 105); await sleep(200); assert.equal(await ev('__tp.ui.kit'), null); assert.equal(await ev('__tp.game.companion.kit.length'), 3, 'the choice is kept');
+  await press('Its moves'); await sleep(300); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardPage]'), ['card', 3]); await tap(233, 195); await sleep(200); assert.equal(await ev('__tp.ui.kit.slot'), 1); await shot('v2-moves'); await tap(233, 105); await sleep(200); assert.equal(await ev('__tp.ui.kit'), null); assert.equal(await ev('__tp.game.companion.kit.length'), 3, 'the choice is kept');
   await press('Everyone ready to fight'); await ev(`(()=>{const s=[...document.querySelectorAll('#lab select')].find((x)=>x.ariaLabel==='Where to');s.value=10})()`); await press('Go there'); await sleep(1500); assert.equal(await ev('__tp.ui.bt.stage'), 10); await shot('v2-gym');
   await tap(65, 116); await sleep(200); assert.equal(await ev('__tp.ui.bt.map'), true); await shot('v2-journey'); await tap(233, 424); await sleep(200); assert.equal(await ev('__tp.ui.bt.map'), false);
   await tap(289, 387); await until(`__tp.ui.bt.phase==='fight'`); assert.equal(await ev('__tp.ui.bt.trainer.type'), 'water'); await ev('__tp.ui.bt.fast=true');
@@ -398,11 +398,11 @@ test('care buttons without words: what it needs is a picture over its head, and 
 });
 test('reset is out of reach of quick taps: RESET GAME asks, and only a 3 second hold erases', opt, async () => {
   await seed(v3()); await open(); await okNews(); const n = await ev('__tp.game.ownedCount()');
-  await ev(`__tp.ui.screen='settings'`); await sleep(150); for (let i = 0; i < 4; i++) await tap(233, 294);
+  await ev(`__tp.ui.screen='settings'`); await sleep(150); for (let i = 0; i < 4; i++) await tap(233, 338);
   assert.equal(await ev('__tp.game.ownedCount()'), n); await ev('__tp.ui.resetAsk=true'); await sleep(100);
   for (let i = 0; i < 3; i++) await tap(233, 243); await holdAt(233, 243, 1500); assert.deepEqual(await ev('[__tp.game.ownedCount(),__tp.ui.resetAsk]'), [n, true]);
   await tap(233, 310); assert.equal(await ev('__tp.ui.resetAsk'), false);
-  await tap(233, 294); await holdAt(233, 243, 3400); await sleep(500); await until(`!!window.__tp&&!!__tp.game.starterPet()`);
+  await tap(233, 338); await holdAt(233, 243, 3400); await sleep(500); await until(`!!window.__tp&&!!__tp.game.starterPet()`);
 });
 test('cafe: a drink made by hand for a customer pays; a berry makes a new recipe; one for the companion gives energy', opt, async () => {
   await seed(v3()); await open(); await okNews();
@@ -623,6 +623,33 @@ test('pasture: Chansey tosses snacks: good food fills the heart, yucky food make
   await tap(233 - 142, 228 - 34); assert.equal(await ev('__tp.ui.train.game.fill'), 1); await sleep(330); await shot('hp-eat'); await tap(233 - 128, 228 + 58); assert.equal(await ev('__tp.ui.train.game.fill'), 3);
   await tap(233 + 142, 228 - 34); assert.deepEqual(await ev('[__tp.ui.train.game.fill,__tp.ui.train.game.sick>0]'), [1.5, true]); await sleep(150); await shot('hp-sick');
 });
+test('stat card: five pages, the details behind "...", and words for the pictures', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const page = (n, sub = '') => ev(`(()=>{__tp.toast('-');__tp.ui.toastUntil=0;__tp.ui.cardPage=${n};__tp.ui.cardSub='${sub}'})()`), says = async (x, y, re) => { await tap(x, y); assert.match(await ev('__tp.ui.toast'), re); };
+  await ev(`(()=>{const p=__tp.game.companion;p.energy=80;p.sleeping=false;p.weight=95;Object.assign(p.train,{hp:12,atk:50,def:8,spe:30});p.settleType();__tp.ui.cardUid=p.uid;__tp.ui.screen='card'})()`);
+  await page(0); await sleep(900); await shot('card0'); await says(102, 200, /Too heavy/); await tap(396, 306); assert.equal(await ev('__tp.ui.cardSub'), 'about'); await sleep(2500); await shot('card-about');
+  await swipe(330, 200, 120, 200); assert.deepEqual(await ev('[__tp.ui.cardSub,__tp.ui.cardPage]'), ['', 0], 'a swipe leaves the details, not the page');
+  await swipe(330, 200, 120, 200); assert.equal(await ev('__tp.ui.cardPage'), 1); await sleep(300); await shot('card1'); await says(233, 146, /XP/);
+  await page(2); await sleep(200); await shot('card2'); await tap(396, 306); assert.equal(await ev('__tp.ui.cardSub'), 'numbers'); await sleep(200); await shot('card-numbers'); await tap(233, 411);
+  await tap(130, 287); assert.equal(await ev('__tp.ui.cardSub'), 'auto'); await sleep(200); await shot('card-auto'); await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.cardSub,__tp.ui.cardPage]'), ['card', '', 2]);
+  await page(3); await sleep(200); await shot('card3'); await says(233, 312, /Big attack/);
+  await page(4); await sleep(200); await shot('card4'); await says(86, 124, /LEVEL 10/); await says(160, 316, /Won 12, lost 6/);
+  await tap(30, 233); assert.equal(await ev('__tp.ui.screen'), 'card', 'a tap beside things keeps it open');
+  await page(1); await ev(`__tp.game.companion.lv=40`); await sleep(200); await shot('card1-ready');
+  await page(2); await tap(233, 341); assert.equal(await ev('__tp.ui.screen'), 'train'); await ev(`__tp.ui.screen='card'`); await tap(233, 411); assert.equal(await ev('__tp.ui.screen'), 'world');
+});
+test('settings: sound, credits on their own page, back', opt, async () => {
+  await seed(v3()); await open(); await okNews(); await ev(`__tp.ui.screen='settings'`); await sleep(200); await shot('settings');
+  await tap(233, 288); assert.equal(await ev('__tp.ui.credits'), true); await sleep(200); await shot('credits'); await tap(233, 338); assert.equal(await ev('__tp.ui.resetAsk'), false, 'nothing behind the credits');
+  await tap(233, 411); assert.deepEqual(await ev('[__tp.ui.credits,__tp.ui.screen]'), [false, 'settings']); await tap(233, 188); assert.equal(await ev('__tp.ui.screen'), 'faces');
+  await ev(`__tp.ui.screen='settings'`); await tap(233, 411); assert.equal(await ev('__tp.ui.screen'), 'world');
+});
+test('home again: the card in pictures, with much, little and nothing to tell', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const card = async (o, n) => { await ev(`__tp.game.world.report=${JSON.stringify({ uid: 1, reason: 'home', area: 'entrance', mins: 9, found: {}, wins: 0, joined: [], guest: null, away: null, ...o })}`); await sleep(900); await shot(n); await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null); };
+  await card({ reason: 'tired', found: { oran: 3, pecha: 1, sitrus: 12 }, wins: 2, joined: [16], away: { items: {}, paths: ['trail'], seen: [10, 13], friends: [19] } }, 'home-much');
+  await card({ reason: 'fainted', found: { oran: 1 }, joined: [16] }, 'home-little'); await card({}, 'home-nothing');
+});
 test('stat card: badges for stats trained to the top, and one just earned', opt, async () => {
   await seed(v3()); await open(); await okNews();
   await ev(`(()=>{const T=__tp,p=T.game.companion;Object.assign(p.train,{hp:0,atk:50,def:0,spe:50});T.ui.cardUid=p.uid;T.ui.cardPage=0;T.ui.screen='card'})()`); await sleep(600); await shot('badge1');
@@ -732,10 +759,10 @@ test('mart and equipment: buy (once per tap), not enough money, arrange a spot, 
   await tap(233, 402);
   // passive training: off until the player turns it on, a stat at a time
   const uid = await ev('__tp.game.companion.uid');
-  await ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=3})()`);
+  await ev(`(()=>{__tp.ui.cardUid=${uid};__tp.ui.screen='card';__tp.ui.cardPage=2;__tp.ui.cardSub='auto'})()`);
   assert.equal(await ev('__tp.game.companion.pt.on'), false);
-  await tap(334, 226); assert.equal(await ev('__tp.game.companion.pt.atk'), false, 'stats wait for the main switch');
-  await tap(334, 112); await tap(334, 203);
+  await tap(326, 190); assert.equal(await ev('__tp.game.companion.pt.atk'), false, 'stats wait for the main switch');
+  await tap(233, 411); assert.equal(await ev('__tp.ui.cardSub'), ''); await tap(268, 287); assert.equal(await ev('__tp.ui.cardSub'), 'auto', 'on, nothing chosen yet: it asks what'); await tap(326, 190);
   assert.deepEqual(await ev('[__tp.game.companion.pt.on,__tp.game.companion.pt.atk,__tp.game.companion.pt.def]'), [true, true, false]);
   await open(); assert.deepEqual(await ev('[__tp.game.companion.pt.on,__tp.game.companion.pt.atk]'), [true, true]);
   // every app tile is still inside the round screen
