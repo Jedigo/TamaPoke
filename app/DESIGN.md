@@ -1005,6 +1005,8 @@ nothing on. Running it again changes nothing.
 10g. To plan (the user, 2026-12-26): the attacks learned while leveling. Now: 3 per species at Lv.1, 5 and 10, nothing after that up to 50 except by evolving; all basic attacks are equally strong, and so are all charged ones
 11. The stat card's nine pages: ✅ **five since 2026-12-27 (§13)**
 
+12. Four playstyles (peaceful XP, bakery, nine regions, friendships, legendary Pokemon, journal): **PROPOSED 2026-12-28, NOT IMPLEMENTED (§19; device audit §20)**
+
 The earlier economy-first plan is superseded.
 
 ## 11. Open questions
@@ -1238,3 +1240,81 @@ nearest one counts up to 14 px beside it. The bath waits for a missing sprite in
 - One species-appropriate expedition move or passive effect per Pokemon.
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.
 - Battles of two against two at once, as a separate experiment.
+
+## 19. Four playstyles: the expansion (PROPOSED in the user's brief of 2026-12-28; NOT IMPLEMENTED, nothing here is approved for building)
+Goal: caretaker, trainer, explorer and cafe owner are equally valid. A Pokemon can reach level 50 and evolve without a battle.
+Feasibility and measurements: §20. Names, levels and numbers are provisional.
+
+- **19a. Peaceful XP (NOT IMPLEMENTED).** XP also from befriending wild Pokemon, finding areas, gathering and looking into things,
+  meaningful care, play, and cafe work with the companion. As fast as battling, never by age, never for repeated tapping.
+  *Conflict:* §5b says XP comes only from battles and training, and that care and play give none. Approving 19a replaces that rule.
+  Today a battle-free way exists already, but only by training: 36 sessions to Lv.16, 107 to 36, 172 to 50.
+- **19b. Rare Candy, XP Share (NOT IMPLEMENTED).** Candy: one level, no training points; from exploring, friendship, milestones,
+  perhaps the Mart. XP Share: bought once, on or off; active and fighting Pokemon 100%, the other owned ones 50%, also for peaceful XP.
+  Training points stay with the one that trains. *Open:* does "owned" include the PC, where no time passes (§16)?
+- **19c. Bakery (NOT IMPLEMENTED).** Chocolate, strawberry and vanilla cake pops: roll, stick, dip, decorate. For customers or one's own
+  Pokemon. Later cookies, muffins, cupcakes, smoothies, and orders of a drink with a snack. Same money and bag.
+- **19d. World (NOT IMPLEMENTED).** Nine regions of three areas. Levels say how hard fights are, not who may go there.
+
+| Region | Levels | Areas |
+|---|---|---|
+| Forest (exists) | 1-15 | Forest Entrance, Woodland Trail, Deep Woods |
+| Meadow | 3-20 | Flower Fields, Rolling Hills, Hidden Grove |
+| Coast | 5-25 | Sandy Beach, Tide Pools, Secluded Cove |
+| Wetlands | 10-30 | Riverbank, Marsh, Misty Lake |
+| Caverns | 15-35 | Cave Entrance, Crystal Cavern, Underground Lake |
+| Ancient Ruins | 20-40 | Forgotten Garden, Old Sanctuary, Hidden Chamber |
+| Mountain | 25-45 | Foothills, Snowy Pass, Frozen Summit |
+| Volcanic Highlands | 30-50 | Hot Springs, Ashlands, Volcanic Crater |
+| Abandoned Research Facility | 35-50 | Exterior Grounds, Research Wing, Restricted Chamber |
+
+- **19e. Regional finds (NOT IMPLEMENTED).** Forest berries and plants; Meadow flowers and honey; Coast shells and treasures; Wetlands
+  water plants; Caverns fossils and evolution stones; Ruins relics; Mountain crystals and rare berries; Highlands minerals; Facility
+  odd technology. To sell, use in cafe recipes, or show. No complex crafting.
+- **19f. Expedition abilities (NOT IMPLEMENTED).** One per Pokemon from shared categories in data (finds things near water, digs, finds
+  flowers, moves rocks, looks into electrical things). A bonus, never needed to explore. Was noted in §18a.
+- **19g. Lasting wild friendships (NOT IMPLEMENTED).** Wild Pokemon remember; they like different berries, toys and activities; XP also when
+  nobody joins; old friends visit the pasture or cafe without taking a place. *Note:* the brief names four places; with the PC it is 34.
+- **19h. Legendary Pokemon (NOT IMPLEMENTED).** Articuno: Frozen Summit. Zapdos: Research Facility. Moltres: Volcanic Crater. Mewtwo:
+  Restricted Chamber. Mew: peaceful surprise meetings. Clues, then a special meeting, then win or earn its trust, then invite it. Counts
+  as a normal place, one of each at a time, meetable when full, found again some time after a release, no random legendary eggs.
+  Exciting, but normal Pokemon stay useful. *Conflict:* eggs can be legendary today (about 3% from 25 species in the collection on).
+- **19i. Journal (NOT IMPLEMENTED).** Places, friends, rare finds, legendary clues, milestones: the peaceful counterpart of the badges, in pictures.
+
+### 19j. Proposed order (waiting for the user)
+1. Device groundwork, nothing visible. 2. Peaceful XP, Rare Candy, XP Share. 3. Cake pops. 4. Lasting friendships and the journal.
+5. Meadow and Coast, with finds and abilities. 6. Wetlands and Caverns. 7. Ruins and Mountain, Articuno. 8. Highlands and Facility,
+Moltres, Zapdos, Mewtwo; Mew last. Every slice: previews first, web, then device.
+
+## 20. Device audit for §19 (2026-12-28; version 41d528f on the 1.75C; no code was changed)
+M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
+
+| What | Total | Used | Free |
+|---|---|---|---|
+| Flash chip | 32 MB (M) | | |
+| App part | 3 MB (M) | 2.73 MB: firmware 1.41, game code 0.78, icons, equipment and animation list 0.54 (M) | 0.27 MB (M) |
+| Flash drive | 28.9 MB (M) | 20.3 MB files only the original TamaPoke reads; z.pak 5.5; a.pak 1.9 (M) | about 1.1 MB (C) |
+| Fast memory (SRAM) | 512 KB (S) | | 81 KB while playing (M) |
+| Large memory (PSRAM) | 8 MB (S) | game code and objects 2.6-3.1 MB, loaded files 0.8, two screens 0.85, up to three backgrounds of 0.42, sprites | 0.9-1.5 MB, lowest 0.68 (M) |
+
+- **Sprites:** z.pak packed: sprites and movement 3.7 MB, portraits 1.7 MB (M); a.pak: fights at an angle. All 151, shiny too: legendary Pokemon need no new sprites.
+- **27 areas:** three cost 13 KB of drawing code and 4 KB of data. 24 more: about 0.14 MB as code (C). As packed pictures 8-19 KB in 64
+  colours or 13-32 KB in full colour each (M on ten scenes), so 0.2-0.8 MB. Flash is not the limit.
+- **Other growth (E):** icons and items 0.1-0.3 MB, bakery 0.03-0.15, moves and data 0.01-0.03. All of §19: about 0.3-1.3 MB.
+- **The limit is the large memory.** Code that is loaded stays loaded. A background needs 424 KB in one piece; the lowest seen was 431 KB in one piece.
+- **Save (C):** 6.7 KB now. All of §19 with 34 Pokemon: 56 KB if simply added, about 23 KB if empty fields and visitors that have left are not
+  written. The device keeps about four copies while saving (E). Flash wear at a save every 5 s, day and night: 0.3 years with 1.1 MB free and
+  56 KB, 7.9 years with 23 KB and the old files gone (E).
+- **Simulation:** areas are brought up to date only when looked at (`refreshWild`); 27 areas cost no more time than three (from the code).
+- **More storage:** no card slot on the 1.75C (S: not in the maker's list; upstream README: none). The 1.75 has one, but 16 MB of flash.
+- **Not measured yet (the device was not connected):** memory per screen, how long writing a large save takes, exact free flash.
+
+### 20a. Recommended architecture (PROPOSED, NOT IMPLEMENTED)
+- One game for both, as now: same rules, same save. The device may only differ in how things are drawn and loaded.
+- A region is a data file (areas, inhabitants, finds, scenery as a list of shared pieces), read when it is entered and dropped when it is
+  left. One drawing routine for all; no code per area. The list of regions and what is found stays loaded.
+- Icons, equipment and the animation list move from the app part to the flash drive: 0.54 MB more room for code.
+- Remove the original TamaPoke's files (20.3 MB). Its job as a safety net goes to the last version of our own game that worked, kept on the computer.
+- Save: only what differs from the default; friendships per species, not per meeting. New fields are optional, so old saves open. An older
+  version drops areas it does not know: update the device before a newer save goes onto it.
+
