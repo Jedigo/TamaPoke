@@ -62,7 +62,7 @@ import { drawBall,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
-import { friendMax, canGather, markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount } from './explore.js';
+import { friendMax, canGather, markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount, tripHelp } from './explore.js';
 import { Trek } from './trek.js';
 import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
@@ -458,7 +458,7 @@ followDraft(window.__studio || localStorage, !window.__studio, (cfg) => { if (cf
 const facing = (way, way8) => Math.max(0, DIRS.indexOf(agrees(way, way8) ? way8 : way));
 // o: as in hands.get
 function drawShown(who, dex, shiny, m, what, pr, x, y, s, now, o) {
-  const h = hands.get(who, dex, shiny, what, now, o), n = o.dirt || 0, on = (k) => (n ? smudged(m, x, y, k, n) : g);
+  const h = hands.get(who, dex, shiny, what, now, o), n = m.acts[PMD_IDLE] ? o.dirt || 0 : 0, on = (k) => (n ? smudged(m, x, y, k, n) : g);
   if (!h || !drawNative(on(pmdScale(m, s)), h.set, h.anim, h.dir, h.frame, x, y, pmdScale(m, s))) drawPres(m, pr, x, y, s, on(pmdScale(m, s)));
 }
 // 0..4 levels of dirt, up to six smudges
@@ -2852,6 +2852,14 @@ function roundButton(b, icon, col = 'rgba(242,239,225,0.94)') {
   fillCircle(b.x, b.y + 2, b.r, 'rgba(0,0,0,0.25)'); fillCircle(b.x, b.y, b.r, col); strokeCircle(b.x, b.y, b.r, UI.UI_INK, 1.5);
   pic(icon, b.x, b.y + 1, 26);
 }
+// a red ring that beats around a button, and beside it why: a berry, or the sign of a bar. side: -1 left, 1 right
+const helpAt = (b, side) => ({ x: b.x + 16 * side, y: b.y - 26, r: 15 });
+function helpGlow(b, side, what, now) {
+  const k = 0.5 + 0.5 * Math.sin(now / 160), q = helpAt(b, side), r = q.r * (1 + 0.1 * k);
+  strokeCircle(b.x, b.y, b.r + 3, BAD, 4); strokeCircle(b.x, b.y, b.r + 3 + 5 * k, 'rgba(255,255,255,0.7)', 4);
+  fillCircle(q.x, q.y + 2, r, 'rgba(0,0,0,0.25)'); fillCircle(q.x, q.y, r, '#fffdf6'); strokeCircle(q.x, q.y, r, BAD, 3);
+  if (ITEMS[what]) itemIcon(what, q.x - 11.7, q.y - 12, 1.9); else art(what, q.x, q.y, 20);
+}
 function tripBar(x, y, w, share, col, sg) {  // (x, y): the middle of its sign
   sign(sg, x, y, 12);
   fillRound(x + 16, y - 9, w, 18, 9, 'rgba(255,255,255,0.35)');
@@ -2888,7 +2896,6 @@ function renderTrip(now) {
   if (ui.join && ui.join.kind === 'trip') joinHearts(ui.join.scene, a.x, a.y, ui.join.mb.x, ui.join.mb.y, now, tall);
   // what they show: the companion first, then the wild ones, none on top of another
   const wide = tripSize(p)[0] * 0.7, blocked = [...HUD_TRIP, { x: a.x - wide / 2, y: top, w: wide, h: tall + 4 }];
-  if (p.energy <= RULES.explore.lowEnergy || Math.min(t.hp, maxHp(p)) / maxHp(p) <= 0.25) blocked.push({ x: CX - 130, y: 84, w: 260, h: 28 });  // the warning line
   for (const mb of trek.mobs.values()) if (mb.top) blocked.push({ x: mb.x - mb.wide / 2, y: mb.top, w: mb.wide, h: mb.y - mb.top });
   for (const mb of trek.mobs.values()) if (markMet(game.world, mb.dex)) { game.tripEvent({ kind: 'met' }); game.save(); }  // seen: Explore shows its picture from now on
   drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: wide }, now, blocked);
@@ -2907,11 +2914,12 @@ function renderTrip(now) {
   tripBar(CX - 106, 62, 84, hp, hp > 0.5 ? UI.UI_BAR_OK : hp > 0.25 ? UI.UI_BAR_WARN : blink, 'heart');
   tripBar(CX + 14, 62, 84, p.energy / 100, low ? blink : UI.UI_BAR_WARN, 'bolt');
   if (worldOn()) skillBadge(t.skill, 102, 62, 13);
-  const warn = low ? 'TIRED: SOON GOING HOME' : hp <= 0.25 ? 'LOW HP: USE A BERRY' : '';
-  if (warn) { const w = textW(warn, BIG) + 26; fillRound(CX - w / 2, 84, w, 28, 14, 'rgba(160,50,40,0.88)'); ctext(warn, 91, BIG, '#fff'); }
 
   // bottom: the bag, Apps, going home
   roundButton(TRIP_BAG, '🎒'); roundButton(TRIP_HOME, '🏠');
+  const help = tripHelp(hp, p.energy, game.bag);  // low HP or tired: the button that helps glows, no words (the user, 2026-12-28)
+  if (help.bag) helpGlow(TRIP_BAG, -1, help.bag, now);
+  if (help.home) helpGlow(TRIP_HOME, 1, help.home, now);
   fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)'); fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1'); strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
   for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
   drawPlaceDots();
@@ -3247,8 +3255,9 @@ function tripTap(x, y) {
   if (awayCount(t.away)) { clearAway(game.world); game.save(); sfx('tap'); return; }
   if (y > 8 && y < 80 && Math.abs(x - CX) < 126) { sfx('tap'); ui.screen = 'explore'; ui.region = ''; ui.journal = -1; return; }  // the area's name: the map
   if (Math.hypot(x - DOCK_APPS.x, y - DOCK_APPS.y) <= DOCK_APPS.r + 6) { sfx('tap'); openApps(); return; }
-  if (Math.hypot(x - TRIP_BAG.x, y - TRIP_BAG.y) <= TRIP_BAG.r + 6) { sfx('tap'); ui.screen = 'bag'; return; }
-  if (Math.hypot(x - TRIP_HOME.x, y - TRIP_HOME.y) <= TRIP_HOME.r + 6) { sfx('tap'); ui.tripAsk = 'leave'; return; }
+  const tp = game.tripPet(), help = tp ? tripHelp(game.world.trip.hp / maxHp(tp), tp.energy, game.bag) : {}, onHelp = (b, side) => { const q = helpAt(b, side); return Math.hypot(x - q.x, y - q.y) <= q.r + 3; };
+  if (Math.hypot(x - TRIP_BAG.x, y - TRIP_BAG.y) <= TRIP_BAG.r + 6 || (help.bag && onHelp(TRIP_BAG, -1))) { sfx('tap'); ui.screen = 'bag'; return; }
+  if (Math.hypot(x - TRIP_HOME.x, y - TRIP_HOME.y) <= TRIP_HOME.r + 6 || (help.home && onHelp(TRIP_HOME, 1))) { sfx('tap'); ui.tripAsk = 'leave'; return; }
   // a tap right on a thing means the thing, also when the companion stands in front of it
   const a = trek.a, [w, h] = tripSize(p), close = trek.thingAt(x, y, 20);
   if (!close && a && x > a.x - w / 2 - 8 && x < a.x + w / 2 + 8 && y > a.y - h - 8 && y < a.y + 10) {  // petting works out here too

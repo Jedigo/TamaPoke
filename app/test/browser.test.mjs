@@ -532,6 +532,14 @@ test('explore: a wild Pokemon is met, fought and the HP lasts; a berry heals; fa
   await tap(233, 233); assert.equal(await ev('__tp.game.world.report'), null);
 });
 
+test('explore: the app shows what helps with low HP or when tired: a glowing button, no words over the place', opt, async () => {
+  await seed(v3()); await open(); await okNews(); const t0 = errors.length;
+  await ev(`(()=>{const G=__tp.game,p=G.companion;p.energy=90;p.sleeping=false;G.bag={oran:2};G.startTrip('entrance');__tp.trek.enter('entrance');__tp.goTo('trip');G.world.trip.hp=1})()`); await sleep(300); await shot('help-hp');
+  await tap(139, 368); assert.equal(await ev('__tp.ui.screen'), 'bag', 'the berry beside the bag opens it');
+  await ev(`(()=>{const G=__tp.game;G.world.trip.hp=999;G.companion.energy=20;__tp.goTo('trip')})()`); await sleep(300); await shot('help-tired');
+  await tap(327, 368); assert.equal(await ev('__tp.ui.tripAsk'), 'leave', 'the lightning beside the house asks to go home');
+  assert.equal(errors.length, t0, errors.slice(t0).join());
+});
 test('explore: playing and a berry make a friend that joins; a beaten one is captured; four is full', opt, async () => {
   await seed(v3()); await open(); await okNews();
   const wild = (id, o) => `{id:'${id}',dex:10,lv:3,type:'bug',behavior:'curious',hidden:false,spot:0,until:Date.now()/1000+3600,friend:0,socialAt:0,fed:0,...${JSON.stringify(o || {})}}`;

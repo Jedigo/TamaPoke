@@ -196,3 +196,10 @@ export function tripMinute(w, p, bag, now, watched = false, rand = Math.random) 
 }
 // the player has seen what happened meanwhile
 export function clearAway(w) { if (w.trip) w.trip.away = null; }
+
+// what helps right now, for the two buttons of an expedition: bag: the berry that heals (if there is one),
+// home: why to go home (tired; or low HP with nothing to heal it). '' = nothing
+export function tripHelp(hp, energy, bag) {
+  const hurt = hp <= 0.25, berry = hurt ? ['oran', 'sitrus'].find((id) => bag[id] > 0) || '' : '';
+  return { bag: berry, home: energy <= RULES.explore.lowEnergy ? 'sign_energy' : hurt && !berry ? 'sign_heart' : '' };
+}

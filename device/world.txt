@@ -110,3 +110,11 @@ tap 233 230
 tick 4
 swipe 150 200 310 250
 shot SHOTS/w-pop2.ppm
+js (()=>{const G=__tp.game,p=G.companion;__tp.ui.cafe=null;p.energy=90;p.sleeping=false;G.bag={oran:2};if(!G.world.trip)G.startTrip('entrance');__tp.trek.enter(G.world.trip.area);G.player.news=null;__tp.ui.home=__tp.ui.screen='trip';G.world.trip.hp=1;return 1})()
+tick 6
+shot SHOTS/help-hp.ppm
+tick 5
+shot SHOTS/help-hp2.ppm
+js (()=>{__tp.game.world.trip.hp=999;__tp.game.companion.energy=20;return 1})()
+tick 6
+shot SHOTS/help-tired.ppm

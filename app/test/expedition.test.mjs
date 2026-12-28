@@ -872,3 +872,11 @@ test('what happened is told once: the list is cleared when seen, the report when
   g = away(g, 600); assert.equal(g.world.trip, null); const r = g.world.report; assert.ok(r && r.mins > 0);
   g.dismissReport(); g.flush(); g = away(g, 60); assert.equal(g.world.report, null);
 });
+
+test('low HP or tired: which button helps', () => {
+  assert.deepEqual(E.tripHelp(0.9, 90, { oran: 1 }), { bag: '', home: '' });
+  assert.deepEqual(E.tripHelp(0.25, 90, { oran: 1, sitrus: 1 }), { bag: 'oran', home: '' });
+  assert.deepEqual(E.tripHelp(0.1, 90, { sitrus: 1, pecha: 3 }), { bag: 'sitrus', home: '' });
+  assert.deepEqual(E.tripHelp(0.1, 90, { pecha: 3 }), { bag: '', home: 'sign_heart' }, 'nothing heals: going home does');
+  assert.deepEqual(E.tripHelp(0.1, 20, { oran: 1 }), { bag: 'oran', home: 'sign_energy' });
+});

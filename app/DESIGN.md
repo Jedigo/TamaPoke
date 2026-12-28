@@ -480,6 +480,8 @@ their data is already there.
   (about 20 minutes on average). It is listed in "While you were away".
 
 ### 7e. Exploring (slice 2, built)
+- **Low HP or tired** (the user, 2026-12-28, instead of a red line of words over the place): the button that helps glows (`tripHelp`).
+  At a quarter of the HP the bag, with the berry that heals; with none, the house with a heart. Tired: the house with a lightning sign.
 - **By itself:** the companion wanders, pauses, and every 5-12 s has an idea. In this order: a
   pathway nobody found (30%), rustling grass (50%), a friendly wild Pokemon (35%), a bush with
   berries (70%), else a patch of tall grass. It walks there, looks, and picks what is there.
@@ -491,7 +493,7 @@ their data is already there.
 - Found items go straight into the bag, with a message ("PIKACHU found an Oran Berry!") and +2 joy.
 - **Endurance:** no timer, no stamina. Energy drains as at home (1 per 3 minutes awake);
   exploring, looking, picking, playing, travelling and going home cost nothing; only a wild
-  fight costs energy (15). From 25 the energy bar warns; at 15
+  fight costs energy (15). From 25 the energy bar warns and the home button glows with a lightning sign; at 15
   (where it would doze off) the companion goes home by itself and then sleeps as always. It needs
   25 energy to set out. HOME ends an expedition at any time.
 - **Needs out there (TEMPORARY DECISION, to be confirmed):** hunger, joy and hygiene follow the
