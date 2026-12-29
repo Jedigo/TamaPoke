@@ -219,15 +219,17 @@ function sign(g, x, y, sway, dir, mark) {
 }
 
 // ---- hints (trek.js conceal): something is there, not what
-export function drawHint(g, kind, x, y, now, item = '') {
+// on snow, sand and pale floors the glint is golden; on dark ground the footprints are light
+const PALE = new Set(['mountain2', 'mountain3', 'lab1', 'lab2', 'coast1', 'coast2', 'coast3']), DARK = new Set(['caverns1', 'caverns2', 'caverns3', 'volcanic2', 'volcanic3', 'lab3']);
+export function drawHint(g, kind, x, y, now, item = '', area = '') {
   if (kind === 'bush') {  // now and then it shakes, leaves come down
     const k = (now + x * 9) % 2400, sway = k < 700 ? wave(k / 32) * 2 : 0; drawBush(g, x + sway, y, item, false, now);
     for (let i = 0; i < 3; i++) { const a = (now / 1500 + i * 0.33) % 1; g.fillStyle = fade('196,232,112', 1 - a); g.fillRect(x - 20 + i * 18 + wave(a * 6 + i) * 5, y - 40 + a * 42, 6, 4); }
   } else if (kind === 'path') {  // footprints that lead out of the area
-    const d = Math.atan2(y - 233, x - 233);
-    stamp(g, `steps:${Math.round(d * 100)}`, x, y, [-92, -92, 184, 184], (q) => { q.rotate(d); for (let i = 0; i < 5; i++) { const u = -74 + i * 17, v = i % 2 ? 6 : -6; ellipse(q, u, v, 5, 3.6, 'rgba(70,48,22,0.62)'); for (const t of [-3.6, 0, 3.6]) circle(q, u + 7, v + t, 1.6, 'rgba(70,48,22,0.62)'); } });
+    const d = Math.atan2(y - 233, x - 233), ink = DARK.has(area) ? 'rgba(236,226,206,0.6)' : 'rgba(70,48,22,0.62)';
+    stamp(g, `steps:${DARK.has(area)}${Math.round(d * 100)}`, x, y, [-92, -92, 184, 184], (q) => { q.rotate(d); for (let i = 0; i < 5; i++) { const u = -74 + i * 17, v = i % 2 ? 6 : -6; ellipse(q, u, v, 5, 3.6, ink); for (const t of [-3.6, 0, 3.6]) circle(q, u + 7, v + t, 1.6, ink); } });
   } else {  // a glint
-    const k = ((now + x * 7) % 1700) / 1700, a = Math.sin(Math.min(1, k * 1.6) * Math.PI); spark(g, x, y - 8, 5 + 11 * a, Math.max(0.3, a)); spark(g, x + 12, y - 20, 5, 0.4 + 0.4 * wave(now / 200));
+    const gold = PALE.has(area) ? ['255,206,48', '110,62,0'] : [], k = ((now + x * 7) % 1700) / 1700, a = Math.sin(Math.min(1, k * 1.6) * Math.PI); spark(g, x, y - 8, 5 + 11 * a, Math.max(0.3, a), ...gold); spark(g, x + 12, y - 20, 5, 0.4 + 0.4 * wave(now / 200), ...gold);
   }
 }
 export function spark(g, x, y, r, a, col = '255,251,224', edge = '120,90,10') {

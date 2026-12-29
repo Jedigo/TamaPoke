@@ -1321,11 +1321,11 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
   On an expedition the map leads to any area found (HP, finds and the clock stay; no energy), not while a beaten Pokemon waits for an answer.
   Pathways (the user, 2026-12-28): grown over until found, then the trees part and the way appears; the sign's board points along its way (`wayOut`), a picture on top if it leads to another region.
   Every sign has a way on the ground. The game without the expansion keeps its old signs (arrow always right) until the user decides.
-- **19h. Discovery (the user chose clear hints, 2026-12-28; `trek.js`, `RULES.world.discover`; Forest only so far).** Things are not on show, they give hints: a bush loses leaves (its berries show when searched),
+- **19h. Discovery (the user chose clear hints, 2026-12-28; `trek.js`, `RULES.world.discover`; first the Forest, all ten regions since 2026-12-29).** Things are not on show, they give hints: a bush loses leaves (its berries show when searched),
   grass moves (a wild one or a berry, not told apart), a glint lies on the ground, footprints lead out where a path is. Four hints at a time, the next when one was found.
   A tap anywhere: the companion walks there and searches; nothing there but something close by: "!". In passing it notices things too. Left alone it goes where the hints are.
   What lies on the ground is somewhere else on every visit. Landmarks always stand there for all to see (the user), found paths stay. While away nothing changed. All wild ones that can hide do.
-  Other regions: after the playtest.
+  On snow, sand and pale floors the glint is golden, on dark ground the footprints are light (`PALE`, `DARK` in `areaart.js`).
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
   The special ones never ask for a fight (the user, 2026-12-29: everything can be collected without combat). The birds come when their region's journal page is full: landmarks, things, everybody met.
   Mewtwo: the Research Facility's page and the three birds; Mew: all 30 landmarks. In the journal a dot for each part. Those that joined or are around stay; eggs are as they were.

@@ -175,15 +175,16 @@ test('the map on an expedition: to any area found, nothing else changes; not to 
 const run = (trek, g, sec, t0 = 1e6, each = () => {}) => { const out = []; for (let ms = 0; ms < sec * 1000; ms += 50) { out.push(...trek.update(g.world, g.bag, t0 + ms, 50, NOW())); each(); } return out; };
 const wood = (seed = 3, area = 'trail') => { const g = go(start(), area), n = E.node(g.world, area); Object.assign(n, { wild: [], finds: [], next: NOW() + 1e6, bushes: {} }); const t = new Trek(B.rng(seed)); t.enter(area); t.look(g.world, 1e6, NOW()); return [g, t]; };
 test('discovery: only in its regions and only with the expansion; the landmark can always be seen', () => {
-  assert.ok(W.hides('trail')); assert.ok(!W.hides('meadow1')); K.on = false; assert.ok(!W.hides('trail')); K.on = true;
+  for (const id of A.AREA_IDS) assert.ok(W.hides(id), id); K.on = false; for (const id of A.AREA_IDS) assert.ok(!W.hides(id), id); K.on = true;
   const [g, t] = wood(); assert.ok(t.thingAt(A.AREAS.trail.marks[0].x, A.AREAS.trail.marks[0].y - 18).kind === 'mark');
   assert.equal(t.hints.size, Math.min(K.discover.hints, t.hid.length)); assert.ok(t.hid.length > K.discover.hints);
   const dark = t.hid.find((h) => !t.hints.has(`${h.kind}:${h.id}`)); assert.equal(t.looks(dark.kind, dark.id), '');
-  const m = new Trek(B.rng(1)); g.world.areas.push('meadow1'); g.world.trip.area = 'meadow1'; m.enter('meadow1'); m.look(g.world, 1e6, NOW()); assert.deepEqual([m.hid.length, m.looks('bush', 'meadow1a'), m.search(233, 240, 1e6)], [0, 'open', false]);
+  const all = K.discover.regions; K.discover.regions = ['forest'];
+  const m = new Trek(B.rng(1)); g.world.areas.push('meadow1'); g.world.trip.area = 'meadow1'; m.enter('meadow1'); m.look(g.world, 1e6, NOW()); assert.deepEqual([m.hid.length, m.looks('bush', 'meadow1a'), m.search(233, 240, 1e6)], [0, 'open', false]); K.discover.regions = all;
 });
 test('discovery: what lies on the ground is somewhere else on every visit, can be walked to and lies on nothing', () => {
   const places = new Set();
-  for (const area of ['entrance', 'trail', 'deep']) for (let s = 1; s < 30; s++) {
+  for (const area of A.AREA_IDS) for (let s = 1; s < 12; s++) {
     const [, t] = wood(s, area), A0 = A.AREAS[area];
     for (const b of t.bushes()) { const o = A0.bushes.find((q) => q.id === b.id); if (!b.skill && !I.ITEMS[b.item].drawn) { assert.equal(b, o); continue; }
       places.add(`${b.x | 0},${b.y | 0}`); const f = A.fieldOf(area), at = A.standAt(b); assert.ok(f.walkable(at.x, at.y), `${b.id} ${b.x},${b.y}`); assert.ok(route({ x: A0.spawn[0], y: A0.spawn[1] }, [at.x, at.y], f)); }
@@ -200,6 +201,13 @@ test('discovery: a treasure it can not open is shown and stays; a path is found 
   const ev = run(t, g, 5); assert.ok(ev.some((e) => e.kind === 'empty' && e.bush === tr.id), JSON.stringify(ev)); assert.equal(t.looks('bush', tr.id), 'open'); assert.ok(E.bushReady(g.world, 'trail', tr.id, NOW()));
   const [g3, t3] = wood(9), ev3 = run(t3, g3, 900); assert.ok(ev3.filter((e) => ['found', 'path'].includes(e.kind)).length >= 5, JSON.stringify(ev3.map((e) => e.kind))); assert.ok(!ev3.some((e) => e.kind === 'nothing'), 'by itself it goes where there is a hint');
   assert.ok(ev3.some((e) => e.kind === 'path' && e.found)); for (const e of ev3) if (e.kind === 'path') assert.equal(t3.looks('path', e.to), 'open');
+});
+test('discovery: everywhere there are hints, and left alone it finds what lies there and every path', () => {
+  for (const area of A.AREA_IDS) {
+    const g = go(start(), 'entrance'), n = E.node(g.world, area); g.world.areas = [...A.AREA_IDS]; g.world.paths = []; g.world.trip.area = area; Object.assign(n, { wild: [], finds: [], next: NOW() + 1e6, bushes: {} });
+    const t = new Trek(B.rng(4)); t.enter(area); t.look(g.world, 1e6, NOW()); assert.equal(t.hints.size, K.discover.hints, area);
+    const ev = run(t, g, 900); for (const p of A.AREAS[area].paths) assert.ok(E.pathKnown(g.world, area, p.to), `${area} to ${p.to}`); assert.ok(ev.some((e) => e.kind === 'found'), area);
+  }
 });
 test('discovery: wild Pokemon that can hide do so in the forest', () => {
   const [g] = wood(2, 'trail'); let at = NOW(); const n = E.node(g.world, 'trail'); n.next = at; const all = []; for (let i = 0; i < 300; i++) { at += 60; Wd.refreshWild(g.world, 'trail', at, B.rng(i + 1)); for (const x of n.wild) if (!all.includes(x)) all.push(x); }

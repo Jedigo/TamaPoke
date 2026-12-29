@@ -2963,7 +2963,7 @@ function tripBar(x, y, w, share, col, sg) {  // (x, y): the middle of its sign
 // discovery: draws only what gives a thing away. False if it is there to be seen. bush: what grows on it ('' lies on the ground)
 function veiled(kind, id, x, y, soft, bush = '') {
   const how = trek.looks(kind, id); if (how === 'open') return false;
-  if (how) drawHint(g, kind === 'bush' && !bush ? 'ground' : kind, x, y, soft, bush); else if (bush) drawBush(g, x, y, bush, false, soft);
+  if (how) drawHint(g, kind === 'bush' && !bush ? 'ground' : kind, x, y, soft, bush, trek.area); else if (bush) drawBush(g, x, y, bush, false, soft);
   return true;
 }
 // just found: it pops up while the companion looks at it

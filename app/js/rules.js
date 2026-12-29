@@ -326,7 +326,7 @@ export const RULES = {
     // discovery (the user, 2026-12-28): in these regions things are hidden until the companion searches there. hints: so many
     // give themselves away at once; find: how near it has to search; sense: it notices something in passing; pace: x its
     // walking speed when the player sent it. Landmarks can always be seen
-    discover: { regions: ['forest'], hints: 4, find: 52, sense: 58, near: 125, searchMs: 900, pace: 1.6 },
+    discover: { regions: ['forest', 'meadow', 'coast', 'wetlands', 'caverns', 'ruins', 'mountain', 'volcanic', 'lab', 'safari'], hints: 4, find: 52, sense: 58, near: 125, searchMs: 900, pace: 1.6 },
     // XP without fighting. 1 = what winning a fight at its own level gives (20 + 3 x level). gapMin: minutes until the same
     // counts again; perDay: how often a day for each Pokemon. Tapping and just being there never give any
     xp: {
