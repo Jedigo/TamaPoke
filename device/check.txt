@@ -149,6 +149,9 @@ shot SHOTS/v2-moves.ppm
 tap 233 195
 tick 4
 shot SHOTS/v2-choose.ppm
+tap 233 107
+tick 4
+shot SHOTS/v2-tell.ppm
 js __fight(25)
 tick 20
 tap 318 339
