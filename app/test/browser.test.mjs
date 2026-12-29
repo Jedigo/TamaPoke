@@ -1171,3 +1171,14 @@ test('best friends: the card once, a walk together, the friend on the stat card'
   await ev(`__tp.ui.cardUid=__tp.game.pasture[0].uid;__tp.ui.cardPage=0;__tp.ui.screen='card'`); await sleep(300); await tap(102, 150); assert.match(await ev('__tp.ui.toast'), /Best friends with/); await sleep(2400); await shot('pals-card');
   await ev(`__tp.goTo('world')`); await sleep(200); assert.equal(await ev('__tp.buddies.task'), null); assert.deepEqual(errors, []);
 });
+
+test('the bag, trained by itself: a sign with the points over its head, then it is gone; in the real game none', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const run = (on) => ev(`(()=>{const {RULES,ui,game}=__tp,p=game.companion,L=__tp.homeGear;RULES.lively.on=${on};RULES.lively.home.firstSec=RULES.lively.visit.firstSec=[900,901];Object.assign(p,{speciesId:25,sleeping:false,fullness:90,hygiene:90,energy:90,joy:90,ptFrac:{hp:0,atk:0,def:0,spe:0},pt:{on:true,hp:true,atk:true,def:true,spe:true},gearCd:{fun:0,rest:0,wash:0,train:0}});game.gear.own.bag=1;game.gear.home[1]='bag';ui.gains=[];return p.train.atk})()`);
+  const was = await run(true); await until('__tp.gearNow.home.some((i)=>i.id==="bag")');
+  const done = `(()=>{const T=__tp,p=T.game.companion,it=T.gearNow.home.find((i)=>i.id==='bag'),a=T.actors.get(p.uid);a.x=it.spots[0].x;a.y=it.spots[0].y;T.homeGear.tasks.set(p.uid,{id:'bag',slot:it.slot,spot:0,path:[],phase:'do',t:0,total:60,by:'self',laps:0,n:0})})()`;
+  await ev(done); await until('__tp.ui.gains.length===1', 3000);
+  assert.deepEqual(await ev('[__tp.ui.gains[0].k,__tp.ui.gains[0].n,__tp.game.companion.train.atk]'), ['atk', 2, was + 2]);
+  await until('__tp.ui.gains.length===0', 5000);
+  await run(false); await ev(done); await until('!__tp.homeGear.tasks.size', 3000); assert.equal(await ev('__tp.ui.gains.length'), 0);
+});

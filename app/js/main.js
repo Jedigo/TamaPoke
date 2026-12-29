@@ -107,7 +107,7 @@ const ui = {
   tripAsk: '',            // a question on the expedition screen: 'leave' | 'go:<area>'
   cafe: null,             // choosing or making a drink: { step, for: { guest | pet }, brew }
   puffs: [],              // where a pile was just cleared away
-  sight: null, opening: null, region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
+  gains: [], sight: null, opening: null, region: '', journal: -1, xpPop: null, bagPage: 0, candy: null, thing: '',  // World Expansion V2: the region looked at, the journal's page, ...
   tripFade: 0,            // coming into another area: fades in from here
   enc: null,              // a wild Pokemon the companion went up to: { id, view: 'card' | 'vs' | 'join' }
   bagAsk: '',             // the bag asks: use this item?
@@ -360,8 +360,17 @@ function gearEvents(evs, now) {
     } else if (e.kind === 'done' && e.fun) { if (e.id !== 'cushion') expr.show(P, e.id === 'basin' ? 'liked' : 'played', now); } else if (e.kind === 'done' && e.r) {
       const kind = e.r.kind === 'train' ? 'trained' : e.r.kind === 'fun' ? 'played' : 'liked';
       expr.show(P, kind, now);
+      if (RULES.lively.on && e.r.points) ui.gains.push({ uid: e.p.uid, k: e.r.stat, n: e.r.points, t0: now });
     }
   }
+}
+// trained by itself: what it got rises over its head, with the picture of the stat
+const REWARD_MS = 2600;
+function drawReward(q, x, top, now) {
+  const t = now - q.t0, k = Math.min(1, t / 220), y = Math.max(84, top - 4) - 26 * Math.min(1, t / REWARD_MS), s = `+${q.n}`, w = 46 + textW(s, 3), u = Math.max(110, Math.min(356, x));
+  g.save(); g.globalAlpha = Math.min(1, (REWARD_MS - t) / 400); g.translate(u, y); g.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
+  fillRound(-w / 2, -21, w, 42, 21, '#fff'); strokeRound(-w / 2, -21, w, 42, 21, 'rgba(42,42,54,0.85)', 2);
+  badge(q.k, -w / 2 + 21, 0, 16); text(s, -w / 2 + 41, -12.5, 3, UI.UI_INK); g.restore();
 }
 function updatePlay(now) {
   const sc = currentScene(), dt = now - playLast;
@@ -744,6 +753,7 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { p, a, m } of list) {
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far) : far ? 48 : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
+    ui.gains = ui.gains.filter((q) => now - q.t0 < REWARD_MS); const got = ui.gains.find((q) => q.uid === p.uid); if (got) { drawReward(got, a.x, top, now); continue; }
     const alert = !far && !inPasture(p) && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
     if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the top, its name tag and its buttons
       const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];

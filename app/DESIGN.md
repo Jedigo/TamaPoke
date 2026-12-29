@@ -1359,6 +1359,7 @@ For who watches more than fights. Before: at home nothing beyond small habits ha
 - **The first ball:** once for everybody who has none, in a free place or in storage (`player.gift`).
 - **Training by itself (instead of the numbers in §10d):** 2.4 points a session at home, 0.9 in the pasture: 6.8 and 2.9 a day, all four on (by hand about
   13.5). On for everyone the player never decided it for (`p.ptSet`), once a piece to train with stands somewhere.
+  When a session on screen gives whole points, a sign with the stat's picture and "+2" rises over its head (user, after a preview).
 
 ## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
