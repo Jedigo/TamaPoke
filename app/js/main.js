@@ -56,7 +56,7 @@ import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
   gearSlots, setSolids,
 } from './scenes.js';
-import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
+import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, flipStat, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
 import { GearLife, tiltOf, BLOWS } from './gearlife.js';
 import { Visits } from './visit.js';
 import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './gearart.js';
@@ -3593,7 +3593,7 @@ function levelPage(p, d) {
 }
 // ---- training: four thick bars, and passive training (DESIGN.md §10d): the player's choice, per Pokemon. Off
 // until turned on; then only the stats switched on. It goes with the Pokemon wherever it lives and when it evolves.
-const AUTO_MASTER = { x: 226, y: 266, w: 84, h: 42 }, AUTO_OPEN = { x: 76, y: 262, w: 144, h: 50 }, autoRow = (i) => ({ x: 83, y: 90 + i * 70, w: 300, h: 60 });
+const AUTO_MASTER = { x: 226, y: 266, w: 84, h: 42 }, AUTO_OPEN = { x: 76, y: 262, w: 144, h: 50 }, rowSwitch = (i) => ({ x: 296, y: 93 + i * 51, w: 76, h: 38 }), autoRow = (i) => ({ x: 83, y: 90 + i * 70, w: 300, h: 60 });
 const AUTO_STATS = [['hp', 'HP'], ['atk', 'ATTACK'], ['def', 'DEFENSE'], ['spe', 'SPEED']];
 function toggleSwitch(b, on, dim = false) {
   fillRound(b.x, b.y, b.w, b.h, b.h / 2, dim ? UI.UI_TRACK : on ? GOOD : '#b9b7c2');
@@ -3601,13 +3601,19 @@ function toggleSwitch(b, on, dim = false) {
 }
 function trainPage(p) {
   const cap = RULES.training.statCap, away = inPasture(p);
-  ctext('TRAINING', 36, 2.5, UI.UI_INK);
-  AUTO_STATS.forEach(([k], i) => {
+  if (RULES.trainRow.on) {
+    ctext('TRAINING', 34, 2.5, UI.UI_INK); ctext('BY ITSELF', 72, 1.8, UI.UI_INK, 334);
+    AUTO_STATS.forEach(([k], i) => {
+      const b = rowSwitch(i), y = b.y + 19, v = p.train[k]; badge(k, 82, y, 19); thickBar(110, y - 12, 126, 24, v / cap, BADGE[k][1]);
+      if (v >= cap) sign('star', 262, y, 16); else text(String(v), 246, y - 11, 2.6, UI.UI_INK);
+      toggleSwitch(b, allowed(p, k));
+    });
+  } else { ctext('TRAINING', 36, 2.5, UI.UI_INK); AUTO_STATS.forEach(([k], i) => {
     const y = 98 + i * 45, v = p.train[k];
     badge(k, 90, y, 17); thickBar(120, y - 12, 210, 24, v / cap, BADGE[k][1]);
     if (v >= cap) sign('star', 356, y, 17); else text(String(v), 343, y - 11, 2.6, UI.UI_INK);
   });
-  text('BY ITSELF', 82, 279, 2, UI.UI_INK); sign('next', 200, 287, 9, GREY); toggleSwitch(AUTO_MASTER, p.pt.on);
+  text('BY ITSELF', 82, 279, 2, UI.UI_INK); sign('next', 200, 287, 9, GREY); toggleSwitch(AUTO_MASTER, p.pt.on); }
   moreButton();
   const b = TRAIN_BTN, label = boxed(p) ? 'IN THE PC' : away ? 'MAKE COMPANION' : 'TRAIN';  // training is for the companion
   fillRound(b.x, b.y, b.w, b.h, 16, away ? UI.UI_BAR_OK : UI.UI_BAR_BAD); const n = fit(label, 2.5, 180); ctext(label, b.y + b.h / 2 - 4.25 * n, n, '#fff');
@@ -3737,6 +3743,7 @@ function cardTap(x, y) {
   }
   if (pg === PG.moves && !(p.needsType() && !ui.kit && y < 100) && movesPageTap(p, x, y)) return;
   if (y > 388) { goHome(); return; }  // BACK; a tap beside something never closes the card
+  if (pg === PG.train && RULES.trainRow.on) { const i = AUTO_STATS.findIndex((_, n) => { const b = rowSwitch(n); return inBox({ x: b.x - 12, y: b.y - 6, w: b.w + 24, h: 50 }, x, y); }); if (i >= 0) { flipStat(p, AUTO_STATS[i][0]); p.save(); sfx('tap'); return; } }
   if ((pg === PG.main || pg === PG.train) && near(MORE, 36)) { ui.cardSub = pg === PG.main ? 'about' : 'numbers'; sfx('tap'); return; }
   if (pg === PG.main) {
     if (worldOn() && near(SKILL_AT, 30)) { ui.cardSub = 'ability'; sfx('tap'); return; }
@@ -3757,8 +3764,8 @@ function cardTap(x, y) {
       openCare(p); ui.choiceKind = 1; ui.choiceUntil = millis() + 12000;
     }
   } else if (pg === PG.train) {
-    if (inBox(AUTO_MASTER, x, y)) { flipAuto(p, 'on'); if (p.pt.on && !AUTO_STATS.some(([k]) => p.pt[k])) ui.cardSub = 'auto'; }  // on, but nothing chosen yet
-    else if (inBox(AUTO_OPEN, x, y)) { ui.cardSub = 'auto'; sfx('tap'); }
+    if (!RULES.trainRow.on && inBox(AUTO_MASTER, x, y)) { flipAuto(p, 'on'); if (p.pt.on && !AUTO_STATS.some(([k]) => p.pt[k])) ui.cardSub = 'auto'; }  // on, but nothing chosen yet
+    else if (!RULES.trainRow.on && inBox(AUTO_OPEN, x, y)) { ui.cardSub = 'auto'; sfx('tap'); }
     else if (inBox(TRAIN_BTN, x, y)) {
       if (p.away) { toast('It trains when it is home'); return; }
       goHome();

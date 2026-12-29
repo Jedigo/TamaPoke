@@ -1203,3 +1203,13 @@ test('care buttons along the bottom: always at the same places, with the menu bu
   await tap(120, 230); await openAt(200, 250);
   await tap(352, 96); assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companionUid]'), ['pasture', 0], 'to the pasture');
 });
+
+test('stat card: a switch beside each bar of the training page, kept after a restart; the old page in the real game', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const show = (on) => ev(`(()=>{const T=__tp,p=T.game.companion;T.RULES.trainRow.on=${on};T.ui.cardUid=p.uid;T.ui.cardSub='';T.ui.cardPage=2;T.ui.screen='card'})()`), pt = () => ev(`(()=>{const q=__tp.game.companion.pt;return [q.on,q.hp,q.atk,q.def,q.spe].map(Number).join('')})()`);
+  await ev(`__tp.game.companion.pt={on:false,hp:true,atk:true,def:false,spe:false}`); await show(true); await sleep(200); await shot('train-row');
+  await tap(334, 163); assert.equal(await pt(), '10100'); await tap(334, 265); assert.equal(await pt(), '10101'); await tap(372, 284); assert.equal(await pt(), '10100'); assert.equal(await ev('__tp.ui.cardSub'), '');
+  await tap(130, 287); assert.equal(await ev('__tp.ui.cardSub'), '', 'nothing behind the words any more'); await tap(396, 306); assert.equal(await ev('__tp.ui.cardSub'), 'numbers');
+  await sleep(200); await open(); assert.equal(await pt(), '10100');
+  await show(false); await tap(130, 287); assert.equal(await ev('__tp.ui.cardSub'), 'auto');
+});

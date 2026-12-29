@@ -414,6 +414,10 @@ export const RULES = {
   careRow: {
     on: false,
   },
+  // the switches for training by itself beside the bars of the TRAINING page (the user, 2026-12-29); off in the real game until approved
+  trainRow: {
+    on: false,
+  },
   lively: {
     on: false,
     // using any item that stands there, just for fun: the first time after firstSec of watching, then everySec

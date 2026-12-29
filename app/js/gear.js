@@ -173,6 +173,12 @@ export function cleanCooldowns(o) {
   return c;
 }
 // may it train this stat by itself? (the player's choice; caps are checked separately)
+// one switch for each stat, none for all of them: off everywhere is off. Those of before with the big switch off show all four off
+export function flipStat(p, stat) {
+  const on = !allowed(p, stat), was = p.pt; p.ptSet = 1;
+  p.pt = { ...was }; for (const s of ['hp', 'atk', 'def', 'spe']) p.pt[s] = s === stat ? on : !!was.on && was[s] === true;
+  p.pt.on = ['hp', 'atk', 'def', 'spe'].some((s) => p.pt[s]);
+}
 export const allowed = (p, stat) => !!p.pt && p.pt.on && p.pt[stat] === true;
 
 // ---- would it use this? '' = yes, else the reason (a code; WHY says it in words).

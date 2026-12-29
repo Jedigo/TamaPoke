@@ -40,7 +40,7 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
       'js/scenes.js': [('  cache.set(idx, c);', '  cache.set(idx, __big(cache, idx, c));'), ('for (let i = 0; i < 10; i++) {  // fireflies', 'for (let i = 0; i < 5; i++) {')],
       'js/main.js': [('const monCache = new Map();', 'const monCache = new __Lru();'), ('const faceCache = new Map();', 'const faceCache = new __Lru();'),
         ('g.drawImage(sceneCanvas(it.i), r.x, r.y, r.s, r.s)', 'g.drawImage(__small(it.i, sceneCanvas), r.x, r.y, r.s, r.s)')] }
-    if not os.environ.get('NOWORLD'): P['js/rules.js'].append(('  world: {\n    on: false,', '  world: {\n    on: true,')); P['js/rules.js'].append(('  lively: {\n    on: false,', '  lively: {\n    on: true,')); P['js/rules.js'].append(('  careRow: {\n    on: false,', '  careRow: {\n    on: true,'))  # World Expansion V2 is on here (the user, 2026-12-28); the real web game still has it off
+    if not os.environ.get('NOWORLD'): P['js/rules.js'].append(('  world: {\n    on: false,', '  world: {\n    on: true,')); P['js/rules.js'].append(('  lively: {\n    on: false,', '  lively: {\n    on: true,')); P['js/rules.js'].append(('  careRow: {\n    on: false,', '  careRow: {\n    on: true,')); P['js/rules.js'].append(('  trainRow: {\n    on: false,', '  trainRow: {\n    on: true,'))  # World Expansion V2 is on here (the user, 2026-12-28); the real web game still has it off
     for was, now in P.get(name, []):
         assert b.count(was.encode()) == 1, name + ' changed: ' + was
         b = b.replace(was.encode(), now.encode())

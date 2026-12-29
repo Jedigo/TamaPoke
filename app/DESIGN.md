@@ -1367,6 +1367,11 @@ bath right of the menu button, which stays and opens the menu straight away. The
 right, far from the rest. The foods take the same four places. EVOLVE and goodbye, and TOO HEAVY, are under the name. A Pokemon that stands behind the
 buttons, or under its name, the pasture button or EVOLVE, steps out while they are open; not while it rests on its cushion. The real web game keeps the old circles (§5f) until approved.
 
+## 19d. Switches on the training page (the user, 2026-12-29, idea A of a preview; `RULES.trainRow`, on in the test version and on the devices)
+The TRAINING page of the stat card has a switch beside each bar, under BY ITSELF: green, it trains that by itself. The page behind "BY ITSELF" and the one
+switch for everything are gone (`flipStat` in `gear.js`; `pt.on` is now "any of the four"). Who had the big one off shows four grey ones. The real web game
+keeps the old page until approved.
+
 ## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
 

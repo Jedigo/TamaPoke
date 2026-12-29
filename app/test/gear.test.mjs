@@ -462,3 +462,10 @@ test('a Pokemon that has not walked yet and is already at its spot has a pose to
   assert.equal(life.suggest(p, a, it, field, NOW()), '');
   for (let t = 0; t < 400; t += 20) { a.pose = null; life.update([p], new Map([[p.uid, a]]), [it], field, 1e6 + t, 20, NOW()); assert.ok(a.pose?.act, `${t}`); }
 });
+test('a switch for each stat: what was chosen stays, and the big switch follows them', () => {
+  const p = { pt: { on: true, hp: true, atk: true, def: false, spe: true } }, is = () => ['hp', 'atk', 'def', 'spe'].map((s) => +G.allowed(p, s)).join('') + +p.pt.on;
+  G.flipStat(p, 'hp'); assert.equal(is(), '01011'); G.flipStat(p, 'def'); assert.equal(is(), '01111'); assert.equal(p.ptSet, 1);
+  for (const s of ['atk', 'def', 'spe']) G.flipStat(p, s); assert.equal(is(), '00000');
+  p.pt = { on: false, hp: true, atk: true, def: true, spe: true }; assert.equal(is(), '00000', 'the big one was off: all grey');
+  G.flipStat(p, 'atk'); assert.equal(is(), '01001', 'only what was tapped comes on');
+});
