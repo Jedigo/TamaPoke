@@ -1199,6 +1199,7 @@ test('care buttons along the bottom: always at the same places, with the menu bu
   await openAt(180, 250); await tap(...s[2]); assert.equal(await ev('__tp.game.companion.sleeping'), false);
   await openAt(233, 370); await ev(`__tp.actors.get(${uid}).y=400`); await sleep(500);
   assert.ok(await ev(`__tp.actors.get(${uid}).y`) <= 373, 'it steps out from behind the buttons');
+  await ev(`Object.assign(__tp.actors.get(${uid}),{x:300,y:112})`); await sleep(700); assert.ok(await ev(`__tp.actors.get(${uid}).y`) > 150, 'and down from under the pasture button');
   await tap(120, 230); await openAt(200, 250);
   await tap(352, 96); assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companionUid]'), ['pasture', 0], 'to the pasture');
 });

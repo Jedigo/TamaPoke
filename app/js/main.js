@@ -1063,7 +1063,9 @@ function careSpots(p) {
 // it steps out from behind the buttons while they are open
 function clearOfRow(p, a) {
   if (!careRow() || homeGear.busy(p.uid)) return;
-  const m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1, low = rowFloor(a.x, idle ? idle.w * s * 0.3 : 30), high = deciding(p) ? DECIDE_TOP.y + DECIDE_TOP.h + (p.overweight() ? 40 : 8) + (idle ? (idle.base || idle.h) * s : 75) : 0;
+  const m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1, half = idle ? idle.w * s * 0.3 : 30, low = rowFloor(a.x, half);
+  // under its name, the pasture button and EVOLVE
+  const top = deciding(p) ? DECIDE_TOP.y + DECIDE_TOP.h + (p.overweight() ? 40 : 8) : a.x + half > ROW_PASTURE.x - ROW_PASTURE.r - 4 ? ROW_PASTURE.y + ROW_PASTURE.r + 4 : p.overweight() ? 98 : ROW_TAG_Y + TAG_H + 4, high = top + (idle ? (idle.base || idle.h) * s : 75);
   if (a.y > low) a.y = Math.max(low, a.y - 4); else if (a.y < Math.min(high, low)) a.y = Math.min(high, low, a.y + 4);
 }
 function careButtonAt(p, x, y) {  // 0..3, or -1

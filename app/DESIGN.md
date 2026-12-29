@@ -1365,7 +1365,7 @@ For who watches more than fights. Before: at home nothing beyond small habits ha
 Tapping the companion no longer puts four circles around it. They sit at fixed places in a curve (`ROW_SPOTS` in `radial.js`): food and play left, sleep and
 bath right of the menu button, which stays and opens the menu straight away. The name is at the top, sending it to the pasture is a round button at the top
 right, far from the rest. The foods take the same four places. EVOLVE and goodbye, and TOO HEAVY, are under the name. A Pokemon that stands behind the
-buttons, or under EVOLVE, steps out while they are open; not while it rests on its cushion. The real web game keeps the old circles (§5f) until approved.
+buttons, or under its name, the pasture button or EVOLVE, steps out while they are open; not while it rests on its cushion. The real web game keeps the old circles (§5f) until approved.
 
 ## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
