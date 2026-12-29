@@ -18,7 +18,7 @@ async function start() {
   const normal = { ...RULES.battle.effect }; RULES.v2.on = localStorage.getItem('v2') !== '0'; if (localStorage.getItem('soft') === '1') Object.assign(RULES.battle.effect, RULES.v2.softTypes);
   // World Expansion V2 (DESIGN.md §19), the same: only here. It is set before the save is read, so changing it starts the page again
   RULES.world.on = localStorage.getItem('world') !== '0'; if (RULES.world.on) openRegions();
-  RULES.lively.on = localStorage.getItem('lively') !== '0';
+  RULES.lively.on = localStorage.getItem('lively') !== '0'; RULES.careRow.on = true;
   await import('./main.js');
   const { game, ui, goTo } = window.__tp, clock = window.__testClock;
   const home = (place = 'world') => { ui.sel = 0; ui.type = null; ui.confirmUntil = 0; ui.join = null; goTo(place); };

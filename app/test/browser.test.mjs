@@ -1182,3 +1182,23 @@ test('the bag, trained by itself: a sign with the points over its head, then it 
   await until('__tp.ui.gains.length===0', 5000);
   await run(false); await ev(done); await until('!__tp.homeGear.tasks.size', 3000); assert.equal(await ev('__tp.ui.gains.length'), 0);
 });
+
+test('care buttons along the bottom: always at the same places, with the menu button', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  await ev(`(()=>{const T=__tp;T.RULES.careRow.on=true;const p=T.game.companion;Object.assign(p,{speciesId:25,sleeping:false,energy:60,fullness:40,hygiene:80,joy:60})})()`);
+  const uid = await ev('__tp.game.companion.uid'), put = (x, y) => ev(`(()=>{const a=__tp.actors.get(${uid});a.x=${x};a.y=${y};a.mode=0;a.pose=null;a.react=null;a.until=Date.now()+60000})()`);
+  const openAt = async (x, y) => { await put(x, y); await tap(x, y - 12); await sleep(300); assert.equal(await ev('__tp.ui.sel'), uid); };
+  const spots = () => ev('__tp.careSpots(__tp.game.companion).spots');
+  await openAt(233, 250); const s = await spots(); await shot('care-row');
+  await tap(...s[0]); assert.equal(await ev('__tp.ui.feeding'), true); const f0 = await ev('__tp.game.companion.fullness');
+  await sleep(200); await shot('care-row-food'); await tap(...s[3]); assert.equal(await ev('__tp.game.companion.fullness') - f0, 10);
+  await tap(233, 408); assert.deepEqual(await ev('[__tp.ui.screen,__tp.ui.sel]'), ['apps', 0], 'the menu, while they are open');
+  await ev(`__tp.goTo('world')`); await until('!__tp.game.companion.eating()');
+  await openAt(180, 250); assert.deepEqual(await spots(), s, 'the same places, wherever it is');
+  await tap(...s[2]); assert.equal(await ev('__tp.game.companion.sleeping'), true);
+  await openAt(180, 250); await tap(...s[2]); assert.equal(await ev('__tp.game.companion.sleeping'), false);
+  await openAt(233, 370); await ev(`__tp.actors.get(${uid}).y=400`); await sleep(500);
+  assert.ok(await ev(`__tp.actors.get(${uid}).y`) <= 373, 'it steps out from behind the buttons');
+  await tap(120, 230); await openAt(200, 250);
+  await tap(352, 96); assert.deepEqual(await ev('[__tp.ui.screen,__tp.game.companionUid]'), ['pasture', 0], 'to the pasture');
+});

@@ -6,6 +6,19 @@ const REACH = C - BTN_R - 4;  // how far from the center a button may be
 const TOP = 74;         // the clock and the streak live above this
 export const TAG_H = 24;
 
+// The new way (the user, 2026-12-29, RULES.careRow): always at the same places along the bottom, two on each side of the
+// menu button, so nothing covers the pet. Food, play, sleep, bath; the pasture is up at the right, the name on top.
+export const ROW_R = 33, ROW_TAG_Y = 36, ROW_MENU = { x: C, y: 408, r: 30 }, ROW_PASTURE = { x: 352, y: 96, r: 28 };
+export const ROW_SPOTS = [150, 120, 60, 30].map((d) => [C + 184 * Math.cos(d * Math.PI / 180), C + 184 * Math.sin(d * Math.PI / 180)]);
+// how low the feet of a pet at x may be (half: half its width) without standing behind one of them
+export function rowFloor(x, half) {
+  let y = 2 * C;
+  for (const [bx, by, r] of [...ROW_SPOTS.map(([u, v]) => [u, v, ROW_R]), [ROW_MENU.x, ROW_MENU.y, ROW_MENU.r]]) {
+    const d = Math.max(0, Math.abs(x - bx) - half), R = r + 6; if (d < R) y = Math.min(y, by - Math.sqrt(R * R - d * d));
+  }
+  return y;
+}
+
 // (x, y): the pet's feet; w, h: its sprite; tagW: width of the name tag;
 // bottom: lowest place a button may reach. The four spots are top left, top right,
 // bottom left, bottom right. Near an edge the group slides toward the middle, and its

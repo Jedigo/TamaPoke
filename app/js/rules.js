@@ -410,6 +410,10 @@ export const RULES = {
 
   // ---- livelier to watch (the user, 2026-12-29): off in the real game until approved there. Only for show: what they do for fun
   // gives nothing, and friends that play again soon get no joy for it
+  // the care buttons along the bottom and the menu button always there (the user, 2026-12-29); off in the real game until approved
+  careRow: {
+    on: false,
+  },
   lively: {
     on: false,
     // using any item that stands there, just for fun: the first time after firstSec of watching, then everySec

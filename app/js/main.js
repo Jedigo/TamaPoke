@@ -25,7 +25,7 @@ import * as V2 from './combatui.js';
 import { drawTrail, trailTap, pageOf, STOPS } from './trail.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
-import { careLayout, BTN_R, TAG_H } from './radial.js';
+import { careLayout, BTN_R, TAG_H, ROW_R, ROW_SPOTS, ROW_TAG_Y, ROW_MENU, ROW_PASTURE, rowFloor } from './radial.js';
 import { paint } from './paint.js';
 import { MINIGAMES } from './minigames.js';
 import { batteryLow, drawBattery } from './battery.js';
@@ -563,6 +563,7 @@ function stepActor(p, a, m, now) {
   if (a.react && now < a.react.until) { a.mode = 0; a.until = Math.max(a.until, now + 400); return PMD_IDLE; }
   if (held(p)) {
     if (a.mode === 1 || now > a.until) { a.mode = 0; a.t0 = now; a.until = now + 600; }
+    if (ui.sel === p.uid && !inPasture(p) && !p.isEgg()) clearOfRow(p, a);
   } else if (now > a.until) behNext(p, a, m, now);
   if (a.mode !== 1) a.walkLast = 0;
   if (a.mode === 1) {
@@ -757,7 +758,7 @@ function renderPlace(now) {  // the habitat or the pasture
     const alert = !far && !inPasture(p) && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
     if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the top, its name tag and its buttons
       const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];
-      if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
+      if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - c.r, y: by - c.r, w: c.r * 2, h: c.r * 2 }))); }
       const says = expr.of(pk(p), now);
       if (!far && (!says || EXPR[says.kind].need) && drawNeed(p, a.x, top, now, bw)) continue;
       if (drawExpression(pk(p), p.speciesId, p.shiny, { x: a.x, top, bottom: a.y, w: bw }, now, blocked)) continue;
@@ -941,11 +942,14 @@ const DOCK_GO = { x: CX + 78, y: 394, r: 22 };  // to the other place, like swip
 // the picture for one of these, or the emoji itself
 const PICS = { '📖': 'app_pokedex', '🌳': 'app_pasture', '🎒': 'app_bag', '⚔️': 'app_battle', '🧭': 'app_explore' };
 function pic(e, x, y, d) { if (!PICS[e] || !art(PICS[e], x, y, d)) emoji(e, x, y, Math.round(d * 0.85)); }
-function drawDock(now) {
+function drawMenuButton() {
   fillCircle(DOCK_APPS.x, DOCK_APPS.y + 2, DOCK_APPS.r, 'rgba(0,0,0,0.25)');
   fillCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, '#f2efe1');
   strokeCircle(DOCK_APPS.x, DOCK_APPS.y, DOCK_APPS.r, UI.UI_INK, 2);
   for (let i = 0; i < 9; i++) fillRound(DOCK_APPS.x - 15 + (i % 3) * 11, DOCK_APPS.y - 15 + Math.floor(i / 3) * 11, 8, 8, 2, UI.UI_INK);
+}
+function drawDock(now) {
+  drawMenuButton();
   if (ui.home === 'cafe') {
     if (!worldOn()) { fillCircle(BOOK.x, BOOK.y + 2, BOOK.r - 2, 'rgba(0,0,0,0.25)'); fillCircle(BOOK.x, BOOK.y, BOOK.r - 2, 'rgba(242,239,225,0.92)'); pic('📖', BOOK.x, BOOK.y + 1, 26); }
   } else if (game.nestReady()) {
@@ -1035,7 +1039,8 @@ function carePic(name, x, y, s) { if (!art(PIC[name], x + 8 * s, y + 8 * s, 16 *
 function heartPic(x, y, w) { if (!art('sign_heart', x, y, w)) drawMap('HEART', x - 0.91 * w, y - 0.79 * w, w / 17); }
 const SNACK_COL = { ICON_FOOD: PAL.r, ICON_BERRY_B: PAL.b, ICON_BERRY_G: PAL.g, ICON_CANDY: PAL.p };
 const CARE_MS = 10000;  // they close by themselves
-const DECIDE = { x: CX - 128, y: 360, w: 256, h: 60 };  // evolve / goodbye, at the bottom of the screen
+const DECIDE = { x: CX - 128, y: 360, w: 256, h: 60 }, DECIDE_TOP = { ...DECIDE, y: 68, h: 56 };  // evolve / goodbye: at the bottom, or under the name when the care buttons are there
+const careRow = () => RULES.careRow.on, decideBox = () => (careRow() ? DECIDE_TOP : DECIDE);
 const TO_PASTURE = { x: CX - 105, y: 350, w: 210, h: 62 };
 const FAT_NOTE = { y: 416, h: 28, label: 'TOO HEAVY' };
 const deciding = (p) => !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton());
@@ -1051,49 +1056,60 @@ function careTag(p) {
   return r === R_LEGENDARIO ? STR.EGG_LEGEND : r >= R_RARO ? STR.EGG_RARE : [STR.EGG_TOUCH, STR.EGG_MOVES][p.eggCracks()] || STR.EGG_ALMOST;
 }
 function careSpots(p) {
+  if (careRow()) return { spots: ROW_SPOTS, tag: [CX, ROW_TAG_Y], r: ROW_R };
   const a = actorOf(p), m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1;
-  return careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20 + (knownNature(p) ? TAG_SIGN : 0), (deciding(p) ? DECIDE.y : TO_PASTURE.y) - 8);
+  return { r: BTN_R, ...careLayout(a.x, a.y, idle ? idle.w * s : 80, idle ? (idle.base || idle.h) * s : 75, textW(careTag(p), 1.8) + 20 + (knownNature(p) ? TAG_SIGN : 0), (deciding(p) ? DECIDE.y : TO_PASTURE.y) - 8) };
+}
+// it steps out from behind the buttons while they are open
+function clearOfRow(p, a) {
+  if (!careRow() || homeGear.busy(p.uid)) return;
+  const m = monOf(p), idle = m && m.acts[PMD_IDLE], s = m ? worldScale(m) : 1, low = rowFloor(a.x, idle ? idle.w * s * 0.3 : 30), high = deciding(p) ? DECIDE_TOP.y + DECIDE_TOP.h + (p.overweight() ? 40 : 8) + (idle ? (idle.base || idle.h) * s : 75) : 0;
+  if (a.y > low) a.y = Math.max(low, a.y - 4); else if (a.y < Math.min(high, low)) a.y = Math.min(high, low, a.y + 4);
 }
 function careButtonAt(p, x, y) {  // 0..3, or -1
   if (p.isEgg()) return -1;
-  const far = careSpots(p).spots.map(([bx, by]) => Math.hypot(x - bx, y - by)), i = far.indexOf(Math.min(...far));  // the nearest one, also a little beside it: small fingers
-  return far[i] <= BTN_R + 14 ? i : -1;
+  const c = careSpots(p), far = c.spots.map(([bx, by]) => Math.hypot(x - bx, y - by)), i = far.indexOf(Math.min(...far));  // the nearest one, also a little beside it: small fingers
+  return far[i] <= c.r + 14 ? i : -1;
 }
-const inDecide = (p, x, y) => deciding(p) && x >= DECIDE.x && x <= DECIDE.x + DECIDE.w && y >= DECIDE.y && y <= DECIDE.y + DECIDE.h;
+const inDecide = (p, x, y) => deciding(p) && inBox(decideBox(), x, y);
+const inPastureButton = (p, x, y) => !p.isEgg() && !deciding(p) && (careRow() ? Math.hypot(x - ROW_PASTURE.x, y - ROW_PASTURE.y) <= ROW_PASTURE.r + 8 : inBox(TO_PASTURE, x, y));
+const inRowMenu = (x, y) => careRow() && Math.hypot(x - ROW_MENU.x, y - ROW_MENU.y) <= ROW_MENU.r + 6;
 
 function drawCare(p, now) {
   if (ui.choiceKind || ui.confirmUntil) return;  // a question is on top
-  const { spots, tag: [tx, ty] } = careSpots(p), name = careTag(p), kn = knownNature(p), tw = textW(name, BIG) + 20 + (kn ? TAG_SIGN : 0);
+  const row = careRow(), { spots, tag: [tx, ty], r } = careSpots(p), z = r / BTN_R, name = careTag(p), kn = knownNature(p), nf = row ? fit(name, BIG, 206 - (kn ? TAG_SIGN : 0)) : BIG, tw = textW(name, nf) + 20 + (kn ? TAG_SIGN : 0);
+  if (row) drawMenuButton();
   fillRound(tx - tw / 2, ty, tw, TAG_H, TAG_H / 2, 'rgba(42,42,54,0.85)');
-  ctext(name, ty + 4, BIG, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
+  ctext(name, ty + 4 + 4.25 * (BIG - nf), nf, '#fff', tx + (kn ? TAG_SIGN / 2 : 0)); if (kn) natureSign(p.nature, tx - tw / 2 + TAG_H / 2 + 2, ty + TAG_H / 2, TAG_H * 0.42);
   if (p.isEgg()) return;
   if (!deciding(p)) {
-    big(TO_PASTURE, 'pasture', 'PASTURE', CREAM, UI.UI_INK);
+    if (row) { const q = ROW_PASTURE; fillCircle(q.x, q.y + 2, q.r, 'rgba(0,0,0,0.25)'); fillCircle(q.x, q.y, q.r, CREAM); pic('🌳', q.x, q.y, q.r * 1.35); }
+    else big(TO_PASTURE, 'pasture', 'PASTURE', CREAM, UI.UI_INK);
   }
-  const mx = (spots[0][0] + spots[1][0]) / 2, my = (spots[0][1] + spots[2][1]) / 2;
-  const k = Math.min(1, 0.4 + (now - ui.selT0) / 200);  // they pop out from the pet
+  const mx = row ? ROW_MENU.x : (spots[0][0] + spots[1][0]) / 2, my = row ? ROW_MENU.y : (spots[0][1] + spots[2][1]) / 2;
+  const k = Math.min(1, 0.4 + (now - ui.selT0) / 200);  // they pop out from the pet, or from the menu button
   spots.forEach(([bx, by], i) => {
     const x = mx + (bx - mx) * k, y = my + (by - my) * k, off = p.sleeping && i !== 2, v = p[CARE[i].need];
-    fillCircle(x, y + 2, BTN_R, 'rgba(0,0,0,0.25)');
-    fillCircle(x, y, BTN_R, '#fffdf4');
-    if (ui.feeding) { carePic(FOODS[i], x - 24, y - 24, 3); strokeCircle(x, y, BTN_R - 1, UI.UI_INK, 2); return; }
+    fillCircle(x, y + 2, r, 'rgba(0,0,0,0.25)');
+    fillCircle(x, y, r, '#fffdf4');
+    if (ui.feeding) { carePic(FOODS[i], x - 24 * z, y - 24 * z, 3 * z); strokeCircle(x, y, r - 1, UI.UI_INK, 2); return; }
     g.globalAlpha = off ? 0.3 : 1;
-    if (i === 1) drawToy(x, y, 19, 0.4); else carePic(CARE[i].icon, x - 22, y - 22, 2.75);
+    if (i === 1) drawToy(x, y, 19 * z, 0.4); else carePic(CARE[i].icon, x - 22 * z, y - 22 * z, 2.75 * z);
     g.globalAlpha = 1;
-    strokeCircle(x, y, BTN_R - 3, UI.UI_TRACK, 6);
+    strokeCircle(x, y, r - 3, UI.UI_TRACK, 6);
     if (v > 0) {
-      g.beginPath(); g.arc(x, y, BTN_R - 3, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(100, v)) / 100);
+      g.beginPath(); g.arc(x, y, r - 3, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(100, v)) / 100);
       g.strokeStyle = v >= 50 ? UI.UI_BAR_OK : v >= 25 ? UI.UI_BAR_WARN : UI.UI_BAR_BAD; g.lineWidth = 6; g.stroke();
     }
   });
   if (p.overweight()) {
-    const f = FAT_NOTE, w = textW(f.label, BIG) + 40;
+    const f = row ? { ...FAT_NOTE, y: deciding(p) ? 130 : 66 } : FAT_NOTE, w = textW(f.label, BIG) + 40;
     fillRound(CX - w / 2, f.y, w, f.h, f.h / 2, 'rgba(42,42,54,0.85)');
     drawWeight(CX - w / 2 + 16, f.y + 14);
     text(f.label, CX - w / 2 + 30, f.y + 6, BIG, '#fff');
   }
   if (!deciding(p)) return;
-  const b = DECIDE, evo = p.wantEvolveButton(), run = !evo && p.canRunawayNow();
+  const b = decideBox(), evo = p.wantEvolveButton(), run = !evo && p.canRunawayNow();
   const label = evo ? STR.EVO_TAP : fmt(run ? STR.RUNAWAY_BTN : STR.FAREWELL_BTN, petName(p));
   const n = evo ? 2.8 : fit(label, 2.2, b.w - 20);
   fillRound(b.x, b.y, b.w, b.h, 16, evo ? UI.UI_BAR_BAD : run ? C(0x3a, 0x44, 0x5a) : UI.UI_BAR_WARN);
@@ -4070,6 +4086,7 @@ function worldTap(x, y) {
     return;
   }
   if (p) {  // care buttons
+    if (inRowMenu(x, y)) { closeCare(); sfx('tap'); openApps(); return; }
     const i = careButtonAt(p, x, y);
     if (i >= 0) { careTap(p, i); return; }
     if (inDecide(p, x, y)) {
@@ -4078,7 +4095,7 @@ function worldTap(x, y) {
       else ui.choiceKind = 2;
       ui.choiceUntil = millis() + 12000; return;
     }
-    if (!p.isEgg() && !deciding(p) && inBox(TO_PASTURE, x, y)) { sendToPasture(p); return; }
+    if (inPastureButton(p, x, y)) { sendToPasture(p); return; }
   }
   if (!p && (needTap(x, y) || dockTap(x, y))) return;
   const pile = pileAt(x, y);
@@ -4199,7 +4216,7 @@ canvas.addEventListener('pointerdown', (e) => {
     ui.lastTouch = millis(); touch = null; return;
   }
   touch = { x0: x, y0: y, x, y, t0: millis(), held: false, pet: 0, rub: 0, stroked: false };
-  const s = ui.screen === 'world' ? selected() : null, onMenu = s && (careButtonAt(s, x, y) >= 0 || inDecide(s, x, y) || inBox(TO_PASTURE, x, y));
+  const s = ui.screen === 'world' ? selected() : null, onMenu = s && (careButtonAt(s, x, y) >= 0 || inDecide(s, x, y) || inPastureButton(s, x, y) || inRowMenu(x, y));
   if (ui.screen === 'world' && canStroke() && !onMenu) { const p = petAt(x, y); if (p && canPlay(p)) touch.pet = p.uid; }
   if (ui.train) { trainingPress(x, y); touch = null; }
 });

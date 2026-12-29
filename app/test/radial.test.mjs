@@ -1,7 +1,7 @@
 // The care buttons around a pet must always fit the round screen (DESIGN.md §5f).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { careLayout, BTN_R, TAG_H } from '../js/radial.js';
+import { careLayout, BTN_R, TAG_H, ROW_R, ROW_SPOTS, ROW_MENU, ROW_PASTURE, rowFloor } from '../js/radial.js';
 
 const C = 233, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test('care buttons fit the round screen, never overlap and leave room for the clock', () => {
@@ -23,4 +23,12 @@ test('in the open the buttons are centered on the pet', () => {
   const { spots } = careLayout(233, 290, 80, 80, 120);
   assert.equal((spots[0][0] + spots[1][0]) / 2, 233);
   assert.equal((spots[0][1] + spots[2][1]) / 2, 250);
+});
+test('along the bottom: on the round screen, nothing touches, and the pet stands clear of them', () => {
+  const all = [...ROW_SPOTS.map(([x, y]) => ({ x, y, r: ROW_R })), ROW_MENU, ROW_PASTURE];
+  for (const [i, a] of all.entries()) {
+    assert.ok(Math.hypot(a.x - 233, a.y - 233) + a.r <= 233, `cut off: ${i}`);
+    for (const b of all.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r + 14, `too close: ${i}`);
+  }
+  for (let x = 40; x <= 426; x += 6) { const y = rowFloor(x, 25); for (const b of all.slice(0, 5)) for (const q of [x - 25, x, x + 25]) assert.ok(y > 460 || Math.hypot(q - b.x, y - b.y) >= b.r, `${x}`); }
 });
