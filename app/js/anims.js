@@ -152,8 +152,9 @@ export const FALLBACK_IDLE = newEntry({ anim: 'Idle', speed: 0.71, loop: true })
 export function resolve(cfg, dex, id, has) {
   const missing = [], seen = new Set();
   let assigned = false;
-  const at = (which, inherited) => {
-    if (!which || seen.has(which)) return null;
+  // from one activity to the one it is like. A loop, not a function that calls itself: the board can't clear such a one away at
+  // once, and this runs for every Pokemon in every picture
+  for (let which = id, inherited = false; which && !seen.has(which); which = BY_ID.get(which)?.like, inherited = true) {
     seen.add(which);
     const names = [];
     for (const level of ['species', 'global']) {
@@ -163,16 +164,13 @@ export function resolve(cfg, dex, id, has) {
         assigned = true;
         const ok = a.anims.filter((e) => has(e.anim));
         for (const e of a.anims) if (!has(e.anim)) missing.push({ level, anim: e.anim, activity: which });
-        if (ok.length) return { level: inherited ? 'fallback' : level, from: which, entries: ok, pick: a.pick };
+        if (ok.length) return { level: inherited ? 'fallback' : level, from: which, entries: ok, pick: a.pick, missing };
       }
       if (a.fallback) { assigned = true; names.push(...a.fallback); }
     }
     const fb = names.find(has);
-    if (fb) return { level: 'fallback', from: which, entries: [newEntry({ anim: fb })], pick: 'first' };
-    return at(BY_ID.get(which)?.like, true);
-  };
-  const r = at(id, false);
-  if (r) return { ...r, missing };
+    if (fb) return { level: 'fallback', from: which, entries: [newEntry({ anim: fb })], pick: 'first', missing };
+  }
   return assigned ? { level: 'idle', from: id, entries: [FALLBACK_IDLE], pick: 'first', missing } : null;
 }
 // where it stands at a piece of equipment: the species' own numbers, else the ones for all

@@ -1372,6 +1372,13 @@ The TRAINING page of the stat card has a switch beside each bar, under BY ITSELF
 switch for everything are gone (`flipStat` in `gear.js`; `pt.on` is now "any of the four"). Who had the big one off shows four grey ones. The real web game
 keeps the old page until approved.
 
+## 19e. Speed while a friend visits (2026-12-29, measured on device 1)
+Freezes of a quarter to half a second came from three things: `resolve` (`anims.js`) called itself through a closure, which left scraps with every Pokemon in
+every picture until the engine had to stop and clear up (now a loop: none left at home, in the pasture or on a trip); looking for free places (`randomSpot`
+now remembers 48 per place, as long as nothing there moves; `Visits.way` stops at a good one); and all files of a Pokemon unpacked in one frame (the device
+now reads the further ones one after the other). Before: worst 492 ms, 29 to 43 pictures a second. After: 34 to 46 for most of a visit, at most one hitch of
+about 240 ms when it arrives. Alone it is about 48.
+
 ## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
 

@@ -91,6 +91,8 @@
 
   // ---- files
   // a sprite there is no room for comes later: running out would stop whatever the game is doing just then
+  // the further files of a Pokemon (other directions, extra animations, faces) one after the other: all in one frame are a quarter of a second
+  let laneAt = 0;
   G.fetch = (url) => new Promise((done) => {
     url = String(url); const kb = dev.size(url) / 1024; let n = 0;
     const go = () => {
@@ -98,7 +100,9 @@
       let b = dev.read(url); if (!b && kb) { makeRoom(kb + 8); b = dev.read(url); }
       if (!b && kb && n++ < 40) { setTimeout(go, Math.min(4000, 250 * n)); return; }  // it is there, only the room is not
       done({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) });
-    }; go();
+    };
+    if (!/mons\/[wdxf]s?\d+\.bin$/.test(url)) { go(); return; }
+    laneAt = Math.max(dev.ms() + 20, laneAt + 70); setTimeout(go, laneAt - dev.ms());
   });
 
   // ---- sound: only what audio.js uses. A note goes to the firmware when it is told to stop, as its length is known then

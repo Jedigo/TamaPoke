@@ -54,7 +54,7 @@ import { drawForSale, drawCase, drawStars, MACHINE, BARISTA, STOP, BACK, CARD, p
 import { YardLife } from './yardlife.js';
 import {
   SCENES, PASTURE, PASTURE_SPOTS, FEEDER, depthAt, sceneCanvas, sceneAnim, drawLighting, walkable, clearPath, randomSpot, openSpot, wayIsFree, boxedIn,
-  gearSlots, setSolids,
+  gearSlots, setSolids, warmSpots,
 } from './scenes.js';
 import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, flipStat, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
 import { GearLife, tiltOf, BLOWS } from './gearlife.js';
@@ -167,12 +167,12 @@ const isEngaged = (p) => p.away || held(p) || playground.busy(p.uid) || meadow.b
   (ui.screen === 'battle' && !!ui.bt && (ui.bt.uid === p.uid || (!!ui.bt.team && ui.bt.team.some((x) => x.f.uid === p.uid))));
 function toast(s) { ui.toast = s; ui.toastUntil = millis() + 2200; }
 
+const sceneFor = {};
 function currentScene() {
   if (game.player.scene >= 0 && game.player.scene < SCENES.length) return game.player.scene;
   const first = game.companion;
   const biome = first && !first.isEgg() ? DEX[first.speciesId].biome : 0;
-  const i = SCENES.findIndex((s) => s.biome === biome);
-  return i < 0 ? 0 : i;
+  return (sceneFor[biome] ??= Math.max(0, SCENES.findIndex((s) => s.biome === biome)));  // asked many times for every picture
 }
 
 // ---------------------------------------------------------------- sprites
@@ -309,7 +309,8 @@ function neighbors(p, sc) {
 }
 // the pasture is seen from a bit farther away
 function worldScale(m, far = false) {
-  return placeScale(m && m.acts[PMD_IDLE], far);
+  const idle = m && m.acts[PMD_IDLE]; if (!idle) return placeScale(idle, far);
+  return far ? (idle.farScale ??= placeScale(idle, true)) : (idle.homeScale ??= placeScale(idle, false));
 }
 
 // ---- play: toys and social play move the actors themselves (play.js)
@@ -330,17 +331,14 @@ const epochNow = () => Math.floor(Date.now() / 1000);
 // and where Pokemon can stand to use it. Solid pieces are obstacles for walking.
 const gearNow = { home: [], yard: [] }, gearPlaced = { home: null, yard: null };
 function gearItems(where) {
-  const sc = where === 'yard' ? PASTURE : currentScene(), s = where === 'yard' ? 2 : 3, slots = gearSlots(sc);
+  const sc = where === 'yard' ? PASTURE : currentScene(), s = where === 'yard' ? 2 : 3, look = `${sc}:${game.gear[where].join()}`, had = gearPlaced[where];
+  if (had && had.look === look) { setSolids(sc, had.solids); return gearNow[where]; }  // nothing has changed: this runs with every picture
+  const slots = gearSlots(sc);
   const list = placedGear(game.gear, where).filter((q) => slots[q.slot]).map(({ id, slot }) => ({ id, slot, x: slots[slot][0], y: slots[slot][1], s }));
-  const key = `${sc}:${list.map((it) => `${it.slot}${it.id}`)}`, was = gearPlaced[where];
-  if (was && was.key === key) list.forEach((it, i) => Object.assign(it, was.at[i]));  // worked out once per arrangement
-  else {
-    const put = () => setSolids(sc, list.flatMap(solidsOf)), at = [];
-    put();
-    for (const it of list) { at.push(placeSpots(it.id, it.x, it.y, s, (x, y) => walkable(sc, x, y), (...q) => clearPath(sc, ...q))); Object.assign(it, at[at.length - 1]); put(); }
-    gearPlaced[where] = { key, at };
-  }
-  setSolids(sc, list.flatMap(solidsOf));
+  const put = () => setSolids(sc, list.flatMap(solidsOf));
+  put();
+  for (const it of list) { Object.assign(it, placeSpots(it.id, it.x, it.y, s, (x, y) => walkable(sc, x, y), (...q) => clearPath(sc, ...q))); put(); }
+  const solids = list.flatMap(solidsOf); setSolids(sc, solids); gearPlaced[where] = { look, solids };
   return (gearNow[where] = list);
 }
 // leaving a place: whatever its Pokemon were doing with the equipment just ends (nothing given)
@@ -386,7 +384,7 @@ function updatePlay(now) {
   if (!watching('pasture')) { stopGear(yardGear); stopGear(yardHabits); buddies.clear(actors); }
   // places that aren't on screen are paused
   if (homeOn) {
-    const p = game.companion, a = actorOf(p);
+    const p = game.companion, a = actorOf(p); if (RULES.lively.on) warmSpots(sc);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
     const two = [p], at = new Map([[p.uid, a]]), v = visitor(); playground.nextTry = Infinity;  // at home nobody is asked by chance

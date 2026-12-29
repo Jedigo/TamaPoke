@@ -18,9 +18,10 @@ export class Visits {
 
   // where it comes in: a free place at the far left or right that it can walk from to beside the companion
   way(a, field) {
-    let best = null, top = 0;
-    for (let i = 0; i < 80; i++) {
-      const [x, y] = field.randomSpot(); if (Math.abs(x - 233) <= top) continue;
+    let best = null, top = 0; const tried = new Set();
+    for (let i = 0; i < 60 && top < 125; i++) {  // far enough to the side is good enough: every way looked at costs the board a millisecond or two
+      const [x, y] = field.randomSpot(), k = `${x},${y}`; if (Math.abs(x - 233) <= top || tried.has(k)) continue;
+      tried.add(k);
       for (const side of x < a.x ? [-1, 1] : [1, -1]) {
         const to = { x: a.x + side * NEAR, y: a.y };
         if (field.walkable(to.x, to.y) && field.clearPath(x, y, to.x, to.y)) { best = { from: { x, y }, to }; top = Math.abs(x - 233); break; }

@@ -130,3 +130,7 @@ test('the suggestions name animations the species have, and fit the time a charg
     if (s.ids[0] === 'fight.charged') { const ms = a.ticks.reduce((x, y) => x + y, 0) * 1000 / 60 / s.entry.speed; assert.ok(ms <= 1270, `${name}: ${ms}`); } else assert.equal(a.dirs, 8);
   }
 });
+test('who decides is found without a function that calls itself: the board would have to stop and clear up', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/anims.js', import.meta.url), 'utf8'), body = src.slice(src.indexOf('export function resolve'), src.indexOf('export function placeOf'));
+  assert.ok(!/const at = /.test(body) && /BY_ID\.get\(which\)\?\.like/.test(body));
+});

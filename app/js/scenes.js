@@ -461,7 +461,17 @@ export function boxedIn(sceneIdx, x, y) {
   for (let i = 0; i < 16; i++) if (clearPath(sceneIdx, x, y, x + Math.cos((i * Math.PI) / 8) * 75, y + Math.sin((i * Math.PI) / 8) * 75)) return false;
   return true;
 }
+// Looking for a free place takes a few milliseconds on the board, and some look for dozens at once (a visitor's way in, a habit).
+// So the ones found are kept as long as nothing in the place moves; now and then a new one replaces an old one
+const spots = new Map(), KEEP = 48;
+const spotsOf = (sceneIdx) => { const of = solids.get(sceneIdx); let q = spots.get(sceneIdx); if (!q || q.of !== of) spots.set(sceneIdx, q = { of, list: [] }); return q.list; };
+export function warmSpots(sceneIdx) { if (spotsOf(sceneIdx).length < KEEP) randomSpot(sceneIdx); }  // one with every picture
 export function randomSpot(sceneIdx, rand = Math.random) {
+  const list = spotsOf(sceneIdx), full = list.length >= KEEP;
+  if (full && rand() < 0.95) return [...list[Math.floor(rand() * KEEP)]];
+  const q = newSpot(sceneIdx, rand); list[full ? Math.floor(rand() * KEEP) : list.length] = q; return [...q];
+}
+function newSpot(sceneIdx, rand) {
   for (let i = 0; i < 200; i++) {
     const x = 50 + rand() * 366, y = 70 + rand() * 330;
     if (walkable(sceneIdx, x, y) && !boxedIn(sceneIdx, x, y)) return [x, y];

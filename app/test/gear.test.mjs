@@ -469,3 +469,11 @@ test('a switch for each stat: what was chosen stays, and the big switch follows 
   p.pt = { on: false, hp: true, atk: true, def: true, spe: true }; assert.equal(is(), '00000', 'the big one was off: all grey');
   G.flipStat(p, 'atk'); assert.equal(is(), '01001', 'only what was tapped comes on');
 });
+test('free places are remembered only as long as nothing in the place moves', () => {
+  const none = []; setSolids(0, none); for (let i = 0; i < 90; i++) randomSpot(0);
+  const seen = new Set(Array.from({ length: 200 }, () => randomSpot(0).join())); assert.ok(seen.size < 80 && seen.size > 25, `${seen.size}`);
+  const a = randomSpot(0); a[0] = -99; for (let i = 0; i < 200; i++) assert.ok(randomSpot(0)[0] > 0, 'whoever gets one may change it');
+  const [x, y] = randomSpot(0); setSolids(0, [[x, y, 30]]);
+  for (let i = 0; i < 300; i++) { const q = randomSpot(0); assert.ok(walkable(0, ...q), 'none inside what was just put there'); }
+  setSolids(0, none);
+});
