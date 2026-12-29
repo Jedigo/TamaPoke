@@ -1424,6 +1424,10 @@ Computer build with the device's own engine and compiled code; nothing here was 
 - No loading per region was needed. Memory was found elsewhere (free at rest: 1.0-1.3 MB before, about 2.3 MB without backgrounds now):
   - Compiled code runs from the flash instead of a copy in memory (`romnames.h`, `engine.py`; same speed) and has no debugging details: 0.6 MB. `KEEP_LINES=1` keeps the lines in error messages.
   - Every icon is read by itself when shown, not the two whole sheets: up to 0.6 MB. The little pictures of the Scenes menu leave again: 0.3 MB.
+- **It does not give up** (after a crash of the user's on 2026-12-29: "GAME STOPPED, too many errors", on tapping the best friends card; not found again in
+  340 replays, memory is the likely cause: 165 KB free at the least after long play). One failure never stops the game, not even in its own clean-up. After three
+  bad pictures in a row it frees all it can, after eight it goes home, after 21 it saves and starts again by itself; only if that does not help the screen says so.
+  The last four errors stay in the save (`tp.err`): `JS __errs()` over USB, with the screen, the memory and how long it had been on.
 - After long play free memory is in small pieces. Two backgrounds have fixed places, taken at the start; a third is kept only while there is plenty.
   A sprite there is no room for is tried again every half second, instead of running out of memory.
 - Looking for scraps takes a fifth of a second: below 1 MB only when something has piled up.

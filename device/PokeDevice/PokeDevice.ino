@@ -218,6 +218,7 @@ static void game(void *) {
     buttons(); if (off) { listen(); nap(); vTaskDelay(pdMS_TO_TICKS(20)); continue; }
     { static uint32_t looked = 0; if (!looked || millis() - looked > 5000) { looked = millis() | 1; if (batteryRead()) { char b[40]; snprintf(b, sizeof b, "__battery(%d,%d)", batPct, batPlugged); call(b); } } }
     int64_t t = esp_timer_get_time(); listen(); if (pcTimer) prof(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
+    if (!good && (millis() > 60000 || esp_reset_reason() != ESP_RST_SW)) { Serial.println("ERR too many errors, starting again"); platRestart(); }  // saved, and back in three seconds; if that did not help it stops
     if (!good) { xSemaphoreTake(sent, portMAX_DELAY); stopHere("too many errors"); for (;;) vTaskDelay(1000); }
     t = esp_timer_get_time(); bool any = rec->finish(screenSurf); if (any && rec->spy) { rec->spy = nullptr; for (int y = 0; y < 30; y++) Serial.printf("TILES %08x\n", rec->now.r[y]); } t = esp_timer_get_time() - t; paintT += t; paintN += rec->painted; cmdN += rec->cmds;
     if (any) { xSemaphoreTake(sent, portMAX_DELAY); changed = rec->now; if (waking) changed.all(); std::swap(showing, screenSurf->px); xSemaphoreGive(go); }  // the last picture may still be on its way while the next is painted: they are two

@@ -113,11 +113,28 @@
   G.setInterval = (f, ms) => { timers.set(++id, { f, at: dev.ms() + ms, every: Math.max(1, ms) }); return id; };
   G.clearTimeout = G.clearInterval = (i) => { timers.delete(i); };
   G.requestAnimationFrame = (f) => { frames.push(f); return 1; };
+  // what went wrong stays in the save (tp.err, the last four), to be read over USB later: __errs()
+  let noted = '', lastFrame = null;
+  const note = (e, where = '') => {
+    try {
+      const s = `${where}${e}`; if (s === noted) return; noted = s; const st = String((e && e.stack) || '').trim().split('\n').slice(0, 4).map((q) => q.trim()).join(' < '); dev.log(`ERR ${s}\n${st}`);
+      let old = []; try { old = JSON.parse(dev.load('tp.err') || '[]'); } catch { old = []; }
+      dev.store('tp.err', JSON.stringify([...old, { at: Math.floor(Date.now() / 1000), up: Math.round(dev.ms() / 1000), room: dev.room(), one: dev.room(true), low, on: G.__tp ? G.__tp.ui.screen : '', bad, s: s.slice(0, 160), st: st.slice(0, 300) }].slice(-4)));
+    } catch { /* not even room for that */ }
+  };
+  G.__errs = () => dev.load('tp.err') || '[]';
+  const freeAll = () => { try { while (bigs.length) dropBig(); while (dropOldest(-1)); sweep(0); } catch { /* the next try */ } };
+  // still wrong after that: away from this screen, back home
+  const leave = () => { try { const T = G.__tp; if (!T) return; Object.assign(T.ui, { found: null, bt: null, enc: null, join: null, bath: null, train: null, opening: null, xpPop: null, gains: [], sight: null }); T.goTo('world'); } catch { /* the next try */ } };
   G.__tick = () => {
-    const now = dev.ms(); frameNo++; retry(); keepRoom();
-    if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); try { t.f(); } catch (e) { dev.log(`ERR timer ${e}\n${e.stack}`); } }  // one bad timer must not stop the game
+    const now = dev.ms(); frameNo++; try { retry(); keepRoom(); } catch (e) { note(e); }
+    try { if (timers.size) for (const [i, t] of [...timers]) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.delete(i); try { t.f(); } catch (e) { note(e, 'timer '); } } } catch (e) { note(e, 'timers '); }  // one bad timer must not stop the game
+    if (!frames.length && lastFrame) frames = [lastFrame];  // it was lost on the way: without it the picture would stand still
     const f = frames; frames = [];
-    for (const x of f) try { x(now); bad = 0; } catch (e) { dev.log(`ERR ${e}\n${e.stack}`); if (++bad > 20) throw e; if (!frames.includes(x)) frames.push(x); }  // one bad frame must not stop the game
+    for (const x of f) try { lastFrame = x; x(now); bad = 0; } catch (e) {  // one bad frame must not stop the game
+      if (!frames.includes(x)) frames.push(x);
+      if (++bad === 3) freeAll(); note(e); if (bad === 8) leave(); if (bad > 20) throw e;  // then the board saves and starts again (PokeDevice.ino)
+    }
   };
   G.__touch = (k, x, y) => screen.dispatch(k, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: k === 'pointerup' ? 0 : 1, preventDefault() {}, stopPropagation() {} });
 }
