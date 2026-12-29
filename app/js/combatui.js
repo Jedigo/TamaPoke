@@ -10,6 +10,7 @@ import { BOOK, kitOf, unlocked, learnset, equip } from './movebook.js';
 import { big, arrow, onArrow, CREAM } from './bigui.js';
 import { LOOKS } from './movetext.js';
 import { paint } from './paint.js';
+import { hasTrainer, stand } from './trainerpic.js';
 import { STYLES, GOALS, BADGES, trainerAt, isChampion, last } from './journey.js';
 
 const GREY = '#6c6a72', poly = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = c; g.fill(); };
@@ -209,6 +210,7 @@ export const KIND = { gym: ['GYM', '#c2701a'], rival: ['RIVAL', '#d0483a'], cup:
 // who waits here, over the picture of the two: name, way of fighting; a rematch: what earns its star
 export const goalLine = (t) => (t.goal ? GOALS[t.goal].line : '');  // what earns the star of a rematch
 export function drawTrainer(t) {  // its last name is enough here; all of it when the fight starts
+  if (hasTrainer(t)) { if (t.goal || t.star) sign('star', CX + 34, 96, 13, t.goal ? '#c9c2ae' : '#ffc93c', true); return; }  // it stands there itself (main.js drawMatch)
   const s = t.name.split(' ').pop(), star = t.goal || t.star, n = fitN(s, 2, 96), w = textW(s, n) + 46 + (star ? 26 : 0), x = CX - w / 2, y = 82;
   fillRound(x, y - 16, w, 32, 16, 'rgba(255,255,255,0.95)');
   if (t.kind === 'gym') badge({ type: t.type }, x + 18, y, 12); else if (t.kind === 'cup') cup(x + 18, y, 13); else if (t.kind === 'rival') mark('power', x + 18, y, 11); else styleSign(t.style, x + 18, y, 11);
@@ -219,6 +221,13 @@ export const styleWord = (t) => STYLES[t.style].word;
 // before the first fight: who it is. t: ms
 export function drawIntro(t, foe, ms, face) {
   const q = Math.min(1, ms / 260), y = CY - 62, gold = t.kind === 'cup', c = t.kind === 'gym' ? TYPE_COL[t.type] : gold ? '#c8960c' : t.kind === 'rival' ? '#a8332a' : '#2a2a36';
+  if (hasTrainer(t)) {  // the whole screen for the trainer: a picture and its last name. The rays stand still: a board can't repaint all of it with every frame
+    const s = t.name.split(' ').pop(), n = Math.min(3.2, (3.2 * 190) / textW(s, 3.2)), pic = t.kind === 'gym' || gold, w = textW(s, n) + 44 + (pic ? 40 : 0), x = CX - w / 2;
+    fillRect(0, 0, W, W, c); g.save(); g.translate(CX, 214); for (let i = 0; i < 12; i++) { fillTri(-34, -340, 34, -340, 0, 0, 'rgba(255,255,255,0.16)'); g.rotate(Math.PI / 6); } g.restore();
+    fillEllipse(CX, 318, 104, 20, 'rgba(0,0,0,0.28)'); stand(t, CX + (1 - q) * 300, 322, 4);
+    fillRound(x, 346, w, 56, 28, 'rgba(255,255,255,0.96)'); if (t.kind === 'gym') badge({ type: t.type }, x + 34, 374, 17); else if (gold) cup(x + 34, 374, 18);
+    text(s, x + 22 + (pic ? 40 : 0), 374 - 4.25 * n, n, UI.UI_INK); ctext(gold && t.again ? 'TITLE DEFENCE' : KIND[t.kind][0] || `STAGE ${t.n}`, 34, 2.2, '#fff'); if (gold) confetti(ms); return;
+  }
   g.save(); g.translate((1 - q) * -W, 0); fillRect(0, y, W, 124, c); fillRect(0, y + 5, W, 3, 'rgba(255,255,255,0.65)'); fillRect(0, y + 116, W, 3, 'rgba(255,255,255,0.65)');
   if (t.kind === 'gym') badge({ type: t.type }, 88, CY, 34); else if (gold) cup(88, CY, 38); else face(64, CY - 24, 1.2);
   const k = KIND[t.kind][0] || `STAGE ${t.n}`; text(t.kind === 'cup' && t.again ? 'TITLE DEFENCE' : k, 140, CY - 46, 1.9, '#ffe9a8'); text(t.name, 140, CY - 16, Math.min(2.3, (2.3 * 250) / textW(t.name, 2.3)), '#fff'); styleSign(t.style, 153, CY + 32, 12); text(styleWord(t), 174, CY + 24, 1.9, '#fff');

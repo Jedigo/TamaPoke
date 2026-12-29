@@ -1,0 +1,72 @@
+tick 3
+js __setup()+(Math.random=(()=>{let a=1;return()=>(a=(a*16807)%2147483647)/2147483647})(),'')
+js (()=>{Date.prototype.getHours=()=>13;return 1})()
+js __fight(10)
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=31;u.bt={phase:'pick',ids:u.teamIds,stage:1};u.screen='battle';return 1})()
+tick 25
+shot SHOTS/t-pick1.ppm
+tap 318 339
+tick 3
+shot SHOTS/t-slide1.ppm
+tick 18
+shot SHOTS/t-intro1.ppm
+tick 45
+shot SHOTS/t-fight1.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=31;u.bt={phase:'pick',ids:u.teamIds,stage:3};u.screen='battle';return 1})()
+tick 25
+shot SHOTS/t-pick3.ppm
+tap 318 339
+tick 3
+shot SHOTS/t-slide3.ppm
+tick 18
+shot SHOTS/t-intro3.ppm
+tick 45
+shot SHOTS/t-fight3.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=31;u.bt={phase:'pick',ids:u.teamIds,stage:10};u.screen='battle';return 1})()
+tick 25
+shot SHOTS/t-pick10.ppm
+tap 318 339
+tick 3
+shot SHOTS/t-slide10.ppm
+tick 18
+shot SHOTS/t-intro10.ppm
+tick 45
+shot SHOTS/t-fight10.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=31;u.bt={phase:'pick',ids:u.teamIds,stage:15};u.screen='battle';return 1})()
+tick 25
+shot SHOTS/t-pick15.ppm
+tap 318 339
+tick 3
+shot SHOTS/t-slide15.ppm
+tick 18
+shot SHOTS/t-intro15.ppm
+tick 45
+shot SHOTS/t-fight15.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=31;u.bt={phase:'pick',ids:u.teamIds,stage:30};u.screen='battle';return 1})()
+tick 25
+shot SHOTS/t-pick30.ppm
+tap 318 339
+tick 3
+shot SHOTS/t-slide30.ppm
+tick 18
+shot SHOTS/t-intro30.ppm
+tick 45
+shot SHOTS/t-fight30.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:3,map:true,mapPage:0};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map0.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:8,map:true,mapPage:1};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map1.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:13,map:true,mapPage:2};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map2.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:18,map:true,mapPage:3};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map3.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:18,map:true,mapPage:4};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map4.ppm
+js (()=>{const u=__tp.ui;__tp.game.player.challengeStage=18;u.bt={phase:'pick',ids:u.teamIds,stage:18,map:true,mapPage:5};u.screen='battle';return 1})()
+tick 6
+shot SHOTS/t-map5.ppm

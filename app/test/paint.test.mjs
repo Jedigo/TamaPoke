@@ -32,3 +32,7 @@ test('painted pictures: the size that fits, never one that has not come; without
   assert.equal(paint({}, 'herb', 0, 0, 10), false); assert.deepEqual(shapeOf('flower-arch'), [1, 1]);
   for (const a of ['blue', 'yellow', 'pink', 'empty']) assert.deepEqual(shapeOf(`berry-bush-${a}`), shapeOf('berry-bush-blue'));  // nothing jumps when it is picked
 });
+test('the boards have their own version of some files: the same names in both', () => {
+  const names = (f) => [...readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(/^(?:.*; )?export (?:const|function) (\w+)/gm)].map((m) => m[1]).sort();
+  for (const n of ['paint', 'trainerpic']) assert.deepEqual(names(`../../device/${n}.js`), names(`../js/${n}.js`), n);
+});

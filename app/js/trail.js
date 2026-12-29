@@ -1,11 +1,12 @@
 // Choosing a stage (DESIGN.md §13d): a road with five stops that ends at a gym, six roads in all, each in its
 // own place. Drawing and taps only; main.js gives it what it shows (o):
-//   page, now (the stage chosen), best (the furthest one open), stop(n) -> { dex, kind, type, star },
+//   page, now (the stage chosen), best (the furthest one open), stop(n) -> { t (the trainer), dex, kind, type, star },
 //   name (what waits at the end), face(dex, x, y, s), shadow(dex, x, y, s), stand(x, y), badge(b, x, y, r), cup(x, y, r), scene(i)
 import { g, W, CX, fillRect, fillRound, strokeRound, fillCircle, fillEllipse, text, textW, ctext } from './gfx.js';
 import { UI } from './data.js';
 import { sign, backSign, GOOD } from './signs.js';
 import { arrow, onArrow } from './bigui.js';
+import { bust } from './trainerpic.js';
 
 export const STOPS = 5;
 const AT = [[104, 300], [226, 334], [352, 280], [262, 190], [122, 158]];           // the stops
@@ -26,7 +27,7 @@ function spot(o, n, i) {
   const [x, y] = AT[i], q = o.stop(n), z = big(i) ? 2.05 : 1.6, d = 20 * z, locked = n > o.best, done = n < o.best || o.all, here = n === o.now;
   fillEllipse(x, y + d + 6, d + 8, 9, 'rgba(0,0,0,0.25)');
   if (here) strokeRound(x - d - 8, y - d - 8, d * 2 + 16, d * 2 + 16, 16, GOLD, 7);
-  (locked ? o.shadow : o.face)(q.dex, x - d, y - d, z);
+  if (!q.t || !bust(q.t, x, y, d + 2, big(i) ? 2.4 : 2, q.kind === 'gym' ? '#ffe9b0' : '#cfe6f7', locked)) (locked ? o.shadow : o.face)(q.dex, x - d, y - d, z);
   const mark = big(i) && q.kind !== 'trainer' ? -1 : 1;  // the badge has the right corner
   if (mark < 0) { if (q.kind === 'cup') { fillCircle(x + d, y - d + 6, 22, '#fff'); o.cup(x + d, y - d + 6, 19); } else o.badge({ type: q.type }, x + d, y - d + 6, 20); }
   if (done) { const cx = x + mark * (d - 2), cy = y - d + 2; fillCircle(cx, cy, 15, '#fff'); if (q.star) sign('star', cx, cy, 13, GOLD, true); else sign('check', cx, cy, 12); }

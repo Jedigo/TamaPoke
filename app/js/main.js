@@ -20,6 +20,7 @@ import { badge, BADGE, natureSign, sign, signButton, yesButton, noButton, backSi
 import { drawMove, shake, TIMING, CONTACT, SOUND, LIGHT } from './battlefx.js';
 import { moveOf } from './movebook.js';
 import { trainerAt, trainerTeam } from './journey.js';
+import { hasTrainer, stand as standTrainer } from './trainerpic.js';
 import * as V2 from './combatui.js';
 import { drawTrail, trailTap, pageOf, STOPS } from './trail.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
@@ -2404,7 +2405,7 @@ function stopOf(n) {
   if (!stops.has(k)) {
     if (stops.size > 80) stops.clear();
     const t = v2() ? trainerAt(n, pl, lv) : null, l = t ? trainerTeam(n, 3, pl, lv) : wildTeam(n, 3);
-    stops.set(k, { dex: l[l.length - 1].dex, kind: t ? t.kind : 'trainer', type: t ? t.type : '', star: !!t && t.star });
+    stops.set(k, { t, dex: l[l.length - 1].dex, kind: t ? t.kind : 'trainer', type: t ? t.type : '', star: !!t && t.star });
   }
   return stops.get(k);
 }
@@ -2483,6 +2484,7 @@ function drawMatch(p, me, foe, bg, ease, ask = p.ctype ? null : p, trainer = nul
     fillRound(x, 188, w, 48, 16, 'rgba(255,255,255,0.95)'); if (f.type) typeIcon(f.type, x + 20, 212, 14);
     text(label, x + 41, 203 - 4.25 * n, n, UI.UI_INK); text(`Lv ${f.level}`, x + 41, 215, 2, GREY);
   };
+  if (trainer && hasTrainer(trainer)) { fillEllipse(CX, 158, 34, 8, 'rgba(0,0,0,0.28)'); standTrainer(trainer, CX, 160, 1.5); }  // behind the two
   side(me, p.speciesId, p.shiny, 144, 0); side(foe, foe.dex, false, 322, 1);
   if (ask) return;
   if (ease === null) { fillRound(CX - 144, 245, 240, 48, 24, 'rgba(255,255,255,0.94)'); ctext('...', 258, 2.5, GREY, CX - 24); } else easeSign(ease || easeOf(me, foe), CX - 24, 245, 240, 48, 2.5);

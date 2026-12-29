@@ -40,6 +40,10 @@ if __name__ == '__main__':
     import artpack
     for n, d in artpack.pictures():
         open(f'{out}/{n}', 'wb').write(d); c = zlib.compressobj(9, zlib.DEFLATED, -15); rows.append((n.encode(), c.compress(d) + c.flush(), len(d)))
+    own = os.path.expanduser('~/tamapoke-trainers/cut')  # the user's own pictures of the trainers (trainerpic.js), only for these boards: not in the repository
+    for f in sorted(os.listdir(own)) if os.path.isdir(own) else []:
+        n = 'at' + f[:-4]; d = artpack.pack(Image.open(f'{own}/{f}').convert('RGBA')); assert len(n) <= 12
+        open(f'{out}/{n}', 'wb').write(d); c = zlib.compressobj(9, zlib.DEFLATED, -15); rows.append((n.encode(), c.compress(d) + c.flush(), len(d)))
     rows.sort()
     at = 8 + 24 * len(rows); head = b'ZPK1' + struct.pack('<I', len(rows))
     for n, z, k in rows: head += struct.pack('<12sIII', n, at, len(z), k); at += len(z)

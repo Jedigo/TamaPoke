@@ -1272,6 +1272,11 @@ nearest one counts up to 14 px beside it. The bath waits for a missing sprite in
 - More moves after playtesting. More trainer journeys and regions. More advanced team combinations.
 - Battles of two against two at once, as a separate experiment.
 
+**Trainers as pictures (the user, 2026-12-28), on the devices only.** When a fight starts the trainer has the whole screen, on the stage screen it
+stands between the two Pokemon (no name), and the stops of the road show the trainers (not reached yet: a dark shape). `js/trainerpic.js` is
+empty on the web, which keeps the names; `device/trainerpic.js` reads the pictures from the flash drive. They are the user's own copies for
+these two boards and are neither in this repository nor on the website.
+
 ## 19. World Expansion V2 (user brief of 2026-12-28, APPROVED; built, ON ONLY IN THE TEST VERSION; every name, level and number is provisional)
 Goal: raising, exploring, battling and the cafe are equally valid, and Pokemon can be found on purpose instead of waiting for eggs.
 Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js` (test.html) turns it on. It goes into the game when the user approves the test build.
