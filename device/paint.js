@@ -6,11 +6,17 @@ const SIZES = [32, 64, 128, 192], FILL = 0.94, at = new Map(LIST.map((e, i) => [
 let there = null;
 export const onArt = () => {};  // nothing comes later here
 export const painted = () => (there ??= !!load('ap1000', 3));
+// what is held here has a limit: pictures as they are in their files (srcs, the newest few) and copies of the size shown (kept).
+// LOW: with less memory than that nothing is loaded, the drawing in code does instead. Running out would restart the board.
+const srcs = new Map(), size = (c) => (c.width * c.height * 3) >> 10, sum = (m) => { let s = 0; for (const c of m.values()) s += size(c); return s; }, LOW = 420;
+const cut = (m, most) => { let s = sum(m); for (const [k, c] of m.entries()) { if (s <= most) break; s -= size(c); m.delete(k); } };
+const keep = (k, c) => { cut(kept, 300 - size(c)); kept.set(k, c); };
+const roomy = (kb) => { if (dev.room() >= LOW + kb) return true; cut(srcs, 0); if (dev.room() < LOW + kb) __room(kb); if (dev.room() < LOW + kb) cut(kept, 0); return dev.room() >= LOW + kb; };
 function load(n, kb) {
-  let c = kept.get(n); if (c || none.has(n)) return c;
-  if (!dev.size('mons/' + n)) { none.add(n); return null; }
-  __room(kb); const _c = dev.picture('mons/' + n); if (!_c) return null;  // no room just now: the stand-in, and another try next time
-  const [w, h] = dev.dims(_c); c = { width: w, height: h, _c }; kept.set(n, c); return c;
+  let c = srcs.get(n); if (c) { srcs.delete(n); srcs.set(n, c); return c; }
+  if (none.has(n)) return null; if (!dev.size('mons/' + n)) { none.add(n); return null; }
+  if (!roomy(kb)) return null; const _c = dev.picture('mons/' + n); if (!_c) return null;  // the stand-in, and another try next time
+  const [w, h] = dev.dims(_c); c = { width: w, height: h, _c }; cut(srcs, 240 - size(c)); srcs.set(n, c); return c;
 }
 const num = (i) => String(i).padStart(3, '0');
 function pic(i, px) {
@@ -19,7 +25,7 @@ function pic(i, px) {
   return null;
 }
 function copy(c, w, h, tint) {
-  const o = document.createElement('canvas'); o.width = w; o.height = h; const q = o.getContext('2d'); if (q.lost) return null;
+  if (!roomy((w * h * 3) >> 10)) return null; const o = document.createElement('canvas'); o.width = w; o.height = h; const q = o.getContext('2d'); if (q.lost) return null;
   q.imageSmoothingEnabled = true; q.drawImage(c, 0, 0, c.width, c.height, 0, 0, w, h);
   if (tint) { q.globalCompositeOperation = 'source-atop'; q.globalAlpha = tint[1]; q.fillStyle = tint[0]; q.fillRect(0, 0, w, h); }
   return o;
@@ -33,8 +39,8 @@ export function paint(g, name, x, y, d, o = {}) {
   const same = !o.turn && !o.flip && W * H < 40000, key = `${i}:${W}`; if (same && !o.tint) { if (last.get(i) === W) { c = kept.get(key); own = !!c; } else last.set(i, W); }
   if (!c) {
     const src = pic(i, (d / FILL) * z); if (!src) return false; c = src;
-    if (o.tint) { const k = `${i}:${src.width}:${o.tint}`; c = kept.get(k); if (!c) { c = copy(src, src.width, src.height, o.tint); if (!c) return false; kept.set(k, c); } }
-    else if (same && last.get(i) === W && again.has(key)) { const q = copy(src, W, H); if (q) { kept.set(key, q); c = q; own = true; } }
+    if (o.tint) { const k = `${i}:${src.width}:${o.tint}`; c = kept.get(k); if (!c) { c = copy(src, src.width, src.height, o.tint); if (!c) return false; keep(k, c); } }
+    else if (same && last.get(i) === W && again.has(key)) { const q = copy(src, W, H); if (q) { keep(key, q); c = q; own = true; } }
     else if (same) { if (again.size > 300) again.clear(); again.add(key); }
   }
   const smooth = g.imageSmoothingEnabled, put = () => {
@@ -56,7 +62,7 @@ export const hasBig = () => painted();
 export function paintBig(g, name, x, y, w, h) {
   if (!painted()) return false; const s = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
   if (name === 'island') {  // the whole screen: four strips one after the other, none is kept
-    for (let i = 0; i < 4; i++) { const n = 'awisland' + i; __room(280); const _c = dev.picture('mons/' + n); if (!_c) { g.imageSmoothingEnabled = s; return false; } const [a, b] = dev.dims(_c); g.drawImage({ width: a, height: b, _c }, x, y + (h * i * 117) / 466, w, (h * b) / 466); }
+    for (let i = 0; i < 4; i++) { const n = 'awisland' + i, _c = roomy(280) ? dev.picture('mons/' + n) : null; if (!_c) { g.imageSmoothingEnabled = s; return false; } const [a, b] = dev.dims(_c); g.drawImage({ width: a, height: b, _c }, x, y + (h * i * 117) / 466, w, (h * b) / 466); }
     g.imageSmoothingEnabled = s; return true;
   }
   const c = load('aw' + name.replace('frosting', 'f').slice(0, 10), 250); if (c) g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h); g.imageSmoothingEnabled = s; return !!c;
