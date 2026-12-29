@@ -16,6 +16,8 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
         ('for (let i = 0; i < w * h * nf; i++) if (b[p + i] !== 0xff) { const c = i % w, y = Math.floor(i / w) % h; if (c < l) l = c; if (c > r) r = c; if (y < t) t = y; if (y > u) u = y; }', ''),
         ('{ w, h, ...makeFrame(b, off + 3 + n * 2, w, h, pal) }', 'Object.assign(makeFrame(b, off + 3 + n * 2, w, h, pal), { w, h })')],  # not all 302 pictures at once
       'js/areaart.js': [('  cache.set(key, c);', '  cache.set(key, __big(cache, key, c));')],
+      'js/regionart.js': [("if (i < 3) ellipse(g, ((t / 60 + i * 190) % 620) - 80, 170 + i * 70, 90, 14, 'rgba(235,245,245,0.13)');", "if (i < 4) ellipse(g, Math.round(((t / 45 + i * 150) % 560) - 40), 150 + i * 58, 20, 5, 'rgba(235,245,245,0.3)');"),
+        ("      if (S.dark) {", "      if (S.fly === 'mist') for (const [x, y] of [[150, 170], [320, 240], [190, 310]]) for (const k of [1, 0.7]) ellipse(g, x, y, 100 * k, 17 * k, 'rgba(235,245,245,0.09)');\n      if (S.dark) {")],  # wide mist that drifts was a quarter of the screen to paint in every frame: it lies still, small wisps go by
       'js/evolveui.js': [('const CALM = false,', 'const CALM = true,')],
       'js/cafeui.js': [('return (roomCache[key] = c);', 'return (roomCache[key] = __big(roomCache, key, c));')],
       'js/bathui.js': [('  pics.room = c;', "  pics.room = __big(pics, 'room', c);"), ('? Math.sin(now / 35) * 1.5 : 0', '? 0 : 0'), ('q.x + shake + Math.sin(now / 500 + q.ph) * 1.2', 'q.x')],  # the whole body trembling, and all its foam, is a whole screen to paint

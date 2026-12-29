@@ -1318,6 +1318,7 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
   Every sign has a way on the ground. The game without the expansion keeps its old signs (arrow always right) until the user decides.
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
 - **19f. Safari Zone.** A region like the others: befriending, fights and catching (the user, 2026-12-28; until then it had no fights). No steps, fees or special balls.
+- **Wetlands on the devices:** the wide mist lies still there and small wisps go by (`device/pack.py`): drifting, it made them paint 28% of the screen in every frame, other places take 6-12% (`cost` in `device/host.cpp` measures it).
 - **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area
   (the rare find, sometimes a candy). Everything else is there for all. Later: by species instead of type.
   Shown (the user, 2026-12-28; `js/skillui.js`): a sign next to the level on the stat card (a tap: name, what it opens), at the top left while exploring, on the card of a wild one.
