@@ -58,6 +58,7 @@ import {
 } from './scenes.js';
 import { GEAR, GEAR_IDS, WHY, owned, stored, placed as placedGear, allowed, whyNot as whyNotGear, placeSpots, solidsOf } from './gear.js';
 import { GearLife, tiltOf, BLOWS } from './gearlife.js';
+import { Visits } from './visit.js';
 import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './gearart.js';
 import { price, sellPrice, canSell } from './economy.js';
 import { drawBall,
@@ -279,7 +280,9 @@ function drawExpression(who, dex, shiny, body, now, blocked) {
 
 // ---------------------------------------------------------------- actors (pets in the world)
 const actors = new Map();
-const sceneOf = (p) => (inPasture(p) ? PASTURE : currentScene());
+const visits = new Visits();  // one from the pasture is here to see the companion
+const visitor = () => (visits.v && petByUid(visits.v.uid)) || null;
+const sceneOf = (p) => (inPasture(p) && !visits.is(p.uid) ? PASTURE : currentScene());
 function actorOf(p) {
   let a = actors.get(p.uid);
   const sc = sceneOf(p);
@@ -289,7 +292,7 @@ function actorOf(p) {
     actors.set(p.uid, a);
   }
   // poop piles live next to their owner (the pasture has none)
-  const piles = sc === PASTURE ? 0 : p.poops;
+  const piles = sc === PASTURE || inPasture(p) ? 0 : p.poops;
   while (a.poops.length < piles) {
     let q = randomSpot(sc);  // clear of the equipment, the Pokemon, the other pile and the buttons
     for (let i = 0; i < 30 && (gearNow.home.some((it) => Math.hypot(q[0] - it.x, q[1] - it.y + 14) < 58) || Math.hypot(q[0] - a.x, q[1] - a.y) < 50 || a.poops.some((o) => Math.hypot(q[0] - o[0], q[1] - o[1]) < 44) || q[1] > 350); i++) q = randomSpot(sc);
@@ -354,7 +357,7 @@ function gearEvents(evs, now) {
       const q = e.with && petByUid(e.with);
       if (q) { expr.show(P, 'social', now, { with: pk(q) }); expr.show(pk(q), 'social', now, { with: P }); }
       if (e.id === 'music') sfx('gear_music');
-    } else if (e.kind === 'done' && e.r) {
+    } else if (e.kind === 'done' && e.fun) { if (e.id !== 'cushion') expr.show(P, e.id === 'basin' ? 'liked' : 'played', now); } else if (e.kind === 'done' && e.r) {
       const kind = e.r.kind === 'train' ? 'trained' : e.r.kind === 'fun' ? 'played' : 'liked';
       expr.show(P, kind, now);
     }
@@ -370,16 +373,19 @@ function updatePlay(now) {
   if (ui.sel && buddies.busy(ui.sel)) buddies.clear(actors);
   gearItems('home'); gearItems('yard');
   const homeOn = watching('world') && game.companion && !game.companion.away && !joining();
-  if (!homeOn) { stopGear(homeGear); stopGear(homeHabits); }
+  if (!homeOn) { stopGear(homeGear); stopGear(homeHabits); if (visits.v) { playground.pairs = []; visits.clear(); } visits.next = 0; }
   if (!watching('pasture')) { stopGear(yardGear); stopGear(yardHabits); buddies.clear(actors); }
   // places that aren't on screen are paused
   if (homeOn) {
     const p = game.companion, a = actorOf(p);
     if (held(p) && playground.busy(p.uid)) { a.pose = { act: 'idle' }; return; }  // the ball waits until its buttons close
     const field = { walkable: (x, y) => walkable(sc, x, y), clearPath: (...q) => clearPath(sc, ...q), randomSpot: () => randomSpot(sc) };
-    for (const e of playground.update([p], new Map([[p.uid, a]]), field, now, dt)) { if (e.kind === 'toyDone' && expr.show(pk(e.a), 'played', now)) sfx('ex_pos'); settle(e.a); }
-    if (!p.isEgg()) gearEvents(homeGear.update([p], new Map([[p.uid, a]]), gearNow.home, field, now, dt, epochNow(), (uid) => !playground.busy(uid) && !held(p)), now);
-    habitEvents(homeHabits.update([p], new Map([[p.uid, a]]), field, habitPlace('home'), now, dt, (uid) => !playground.busy(uid) && !homeGear.busy(uid) && !held(p) && !ui.arrange && !(a.react && now < a.react.until)), now);
+    const two = [p], at = new Map([[p.uid, a]]), v = visitor(); playground.nextTry = Infinity;  // at home nobody is asked by chance
+    if (v) { two.push(v); at.set(v.uid, actorOf(v)); }
+    for (const e of playground.update(two, at, field, now, dt)) { if (e.kind === 'toyDone' && expr.show(pk(e.a), 'played', now)) sfx('ex_pos'); if (e.kind === 'played') { expr.show(pk(e.a), 'played', now, { with: pk(e.b) }); expr.show(pk(e.b), 'played', now, { with: pk(e.a) }); settle(e.b); } settle(e.a); }
+    if (!p.isEgg()) gearEvents(homeGear.update(two, at, gearNow.home, field, now, dt, epochNow(), (uid) => !playground.busy(uid) && !held(p) && (uid === p.uid ? !visits.meeting() : visits.settled(uid)), (uid) => uid !== p.uid), now);
+    if (RULES.lively.on && !p.isEgg()) updateVisit(p, a, field, now, dt);
+    habitEvents(homeHabits.update([p], new Map([[p.uid, a]]), field, habitPlace('home'), now, dt, (uid) => !playground.busy(uid) && !homeGear.busy(uid) && !visits.meeting() && !held(p) && !ui.arrange && !(a.react && now < a.react.until)), now);
     if (ui.cheer === p.uid) { ui.cheer = 0; if (p.nature === 'brave' && canPlay(p)) { a.react = { kind: 'celebrate', t0: now, until: now + 1600 }; expr.show(pk(p), 'proud', now); } }  // back from a fight
   } else if (watching('pasture')) {
     const pets = game.pasture, yard = new Map(pets.map((p) => [p.uid, actorOf(p)]));
@@ -391,7 +397,7 @@ function updatePlay(now) {
     for (const e of meadow.update(pets, yard, PASTURE_FIELD, now, dt)) {
       // two friends meet and then play: they show it in their faces, both at once
       const A = pk(e.a), B = pk(e.b);
-      if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); playedTogether(game.pals, e.a.uid, e.b.uid); game.save(); }
+      if (e.kind === 'met') { expr.show(A, 'greet', now, { with: B }); expr.show(B, 'friendly', now, { with: A }); } else { expr.show(A, 'played', now, { with: B }); expr.show(B, 'played', now, { with: A }); settle(e.a); settle(e.b); if (e.counts) playedTogether(game.pals, e.a.uid, e.b.uid); game.save(); }
     }
     yardLife.update(pets, yard, PASTURE_FIELD, game.yard, now, dt, (uid) => !meadow.busy(uid) && !yardGear.busy(uid) && ui.sel !== uid);
     gearEvents(yardGear.update(pets, yard, gearNow.yard, PASTURE_FIELD, now, dt, epochNow(), (uid) => !meadow.busy(uid) && !yardLife.busy(uid) && ui.sel !== uid), now);
@@ -401,6 +407,23 @@ function updatePlay(now) {
   }
 }
 let habitScene = -1;
+function updateVisit(p, a, field, now, dt) {
+  const list = [...game.pasture].filter((q) => !q.isEgg() && !q.away), best = friendOf(game.pals, p.uid), busy = (uid) => playground.busy(uid) || homeGear.busy(uid);
+  list.sort((u, w) => (w.uid === best) - (u.uid === best));
+  if (visits.v && visits.v.phase === 'come' && !visits.v.fade && visitor() && !monOf(visitor())) { visits.v.t0 = now; return; }  // its pictures are still on their way
+  if (visits.v && held(p)) { const q = visitor(); if (q) actorOf(q).pose = { act: 'idle' }; return; }  // the player looks at the companion: it waits
+  for (const e of visits.update(p, a, list, actorOf, field, now, dt, !busy(p.uid) && !held(p) && !ui.arrange && !p.eating(), busy)) {
+    const A = pk(p), B = pk(e.p);
+    if (e.kind === 'come') { getMon(e.p.speciesId, e.p.shiny); expr.show(A, 'friendly', now, { with: B }); }
+    else if (e.kind === 'met') {
+      expr.show(B, 'greet', now, { with: A }); sfx('ex_pos');
+      for (const q of [p, e.p]) playground.joyAt.set(q.uid, Infinity);  // only for show
+      playground.startSocial(e.p, p, actorOf(e.p), a, field, Math.random() < 0.5 ? 'hop' : 'chase');
+      for (const q of [p, e.p]) homeGear.plays.set(q.uid, { at: now + 14000 + (q === p ? 3500 : 0), last: '' });  // then something together, if there is anything
+    } else if (e.kind === 'bye') { expr.show(B, 'friendly', now, { with: A }); expr.show(A, 'friendly', now, { with: B }); } else if (e.kind === 'gone') actors.delete(e.p.uid);
+  }
+  if (visits.meeting()) { const b = actorOf(visitor()); a.way = a.way8 = b.x < a.x ? 'left' : 'right'; a.pose = { act: 'stand', way: a.way, t: 0 }; }  // it waits for its friend, and looks after it
+}
 // what is around for the habits: pieces nobody uses, a free place at the feeder
 function habitPlace(where) {
   const far = where === 'yard', life = far ? yardGear : homeGear, eating = far ? [...yardLife.tasks.values()].filter((t) => t.kind === 'eat').map((t) => t.slot) : [];
@@ -650,7 +673,7 @@ function renderPlace(now) {  // the habitat or the pasture
   sceneAnim(sc, g, now);
 
   // pets + eggs, depth sorted by y
-  const list = here().map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
+  const list = [...here(), ...(!far && visitor() && monOf(visitor()) ? [visitor()] : [])].map((p) => ({ p, a: actorOf(p), m: monOf(p) }));
   for (const it of list) {
     it.act = stepActor(it.p, it.a, it.m, now);
     it.x = it.a.x + (it.a.pose?.lean || 0); it.y = it.a.y; it.z = it.y;
@@ -673,6 +696,7 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { p, a, m, act, x, y, z, way } of list) {
     while (gi < items.length && items[gi].z <= z) drawGearItem(items[gi++], now, far);
     if (guest && ui.join.g.y < y) { drawGuest(now); guest = false; }
+    const faint = visits.is(p.uid) && visits.fade() < 1; if (faint) { g.save(); g.globalAlpha = visits.fade(); }
     const deep = far && yardLife.wet(p.uid) ? depthAt(x, y) : 0, down = Math.round(deep * 15);  // in the pond: that much of it is under water
     if (deep) drawRipples(x, y, deep, now); else fillEllipse(x, y, 18, 6, 'rgba(0,0,0,0.22)');
     if (p.uid === ui.sel) {
@@ -701,11 +725,12 @@ function renderPlace(now) {  // the habitat or the pasture
     if (eats) drawSnack(p, a, now, far); else a.snack = '';
     const bathing = far && yardLife.washing(p.uid);
     if (bathing) drawSplash(a, bathing, now);
-    if (!far && p.hygiene < RULES.dirt.shows && !p.sleeping) drawFlies(x, y, (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far), now);
+    if (!far && p.hygiene < RULES.dirt.shows && !p.sleeping && !inPasture(p)) drawFlies(x, y, (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far), now);
     if (a.pose?.what === 'gear.basin') drawSplash({ x, y }, { kind: 'wash' }, now + 450);  // it gets the bubbles too
     if (toy && toy.ball.y >= a.y) drawToyOnGround(toy.ball);
     if (now - (a.love || -9999) < 1800) drawLove(a, now);
     if (p.showHeart() && !expr.of(pk(p), now)) drawHearts(p, a, now);  // its bubble already has the heart
+    if (faint) g.restore();
   }
   while (gi < items.length) drawGearItem(items[gi++], now, far);
   if (guest) drawGuest(now);
@@ -719,7 +744,7 @@ function renderPlace(now) {  // the habitat or the pasture
   for (const { p, a, m } of list) {
     const top = a.y - (m ? (m.acts[PMD_IDLE]?.base || 30) * worldScale(m, far) : far ? 48 : 80) - 4;
     if (p.sleeping) text('Zz', a.x + 12, top - 6, 2, UI.UI_INK_NIGHT);
-    const alert = !far && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
+    const alert = !far && !inPasture(p) && !p.isEgg() && (p.wantEvolveButton() || p.canRunawayNow() || p.wantFarewellButton() || p.lowestStat() < 25);
     if (!p.isEgg() && m) {  // what it feels: a portrait bubble, clear of the top, its name tag and its buttons
       const idle = m.acts[PMD_IDLE], bw = idle ? idle.w * worldScale(m, far) * 0.7 : 50, blocked = far ? [...HUD_PASTURE] : [...HUD_HOME];
       if (p.uid === ui.sel && !far) { const c = careSpots(p); blocked.push({ x: c.tag[0] - 70, y: c.tag[1] - 2, w: 140, h: TAG_H + 4 }, ...c.spots.map(([bx, by]) => ({ x: bx - BTN_R, y: by - BTN_R, w: BTN_R * 2, h: BTN_R * 2 }))); }
@@ -3568,7 +3593,7 @@ function autoPage(p) {
     toggleSwitch({ x: r.x + 201, y: r.y + 9, w: 84, h: 42 }, p.pt[k], !p.pt.on);
   });
 }
-const flipAuto = (p, k) => { p.pt = { ...p.pt, [k]: !p.pt[k] }; p.save(); sfx('tap'); };
+const flipAuto = (p, k) => { p.ptSet = 1; p.pt = { ...p.pt, [k]: !p.pt[k] }; p.save(); sfx('tap'); };
 const ATTRS_SHOWN = ['hp', 'atk', 'spa', 'def', 'spd', 'spe'];
 const ATTR_NAME = { hp: 'HP', atk: 'ATTACK', spa: 'SP.ATK', def: 'DEFENSE', spd: 'SP.DEF', spe: 'SPEED' };
 function numbersPage(p) {
@@ -3986,6 +4011,12 @@ function petAt(x, y) {  // topmost pet whose sprite box contains the point
   return best;
 }
 
+// the one that came to visit: it is pleased, nothing else (its buttons are in the pasture)
+function petVisitor(x, y) {
+  const q = visitor(), a = q && actorOf(q); if (!a || Math.abs(x - a.x) > 34 || y > a.y + 12 || y < a.y - 80) return false;
+  a.react = { kind: 'celebrate', t0: millis(), until: millis() + 1200 }; expr.show(pk(q), 'friendly', millis()); sfx('ex_pos'); return true;
+}
+
 function pastureTap(x, y) {
   if (ui.arrange) { arrangeTap(x, y); return; }
   if (evolveTap()) return;
@@ -4053,6 +4084,7 @@ function worldTap(x, y) {
     else { openCare(hit); sfx('tap'); }
     return;
   }
+  if (!p && petVisitor(x, y)) return;
   if (!p) touchGround('home', x, y);
   closeCare();  // tapped the ground
 }
@@ -4271,7 +4303,7 @@ if (window.__dev) {  // the device: its clock stands still while it is off
 }
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
-window.__tp = { startTraining, testBattle: (mine, foes, o) => startBattle(mine, foes, { free: true, ...o }), buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
+window.__tp = { visits, startTraining, testBattle: (mine, foes, o) => startBattle(mine, foes, { free: true, ...o }), buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
 if (game.notes.length) toast(game.notes.join(' · '));  // debugging handle (console)
 thumbs.load();
 requestAnimationFrame(frame);

@@ -909,7 +909,7 @@ test('test version: its own save and clock; the real save is never changed, not 
   assert.equal(await ev('__tp.game.pets.length'), 3);
   // every button works without errors
   const labels = await ev(`[...document.querySelectorAll('#lab button')].map((b)=>b.textContent)`), errs = errors.length;
-  for (const l of labels) if (!['Remove', 'Empty the PC', 'Fill with everything', 'New game from the first egg'].includes(l) && !l.startsWith('Ten regions')) { await press(l); await sleep(40); }
+  for (const l of labels) if (!['Remove', 'Empty the PC', 'Fill with everything', 'New game from the first egg'].includes(l) && !/^(Ten regions|Play for fun)/.test(l)) { await press(l); await sleep(40); }
   assert.equal(errors.length, errs, errors.slice(errs).join());
   assert.ok(await ev('__tp.game.box.length') >= 10); await press('Empty the PC'); await press('Tap again to confirm'); assert.equal(await ev('__tp.game.box.length'), 0);
   // the clock: a day later the game has lived it

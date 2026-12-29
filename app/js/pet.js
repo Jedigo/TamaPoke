@@ -43,7 +43,7 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 
 // Player-wide state: survives across pets (the firmware keeps these on the one Pet object).
 const PLAYER_FIELDS = ['dexReg', 'dexShinyReg', 'streak', 'bestStreak', 'lastCareDay', 'lastMilestone',
-  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'news', 'lastUid', 'lastBondDay', 'combat', 'journey'];
+  'gameHi', 'strHi', 'totalMedals', 'lastEnd', 'scene', 'nestReadyAt', 'nextUid', 'challengeStage', 'gift', 'news', 'lastUid', 'lastBondDay', 'combat', 'journey'];
 export class Player {
   constructor() {
     this.dexReg = new Array(19).fill(0); this.dexShinyReg = new Array(19).fill(0);
@@ -57,6 +57,7 @@ export class Player {
     this.news = null;       // one-time message after a save upgrade, until dismissed
     this.lastUid = 0;       // the pet the player tapped last (v4 only: the v5 upgrade made it the companion)
     this.lastBondDay = 0;   // day the once-a-day bond gift was last given
+    this.gift = 0;          // the first ball was given (game.js firstBall)
     this.combat = 1;        // this save knows about types and attacks (0 = explain them once)
     this.milestoneUntil = 0;
   }
@@ -91,7 +92,7 @@ const PET_FIELDS = ['uid', 'fullness', 'joy', 'energy', 'hygiene', 'poops', 'wei
   'speciesId', 'eggTarget', 'eggTaps', 'careMistakes', 'sleeping', 'lastSeenEpoch',
   'bond', 'medals', 'nick', 'mistakeCooldown', 'neglectTicks', 'bondToday', 'evoDeclinedLv',
   'farDeclinedAge', 'ceremony', 'ceremonyUntil', 'battleWins', 'battleLosses', 'battleReadyAt', 'lightHold', 'bondDay', 'ctype',
-  'pt', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay',
+  'pt', 'ptSet', 'ptFrac', 'gearCd', 'mealWait', 'drinks', 'drinkDay',
   'nature', 'natCare', 'natAt', 'natKnown', 'kit', 'peace', 'pops', 'popDay'];  // personality (nature.js). pt, ptFrac, gearCd: passive training: the player's choices, points below 1 waiting, and the waits (gear.js)
 
 // is this species ruled out for a random egg? owned: species of every pet and unhatched egg
@@ -134,7 +135,7 @@ export class Pet {
     this.away = false;       // set by the Game: it is on an expedition, not in the habitat
     // equipment (gear.js): passive training is off until the player allows it, per stat; it
     // stays with the Pokemon wherever it lives and through evolving
-    this.pt = noPrefs(); this.ptFrac = noFrac(); this.gearCd = noCooldowns();
+    this.pt = noPrefs(); this.ptSet = 0; this.ptFrac = noFrac(); this.gearCd = noCooldowns();
     this.onMinute = null;    // set by the Game: (pet, epoch, live) after each minute of its own clock
   }
 

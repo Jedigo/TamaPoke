@@ -54,19 +54,21 @@ export class Playground {
   constructor(rand = Math.random) {
     this.rand = rand;
     this.toys = new Map();   // uid -> toy session
-    this.social = null;      // one pair at a time
+    this.pairs = [];         // who plays together: one pair at a time, more when it is lively
+    this.joyAt = new Map();  // uid -> when playing together counts again
     this.nextTry = 0;
     this.isFree = () => true;  // set by the UI: pets doing something else aren't invited
     this.rested = new Map();  // uid -> when it may start social play again
   }
-  busy(uid) { return this.toys.has(uid) || (!!this.social && (this.social.a === uid || this.social.b === uid)); }
+  busy(uid) { return this.toys.has(uid) || this.pairs.some((s) => s.a === uid || s.b === uid); }
+  get social() { return this.pairs[0] || null; }
   // call when the scene changes: everybody is placed somewhere else
-  clear() { this.toys.clear(); this.social = null; }
+  clear() { this.toys.clear(); this.pairs = []; }
 
   // ---- toy: the pet chases the ball and bats it around, on its own
   giveToy(p, actor, field) {
     if (!canPlay(p)) return false;
-    if (this.social && this.busy(p.uid)) this.endSocial();
+    this.pairs = this.pairs.filter((s) => s.a !== p.uid && s.b !== p.uid);
     const s = spotFrom(actor, field, 40, 130) || { x: actor.x, y: actor.y };
     this.toys.set(p.uid, { ball: { x: s.x, y: s.y, roll: 0 }, goal: null, hits: 0, wait: 500, hop: 0, scene: 0 });
     return true;
@@ -90,11 +92,11 @@ export class Playground {
 
   // ---- social play: one pet walks up to another, then they hop together or chase
   trySocial(pets, actors, field, now) {
-    const c = RULES.joy.social;
+    const L = RULES.lively, c = L.on ? L.friends : RULES.joy.social;
     if (now < this.nextTry) return;
     const first = !this.nextTry;
     this.nextTry = now + c.checkSec * 1000;
-    if (first || this.social || this.rand() > c.chance) return;
+    if (first || this.pairs.length >= (c.pairs || 1) || this.rand() > c.chance) return;
     const free = pets.filter((p) => feelsSocial(p) && !this.busy(p.uid) && this.isFree(p.uid) && now >= (this.rested.get(p.uid) || 0));
     if (free.length < 2) return;
     const i = Math.floor(this.rand() * free.length), a = free.splice(i, 1)[0], b = free[Math.floor(this.rand() * free.length)];
@@ -105,21 +107,21 @@ export class Playground {
     for (const side of A.x <= B.x ? [-1, 1] : [1, -1]) {  // a free place next to the other one
       const t = { x: B.x + side * RULES.joy.social.gap, y: B.y };
       if (!field.walkable(t.x, t.y) || !field.clearPath(A.x, A.y, t.x, t.y)) continue;
-      this.social = { a: a.uid, b: b.uid, kind, phase: 'meet', meet: t, time: 0, legs: 0, trail: [], goal: null };
+      this.pairs.push({ a: a.uid, b: b.uid, kind, phase: 'meet', meet: t, time: 0, legs: 0, trail: [], goal: null });
       return true;
     }
     return false;
   }
-  endSocial() { this.social = null; }
-  stepSocial(pets, actors, field, now, dt) {
-    const s = this.social, c = RULES.joy.social;
+  endSocial(s = this.pairs[0]) { this.pairs = this.pairs.filter((q) => q !== s); }
+  stepSocial(pets, actors, field, now, dt, s = this.pairs[0]) {
+    const c = RULES.joy.social;
     const a = pets.find((p) => p.uid === s.a), b = pets.find((p) => p.uid === s.b), A = actors.get(s.a), B = actors.get(s.b);
-    if (!a || !b || !A || !B || !canPlay(a) || !canPlay(b)) { this.endSocial(); return null; }
+    if (!a || !b || !A || !B || !canPlay(a) || !canPlay(b)) { this.endSocial(s); return null; }
     s.time += dt;
     A.pose = { act: 'idle' }; B.pose = { act: 'idle' };
     if (s.phase === 'meet') {
       if (walk(A, s.meet, c.walkSpeed, dt)) { s.phase = s.kind; s.time = 0; return { kind: 'met', a, b }; }
-      if (s.time > 15000) this.endSocial();
+      if (s.time > 15000) this.endSocial(s);
     } else if (s.phase === 'hop') {  // side by side, taking turns at whatever their kind does when it is pleased
       const total = c.hops * 600;
       A.way = B.x < A.x ? 'left' : 'right'; B.way = A.x < B.x ? 'left' : 'right';
@@ -139,12 +141,13 @@ export class Playground {
     } else {  // both are happy; only now do they get the joy
       A.pose = { act: 'celebrate', t: s.time, way: 'down' }; B.pose = { act: 'celebrate', t: s.time, way: 'down' };
       if (s.time >= 1200) {
+        const rest = (q) => now + (q.restMin + this.rand() * q.restExtraMin) * 60000, counts = [a, b].every((p) => now >= (this.joyAt.get(p.uid) || 0));
         for (const p of [a, b]) {
-          p.addJoy(c.joy, true);
-          this.rested.set(p.uid, now + (c.restMin + this.rand() * c.restExtraMin) * 60000);
+          if (counts) { p.addJoy(c.joy, true); this.joyAt.set(p.uid, rest(c)); }  // no sooner than it always did
+          this.rested.set(p.uid, RULES.lively.on ? rest(RULES.lively.friends) : this.joyAt.get(p.uid));
         }
-        this.endSocial();
-        return { kind: 'played', a, b };
+        this.endSocial(s);
+        return { kind: 'played', a, b, counts };
       }
     }
     return null;
@@ -162,7 +165,7 @@ export class Playground {
       if (this.stepToy(p, a, t, field, dt)) { this.toys.delete(uid); p.finishToy(); out.push({ kind: 'toyDone', a: p }); }
     }
     this.trySocial(pets, actors, field, now);
-    if (this.social) { const e = this.stepSocial(pets, actors, field, now, dt); if (e) out.push(e); }
+    for (const s of [...this.pairs]) { const e = this.stepSocial(pets, actors, field, now, dt, s); if (e) out.push(e); }
     return out;
   }
 }

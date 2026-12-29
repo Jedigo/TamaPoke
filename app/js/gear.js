@@ -148,6 +148,18 @@ export function cleanPrefs(o) {
   if (o && typeof o === 'object') for (const k of Object.keys(p)) p[k] = o[k] === true;
   return p;
 }
+// Lively: on by itself for everyone whose switches the player never touched (p.ptSet), as soon as a piece to train with stands
+// somewhere. Saves from before: whoever has anything on was decided for. True if something changed
+export function autoOn(pets, gear) {
+  if (!RULES.lively.on || !WHERE.some((w) => gear[w].some((id) => id && GEAR[id] && GEAR[id].kind === 'train'))) return false;
+  let n = 0;
+  for (const p of pets) {
+    if (p.ptSet || p.isEgg()) continue;
+    if (!Object.values(p.pt).some(Boolean)) p.pt = { on: true, hp: true, atk: true, def: true, spe: true };
+    p.ptSet = 1; n++;
+  }
+  return n > 0;
+}
 export const noFrac = () => ({ hp: 0, atk: 0, def: 0, spe: 0 });
 export function cleanFrac(o) {
   const f = noFrac();
@@ -255,7 +267,7 @@ export function finish(p, id, place, epoch, opt = {}) {
   if (d.kind === 'train') {
     p.energy = clamp100(p.energy - c.train.energy);
     p.fullness = dropTo(p.fullness, c.train.fullness, 5);
-    r.stat = d.stat; r.share = c.train[place] || 0;
+    r.stat = d.stat; r.share = (RULES.lively.on ? RULES.lively : c).train[place] || 0;
     r.points = addPassive(p, d.stat, r.share);
   }
   return r;

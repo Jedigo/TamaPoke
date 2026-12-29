@@ -408,6 +408,22 @@ export const RULES = {
     summaryMin: 30,                    // away at least this long: a summary of what they did
   },
 
+  // ---- livelier to watch (the user, 2026-12-29): off in the real game until approved there. Only for show: what they do for fun
+  // gives nothing, and friends that play again soon get no joy for it
+  lively: {
+    on: false,
+    // using any item that stands there, just for fun: the first time after firstSec of watching, then everySec
+    home: { firstSec: [6, 14], everySec: [45, 85] }, yard: { firstSec: [5, 30], everySec: [60, 120] },
+    ms: [8000, 13000], minNeeds: 25,
+    // friends in the pasture: tried this often; both rest so many minutes; pairs at once
+    friends: { checkSec: 6, chance: 0.6, restMin: 2, restExtraMin: 2, pairs: 2 },
+    // one from the pasture comes to see the companion
+    visit: { firstSec: [25, 45], everySec: [150, 260], staySec: [45, 70], minEnergy: 30 },
+    // passive training: twice the points a session (instead of gear.train's), and it is on for whoever the player never decided
+    // it for, once a piece to train with stands somewhere (gear.js autoOn)
+    train: { home: 2.4, yard: 0.9 },
+  },
+
   // the device after it was off (morning.js): the next morning at this hour, after so many minutes of play since the last
   morning: { playMin: 30, hour: 7 },
 };

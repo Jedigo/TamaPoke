@@ -16,7 +16,7 @@ import { newWorld, cleanWorld, startTrip, endTrip, tripMinute, travel, goThere }
 import { refreshWild, wildMinute, fightWild, useItem, joinable, takeAlong, declineOffer, feed } from './wild.js';
 import { pastureMinutes } from './pasture.js';
 import { newPurse, cleanPurse, payLadder, payWild, buy, sell } from './economy.js';
-import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
+import { newGear, cleanGear, place, remove, gearMinute, autoOn, GEAR } from './gear.js';
 import { applyResult, payFight } from './battle.js';
 import { wonStage } from './journey.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
@@ -134,6 +134,7 @@ export class Game {
       this.cafe = cleanCafe(o.cafe, nowEpoch());
       this.pals = cleanPals(o.pals); keepOnly(this.pals, this.allUids());
     }
+    this.firstBall(); autoOn(this.pets, this.gear);
     this.explainCombat();
     this.normalize();
     if (!this.pets.length) this.nobodyLeft();
@@ -254,6 +255,14 @@ export class Game {
     egg.begin();
   }
 
+  // Everybody gets one ball, once, so that there is always something to play with. It takes a free place, nothing moves for it
+  firstBall() {
+    if (!RULES.lively.on || this.player.gift) return;
+    this.player.gift = 1; if (this.gear.own.ball) return;
+    this.gear.own.ball = 1;
+    for (const w of ['home', 'yard']) { const i = this.gear[w].indexOf(null); if (i >= 0) { this.gear[w][i] = 'ball'; return; } }
+  }
+
   // ---- the pasture: one clock and one feeder for everyone there. The same minutes are
   // applied whether the app was open or closed.
   updatePasture() {
@@ -261,6 +270,7 @@ export class Game {
     if (!this.yard.seen || this.yard.seen > now) this.yard.seen = now;
     const mins = Math.floor((now - this.yard.seen) / step);
     if (mins < 1) return;
+    if (autoOn(this.pets, this.gear)) this.save();  // somebody new
     this.yard.seen += mins * step;
     const eggs = pets.filter((p) => p.isEgg()), watching = this.yardVisible && mins < 3;
     if (!watching) for (const p of pets) p.engaged = false;
@@ -301,7 +311,7 @@ export class Game {
   // ---- money and equipment (economy.js, gear.js): every change is written at once
   buyGear(id) { const e = buy(this.purse, this.gear, id); if (!e) this.flush(); return e; }
   sellItem(id, n) { const r = sell(this.purse, this.bag, id, n); if (!r.error) this.flush(); return r; }
-  placeGear(where, slot, id) { const e = place(this.gear, where, slot, id); if (!e) this.flush(); return e; }
+  placeGear(where, slot, id) { const e = place(this.gear, where, slot, id); if (!e) { autoOn(this.pets, this.gear); this.flush(); } return e; }
   removeGear(where, slot) { const ok = remove(this.gear, where, slot); if (ok) this.flush(); return ok; }
   // a ladder battle (teams.js): everyone pays when it is sent in; at the end all who fought get their share, the money comes once
   sendIn(p) { p.wakeUp(); payFight(p); this.flush(); }

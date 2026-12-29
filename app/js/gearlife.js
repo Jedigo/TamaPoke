@@ -55,12 +55,13 @@ export class GearLife {
     this.place = place; this.rand = rand; this.minuteMs = minuteMs;
     this.tasks = new Map();   // uid -> { id, slot, spot, path, phase: 'go'|'do'|'watch', t, total, by, laps, n }
     this.rolls = new Map();   // uid -> when it next decides (ms)
+    this.plays = new Map();   // uid -> when it next uses something just for fun (RULES.lively), and what it was last
     this.balls = new Map();   // slot -> where a ball is and how far it has turned { x, turn, at }
   }
   busy(uid) { return this.tasks.has(uid); }
   task(uid) { return this.tasks.get(uid) || null; }
   // leaving the screen: whatever was going on simply ends (nothing given, nothing reserved)
-  clear() { this.tasks.clear(); this.rolls.clear(); this.balls.clear(); }
+  clear() { this.tasks.clear(); this.rolls.clear(); this.plays.clear(); this.balls.clear(); }
   cancel(uid) { this.tasks.delete(uid); }
   users(slot) { let n = 0; for (const t of this.tasks.values()) if (t.slot === slot && t.phase !== 'watch') n++; return n; }
   // a free place to stand at this item, the nearest to a
@@ -72,11 +73,12 @@ export class GearLife {
   }
   room(item) { return Math.min(GEAR[item.id].cap, item.spots.length) - this.users(item.slot); }
 
+  // by: 'fun' = only for show: no wait begins and nothing is given at the end
   start(p, a, item, field, epoch, by = 'self') {
     for (const { s, i } of this.freeSpot(item, a)) {
       const path = route(a, [s.x, s.y], field);
       if (!path) continue;
-      begin(p, item.id, epoch);
+      if (by !== 'fun') begin(p, item.id, epoch);
       this.tasks.set(p.uid, { id: item.id, slot: item.slot, spot: i, path, phase: 'go', t: 0, total: 0, by, laps: 0, n: 0 });
       return true;
     }
@@ -85,18 +87,32 @@ export class GearLife {
   // The player tapped an item: would p go? '' and it goes, else the reason (gear.js WHY).
   suggest(p, a, item, field, epoch) {
     const t = this.tasks.get(p.uid);
-    if (t && t.slot === item.slot && t.phase !== 'watch') return '';  // already on its way there
+    if (t && t.slot === item.slot && t.phase !== 'watch' && t.by !== 'fun') return '';  // already on its way there
     const why = whyNot(p, item.id, { place: this.place, epoch }, { asked: true });
     if (why) return why;
-    if (this.room(item) < 1) return 'full';
+    if (this.room(item) + (t && t.slot === item.slot && t.phase !== 'watch' ? 1 : 0) < 1) return 'full';  // its own place is free for it
     this.tasks.delete(p.uid);
     return this.start(p, a, item, field, epoch, 'player') ? '' : 'full';
   }
 
+  // just for fun, while somebody watches: something else than last time if there is a choice. One that somebody is
+  // at already is likelier: they do it together. guest(uid): it only plays, soon after it came
+  playSoon(p, now, first) { const [lo, hi] = RULES.lively[this.place][first ? 'firstSec' : 'everySec'], q = this.plays.get(p.uid); this.plays.set(p.uid, { at: now + between(this.rand, [lo, hi]) * 1000, last: q ? q.last : '' }); }
+  play(p, a, items, field, now, epoch) {
+    if (!this.plays.has(p.uid)) this.playSoon(p, now, true);
+    const q = this.plays.get(p.uid); if (now < q.at) return null;
+    this.playSoon(p, now);
+    if (Math.min(p.fullness, p.joy, p.hygiene, p.energy) < RULES.lively.minNeeds) return null;  // it has other things on its mind
+    let list = items.filter((it) => this.room(it) > 0); if (list.some((it) => it.id !== q.last)) list = list.filter((it) => it.id !== q.last);
+    list = list.map((it) => [it, this.rand() - (this.users(it.slot) ? 1 : 0)]).sort((u, v) => u[1] - v[1]);
+    for (const [it] of list) if (this.start(p, a, it, field, epoch, 'fun')) { this.plays.get(p.uid).last = it.id; return it; }
+    return null;
+  }
+
   // isFree(uid): not busy with anything else, not being looked at by the player
-  update(pets, actors, items, field, now, dt, epoch, isFree = () => true) {
+  update(pets, actors, items, field, now, dt, epoch, isFree = () => true, guest = () => false) {
     dt = Math.min(dt, 100);
-    const out = [], here = new Map(items.map((it) => [it.slot, it]));
+    const out = [], here = new Map(items.map((it) => [it.slot, it])); this.now = now;
     for (const uid of this.tasks.keys()) if (!pets.some((p) => p.uid === uid)) this.tasks.delete(uid);
     for (const p of pets) {
       const a = actors.get(p.uid), t = this.tasks.get(p.uid);
@@ -110,7 +126,7 @@ export class GearLife {
       }
       if (!canAct(p) || !isFree(p.uid)) continue;
       if (!this.rolls.has(p.uid)) this.rolls.set(p.uid, now + this.rand() * this.minuteMs);
-      if (now < this.rolls.get(p.uid)) continue;
+      if (now < this.rolls.get(p.uid) || guest(p.uid)) { const it = RULES.lively.on && this.play(p, a, items, field, now, epoch); if (it) out.push({ kind: 'start', p, id: it.id, fun: true }); continue; }
       this.rolls.set(p.uid, now + this.minuteMs);
       const options = items.filter((it) => this.room(it) > 0 && !whyNot(p, it.id, { place: this.place, epoch })).map((it) => ({ id: it.id, slot: it.slot, users: this.users(it.slot) }));
       const pick = options.length && decide(p, options, this.rand);
@@ -146,12 +162,12 @@ export class GearLife {
       if (t.phase === 'do' && a.pose) { a.pose.what = `gear.${t.id}`; a.pose.jump = item && t.path.length ? jumpAt(item, a, t.path[0]) : -1; }
       if (t.path.length) return;
       if (t.phase === 'go') {
-        t.phase = 'do'; t.t = 0; t.total = between(this.rand, RULES.gear.ms[d.kind]);
+        t.phase = 'do'; t.t = 0; t.total = between(this.rand, t.by === 'fun' ? RULES.lively.ms : RULES.gear.ms[d.kind]);
         const s = item.spots[t.spot]; a.way = a.way8 = s.face;
         out.push({ kind: 'arrive', p, id: t.id, with: this.partner(p.uid, t.slot) });
         if (d.anim === 'course') t.path = this.course(item);
       } else if (t.phase === 'do' && d.anim === 'course') {  // a lap done: another, or finished
-        if (++t.laps < 2) { t.path = this.course(item); return; }
+        if (++t.laps < (t.by === 'fun' ? 1 : 2)) { t.path = this.course(item); return; }
         a.way = a.way8 = item.spots[t.spot].face;
         return this.done(p, a, t, epoch, out);
       }
@@ -181,6 +197,7 @@ export class GearLife {
   done(p, a, t, epoch, out) {
     this.tasks.delete(p.uid);
     a.pose = null; a.until = 0;
+    if (t.by === 'fun') { if (RULES.lively.on) this.playSoon(p, this.now); out.push({ kind: 'done', p, id: t.id, r: null, fun: true }); return; }
     const r = finish(p, t.id, this.place, epoch, { going: true });
     out.push({ kind: 'done', p, id: t.id, r });
   }

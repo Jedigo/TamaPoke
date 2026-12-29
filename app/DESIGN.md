@@ -1348,6 +1348,18 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
 - **19l. The save.** One new field `world.x`, and `peace`, `pops`, `popDay` for each Pokemon, only when used. Opened without the expansion, everything unknown is kept aside (`kept`) and is back later.
 - **Later, not decided:** finds as cafe ingredients, evolution stones that do something, regional weather, more kinds of baking.
 
+## 19b. Livelier to watch (the user, 2026-12-29, "all 4 seem good", after moving previews; `RULES.lively`, on in the test version and on the devices)
+For who watches more than fights. Before: at home nothing beyond small habits happened unless the right item stood there; in the pasture one pair in ten minutes.
+- **Just for fun (`gearlife.js` play):** while somebody watches, each uses any piece that stands there about once a minute, training pieces and the
+  cushion too, never the same twice in a row if there is a choice. No joy, points or waits; not below 25 in any need. The sessions that do give something
+  stay as they were (§10c), also when nobody watches. A piece tapped by the player goes first.
+- **Friends (`play.js`):** two pairs at once; they play again after 2-4 minutes. Joy and getting closer count no sooner than before (10-20 minutes).
+- **Visitors (`visit.js`):** one from the pasture, the best friend a little likelier, walks in, both greet and play, use something, say goodbye. First after
+  25-45 s, then every 2.5-4.5 minutes, for about a minute. Only for show: it stays one of the pasture, nothing is saved. A tap makes it happy.
+- **The first ball:** once for everybody who has none, in a free place or in storage (`player.gift`).
+- **Training by itself (instead of the numbers in §10d):** 2.4 points a session at home, 0.9 in the pasture: 6.8 and 2.9 a day, all four on (by hand about
+  13.5). On for everyone the player never decided it for (`p.ptSet`), once a piece to train with stands somewhere.
+
 ## 20. Device audit for §19 (2026-12-28; made before the expansion, for version 41d528f on the 1.75C; what is built since: §20b)
 M = measured or counted from the real files, C = calculated from them, E = estimate, S = maker's specification.
 
