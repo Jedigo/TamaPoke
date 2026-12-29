@@ -1125,6 +1125,9 @@ paths, hit areas, rules and saves are as they were.
 - Trees and rocks now stand and overlap: `inOrder` draws the nearer ones over the farther ones.
 - On the devices each picture is a file on the flash drive (`device/artpack.py`, in `a.pak`, sent with `device/send.py`), read when it is
   shown and let go when memory is short (`device/paint.js` in place of `js/paint.js`: a new function there is needed in both). Without the files: the old drawings.
+- Device speed (2026-12-28): sprite files keep only what shows of each picture (TPK3, `device/spritepack.py`; `send.py z` sends them): a tenth of
+  the memory. The island and the stage map's road are drawn once and kept (`__kept`, shim.js). Easy/Fair/Hard stops trying as soon as the answer is
+  certain. The Scenes menu makes one small picture a frame. Explore map 3 -> 62 frames a second, stage map 17 -> 30.
 - Original artwork made for TamaPoke, with AI assistance.
 
 ### 13d. The trail map (chosen by the user from four designs, 2026-12-27; `js/trail.js`)
