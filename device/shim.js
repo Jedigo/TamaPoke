@@ -51,6 +51,7 @@
   // a file: a piece as big as it is, and some more for unpacking it
   const fileRoom = (kb) => { let t = 0; const ok = () => dev.room(true) > kb + 8 && dev.room() > kb * 1.4 + 100; while (!ok()) { if (dropOldest(3000)) continue; if (!t++) { sweep(300); continue; } if (dropOldest(400)) continue; break; }
     if (kb > 200 && dev.room(true) <= kb + 8) while (!dev.places(true) && bigs.length) dropBig(); };  // a very big sprite may go into a background's place
+  G.__room = (kb) => fileRoom(kb);  // for paint.js
   const makeRoom = (kb) => {
     if (kb > 500 && dev.room() < kb + 340) { sweep(1000); while (dev.room() < kb + 340 && (dropOldest(2000) || (bigs.length > 1 && (dropBig(), true)))); }  // a new background: something must be left beside it too
     if (dev.room(true) < kb) sweep(3000); while (dev.room(true) < kb) { if (dropOldest(3000)) continue; if (bigs.length > 1) dropBig(); else if (dropOldest(400)) continue; else if (dev.ms() - sweptAt > 300) sweep(0); else if (!dropOldest(-1)) { if (!bigs.length) break; dropBig(); } }

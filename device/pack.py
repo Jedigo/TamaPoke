@@ -44,7 +44,7 @@ def picture(path, cell=None):  # a PNG (or one cell of it): how see-through as (
     return struct.pack('<HH', *im.size) + bytes(runs) + b''.join(struct.pack('<H', (r >> 3) << 11 | (g >> 2) << 5 | b >> 3) for r, g, b, a in px if a)
 bc = sys.argv[3] if len(sys.argv) > 3 else ''  # folder with compiled files (host 'compile')
 blob = b''; rows = []
-files = [(n, root + '/device/native.js' if n == 'js/native.js' else p) for n, p in files]
+files = [(n, root + '/device/' + n[3:] if n in ('js/native.js', 'js/paint.js') else p) for n, p in files]
 todo = [(n, patch(n, open(p, 'rb').read())) for n, p in files]
 if bc: todo = [(n + 'c', open(bc + '/' + n[3:] + 'c', 'rb').read()) if n.startswith('js/') else (n, b) for n, b in todo]
 if bc: todo.append(('names.bin', open(bc + '/names.bin', 'rb').read()))  # first of all: PokeDevice/romnames.h

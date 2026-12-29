@@ -6,6 +6,6 @@ one() { $T/venv/bin/python "$D/pack.py" "$(dirname "$D")" $H/$1 ${3:-}; $Z c++ -
 python3 "$D/engine.py" "$D/PokeDevice/engine"
 [ $H/qjs.o -nt "$D/PokeDevice/engine/quickjs-rom.c" ] && [ $H/qjs.o -nt "$D/PokeDevice/romnames.h" ] || $Z cc -c -O2 -D_GNU_SOURCE -DNDEBUG -w "$D/PokeDevice/engine/quickjs-rom.c" -o $H/qjs.o &
 [ $H/assets.o -nt "$D/PokeDevice/assets.cpp" ] || $Z c++ -c -O1 "$D/PokeDevice/assets.cpp" -o $H/assets.o & wait
-N=$T/native; [ $N/a.pak -nt "$D/nativepack.py" ] && [ $N/a.pak -nt "$D/../app/anims.json" ] || python3 "$D/nativepack.py" "$D/../tools/sdcard/mons" $N
+N=$T/native; [ $N/a.pak -nt "$D/nativepack.py" ] && [ $N/a.pak -nt "$D/../app/anims.json" ] && [ $N/a.pak -nt "$D/artpack.py" ] && [ -z "$(find "$D/../app/tools/art_src" -newer $N/a.pak | head -1)" ] || python3 "$D/nativepack.py" "$D/../tools/sdcard/mons" $N
 one p1 src; echo "compile $H/js" | $H/src "$D/../tools/sdcard/mons"; echo "compile $H/js" | NAMES=$H/js/names.bin $H/src "$D/../tools/sdcard/mons";  # twice: first all names are listed, then compiled with their numbers
  [ "${1:-}" = fast ] || one p2 bc $H/js

@@ -3,7 +3,7 @@
 #   aNNN.bin (as.. shiny): "TPN2" u32 length, JSON { dex shiny ground idleH pal anims f }, pixels (255: see-through)
 #   anims: name w h ticks, rows { way: [picture of each frame, -1: empty] }; f: at w h x y of each picture, one after the other
 # What was chosen by hand in the Animation Studio (app/anims.json) is in it too: fights from both sides, all else in every way.
-# and a.pak with all of them, in the form of z.pak (spritepack.py)
+# and a.pak with all of them and the painted pictures (artpack.py), in the form of z.pak (spritepack.py)
 import sys, os, io, json, struct, zlib
 from PIL import Image
 from concurrent.futures import ProcessPoolExecutor
@@ -37,6 +37,10 @@ def one(n):
 if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     with ProcessPoolExecutor() as ex: rows = sorted(ex.map(one, [n for n in os.listdir(src) if n[0] == 'n' and n.endswith('.bin')], chunksize=8))
+    import artpack
+    for n, d in artpack.pictures():
+        open(f'{out}/{n}', 'wb').write(d); c = zlib.compressobj(9, zlib.DEFLATED, -15); rows.append((n.encode(), c.compress(d) + c.flush(), len(d)))
+    rows.sort()
     at = 8 + 24 * len(rows); head = b'ZPK1' + struct.pack('<I', len(rows))
     for n, z, k in rows: head += struct.pack('<12sIII', n, at, len(z), k); at += len(z)
     open(f'{out}/a.pak', 'wb').write(head + b''.join(z for _, z, _ in rows)); print(len(rows), 'files,', at, 'bytes; the biggest', max(k for *_, k in rows))

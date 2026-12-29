@@ -99,7 +99,6 @@ export function callLegends(w, area, now, minute = 60) {
   return came;
 }
 export const legendGot = (w, dex) => { if (w.x && K().legends[dex]) w.x.leg[dex] = { next: 0, ...w.x.leg[dex], got: 1 }; };
-export const peacefulPlace = (area) => K().on && K().peaceful.includes(regionOf(area));
 // the level at which somebody joins: its own, but not far above the best of the player's own
 export const joinLevel = (lv, best) => (K().on ? Math.max(1, Math.min(lv, best + K().joinAbove)) : lv);
 export const nameOfRegion = (rid) => (REGIONS[rid] ? REGIONS[rid].name : '');

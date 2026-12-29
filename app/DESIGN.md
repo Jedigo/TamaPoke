@@ -1123,7 +1123,8 @@ paths, hit areas, rules and saves are as they were.
   the drawing in code stays as the stand-in. `onArt` throws away what was kept with stand-ins in it.
 - States of one thing (berry bushes, treasures, eggs, flavours) are cut alike, so nothing jumps.
 - Trees and rocks now stand and overlap: `inOrder` draws the nearer ones over the farther ones.
-- The devices still show the old drawings: the pictures don't fit in the program and need a place on the drive.
+- On the devices each picture is a file on the flash drive (`device/artpack.py`, in `a.pak`, sent with `device/send.py`), read when it is
+  shown and let go when memory is short (`device/paint.js` in place of `js/paint.js`: a new function there is needed in both). Without the files: the old drawings.
 - Original artwork made for TamaPoke, with AI assistance.
 
 ### 13d. The trail map (chosen by the user from four designs, 2026-12-27; `js/trail.js`)
@@ -1311,7 +1312,7 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
   Pathways (the user, 2026-12-28): grown over until found, then the trees part and the way appears; the sign's board points along its way (`wayOut`), a picture on top if it leads to another region.
   Every sign has a way on the ground. The game without the expansion keeps its old signs (arrow always right) until the user decides.
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
-- **19f. Safari Zone.** No fights (`RULES.world.peaceful`), only befriending as everywhere. No steps, fees, balls or luck.
+- **19f. Safari Zone.** A region like the others: befriending, fights and catching (the user, 2026-12-28; until then it had no fights). No steps, fees or special balls.
 - **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area
   (the rare find, sometimes a candy). Everything else is there for all. Later: by species instead of type.
   Shown (the user, 2026-12-28; `js/skillui.js`): a sign next to the level on the stat card (a tap: name, what it opens), at the top left while exploring, on the card of a wild one.

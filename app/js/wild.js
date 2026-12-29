@@ -19,7 +19,7 @@ import { makeFighter, fighterFromPet, simulate, whyCantFight } from './battle.js
 import { wildXp } from './growth.js';
 import { learnedBetween } from './moves.js';
 import { node, minuteSeconds, maxHp, awayLog, markMet, friendMax } from './explore.js';
-import { worldOn, callLegends, isLegend, legendGot, peacefulPlace } from './world.js';
+import { worldOn, callLegends, isLegend, legendGot } from './world.js';
 
 const X = () => RULES.explore;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
@@ -121,7 +121,6 @@ export function whyCantBattle(w, p, id) {
   const x = wildById(w, id);
   if (!w.trip || w.trip.uid !== p.uid) return 'Not on an expedition';
   if (!x || x.hidden) return 'It is gone';
-  if (peacefulPlace(w.trip.area)) return 'No fights here';
   return whyCantFight(p);
 }
 // Only ever called when the player said FIGHT. Resolved and applied at once, like a ladder

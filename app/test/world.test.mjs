@@ -94,10 +94,9 @@ test('abilities: a treasure spot opens for the right one only; everything else i
   g.world.trip.skill = 'flora'; g.world.nodes.coast2.bushes = {}; assert.equal(E.gather(g.world, g.bag, b.id, NOW()), null); assert.ok(E.gather(g.world, g.bag, 'coast2b', NOW()));
   for (let d = 1; d <= 151; d++) assert.ok(R.SKILLS[R.skillOf(d)], DEX[d].name);
 });
-test('the Safari Zone has no fights, only friends', () => {
-  const g = go(start(20), 'safari1'); put(g, { dex: 128, type: 'normal', behavior: 'curious' }); assert.equal(Wd.whyCantBattle(g.world, g.companion, 'w1'), 'No fights here'); assert.ok(g.fightWild('w1').error);
-  for (const id of R.REGIONS.safari.areas.map((a) => a[0])) assert.ok(A.AREAS[id].wild.every((e) => !Object.keys(e.behavior || {}).includes('territorial') && e.behavior !== 'territorial'), id);
-  g.world.nodes.safari1.wild[0].friend = RULES.explore.friend.max; assert.ok(!g.recruit('w1').error);
+test('the Safari Zone is a region like the others: friends, fights and catching', () => {
+  const g = go(start(20), 'safari1'); put(g, { dex: 128, type: 'normal', behavior: 'curious' }); assert.equal(Wd.whyCantBattle(g.world, g.companion, 'w1'), ''); assert.ok(!g.fightWild('w1').error);
+  const h = go(start(20), 'safari1'); put(h, { dex: 128, type: 'normal', behavior: 'curious' }); h.world.nodes.safari1.wild[0].friend = RULES.explore.friend.max; assert.ok(!h.recruit('w1').error);
 });
 test('special ones: after the landmarks, one of each, by trust or by a fight, and they come back', () => {
   const g = go(start(45), 'mountain3'), w = g.world, now = NOW(); g.box.length = 0; Wd.refreshWild(w, 'mountain3', now); assert.equal(W.callLegends(w, 'mountain3', now), false); w.x.marks = ['mountain1', 'mountain2', 'mountain3'];

@@ -43,6 +43,20 @@ def sheet(px, names, ims, boxes):
     out.save(OUT / f"{px}.webp", quality=90, method=5, alpha_quality=95); return px, out.size, (OUT / f"{px}.webp").stat().st_size
 
 
+def order(ims):  # the pictures as they are numbered, and what is cut out of each
+    boxes = {n: bbox(im) for n, im in ims.items()}
+    for g in GROUPS:
+        same = [n for n in ims if re.match(g, n)]; b = [boxes[n] for n in same]; assert len({ims[n].size for n in same}) == 1, same
+        for n in same: boxes[n] = (min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b))
+    small = lambda n: n.startswith(SMALL)
+    names = sorted(ims, key=lambda n: (small(n), n))
+    return names, boxes
+
+
+def cells():
+    return order({f.stem: Image.open(f).convert("RGBA") for f in sorted(SRC.glob("*.webp")) if f.stem not in BIG})
+
+
 def main():
     SRC.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
     if len(sys.argv) > 1:
@@ -52,18 +66,13 @@ def main():
     for stem, (name, size) in BIG.items():
         im = ims.pop(stem); im = im.crop(CUT[im.size]) if im.size in CUT else im.convert("RGB")
         im.resize(size, Image.Resampling.LANCZOS).save(OUT / f"{name}.webp", quality=90, method=6)
-    boxes = {n: bbox(im) for n, im in ims.items()}
-    for g in GROUPS:
-        same = [n for n in ims if re.match(g, n)]; b = [boxes[n] for n in same]; assert len({ims[n].size for n in same}) == 1, same
-        for n in same: boxes[n] = (min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b))
-    small = lambda n: n.startswith(SMALL)
-    names = sorted(ims, key=lambda n: (small(n), n))
+    names, boxes = order(ims)
     with ProcessPoolExecutor() as pool:
         for px, size, n in pool.map(sheet, SIZES, *([q] * len(SIZES) for q in (names, ims, boxes))): print(px, size, n)
     row = lambda n: (re.sub(r"^\d+-\d+[a-z]?-", "", n).replace("_", "-"), *[round((boxes[n][k + 2] - boxes[n][k]) / max(boxes[n][2] - boxes[n][0], boxes[n][3] - boxes[n][1]), 3) for k in (0, 1)])
     rows = [row(n) for n in names]; assert len({r[0] for r in rows}) == len(rows)
     LIST.write_text("// Made by tools/art_sheets.py: the painted pictures in the order of the sheets: name, width and height (the longer side is 1)\n"
-                    f"export const SCENERY = {sum(not small(n) for n in names)};  // from here on: not in the biggest sheet\nexport const LIST = [\n" + "\n".join("  " + ", ".join(json.dumps(list(r)) for r in rows[i:i + 5]) + "," for i in range(0, len(rows), 5)) + "\n];\n")
+                    f"export const SCENERY = {sum(not n.startswith(SMALL) for n in names)};  // from here on: not in the biggest sheet\nexport const LIST = [\n" + "\n".join("  " + ", ".join(json.dumps(list(r)) for r in rows[i:i + 5]) + "," for i in range(0, len(rows), 5)) + "\n];\n")
 
 
 if __name__ == "__main__": main()

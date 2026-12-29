@@ -69,7 +69,7 @@ import { Trek } from './trek.js';
 import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
-import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, peacefulPlace } from './world.js';
+import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
 import { drawFind, drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
 import { stamp, calm } from './stamp.js';
@@ -2968,7 +2968,6 @@ function renderTrip(now) {
 // without a tap here; leaving costs nothing.
 const MEET = { x: 67, y: 66, w: 332, h: 328 }, MEET_A = { x: 78, y: 292, w: 150, h: 84 }, MEET_B = { x: 238, y: 292, w: 150, h: 84 };
 const MEET_C = { x: 78, y: 196, w: 150, h: 84 }, MEET_D = { x: 238, y: 196, w: 150, h: 84 }, MEET_WIDE = { x: 78, y: 196, w: 310, h: 84 };
-const MEET_ONLY = { x: CX - 85, y: 292, w: 170, h: 84 };  // where nobody fights (regions.js)
 const JOIN_YES = ASK_YES, JOIN_NO = ASK_NO;
 const MOOD = {
   friendly: { label: 'FRIENDLY', col: '#3f8a5a' },
@@ -3007,7 +3006,7 @@ function drawMeet(now) {
   if (!x || !p) { ui.enc = null; return; }
   if (ui.enc.view === 'vs') return drawWildVs(x, p);
   if (ui.enc.view === 'join') return drawJoin(x, 'WANTS TO JOIN!');
-  const ready = wantsToJoin(x), calm = peacefulPlace(game.world.trip.area), at = nowEpoch(), name = DEX[x.dex].name;
+  const ready = wantsToJoin(x), at = nowEpoch(), name = DEX[x.dex].name;
   popup(MEET.y, MEET.h, MEET.w);
   cardFace(x.dex, now < (ui.enc.fedUntil || 0) ? 'fed' : ready ? 'wantsJoin' : x.behavior in MOOD ? x.behavior : 'curious', 88, 92);
   text(name, 188, 86, fit(name, 2.7, 196), UI.UI_INK); text(`Lv ${x.lv}`, 188, 118, 2.2, GREY); typeIcon(x.type, 288, 127, 16); if (worldOn()) skillBadge(skillOf(x.dex), 334, 127, 16);
@@ -3020,7 +3019,7 @@ function drawMeet(now) {
     const wait = whyCantSocial(game.world, x.id, at), n = count(game.bag, 'pecha'), noFeed = whyCantFeed(game.world, game.bag, x.id, 'pecha');
     big(MEET_C, 'ball', 'PLAY', wait ? UI.UI_TRACK : LEAF, wait ? GREY : '#fff'); big(MEET_D, 'pecha', `x${n}`, noFeed ? UI.UI_TRACK : '#d9689a', noFeed ? GREY : '#fff');
   } else bigTitle('FIGHT TO WIN IT', 230, 2.3, GREY);
-  if (!calm) big(MEET_A, 'battle', 'FIGHT', BAD); big(calm ? MEET_ONLY : MEET_B, 'back', 'BYE', CREAM, UI.UI_INK);
+  big(MEET_A, 'battle', 'FIGHT', BAD); big(MEET_B, 'back', 'BYE', CREAM, UI.UI_INK);
 }
 // a wild Pokemon wants to come along: yes or no
 function drawJoin(x, line) {
@@ -3203,9 +3202,8 @@ function meetTap(x, y) {
     if (inBox(JOIN_YES, x, y)) { if (startBefriend(wd.id)) ui.enc = null; } else if (inBox(JOIN_NO, x, y)) { ui.enc.view = 'card'; sfx('tap'); }
     return;
   }
-  const calm = peacefulPlace(game.world.trip.area);
-  if (!calm && inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
-  if (inBox(calm ? MEET_ONLY : MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); return; }
+  if (inBox(MEET_A, x, y)) { ui.enc.view = 'vs'; sfx('tap'); return; }
+  if (inBox(MEET_B, x, y) || !inBox(MEET, x, y)) { ui.enc = null; sfx('tap'); return; }
   if (wantsToJoin(wd)) { if (inBox(MEET_WIDE, x, y)) { ui.enc.view = 'join'; sfx('tap'); } return; }
   if (!canBefriend(wd)) return;
   if (inBox(MEET_C, x, y)) {  // they play: it takes a moment, then the card is back

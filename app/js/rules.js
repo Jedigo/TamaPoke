@@ -341,7 +341,6 @@ export const RULES = {
     markIdea: 0.35,        // on screen: with a landmark nobody looked at around, an idea is that this often
     gift: { marks: { candy: 1 }, items: { money: 250 } },     // a page of the journal is full: its places, its things. Once each
     joinAbove: 5,          // whoever joins is at most this far above the best of the player's own: no shortcut past raising them
-    peaceful: ['safari'],  // regions without fights
     // the special ones: where, at which level, after which landmarks. There for stayMin, back after againH. trust: hearts, while it is there
     legends: {
       144: { area: 'mountain3', lv: 45, marks: ['mountain1', 'mountain2', 'mountain3'] },
