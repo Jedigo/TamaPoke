@@ -13,6 +13,7 @@ static void *hostAlloc(size_t n) { if (n == 466 * 466 * 2 && full_ > 0) { full_-
 extern "C" void JS_RomList(const char *), JS_RomListEnd();
 static double now_ = 1000; static std::string mons;
 double platMs() { return now_; }
+bool platCold() { return getenv("COLD"); } void platClock(double t) { printf("CLOCK %.0f\n", t); }
 int platRoom(bool one) { return getenv("TIGHT") ? one ? 400 : 900 : 4000; }  // TIGHT: always short of memory
 int platPlaces(bool) { return getenv("TIGHT") ? 0 : 1; }
 size_t platSize(const char *) { return 300000; }

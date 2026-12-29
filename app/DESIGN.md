@@ -1390,6 +1390,16 @@ Computer build with the device's own engine and compiled code; nothing here was 
 - **Areas kept as pictures:** at most four in the web version; the device drops the oldest by itself.
 - **Flash drive:** `device/clean.py` removes the original TamaPoke's unused files (about 20 MB) after checking the backups. Not run yet: needs the device.
 
+### 20d. Time on the devices (the user, 2026-12-29: "B sounds good"; `js/morning.js`, `RULES.morning`)
+- The board has no clock chip (looked for on its wires: none). Really off, its time stands still, and with it everything that waits for hours or a day.
+- **A new morning:** turned on after it was off (power gone, not a restart or a new program), it is 7:00 of the next day, if there were 30 minutes of play
+  since the last such morning. Only minutes with a touch in the last two count. The game catches up as after any time away. Web pages never do this.
+- **Sleep:** a quick press of the top button turns the screen off; without a cable the processor sleeps too, its clock goes on, and the game is back at once.
+  Once a minute it looks for a cable; on the cable it stays awake. The USB plug is let go before the sleep, or a computer gives up on it.
+  `RESTED` over USB tells how long the last rest was and the battery before and after. Not known yet: how long the battery lasts asleep.
+- The time set over the cable never turns the day back: a clock that is days ahead only gets the right hour.
+- Measured the same day: Forest with hints 27-29 frames a second; the signs 12-33, the third ones (weather) 12-29, for a few seconds.
+
 ### 20c. On the devices (the user, 2026-12-28), measured on the board
 - The device build has the expansion on; `NOWORLD=1` packs it without. **The real web game keeps it off** until the user approves it there.
 - No loading per region was needed. Memory was found elsewhere (free at rest: 1.0-1.3 MB before, about 2.3 MB without backgrounds now):

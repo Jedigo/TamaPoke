@@ -407,4 +407,7 @@ export const RULES = {
     watchChance: 0.35,                 // in the pasture someone may come to watch a session
     summaryMin: 30,                    // away at least this long: a summary of what they did
   },
+
+  // the device after it was off (morning.js): the next morning at this hour, after so many minutes of play since the last
+  morning: { playMin: 30, hour: 7 },
 };

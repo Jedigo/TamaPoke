@@ -9,6 +9,9 @@
 #include "TouchDrvCSTXXX.hpp"
 #include <esp_heap_caps.h>
 #include <esp_random.h>
+#include <esp_sleep.h>
+#include <driver/gpio.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <esp_timer.h>
 #include <miniz.h>
 #include <sys/time.h>
@@ -67,6 +70,7 @@ struct Pak {
 };
 static Pak paks[2];  // z.pak: all sprites; a.pak: those of fights at an angle (../nativepack.py), sent over USB
 double platMs() { return esp_timer_get_time() / 1000.0; }
+bool platCold() { return esp_reset_reason() == ESP_RST_POWERON; }  // the power was gone, and with it the time
 int platRoom(bool one) { return (one ? heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) : heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024; }
 int platPlaces(bool big) { int n = 0; for (int i = 0; i < (big ? 1 : PLACES); i++) n += places[i].p && !places[i].used; return n; }
 void platLog(const char *s) { Serial.println(s); }
@@ -88,6 +92,7 @@ bool platRead(const char *name, uint8_t **b, size_t *len) {
 // time, as there is no clock chip. The other processor writes it, as that can take most of a second.
 static bool unsaved = false, tell = false; static uint32_t savedAt = 0; static SemaphoreHandle_t saveGo, saveDone; static std::string saveText;
 void platSave(const std::string &) { unsaved = true; }
+void platClock(double t) { timeval tv = { (time_t)t, 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.printf("NEW MORNING %lld\n", (long long)t); }
 static void saver(void *) { for (;;) {
   xSemaphoreTake(saveGo, portMAX_DELAY); uint32_t t0 = millis(); File f = LittleFS.open("/pokeweb.new", "w"); bool good = f && f.write((const uint8_t *)saveText.data(), saveText.size()) == saveText.size(); if (f) f.close();
   if (good) good = LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); if (!good) { Serial.println("ERR save"); unsaved = true; } else if (tell || millis() - t0 > 3000) Serial.printf("SAVED in %u ms\n", millis() - t0); xSemaphoreGive(saveDone);
@@ -118,13 +123,27 @@ static void readTouch() {
 
 // ---- the side buttons. Screen off: the game stands still, saved; when it comes back it catches up, as after a closed web page
 static bool off = false; static int waking = 0;
+static uint32_t offAt = 0; static time_t offTime = 0; static int offMv = 0; static uint32_t naps = 0; static char rested[96] = "none yet";  // the last rest: RESTED tells
 static void screenOff() {
   if (down) { touchAt("pointerup", tx, ty); down = false; } call("__away(true)"); saveWait(); writeSave(); saveWait();
-  soundPower(false); xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(0); panel->displayOff(); xSemaphoreGive(sent); off = true; Serial.println("SCREEN off");
+  soundPower(false); xSemaphoreTake(sent, portMAX_DELAY); panel->setBrightness(0); panel->displayOff(); xSemaphoreGive(sent); off = true; offAt = millis(); offTime = time(nullptr); offMv = batteryMv(); naps = 0; Serial.println("SCREEN off");
 }
 static void screenOn() {
+  usb(true);  snprintf(rested, sizeof rested, "%lld min, %u naps, %d to %d mV", (long long)(time(nullptr) - offTime) / 60, (unsigned)naps, offMv, batteryMv());
   xSemaphoreTake(sent, portMAX_DELAY); panel->displayOn(); panel->setBrightness(0); xSemaphoreGive(sent);
   off = dim = false; touchIrq = false; lastTouch = millis(); waking = 3; rec->forget(); soundPower(true); call("__away(false)"); Serial.println("SCREEN on");
+}
+// Screen off and no cable: the processor sleeps (its clock goes on, all stays in memory) until the top button is pressed. Once a
+// minute it looks whether a cable was put in: on the cable it stays awake, or the computer could not reach it.
+// secs: only for so long, whatever the cable says (NAP, a test)
+// The USB plug is let go before the sleep, as if pulled out, and taken again once it stays awake: a computer that finds it
+// asleep gives up on it until the cable is pulled
+static bool usbOff = false; static void usb(bool on) { if (usbOff == !on) return; usbOff = !on; usb_serial_jtag_ll_phy_enable_pad(on); }
+static void nap(int secs = 0) {
+  static uint32_t awake = 0; if (!secs) { if (millis() - offAt < 3000 || millis() - awake < 1500) return; batteryRead(); if (!batAlone) { usb(true); awake = millis(); return; } }  // awake a moment: the button is heard when it is let go
+  if (digitalRead(3) == HIGH) return; if (!usbOff) { Serial.flush(); usb(false); delay(20); } digitalWrite(AMP, LOW);
+  esp_sleep_enable_timer_wakeup((secs ? secs : 60) * 1000000ULL); gpio_wakeup_enable(GPIO_NUM_3, GPIO_INTR_HIGH_LEVEL); esp_sleep_enable_gpio_wakeup();
+  esp_light_sleep_start(); naps++; gpio_wakeup_disable(GPIO_NUM_3); esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); if (digitalRead(3) == HIGH) awake = millis(); if (secs) usb(true);
 }
 static void buttons() {
   Press p; while (xQueueReceive(pressQ, &p, 0)) {
@@ -173,7 +192,9 @@ static void files(bool clean) {
 static void listen() {
   while (Serial.available()) {
     char c = Serial.read(); if (c != '\n') { if (word_.length() < 4000) word_ += c; continue; } String w = word_; word_ = ""; w.trim();
-    if (w.startsWith("TIME ")) { timeval tv = { (time_t)atoll(w.c_str() + 5), 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }
+    if (w.startsWith("TIME ")) { time_t t = atoll(w.c_str() + 5), low = time(nullptr) - 3600; if (t < low) t += (low - t + 86399) / 86400 * 86400; timeval tv = { t, 0 }; settimeofday(&tv, nullptr); unsaved = true; Serial.println("TIME ok"); }  // new mornings (morning.js) may be days ahead: the hour is set, the day never goes back
+    else if (w == "RESTED") Serial.printf("RESTED %s; last start: reason %d\n", rested, esp_reset_reason()); else if (w.startsWith("NAP ")) { nap(constrain(atoi(w.c_str() + 4), 1, 60)); Serial.println("NAP done"); }
+    else if (w == "WIRES") { Serial.print("WIRES"); for (int a = 8; a < 120; a++) { Wire.beginTransmission(a); if (!Wire.endTransmission()) Serial.printf(" %02x", a); } Serial.println(); }
     else if (w.startsWith("PUT ")) putPak(w);
     else if (w == "FILES") files(false); else if (w == "CLEAN old") files(true);
     else if (w.startsWith("PRESS ")) press((Press)(w[6] - '0')); else if (w == "STAT") stat(); else if (w == "BATTERY") Serial.printf("BATTERY %d%%, %d mV, %s\n", batPct, batteryMv(), batPlugged ? "on the cable" : "alone"); else if (w == "PROF") prof(); else if (w == "TELL") tell = !tell; else if (w == "THINGS") { rec->spy = (int64_t(*)())esp_timer_get_time; rec->spyOut = platLog; } else if (w == "SAVE") { saveWait(); writeSave(); saveWait(); Serial.println("SAVE ok"); }
@@ -194,7 +215,7 @@ static void game(void *) {
   if (!startGame()) { stopHere("could not start"); for (;;) vTaskDelay(1000); }
   Serial.printf("GAME READY in %lld ms\n", (esp_timer_get_time() - t0) / 1000); statT = esp_timer_get_time(); lastTouch = millis();
   for (;;) {
-    buttons(); if (off) { listen(); vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    buttons(); if (off) { listen(); nap(); vTaskDelay(pdMS_TO_TICKS(20)); continue; }
     { static uint32_t looked = 0; if (!looked || millis() - looked > 5000) { looked = millis() | 1; if (batteryRead()) { char b[40]; snprintf(b, sizeof b, "__battery(%d,%d)", batPct, batPlugged); call(b); } } }
     int64_t t = esp_timer_get_time(); listen(); if (pcTimer) prof(); readTouch(); bool good = tick(); t = esp_timer_get_time() - t; busy += t; worst = std::max(worst, t); frames++;
     if (!good) { xSemaphoreTake(sent, portMAX_DELAY); stopHere("too many errors"); for (;;) vTaskDelay(1000); }

@@ -31,6 +31,7 @@ import { MINIGAMES } from './minigames.js';
 import { batteryLow, drawBattery } from './battery.js';
 import { DRAW, GUARD_AT } from './trainui.js';
 import { RULES } from './rules.js';
+import { wakeUp, playedMinute } from './morning.js';
 import { BUILD } from './version.js';
 import { icon, big, tile, arrow, onArrow, popup, title as bigTitle, countDot, CREAM, BLUE, LEAF } from './bigui.js';
 import { fighterFromPet, simulate, whyCantFight, cooldownLeftS, matchup } from './battle.js';
@@ -4264,6 +4265,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 resize();
+if (window.__dev) {  // the device: its clock stands still while it is off
+  let touched = 0; wakeUp(window.__dev, localStorage); canvas.addEventListener('pointerdown', () => { touched = millis(); });
+  setInterval(() => playedMinute(localStorage, touched && millis() - touched < 120e3), 60e3);
+}
 game.load();
 setMinuteSeconds(PET_TICK_MS / 1000);  // ?speed= also shortens the expedition's waiting times
 window.__tp = { startTraining, testBattle: (mine, foes, o) => startBattle(mine, foes, { free: true, ...o }), buddies, homeHabits, yardHabits, toast, needAt: () => needAt, appPage: (id) => appPage(APPS.findIndex((a) => a.id === id)), hands, game, ui, actors, RULES, playground, meadow, yardLife, careSpots, cafeFloor, goTo, appSpot, trek, expr, EXPR, faceCache, homeGear, yardGear, gearNow, gearSlots, currentScene };
