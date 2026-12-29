@@ -320,3 +320,12 @@ tick 12
 shot SHOTS/evolve4.ppm
 tick 25
 shot SHOTS/evolve5.ppm
+js __tp.ui.evo=null,__battery(72,0),__tp.ui.screen="apps",__tp.ui.appsPage=0
+tick 4
+shot SHOTS/battery-menu.ppm
+js __battery(46,1)
+tick 4
+shot SHOTS/battery-charging.ppm
+js __battery(15,0),__tp.goHome&&__tp.goHome(),__tp.ui.screen=__tp.ui.home
+tick 4
+shot SHOTS/battery-low.ppm

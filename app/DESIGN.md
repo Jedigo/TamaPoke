@@ -1120,6 +1120,10 @@ mark or a star when beaten; red numbers are the rival. The road is gold as far a
 Pokemon of the team stands at the chosen stage. A tap picks the stage; arrows or a swipe go to the next road.
 Every visible change, also a small one, is shown to the user as a preview before it goes live.
 
+**The battery** (user, 2026-12-28, B of three; `battery.js`, `RULES.battery`): only on the device. A small picture at the top of the menu,
+no number: green, orange under 45%, red under 20%, a bolt while a cable is in. Under 20% without a cable a larger red one is on the home screen too.
+`device/PokeDevice/battery.h` reads the power chip every 5 s and calls `__battery(percent, plugged)`; in a browser nobody does, so nothing shows.
+
 ## 14. Personalities (APPROVED 2026-12-26, implemented; numbers are first playtest values, `RULES.nature`)
 Code: `js/nature.js` (all rules and habits), pictures `natureSign` in `js/signs.js`, the card in `js/main.js`.
 

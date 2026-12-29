@@ -26,6 +26,7 @@ import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
 import { MINIGAMES } from './minigames.js';
+import { batteryLow, drawBattery } from './battery.js';
 import { DRAW, GUARD_AT } from './trainui.js';
 import { RULES } from './rules.js';
 import { BUILD } from './version.js';
@@ -1616,6 +1617,7 @@ function renderApps() {
     else emoji(a.icon, mx, my + 2, P.icon);
     ctext(a.label, r.y + r.h + 7, P.size, UI.UI_INK, mx);
   });
+  if (!ui.appsPage) drawBattery(CX, 25, 44);
   const b = APPS_BACK; fillCircle(b.x, b.y, b.r, '#e4dccb'); sign(ui.appsPage ? 'back' : 'home', b.x, b.y - (ui.appsPage ? 0 : 1), 13, UI.UI_INK);
 }
 function openApps() { ui.screen = 'apps'; ui.appsPage = 0; }
@@ -3866,7 +3868,7 @@ function render(now) {
   else if (ui.screen === 'settings') renderSettings();
   else if (ui.screen === 'faces') renderFaces();
   else if (ui.screen === 'cafe') renderCafe(now);
-  else renderPlace(now);
+  else { renderPlace(now); if (batteryLow() && ui.screen === ui.home) drawBattery(CX, 28, 56); }
   if (game.world.report && ui.screen === ui.home && !game.starterPet() && !game.player.news && !cer) drawReport();
   drawDiscovery(now);
   if (worldOn()) showXp(now);

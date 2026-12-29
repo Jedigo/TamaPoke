@@ -674,6 +674,15 @@ test('stat card: five pages, the details behind "...", and words for the picture
   await page(1); await ev(`__tp.game.companion.lv=40`); await sleep(200); await shot('card1-ready');
   await page(2); await tap(233, 341); assert.equal(await ev('__tp.ui.screen'), 'train'); await ev(`__tp.ui.screen='card'`); await tap(233, 411); assert.equal(await ev('__tp.ui.screen'), 'world');
 });
+test('the battery: nothing in a browser; told by the device it is in the menu, and at home only when nearly empty', opt, async () => {
+  await seed(v3()); await open(); await okNews();
+  const at = (scr, y) => ev(`(async()=>{__tp.ui.toastUntil=0;__tp.ui.screen='${scr}';__tp.ui.appsPage=0;await new Promise((r)=>setTimeout(r,250));const c=document.querySelector('canvas'),k=c.width/466;return [...c.getContext('2d').getImageData(Math.round(217*k),Math.round(${y}*k),1,1).data].slice(0,3)})()`);
+  const none = await at('apps', 25), red = (c) => c[0] > 180 && c[1] < 90;
+  await ev('__battery(72,false)'); const some = await at('apps', 25); assert.notDeepEqual(some, none); assert.ok(some[1] > some[0], 'green'); await shot('battery-menu'); await at('world', 28); await shot('battery-home');
+  await ev('__battery(20,false)'); assert.ok(!red(await at('world', 28)), 'not yet low'); await ev('__battery(19,true)'); assert.ok(!red(await at('world', 28)), 'on the cable');
+  await ev('__battery(19,false)'); const M = `import('./js/battery.js').then((m)=>[m.batteryLow(),m.battery.pct])`; assert.deepEqual(await ev(M), [true, 19]); await at('world', 28); await shot('battery-low');
+  await ev('__battery(-1,false)'); assert.deepEqual(await ev(M), [false, -1]); assert.deepEqual(await at('apps', 25), none);
+});
 test('settings: sound, credits on their own page, back', opt, async () => {
   await seed(v3()); await open(); await okNews(); await ev(`__tp.ui.screen='settings'`); await sleep(200); await shot('settings');
   await tap(233, 288); assert.equal(await ev('__tp.ui.credits'), true); await sleep(200); await shot('credits'); await tap(233, 338); assert.equal(await ev('__tp.ui.resetAsk'), false, 'nothing behind the credits');

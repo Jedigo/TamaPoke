@@ -286,6 +286,9 @@ export const RULES = {
     cooldownMin: 0,           // per pet, real minutes between battles (0 = energy is the only limit)
   },
 
+  // ---- the device's battery (battery.js), percent: under `half` its picture is orange, under `low` red and on the home screen too
+  battery: { half: 45, low: 20 },
+
   // ---- Combat V2 (DESIGN.md §18): EXPERIMENT, off in the game; only the test version turns it on (testlab.js).
   // movebook.js: what moves do · combat.js: the fight · journey.js: the trainers. Every number is a first value
   v2: {
