@@ -21,7 +21,7 @@ if (process.argv[1] && process.argv[1].endsWith('coverage.mjs')) {
     'Percent: how much of what shows up in that area is this one. Eggs stay as they are and can still hold everything marked.', '', '| # | Pokemon | In the wild | By evolving | Special | Eggs |', '|---|---|---|---|---|---|'];
   for (const d of all) {
     const w = ways(d), l = w.legend;
-    o.push(`| ${d} | ${nice(DEX[d].name)} | ${w.wild.map((q) => `${nice(REGIONS[regionOf(q.area)].name)}: ${nice(AREAS[q.area].name)} ${Math.round(q.share * 100)}%`).join('; ') || '-'} | ${w.evolve ? `${nice(DEX[w.evolve].name)}${from[d] === 133 ? '' : ` at Lv ${DEX[w.evolve].evolveLevel}`}` : '-'} | ${l ? (l.area ? `${nice(AREAS[l.area].name)}, after ${l.marks.length} landmarks` : `A different place each day, after ${l.count} landmarks`) : '-'} | ${w.egg ? 'yes' : '-'} |`);
+    o.push(`| ${d} | ${nice(DEX[d].name)} | ${w.wild.map((q) => `${nice(REGIONS[regionOf(q.area)].name)}: ${nice(AREAS[q.area].name)} ${Math.round(q.share * 100)}%`).join('; ') || '-'} | ${w.evolve ? `${nice(DEX[w.evolve].name)}${from[d] === 133 ? '' : ` at Lv ${DEX[w.evolve].evolveLevel}`}` : '-'} | ${l ? (l.area ? `${nice(AREAS[l.area].name)}, after a full journal page${l.after ? ' and the three birds' : ''}` : `A different place each day, after all ${l.marks} landmarks`) : '-'} | ${w.egg ? 'yes' : '-'} |`);
   }
   console.log(o.join('\n'));
 }

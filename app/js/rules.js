@@ -345,14 +345,15 @@ export const RULES = {
     markIdea: 0.35,        // on screen: with a landmark nobody looked at around, an idea is that this often
     gift: { marks: { candy: 1 }, items: { money: 250 } },     // a page of the journal is full: its places, its things. Once each
     joinAbove: 5,          // whoever joins is at most this far above the best of the player's own: no shortcut past raising them
-    // the special ones: where, at which level, after which landmarks and after which stage of the battles (25: the fifth
-    // badge, 30: the title; the user, 2026-12-28: Articuno came far too early). There for stayMin, back after againH. trust: hearts, while it is there
+    // the special ones: where, at which level, and what for: page: this region's page of the journal is full (all landmarks,
+    // all things, everybody there met); after: these are one's own or were; marks: so many landmarks. Never a fight (the
+    // user, 2026-12-29). There for stayMin, back after againH. trust: hearts, while it is there
     legends: {
-      144: { area: 'mountain3', lv: 45, stage: 25, marks: ['mountain1', 'mountain2', 'mountain3'] },
-      145: { area: 'lab2', lv: 45, stage: 25, marks: ['lab1', 'lab2'] },
-      146: { area: 'volcanic3', lv: 48, stage: 25, marks: ['volcanic1', 'volcanic2', 'volcanic3'] },
-      150: { area: 'lab3', lv: 50, stage: 30, marks: ['lab1', 'lab2', 'lab3'] },
-      151: { area: '', lv: 40, stage: 30, count: 12 },     // after this many landmarks: every day in another of the areas found
+      144: { area: 'mountain3', lv: 45, page: 'mountain' },
+      145: { area: 'lab2', lv: 45, page: 'lab' },
+      146: { area: 'volcanic3', lv: 48, page: 'volcanic' },
+      150: { area: 'lab3', lv: 50, page: 'lab', after: [144, 145, 146] },
+      151: { area: '', lv: 40, marks: 30 },     // every day in another of the areas found
     },
     trust: 5, trustMin: 3, stayMin: 90, againH: 20,
     // cake pops: what a customer pays (+ starPay for each star above the first), what they do for one's own, how many a day

@@ -79,25 +79,29 @@ export function dueGifts(w) {
 export const isLegend = (dex) => K().on && !!K().legends[dex];
 let owned = () => false;  // does the player have one? Set by the Game: there is one of each
 export const ownedBy = (f) => { owned = f; };
-let reached = () => 1;  // the stage of the battles the player is at. Set by the Game too
-export const reachedBy = (f) => { const was = reached; reached = f; return was; };
-export const strongEnough = (dex) => reached() > K().legends[dex].stage;
-export function cluesOf(w, dex) { const l = K().legends[dex], n = l.count ? w.x.marks.length : l.marks.filter((id) => w.x.marks.includes(id)).length; return { n: Math.min(n, l.count || l.marks.length), of: l.count || l.marks.length, won: strongEnough(dex) }; }
+// what is done of what it asks for: { n, of }. A page counts as three: its landmarks, its things, who lives there
+export function cluesOf(w, dex) {
+  const l = K().legends[dex], done = [];
+  if (l.marks) return { n: Math.min(l.marks, w.x.marks.length), of: l.marks };
+  const q = pageOf(w, l.page); done.push(q.marks.length === q.areas.length, q.found.length === q.items.length, q.met.length === q.species.length);
+  if (l.after) done.push(l.after.every((d) => owned(d) || (w.x.leg[d] || {}).got));
+  return { n: done.filter(Boolean).length, of: done.length };
+}
 // where it can be met today, or ''. The one without a home is somewhere else every day
 export function legendArea(w, dex, now) {
   const l = K().legends[dex], q = cluesOf(w, dex);
-  if (q.n < q.of || !strongEnough(dex) || owned(dex)) return '';
+  if (q.n < q.of || owned(dex)) return '';
   if (l.area) return l.area;
   const list = [...w.areas].sort(), h = Math.imul(dayOf(now) ^ 0x5bd1, 0x9e3779b1) >>> 0;
   return list[h % list.length];
 }
 // Is one here now? It comes into the area's list of wild ones like any other, only not by chance. True if it came
-export function callLegends(w, area, now, minute = 60) {
+export function callLegends(w, area, now, minute = 60, force = 0) {  // force: the test tools: this one, whatever it asks for
   if (!w.x) return false;
   let came = false;
   for (const d of Object.keys(K().legends)) {
     const dex = +d, l = K().legends[d], s = w.x.leg[d] || { next: 0, got: 0 }, n = w.nodes[area];
-    if (now < s.next || !n || !n.wild || n.wild.some((x) => x.dex === dex) || (w.trip && w.trip.offer && w.trip.offer.dex === dex) || legendArea(w, dex, now) !== area) continue;
+    if (now < s.next || !n || !n.wild || n.wild.some((x) => x.dex === dex) || (w.trip && w.trip.offer && w.trip.offer.dex === dex) || (force ? dex !== force || owned(dex) : legendArea(w, dex, now) !== area)) continue;
     const until = Math.round(now + K().stayMin * minute);
     n.wild.push({ id: `L${dex}`, dex, lv: l.lv, type: SPECIES_TYPES[dex][0], behavior: 'curious', hidden: false, spot: 0, until, friend: 0, socialAt: 0, fed: 0 });
     w.x.leg[d] = { ...s, next: Math.round(until + K().againH * 60 * minute) }; came = true;

@@ -154,11 +154,11 @@ Percent: how much of what shows up in that area is this one. Eggs stay as they a
 | 141 | Kabutops | - | Kabuto at Lv 40 | - | - |
 | 142 | Aerodactyl | Caverns: Underground Lake 4% | - | - | yes |
 | 143 | Snorlax | Mountain: Snowy Pass 6%; Mountain: Frozen Summit 14% | - | - | yes |
-| 144 | Articuno | - | - | Frozen Summit, after 3 landmarks | yes |
-| 145 | Zapdos | - | - | Research Wing, after 2 landmarks | yes |
-| 146 | Moltres | - | - | Volcanic Crater, after 3 landmarks | yes |
+| 144 | Articuno | - | - | Frozen Summit, after a full journal page | yes |
+| 145 | Zapdos | - | - | Research Wing, after a full journal page | yes |
+| 146 | Moltres | - | - | Volcanic Crater, after a full journal page | yes |
 | 147 | Dratini | Wetlands: Misty Lake 6% | - | - | yes |
 | 148 | Dragonair | Safari Zone: Quiet Sanctuary 6% | Dratini at Lv 30 | - | - |
 | 149 | Dragonite | - | Dragonair at Lv 55 | - | - |
-| 150 | Mewtwo | - | - | Restricted Chamber, after 3 landmarks | yes |
-| 151 | Mew | - | - | A different place each day, after 12 landmarks | yes |
+| 150 | Mewtwo | - | - | Restricted Chamber, after a full journal page and the three birds | yes |
+| 151 | Mew | - | - | A different place each day, after all 30 landmarks | yes |

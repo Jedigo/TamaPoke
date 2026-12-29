@@ -20,7 +20,7 @@ import { newGear, cleanGear, place, remove, gearMinute, GEAR } from './gear.js';
 import { applyResult, payFight } from './battle.js';
 import { wonStage } from './journey.js';
 import { newCafe, cleanCafe, arrivals, serve, drink } from './cafe.js';
-import { worldOn, peaceXp, notePeace, dueGifts, ownedBy, reachedBy, joinLevel, legendGot } from './world.js';
+import { worldOn, peaceXp, notePeace, dueGifts, ownedBy, joinLevel, legendGot } from './world.js';
 import { servePop, givePop, buyStation, buyRecipe } from './cakepop.js';
 import { cleanBag, addItem, takeItem, count, ITEMS } from './items.js';
 
@@ -69,7 +69,6 @@ export class Game {
     this.lastUpdate = 0;
     this.xpNews = [];         // World Expansion V2: XP somebody got in peace, gifts of the journal, for the UI to show
     this.quiet = 0;           // XP that is handed on already (no sharing of shared XP)
-    if (worldOn()) reachedBy(() => this.player.challengeStage);
     if (worldOn()) ownedBy((dex) => [...this.pets, ...this.box].some((p) => p.speciesId === dex || (p.isEgg() && p.eggTarget === dex)));
   }
 

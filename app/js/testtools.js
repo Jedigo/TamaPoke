@@ -1,6 +1,6 @@
 // What the buttons of the test version do (test.html, testlab.js): changes to the Game's state,
 // no page. Never used by the real game.
-import { reachedBy } from './world.js';
+import { callLegends } from './world.js';
 import { befriend, newPals, setClose } from './friends.js';
 import { stageLevel } from './battle.js';
 import { DEX } from './data.js';
@@ -258,11 +258,11 @@ export function goRegion(game, rid) {
   return '';
 }
 export function newMap(game) { if (game.world.trip) game.endTrip('home'); game.world = newWorld(); game.flush(); return 'Only the Forest Entrance is known'; }
-export function allMarks(game) { openAreas(game); game.world.x.marks = [...AREA_IDS]; for (const l of Object.values(game.world.x.leg)) l.next = 0; game.tripEvent({ kind: 'none' }); game.flush(); return 'Special ones: Frozen Summit, Volcanic Crater, Research Wing, Restricted Chamber. One more hides: look at the map. They come once the badges (Mewtwo and Mew: the title) are won'; }
+export function allMarks(game) { openAreas(game); game.world.x.marks = [...AREA_IDS]; for (const l of Object.values(game.world.x.leg)) l.next = 0; game.tripEvent({ kind: 'none' }); game.flush(); return 'Special ones: Frozen Summit, Volcanic Crater, Research Wing, Restricted Chamber. One more hides: look at the map. They also ask for a full page of the journal; the button that calls one does not'; }
 export function callLegend(game) {
   const t = game.world.trip, d = Object.keys(RULES.world.legends).find((k) => t && RULES.world.legends[k].area === t.area);
   if (!t) return 'Send the companion exploring first'; if (!d) return 'None lives here: try Frozen Summit, Volcanic Crater, Research Wing or Restricted Chamber';
-  allMarks(game); game.world.x.leg[d] = { next: 0, got: 0 }; const was = reachedBy(() => 99); refreshWild(game.world, t.area, epoch()); reachedBy(was); game.flush();
+  allMarks(game); game.world.x.leg[d] = { next: 0, got: 0 }; refreshWild(game.world, t.area, epoch()); callLegends(game.world, t.area, epoch(), 60, +d); game.flush();
   return (node(game.world, t.area).wild || []).some((x) => x.dex === +d) ? `${DEX[d].name} is here` : `You have ${DEX[d].name} already: there is one of each`;
 }
 export function giveCandy(game) { addItem(game.bag, 'candy', 5); game.flush(); return 'In the bag'; }

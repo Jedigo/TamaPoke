@@ -1327,8 +1327,9 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
   What lies on the ground is somewhere else on every visit. Landmarks always stand there for all to see (the user), found paths stay. While away nothing changed. All wild ones that can hide do.
   Other regions: after the playtest.
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
-  The special ones (the user, 2026-12-28: Articuno came far too early) need their region's landmarks and progress in the battles: the birds all five gym badges, Mewtwo and Mew the title (`legends.stage`).
-  In the journal: a dot for each landmark, a star for the battles. Those that joined or are around stay; eggs are as they were.
+  The special ones never ask for a fight (the user, 2026-12-29: everything can be collected without combat). The birds come when their region's journal page is full: landmarks, things, everybody met.
+  Mewtwo: the Research Facility's page and the three birds; Mew: all 30 landmarks. In the journal a dot for each part. Those that joined or are around stay; eggs are as they were.
+  Approved, preview first: once the page is full it leaves signs on several days before it appears (the trail).
 - **19f. Safari Zone.** A region like the others: befriending, fights and catching (the user, 2026-12-28; until then it had no fights). No steps, fees or special balls.
 - **Wetlands on the devices:** the wide mist lies still there and small wisps go by (`device/pack.py`): drifting, it made them paint 28% of the screen in every frame, other places take 6-12% (`cost` in `device/host.cpp` measures it).
 - **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area

@@ -98,16 +98,21 @@ test('the Safari Zone is a region like the others: friends, fights and catching'
   const g = go(start(20), 'safari1'); put(g, { dex: 128, type: 'normal', behavior: 'curious' }); assert.equal(Wd.whyCantBattle(g.world, g.companion, 'w1'), ''); assert.ok(!g.fightWild('w1').error);
   const h = go(start(20), 'safari1'); put(h, { dex: 128, type: 'normal', behavior: 'curious' }); h.world.nodes.safari1.wild[0].friend = RULES.explore.friend.max; assert.ok(!h.recruit('w1').error);
 });
-test('special ones: after the landmarks, one of each, by trust or by a fight, and they come back', () => {
-  const g = go(start(45), 'mountain3'), w = g.world, now = NOW(); g.box.length = 0; g.player.challengeStage = 26; Wd.refreshWild(w, 'mountain3', now); assert.equal(W.callLegends(w, 'mountain3', now), false); w.x.marks = ['mountain1', 'mountain2', 'mountain3'];
-  g.player.challengeStage = 25; assert.equal(W.callLegends(w, 'mountain3', now), false, 'not before the fifth badge'); assert.deepEqual(W.cluesOf(w, 144), { n: 3, of: 3, won: false }); g.player.challengeStage = 26;
+const fill = (w, rid) => { const q = W.pageOf(w, rid); w.x.marks.push(...q.areas); for (const i of q.items) w.x.items[i] = 1; w.met.push(...q.species); };
+test('special ones: after a full page of the journal and never a fight, one of each, by trust or by a fight, and they come back', () => {
+  const g = go(start(45), 'mountain3'), w = g.world, now = NOW(); g.box.length = 0; g.player.challengeStage = 1; Wd.refreshWild(w, 'mountain3', now); assert.equal(W.callLegends(w, 'mountain3', now), false); w.x.marks = ['mountain1', 'mountain2', 'mountain3'];
+  assert.equal(W.callLegends(w, 'mountain3', now), false, 'the landmarks alone are not enough'); assert.deepEqual(W.cluesOf(w, 144), { n: 1, of: 3 }); fill(w, 'mountain'); assert.deepEqual(W.cluesOf(w, 144), { n: 3, of: 3 }); assert.equal(g.player.challengeStage, 1, 'without a single fight');
   assert.equal(W.callLegends(w, 'mountain3', now), true); const x = w.nodes.mountain3.wild.find((q) => q.dex === 144); assert.ok(x && Wd.canBefriend(x)); assert.equal(E.friendMax(x), K.trust);
   assert.equal(Wd.whyCantBattle(w, g.companion, x.id), ''); w.nodes.mountain3.wild = []; assert.equal(W.callLegends(w, 'mountain3', now + 60), false, 'not at once again'); assert.equal(W.callLegends(w, 'mountain3', now + (K.againH + 2) * 3600), true);
   const y = w.nodes.mountain3.wild.find((q) => q.dex === 144); y.friend = K.trust; const n = g.pets.length + g.box.length; assert.ok(!g.recruit(y.id).error); assert.equal(g.pets.length + g.box.length, n + 1); assert.equal(w.x.leg[144].got, 1);
   assert.equal(W.callLegends(w, 'mountain3', now + 9e6), false, 'there is one of each');
 });
+test('Mewtwo waits for a full page and the three birds', () => {
+  const g = go(start(45), 'lab3'), w = g.world; g.box.length = 0; fill(w, 'lab'); assert.deepEqual(W.cluesOf(w, 150), { n: 3, of: 4 }); assert.equal(W.legendArea(w, 150, NOW()), ''); assert.equal(W.legendArea(w, 145, NOW()), 'lab2');
+  for (const d of [144, 145, 146]) W.legendGot(w, d); assert.equal(W.legendArea(w, 150, NOW()), 'lab3');
+});
 test('Mew shows up somewhere known, another place on other days', () => {
-  const g = start(), w = g.world; assert.equal(W.legendArea(w, 151, NOW()), ''); w.areas = [...A.AREA_IDS]; w.x.marks = A.AREA_IDS.slice(0, K.legends[151].count); g.player.challengeStage = 30; assert.equal(W.legendArea(w, 151, NOW()), '', 'only for a champion'); g.player.challengeStage = 31; const at = new Set(); for (let i = 0; i < 30; i++) at.add(W.legendArea(w, 151, NOW() + i * 86400)); assert.ok(at.size > 5 && [...at].every((id) => A.AREAS[id]));
+  const g = start(), w = g.world; assert.equal(W.legendArea(w, 151, NOW()), ''); w.areas = [...A.AREA_IDS]; w.x.marks = A.AREA_IDS.slice(0, 29); assert.equal(W.legendArea(w, 151, NOW()), '', 'all landmarks'); w.x.marks = A.AREA_IDS.slice(0, 30); const at = new Set(); for (let i = 0; i < 30; i++) at.add(W.legendArea(w, 151, NOW() + i * 86400)); assert.ok(at.size > 5 && [...at].every((id) => A.AREAS[id]));
 });
 test('eggs are as they were: the special ones can still hatch', () => { for (const d of [144, 145, 146, 150, 151]) assert.equal(DEX[d].rarity, 3); });
 test('nothing about wild ones is kept beyond a meeting', () => {

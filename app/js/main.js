@@ -70,7 +70,7 @@ import { Trek } from './trek.js';
 import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle, drawHint } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
-import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, strongEnough } from './world.js';
+import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
 import { drawFind, drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
 import { stamp, calm } from './stamp.js';
@@ -2697,7 +2697,7 @@ function exploreTap(x, y) {
   if (worldOn() && ui.journal >= 0) {
     const k = journalTap(journalO().q, x, y); if (!k) return; sfx('tap');
     if (k.page) ui.journal = (ui.journal + k.page + REGION_IDS.length) % REGION_IDS.length; else if (k.close) ui.journal = -1;
-    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : strongEnough(k.dex) ? 'Somebody special. Look for signs!' : RULES.world.legends[k.dex].stage < RULES.battle.stages ? 'Win all 5 gym badges first' : 'Become the champion first');
+    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : journalO().clues(k.dex).n < 3 ? 'Somebody special. Fill this page!' : journalO().clues(k.dex).n < journalO().clues(k.dex).of ? 'It waits for the three birds' : 'Somebody special. It is out there!');
     return;
   }
   if (worldOn() && !ui.region) {
