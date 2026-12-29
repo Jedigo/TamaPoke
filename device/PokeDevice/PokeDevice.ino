@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <vector>
 #include <Wire.h>
+#include <esp_task_wdt.h>
 #include <Arduino_GFX_Library.h>
 #include "TouchDrvCSTXXX.hpp"
 #include <esp_heap_caps.h>
@@ -89,12 +90,12 @@ static bool unsaved = false, tell = false; static uint32_t savedAt = 0; static S
 void platSave(const std::string &) { unsaved = true; }
 static void saver(void *) { for (;;) {
   xSemaphoreTake(saveGo, portMAX_DELAY); uint32_t t0 = millis(); File f = LittleFS.open("/pokeweb.new", "w"); bool good = f && f.write((const uint8_t *)saveText.data(), saveText.size()) == saveText.size(); if (f) f.close();
-  if (good) good = LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); if (!good) { Serial.println("ERR save"); unsaved = true; } else if (tell) Serial.printf("SAVED in %u ms\n", millis() - t0); xSemaphoreGive(saveDone);
+  if (good) good = LittleFS.rename("/pokeweb.new", "/pokeweb.sav"); if (!good) { Serial.println("ERR save"); unsaved = true; } else if (tell || millis() - t0 > 3000) Serial.printf("SAVED in %u ms\n", millis() - t0); xSemaphoreGive(saveDone);
 } }
 static void writeSave() {  // hands it over; if the last one is still being written, next time
   if (!xSemaphoreTake(saveDone, 0)) return; saveText = std::to_string((long long)time(nullptr)) + "\n"; for (auto &k : kept) { saveText += k.first + " " + std::to_string(k.second.size()) + "\n"; saveText += k.second; saveText += "\n"; } unsaved = false; savedAt = millis(); xSemaphoreGive(saveGo);
 }
-static void saveWait() { xSemaphoreTake(saveDone, pdMS_TO_TICKS(8000)); xSemaphoreGive(saveDone); }
+static void saveWait() { if (xSemaphoreTake(saveDone, pdMS_TO_TICKS(20000))) xSemaphoreGive(saveDone); }  // still writing after that: leave its text alone
 void platRestart() { saveWait(); writeSave(); saveWait(); ESP.restart(); }
 static time_t readSave() {
   if (!LittleFS.exists("/pokeweb.sav")) return 0; File f = LittleFS.open("/pokeweb.sav"); time_t t = strtoll(f.readStringUntil('\n').c_str(), nullptr, 10);
@@ -212,6 +213,7 @@ void setup() {
   title("TAMAPOKE", 0xFEA0); say("starting...");
   Wire.begin(15, 14); Wire.setClock(400000); Wire.setTimeOut(50); Wire.setTimeout(20); touch.setPins(2, 11); bool t = false; for (int i = 0; i < 3 && !t; i++) { t = touch.begin(Wire, 0x5A, 15, 14); if (!t) delay(150); }
   if (!t) Serial.println("ERR touch"); touch.reset(); touch.setMaxCoordinates(W, W); touch.setMirrorXY(true, true); pinMode(11, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(11), onTouch, FALLING);
+  { esp_task_wdt_config_t w = { 30000, 1, true }; esp_task_wdt_reconfigure(&w); }  // on a nearly full drive a save can look for a free place for more than the usual 5 s: slow, not stuck
   soundBegin(); buttonsBegin(); batteryBegin();
   if (!LittleFS.begin(false, "/littlefs", 10, "storage")) { stopHere("no files"); return; }
   if (!paks[0].open("/z.pak")) { stopHere("no pictures"); return; } paks[1].open("/a.pak");
