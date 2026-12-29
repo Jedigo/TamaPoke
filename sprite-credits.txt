@@ -1,0 +1,159 @@
+Animation sprites: PMD Sprite Collaboration (PMDCollab/SpriteCollab)
+https://github.com/PMDCollab/SpriteCollab  -  https://sprites.pmdcollab.org
+Licence: Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0)
+Unchanged pixel art, repacked for this app. Authors per Pokedex number, as listed
+in the upstream credits files (CHUNSOFT = the original Mystery Dungeon games;
+a number is the Discord id of an author who gave no name).
+Edited for this app from those frames: #008 CalmIdle (from Idle), #009 CalmIdle (from Idle), #014 CalmIdle (from Idle), #017 CalmIdle (from Idle), #018 CalmIdle (from Idle), #022 CalmIdle (from Idle), #027 CalmIdle (from Idle), #030 CalmIdle (from Idle), #038 CalmIdle (from Idle), #047 CalmIdle (from Idle), #053 CalmIdle (from Idle), #058 CalmIdle (from Idle), #059 CalmIdle (from Idle), #062 CalmIdle (from Idle), #063 CalmIdle (from Idle), #064 CalmIdle (from Idle), #065 CalmIdle (from Idle), #068 CalmIdle (from Idle), #070 CalmIdle (from Idle), #074 CalmIdle (from Idle), #077 CalmIdle (from Idle), #078 CalmIdle (from Idle), #080 CalmIdle (from Idle), #086 CalmIdle (from Idle), #100 CalmIdle (from Idle), #101 CalmIdle (from Idle), #106 CalmIdle (from Idle), #116 CalmIdle (from Idle), #120 CalmIdle (from Idle), #130 CalmIdle (from Idle), #132 CalmIdle (from Idle), #137 CalmIdle (from Idle), #139 CalmIdle (from Idle), #140 CalmIdle (from Idle), #150 CalmIdle (from Idle), #151 CalmIdle (from Idle).
+
+001: CHUNSOFT
+002: CHUNSOFT
+003: CHUNSOFT
+004: CHUNSOFT
+005: CHUNSOFT, 199989579682414592, bwappi, Grimlin
+006: CHUNSOFT, Emboarger
+007: CHUNSOFT
+008: CHUNSOFT
+009: CHUNSOFT
+010: CHUNSOFT
+011: CHUNSOFT
+012: CHUNSOFT
+013: CHUNSOFT
+014: CHUNSOFT
+015: CHUNSOFT
+016: CHUNSOFT, JFain
+017: CHUNSOFT
+018: CHUNSOFT
+019: CHUNSOFT
+020: CHUNSOFT
+021: CHUNSOFT
+022: CHUNSOFT
+023: CHUNSOFT, Emmuffin
+024: CHUNSOFT
+025: CHUNSOFT
+026: CHUNSOFT, Grimlin, Top_Kec
+027: CHUNSOFT, Emboarger, 3P1C
+028: CHUNSOFT, Emmuffin, XModxGodX
+029: CHUNSOFT
+030: CHUNSOFT
+031: CHUNSOFT
+032: CHUNSOFT
+033: CHUNSOFT
+034: CHUNSOFT
+035: CHUNSOFT
+036: CHUNSOFT
+037: CHUNSOFT
+038: CHUNSOFT, baronessfaron
+039: CHUNSOFT, JFain
+040: CHUNSOFT
+041: CHUNSOFT
+042: CHUNSOFT
+043: CHUNSOFT
+044: CHUNSOFT
+045: CHUNSOFT
+046: CHUNSOFT
+047: CHUNSOFT
+048: CHUNSOFT, anomalocaris
+049: CHUNSOFT
+050: CHUNSOFT, Audino
+051: CHUNSOFT, Audino
+052: CHUNSOFT
+053: CHUNSOFT
+054: CHUNSOFT
+055: CHUNSOFT
+056: CHUNSOFT
+057: CHUNSOFT
+058: CHUNSOFT, Emmuffin, JustAGunk
+059: CHUNSOFT
+060: CHUNSOFT
+061: CHUNSOFT
+062: CHUNSOFT
+063: CHUNSOFT, Emmuffin
+064: CHUNSOFT
+065: CHUNSOFT
+066: CHUNSOFT, Emboarger
+067: CHUNSOFT
+068: CHUNSOFT
+069: CHUNSOFT
+070: CHUNSOFT
+071: CHUNSOFT
+072: CHUNSOFT
+073: CHUNSOFT
+074: CHUNSOFT
+075: CHUNSOFT, Emmuffin
+076: CHUNSOFT, Emmuffin
+077: CHUNSOFT, JFain
+078: CHUNSOFT
+079: CHUNSOFT
+080: CHUNSOFT
+081: CHUNSOFT
+082: CHUNSOFT
+083: CHUNSOFT
+084: CHUNSOFT
+085: CHUNSOFT
+086: CHUNSOFT
+087: CHUNSOFT
+088: CHUNSOFT
+089: CHUNSOFT
+090: CHUNSOFT
+091: CHUNSOFT
+092: CHUNSOFT
+093: CHUNSOFT
+094: CHUNSOFT, Emboarger
+095: CHUNSOFT
+096: CHUNSOFT
+097: CHUNSOFT
+098: CHUNSOFT
+099: CHUNSOFT
+100: CHUNSOFT, Emboarger
+101: CHUNSOFT
+102: CHUNSOFT
+103: CHUNSOFT
+104: CHUNSOFT, Emmuffin, Sceptile, Some_Shinx
+105: CHUNSOFT
+106: CHUNSOFT
+107: CHUNSOFT
+108: CHUNSOFT
+109: CHUNSOFT
+110: CHUNSOFT
+111: CHUNSOFT
+112: CHUNSOFT
+113: CHUNSOFT
+114: CHUNSOFT
+115: CHUNSOFT
+116: CHUNSOFT
+117: CHUNSOFT
+118: CHUNSOFT
+119: CHUNSOFT
+120: CHUNSOFT
+121: CHUNSOFT
+122: CHUNSOFT
+123: CHUNSOFT
+124: CHUNSOFT
+125: CHUNSOFT
+126: CHUNSOFT
+127: CHUNSOFT
+128: CHUNSOFT
+129: CHUNSOFT
+130: CHUNSOFT
+131: CHUNSOFT
+132: CHUNSOFT, Caitemis
+133: CHUNSOFT
+134: CHUNSOFT
+135: CHUNSOFT, dmDash
+136: CHUNSOFT, Ginnie, JFain
+137: CHUNSOFT
+138: CHUNSOFT
+139: CHUNSOFT
+140: CHUNSOFT, anomalocaris
+141: CHUNSOFT
+142: CHUNSOFT
+143: CHUNSOFT
+144: CHUNSOFT
+145: CHUNSOFT
+146: CHUNSOFT
+147: CHUNSOFT, JFain
+148: CHUNSOFT
+149: CHUNSOFT, SethY, Deeshura
+150: CHUNSOFT, JFain
+151: CHUNSOFT, JFain

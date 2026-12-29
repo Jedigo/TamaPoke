@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <meta name="robots" content="noindex">
+  <title>TamaPoke TEST</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="test.css">
+</head>
+<body>
+  <main>
+    <p id="lab-say" role="status">Starting the test version...</p>
+    <div class="device">
+      <canvas id="screen" width="466" height="466" aria-label="TamaPoke screen"></canvas>
+    </div>
+    <div id="lab"></div>
+  </main>
+  <form id="rename" hidden>
+    <label>Nickname <input maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div><button type="button" data-cancel>Cancel</button><button type="submit">OK</button></div>
+  </form>
+  <script src="js/testboot.js"></script>
+  <script type="module" src="js/testlab.js"></script>
+</body>
+</html>

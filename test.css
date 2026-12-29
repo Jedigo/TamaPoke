@@ -1,0 +1,48 @@
+/* The test version's panel (test.html) */
+main { justify-content: flex-start; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 40px; }
+.device { --size: min(88vw, 60vh, 520px); flex: none; }
+#lab-say {
+  position: sticky; top: 0; z-index: 2; margin: 0; padding: 8px 14px; width: min(100%, 560px); text-align: center;
+  background: #f2c14e; color: #2a2a36; border-radius: 10px; font-weight: 700;
+}
+#lab { width: min(100%, 560px); display: flex; flex-direction: column; gap: 14px; }
+#lab section { background: #1b1d25; border-radius: 14px; padding: 12px; }
+#lab h2 { margin: 0 0 8px; font-size: 14px; color: #e8e8ee; }
+#lab .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#lab button, #lab-turn button, #lab select, #lab input[type=number] {
+  font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid #3a3e4c; background: #2a2d39; color: #f2f2f6;
+}
+#lab button { cursor: pointer; }
+#lab button:active { background: #3d4254; }
+#lab button.danger { border-color: #d8402f; }
+#lab select { flex: 1 1 100%; }
+#lab input[type=number] { width: 76px; }
+#lab input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; }
+#lab label { font-size: 15px; color: #c9ccd6; }
+@media (min-width: 1000px) {
+  main { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: center; }
+  #lab-say { width: 100%; }
+  .device { position: sticky; top: 56px; --size: min(50vw, 78vh, 560px); }
+}
+#lab a { color: #f2c14e; font-size: 16px; padding: 10px 0; }
+/* The Battle Tester (battle.html) */
+.tester main { justify-content: flex-start; gap: 14px; }
+.tester #lab-say { font-size: 17px; }
+.tester .mon { display: grid; grid-template-columns: 1fr 62px 104px 44px; gap: 6px; margin-bottom: 8px; }
+#lab .mon input, #lab .mon select { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 6px; }
+.tester .kit { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: -2px 0 14px; }
+#lab .kit select { width: 100%; min-width: 0; font-size: 14px; padding: 6px 4px; min-height: 40px; }
+#lab input[type=text] { font: inherit; font-size: 16px; min-height: 44px; border-radius: 10px; border: 1px solid #3a3e4c; background: #2a2d39; color: #f2f2f6; }
+#lab input:invalid, #lab input.wrong { border-color: #d8402f; }
+.tester .row label { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; }
+.tester .row label select { flex: 1; }
+.tester input[type=range] { flex: 1; min-width: 80px; min-height: 36px; accent-color: #f2c14e; }
+.tester .bar { height: 26px; border-radius: 13px; overflow: hidden; background: #b4443a; margin: 6px 0; }
+.tester .bar i { display: block; height: 100%; background: #2f9a55; }
+.tester p { margin: 6px 0; color: #c9ccd6; font-size: 15px; }
+.tester .wide { overflow-x: auto; }
+.tester table { border-collapse: collapse; width: 100%; font-size: 14px; color: #e8e8ee; }
+.tester th, .tester td { padding: 7px 5px; text-align: center; border-bottom: 1px solid #2f3340; }
+.tester th { font-weight: 600; color: #c9ccd6; } .tester th:first-child { text-align: left; }
+.tester td.good { background: #1f5a37; } .tester td.bad { background: #6a2b27; }
+@media (min-width: 1000px) { .tester main { flex-direction: column; align-items: center; } }
