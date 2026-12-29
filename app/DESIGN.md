@@ -1409,7 +1409,7 @@ Computer build with the device's own engine and compiled code; nothing here was 
   since the last such morning. Only minutes with a touch in the last two count. The game catches up as after any time away. Web pages never do this.
 - **Sleep:** a quick press of the top button turns the screen off; without a cable the processor sleeps too, its clock goes on, and the game is back at once.
   Once a minute it looks for a cable; on the cable it stays awake. The USB plug is let go before the sleep, or a computer gives up on it.
-  `RESTED` over USB tells how long the last rest was and the battery before and after. Not known yet: how long the battery lasts asleep.
+  `RESTED` over USB tells how long the last rest was and the battery before and after. Asleep for 89 minutes (device 2): 4015 to 4012 mV, well under 1%; a whole night is not measured yet.
 - The time set over the cable never turns the day back: a clock that is days ahead only gets the right hour.
 - Measured the same day: Forest with hints 27-29 frames a second; the signs 12-33, the third ones (weather) 12-29, for a few seconds.
 
