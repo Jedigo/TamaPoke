@@ -26,7 +26,7 @@ export function cleanX(o) {
   const texts = (v) => [...new Set((Array.isArray(v) ? v : []).filter((s) => typeof s === 'string'))];
   x.marks = texts(o.marks).filter((id) => AREAS[id]); x.gifts = texts(o.gifts); x.share = o.share ? 1 : 0;
   for (const id of Object.keys(o.items || {})) if (FIND_IDS.includes(id)) x.items[id] = 1;
-  for (const [d, l] of Object.entries(o.leg || {})) if (K().legends[d] && l) x.leg[d] = { next: whole(l.next), got: l.got ? 1 : 0 };
+  for (const [d, l] of Object.entries(o.leg || {})) if (K().legends[d] && l) x.leg[d] = { next: whole(l.next), got: l.got ? 1 : 0, ...(l.signs ? { signs: Math.min(K().trail, whole(l.signs)), day: whole(l.day) } : null) };
   return x;
 }
 
@@ -87,10 +87,37 @@ export function cluesOf(w, dex) {
   if (l.after) done.push(l.after.every((d) => owned(d) || (w.x.leg[d] || {}).got));
   return { n: done.filter(Boolean).length, of: done.length };
 }
+// The trail (the user, 2026-12-29): once all that is done it leaves signs, the next one the day after the last was found;
+// they wait. Each in another area, the last where it lives. After the last one it is there from the next day on, and
+// when it comes back later there is no new trail
+export const signsOf = (w, dex) => (w.x.leg[dex] || {}).signs || 0;
+const ready = (w, dex, now) => { const q = cluesOf(w, dex), l = w.x.leg[dex]; return q.n >= q.of && !owned(dex) && !(l && l.signs && l.day === dayOf(now)); };
+function signArea(w, dex, n) {
+  const l = K().legends[dex];
+  if (l.area) return [...REGIONS[l.page].areas.map((a) => a[0]).filter((id) => id !== l.area), l.area][n % 3];
+  const list = [...w.areas].sort(); return list[(Math.imul(n + 1, 0x9e3779b1) >>> 0) % list.length];
+}
+// all that can be found today: [{ area, dex, n: which sign }], or without n where one shows itself
+export function callsNow(w, now) {
+  const out = []; if (!K().on || !w.x) return out;
+  for (const d of Object.keys(K().legends)) {
+    const dex = +d, n = signsOf(w, dex);
+    for (const area of w.areas) if (((w.nodes[area] || {}).wild || []).some((x) => x.dex === dex && x.until > now)) out.push({ area, dex });
+    if (out.some((q) => q.dex === dex) || !ready(w, dex, now)) continue;
+    if (n < K().trail) out.push({ area: signArea(w, dex, n), dex, n }); else if (now >= w.x.leg[dex].next) out.push({ area: legendArea(w, dex, now), dex });
+  }
+  return out;
+}
+export const signAt = (w, area, now) => callsNow(w, now).find((q) => q.area === area && q.n !== undefined) || null;
+export function seeSign(w, dex, now) {
+  const s = signAt(w, w.trip && w.trip.area, now); if (!s || s.dex !== dex) return null;
+  w.x.leg[dex] = { next: 0, got: 0, ...w.x.leg[dex], signs: s.n + 1, day: dayOf(now) };
+  return { kind: 'sign', dex, n: s.n };
+}
 // where it can be met today, or ''. The one without a home is somewhere else every day
 export function legendArea(w, dex, now) {
-  const l = K().legends[dex], q = cluesOf(w, dex);
-  if (q.n < q.of || owned(dex)) return '';
+  const l = K().legends[dex];
+  if (signsOf(w, dex) < K().trail || !ready(w, dex, now)) return '';
   if (l.area) return l.area;
   const list = [...w.areas].sort(), h = Math.imul(dayOf(now) ^ 0x5bd1, 0x9e3779b1) >>> 0;
   return list[h % list.length];

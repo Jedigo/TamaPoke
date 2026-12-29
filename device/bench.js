@@ -19,6 +19,8 @@ globalThis.__setup = () => {
 globalThis.__go = (place) => { T.game.player.news = null; T.goTo(place); return T.ui.screen; };
 // the big backgrounds, drawn while it says 'starting...' instead of at the first swipe
 globalThis.__warm = () => { drawRoom(0, new Date().getHours()); sceneCanvas(PASTURE); sceneCanvas(T.currentScene()); };
+// one of the signs of a special one (legendtrail.js), wherever the expedition is
+globalThis.__sign = (dex, n) => { const w = T.game.world; for (const q of Object.values(w.nodes)) Object.assign(q, { wild: [], finds: [], next: 9e9 }); T.trek.mobs.clear(); T.ui.trail = { dex, n, x: 240, y: 250, area: w.trip.area, t0: Date.now() }; return 'sign'; };
 // taps and swipes all over the place, for as long as asked: does it hold?
 globalThis.__stress = (sec, seed = 1) => {
   __dev.tone = () => {};  // silent until the board restarts (the user, 2026-12-28)

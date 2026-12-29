@@ -1329,7 +1329,10 @@ Switch: `RULES.world.on`, false in the game and on the device. Only `testlab.js`
 - **19e. Who lives where:** [ACQUISITION.md](ACQUISITION.md), made by `tools/coverage.mjs`. Every family can be had without a random egg; tests hold that.
   The special ones never ask for a fight (the user, 2026-12-29: everything can be collected without combat). The birds come when their region's journal page is full: landmarks, things, everybody met.
   Mewtwo: the Research Facility's page and the three birds; Mew: all 30 landmarks. In the journal a dot for each part. Those that joined or are around stay; eggs are as they were.
-  Approved, preview first: once the page is full it leaves signs on several days before it appears (the trail).
+  The trail (approved 2026-12-29; `signAt`/`seeSign` in `world.js`, pictures `js/legendtrail.js`): once that is done it leaves three signs, one a day, each in another area of its region, the last where it lives; Mew's are anywhere.
+  They wait, nothing is lost by missing days. The companion only goes there when the player taps it, so nobody misses it. The day after the third it is there; if it leaves it comes back (`againH`) without a new trail.
+  The map and the area's row show a star where something waits; in the journal its shadow gets clearer with every sign. Signs: Articuno icy claw prints, a huge shadow, a snowstorm; Zapdos scorched ground, sparks, a thunderstorm;
+  Moltres glowing prints, embers, a red sky; Mewtwo floating stones, the lights go out, a purple shimmer; Mew bubbles, a giggle in a bush, it slips away. In the save: `x.leg[dex].signs` and `day`.
 - **19f. Safari Zone.** A region like the others: befriending, fights and catching (the user, 2026-12-28; until then it had no fights). No steps, fees or special balls.
 - **Wetlands on the devices:** the wide mist lies still there and small wisps go by (`device/pack.py`): drifting, it made them paint 28% of the screen in every frame, other places take 6-12% (`cost` in `device/host.cpp` measures it).
 - **19g. Abilities.** One each, by its first type: water, digging, plants, strength, electricity, sixth sense. The right one opens the treasure spot of an area

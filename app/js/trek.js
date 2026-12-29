@@ -19,14 +19,14 @@ import { walk, heading8 } from './play.js';
 import { route } from './yardlife.js';
 import { gather, bushReady, canGather, bushesReady, discoverPath, unknownPaths } from './explore.js';
 import { ITEMS } from './items.js';
-import { hides, unseenMarks, seeMark, isLegend } from './world.js';
+import { hides, unseenMarks, seeMark, isLegend, signAt, seeSign } from './world.js';
 import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
 
 const X = () => RULES.explore;
 // what looking at each kind of thing is called (anims.js), for animations assigned by hand
-const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', mark: 'trip.grass', rustle: 'trip.grass', sight: 'trip.grass', ground: 'trip.grass' };
+const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', mark: 'trip.grass', rustle: 'trip.grass', sight: 'trip.grass', ground: 'trip.grass', sign: 'trip.grass' };
 const keyOf = (t) => `${t.kind}:${t.id}`, lying = (b) => !!b.skill || !!ITEMS[b.item].drawn;  // on the ground: hidden, one doesn't see it at all; a bush only hides its berries
-const UP = { bush: 14, path: 14, mark: 18, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
+const UP = { bush: 14, path: 14, mark: 18, wild: 16, rustle: 4, sign: 8 };  // how far above its feet a thing is tapped
 
 export class Trek {
   constructor(rand = Math.random) { this.rand = rand; this.area = ''; this.a = null; this.mobs = new Map(); this.rustles = []; this.reset(); }
@@ -40,9 +40,20 @@ export class Trek {
     const [x, y] = s ? [s.x, s.y] : AREAS[area].spawn;
     this.area = area; this.field = fieldOf(area);
     this.a = { x, y, way: 'up', pose: null };
-    this.mobs = new Map(); this.rustles = []; this.seen = 0; this.first = true; this.shown = '';
+    this.mobs = new Map(); this.rustles = []; this.seen = 0; this.first = true; this.shown = ''; this.sign = null; this.tell = false;
     this.hide = hides(area); this.hid = []; this.hints = new Set(); this.noticed = new Set(); this.open = new Set(); this.order = {}; this.list = this.hide ? this.scatter() : null;
     this.reset();
+  }
+  // a sign of a special one (world.js signAt): in the open, away from everything. Only the player sends the companion there: nobody should miss it
+  lookForSign(world, now) {
+    const s = signAt(world, this.area, now); if (!s) { this.sign = null; return; }
+    if (this.sign && this.sign.id === s.dex && this.sign.n === s.n) return;
+    const A = AREAS[this.area], all = [...this.bushes(), ...A.paths, ...(A.marks || [])];
+    for (let i = 0; i < 300; i++) {
+      const [x, y] = this.field.randomSpot(this.rand), stand = [x - 36, y + 8], gap = i < 200 ? 50 : 30;
+      if (y < 190 || y > 315 || Math.hypot(x - 243, y - 240) > 110 || all.some((q) => Math.hypot(q.x - x, q.y - y) < gap) || Math.hypot(x - this.a.x, y - this.a.y) < 60 || !this.field.walkable(...stand) || !route(this.a, stand, this.field)) continue;
+      this.sign = { kind: 'sign', id: s.dex, n: s.n, x, y, stand }; this.tell = true; return;
+    }
   }
   // ---- discovery (world.js hides). hid: what is still hidden · hints: which of it gives itself away · open: seen on this visit, but still there
   // What lies on the ground is somewhere else on every visit: away from everything and within reach
@@ -92,7 +103,7 @@ export class Trek {
   things() {
     const A = AREAS[this.area];
     const there = (t) => this.looks(t.kind, t.id) || (t.kind === 'bush' && !lying(t));  // what can't be seen isn't given away by a tap
-    return [...[...this.bushes().map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...this.rustles].filter(there), ...(A.marks || []).map((m) => ({ ...m, kind: 'mark' })),
+    return [...[...this.bushes().map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...this.rustles].filter(there), ...(A.marks || []).map((m) => ({ ...m, kind: 'mark' })), ...(this.sign ? [this.sign] : []),
       ...[...this.mobs.values()].map((m) => ({ kind: 'wild', id: m.id, x: m.x, y: m.y }))];
   }
   thingAt(x, y, reach = this.hide ? 45 : 70) {  // the nearest one; 70 px are 7 mm on the device
@@ -160,7 +171,7 @@ export class Trek {
       if (!this.field.walkable(px, py)) [px, py] = this.field.randomSpot(this.rand);
       this.mobs.set(x.id, { from: [gx, gy], id: x.id, dex: x.dex, behavior: x.behavior, special, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
     }
-    this.first = false; this.shown = ''; this.conceal(world, nowEpoch);
+    this.first = false; this.shown = ''; this.conceal(world, nowEpoch); this.lookForSign(world, nowEpoch);
     return changed;
   }
   // a wild Pokemon one can see: it strolls about. Friendly and curious ones drift toward the
@@ -197,6 +208,7 @@ export class Trek {
     if (!a || !world.trip) return out;
     dt = Math.min(dt, 100);  // the app was in the background: don't jump
     if (now >= this.seen) { this.seen = now + 1000; if (this.look(world, now, nowEpoch)) out.push({ kind: 'save' }); }
+    if (this.tell && this.state === 'idle') { this.tell = false; out.push({ kind: 'sense', id: 'sign' }); }
     for (const m of this.mobs.values()) this.moveMob(m, now, dt);
     a.pose = null;
     // what it was going to is gone (a wild Pokemon left): never mind
@@ -225,6 +237,7 @@ export class Trek {
       const g = this.goal, m = g.kind === 'wild' && this.mobs.get(g.id);
       this.goal = null;
       if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by, bush: g.id }), this.hide && this.open.add(keyOf(g));
+      else if (g.kind === 'sign') { const e = seeSign(world, g.id, nowEpoch); this.sign = null; if (e) out.push({ ...e, x: g.x, y: g.y, by: g.by }); }
       else if (g.kind === 'mark') { const e = seeMark(world, g.id); if (e) out.push({ ...e, by: g.by }); }
       // a pathway: found now, or one the player sent it to. Going through is asked, never done here.
       else if (g.kind === 'path') { const e = discoverPath(world, g.id); if (e) out.push({ ...e, found: true, by: g.by }); else if (g.by === 'player') out.push({ kind: 'path', to: g.id, found: false, by: g.by }); }

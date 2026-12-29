@@ -1,6 +1,6 @@
 // What the buttons of the test version do (test.html, testlab.js): changes to the Game's state,
 // no page. Never used by the real game.
-import { callLegends } from './world.js';
+import { callLegends, callsNow, pageOf } from './world.js';
 import { befriend, newPals, setClose } from './friends.js';
 import { stageLevel } from './battle.js';
 import { DEX } from './data.js';
@@ -258,12 +258,29 @@ export function goRegion(game, rid) {
   return '';
 }
 export function newMap(game) { if (game.world.trip) game.endTrip('home'); game.world = newWorld(); game.flush(); return 'Only the Forest Entrance is known'; }
-export function allMarks(game) { openAreas(game); game.world.x.marks = [...AREA_IDS]; for (const l of Object.values(game.world.x.leg)) l.next = 0; game.tripEvent({ kind: 'none' }); game.flush(); return 'Special ones: Frozen Summit, Volcanic Crater, Research Wing, Restricted Chamber. One more hides: look at the map. They also ask for a full page of the journal; the button that calls one does not'; }
+export function allMarks(game) { openAreas(game); game.world.x.marks = [...AREA_IDS]; for (const l of Object.values(game.world.x.leg)) l.next = 0; game.tripEvent({ kind: 'none' }); game.flush(); return 'All landmarks are in the journal'; }
 export function callLegend(game) {
   const t = game.world.trip, d = Object.keys(RULES.world.legends).find((k) => t && RULES.world.legends[k].area === t.area);
   if (!t) return 'Send the companion exploring first'; if (!d) return 'None lives here: try Frozen Summit, Volcanic Crater, Research Wing or Restricted Chamber';
   allMarks(game); game.world.x.leg[d] = { next: 0, got: 0 }; refreshWild(game.world, t.area, epoch()); callLegends(game.world, t.area, epoch(), 60, +d); game.flush();
   return (node(game.world, t.area).wild || []).some((x) => x.dex === +d) ? `${DEX[d].name} is here` : `You have ${DEX[d].name} already: there is one of each`;
+}
+// the trail of a special one from its first sign (world.js signAt): everything it asks for is done. Then a day further each time
+export function startTrail(game, dex) {
+  const l = RULES.world.legends[dex], w = game.world; openAreas(game); if ([...game.pets, ...game.box].some((p) => p.speciesId === dex)) return `You have ${DEX[dex].name} already: there is one of each`;
+  if (l.marks) w.x.marks = [...AREA_IDS]; else { const q = pageOf(w, l.page), add = (list, more) => { for (const v of more) if (!list.includes(v)) list.push(v); }; add(w.x.marks, q.areas); add(w.met, q.species); for (const i of q.items) w.x.items[i] = 1; }
+  for (const d of l.after || []) w.x.leg[d] = { signs: RULES.world.trail, day: 0, got: 1, next: epoch() + 30 * 86400 };  // had, and far away: their own trails would lie in its way
+  w.x.leg[dex] = { next: 0, got: 0 }; for (const n of Object.values(w.nodes)) if (n.wild) n.wild = n.wild.filter((x) => x.dex !== dex);
+  return toTrail(game, dex);
+}
+export function trailDay(game) {  // as if it were tomorrow, for the trails only
+  const legs = Object.entries(game.world.x.leg).filter(([, l]) => l.signs && !l.got); if (!legs.length) return 'Start a trail first';
+  for (const [, l] of legs) { l.day = 0; l.next = 0; } return toTrail(game, +legs[legs.length - 1][0]);
+}
+function toTrail(game, dex) {
+  const q = callsNow(game.world, epoch()).find((c) => c.dex === dex); if (!q) return 'Nothing to be found now';
+  const e = goRegion(game, AREAS[q.area].dest); if (e) return e; game.world.trip.area = q.area; node(game.world, q.area); refreshWild(game.world, q.area, epoch()); game.flush();
+  return q.n === undefined ? `${DEX[dex].name} is here` : `Sign ${q.n + 1} of ${RULES.world.trail}: tap what glows`;
 }
 export function giveCandy(game) { addItem(game.bag, 'candy', 5); game.flush(); return 'In the bag'; }
 export function giveShare(game) { if (!game.bag.share) addItem(game.bag, 'share', 1); game.world.x.share = 1; game.flush(); return 'In the bag, switched on'; }

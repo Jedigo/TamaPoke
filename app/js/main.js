@@ -70,7 +70,8 @@ import { Trek } from './trek.js';
 import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle, drawHint } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
-import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend } from './world.js';
+import { worldOn, pageOf as journalPage, cluesOf, isLegend, callsNow as callsAt, signsOf } from './world.js';
+import { drawSign, drawOmen, drawOmenFloor, TRAIL_MS } from './legendtrail.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
 import { drawFind, drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
 import { stamp, calm } from './stamp.js';
@@ -2658,16 +2659,23 @@ const EXPLORE_WHO = { x: 103, y: 334, w: 260, h: 46 };
 const title = (s) => s.toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 // met on an expedition, or one of the player's own at some time
 const isMet = (dex) => game.world.met.includes(dex) || game.player.isRegistered(dex);
-function shadowIn(dex, x, y, s) {  // framed like a face: who this is, isn't known yet
+function shadowIn(dex, x, y, s, clear = 0) {  // clear: so many signs of its trail were found, it shows a bit more each time
+   // framed like a face: who this is, isn't known yet
   const d = 40 * s, t = thumbs.get(dex);
   fillRound(x - 3, y - 3, d + 6, d + 6, 8, '#ddd5c3'); strokeRound(x - 3, y - 3, d + 6, d + 6, 8, '#a9a294', 1.6);
   if (t) drawThumb(t, x, y, (d * 0.88) / Math.max(t.w, t.h), true, d);
+  if (t && clear) { g.globalAlpha = 0.22 * clear; drawThumb(t, x, y, (d * 0.88) / Math.max(t.w, t.h), false, d); g.globalAlpha = 1; }
 }
+// a big shadow of one, its middle at (x, y): it flies over, it stands in the storm (legendtrail.js)
+function shapeOf(dex, x, y, h, a) { const t = thumbs.get(dex); if (!t) return; g.globalAlpha = a; drawThumb(t, x - h / 2, y - h / 2, h / Math.max(t.w, t.h), true, h); g.globalAlpha = 1; }
+// where something special can be found now, looked up once a second
+let callsAtT = 0, callsList = [];
+function callsNow() { const n = nowEpoch(); if (n !== callsAtT || !callsAtT) { callsAtT = n; callsList = callsAt(game.world, n); } return callsList; }
 const regionKnown = (rid) => DESTINATIONS[rid].areas.some((id) => game.world.areas.includes(id));
-const journalO = () => ({ q: journalPage(game.world, REGION_IDS[ui.journal]), rid: REGION_IDS[ui.journal], gifts: game.world.x.gifts, face: (d, x, y, s) => faceIn(d, false, x, y, s), shadow: shadowIn, met: isMet, clues: (d) => cluesOf(game.world, d) });
+const journalO = () => ({ q: journalPage(game.world, REGION_IDS[ui.journal]), rid: REGION_IDS[ui.journal], gifts: game.world.x.gifts, face: (d, x, y, s) => faceIn(d, false, x, y, s), shadow: shadowIn, met: isMet, clues: (d) => cluesOf(game.world, d), signs: (d) => signsOf(game.world, d) });
 function renderWorldMap() {
-  const t = game.world.trip, p = t ? game.tripPet() : game.companion, mew = legendArea(game.world, 151, nowEpoch());
-  drawWorldMap({ known: regionKnown, here: t ? regionOf(t.area) : '', stand: (x, y) => { if (p) faceIn(p.speciesId, p.shiny, x - 22, y - 40, 1.1); }, glow: mew ? regionOf(mew) : '', done: (rid) => ['marks', 'items'].every((k) => game.world.x.gifts.includes(`${rid}:${k}`)) }, millis());
+  const t = game.world.trip, p = t ? game.tripPet() : game.companion;
+  drawWorldMap({ known: regionKnown, here: t ? regionOf(t.area) : '', stand: (x, y) => { if (p) faceIn(p.speciesId, p.shiny, x - 22, y - 40, 1.1); }, glow: callsNow().map((q) => regionOf(q.area)), done: (rid) => ['marks', 'items'].every((k) => game.world.x.gifts.includes(`${rid}:${k}`)) }, millis());
 }
 function renderExplore() {
   if (worldOn() && ui.journal >= 0) { drawJournal(journalO()); return; }
@@ -2685,6 +2693,7 @@ function renderExplore() {
     A.wild.forEach((w, j) => { const x = r.x + 16 + j * step, y = r.y + (n > 5 ? 40 : 34); if (isMet(w.dex)) faceIn(w.dex, false, x, y, z); else shadowIn(w.dex, x, y, z); });
     if (here && who) faceIn(who.speciesId, who.shiny, r.x + 255, r.y + 15, 1.4);  // it is here right now
     else if (!trip || worldOn()) { fillRound(r.x + 246, r.y + 9, 74, 68, 16, why ? UI.UI_TRACK : '#3f8a5a'); sign('next', r.x + 283, r.y + 43, 17, '#fff'); }
+    if (worldOn() && callsNow().some((q) => q.area === id)) { fillCircle(r.x + 312, r.y + 15, 14, '#fff'); sign('star', r.x + 312, r.y + 15, 10 + 1.5 * Math.sin(millis() / 200), '#ff9ae0', true); }  // something special is there
   });
   const b = EXPLORE_WHO;
   if (!who || who.isEgg()) { fillRound(b.x, b.y, b.w, b.h, 16, UI.UI_BAR_OK); const s = who ? 'IT MUST HATCH FIRST' : 'CHOOSE A COMPANION', n = fit(s, 2.2, 236); ctext(s, b.y + 23 - 4.25 * n, n, '#fff'); } else {
@@ -2697,7 +2706,7 @@ function exploreTap(x, y) {
   if (worldOn() && ui.journal >= 0) {
     const k = journalTap(journalO().q, x, y); if (!k) return; sfx('tap');
     if (k.page) ui.journal = (ui.journal + k.page + REGION_IDS.length) % REGION_IDS.length; else if (k.close) ui.journal = -1;
-    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : journalO().clues(k.dex).n < 3 ? 'Somebody special. Fill this page!' : journalO().clues(k.dex).n < journalO().clues(k.dex).of ? 'It waits for the three birds' : 'Somebody special. It is out there!');
+    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : journalO().clues(k.dex).n < 3 ? 'Somebody special. Fill this page!' : journalO().clues(k.dex).n < journalO().clues(k.dex).of ? 'It waits for the three birds' : callsNow().some((q) => q.dex === k.dex) ? 'It left something. Look at the map!' : 'Come back tomorrow');
     return;
   }
   if (worldOn() && !ui.region) {
@@ -2777,6 +2786,8 @@ function updateTrip(now) {
       if (e.by === 'player') if (b && !canGather(game.world, b)) ui.sight = { kind: 'locked', skill: b.skill, t0: now }; else ui.gain = { item: 'empty', n: 1, until: now + GAIN_MS };  // an empty bush and a clock: later
     } else if (e.kind === 'nothing') { expr.show(me, e.close ? 'discover' : 'nothing', now); if (!e.close) sfx('ex_neg'); else sfx('ex_pos');  // nothing here, but it noticed something close by
     } else if (e.kind === 'sense') { expr.show(me, 'discover', now); sfx('ex_pos');
+    } else if (e.kind === 'sign') {  // one of the signs of a special one: it happens now, no words
+      ui.trail = { dex: e.dex, n: e.n, x: e.x, y: e.y, area: t.area, t0: now }; callsAtT = 0; p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); sfx(e.n === RULES.world.trail - 1 && e.dex !== 151 ? 'evo_roar' : 'medal'); game.save();
     } else if (e.kind === 'mark') {
       if (e.first) { ui.sight = { kind: 'found', area: e.area, t0: now }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
@@ -2917,15 +2928,19 @@ function renderTrip(now) {
     if (k >= 1 || area !== t.area) ui.opening = null; else { const o = new Set(openWays(area)); o.delete(to); g.globalAlpha = 1 - Math.max(0, k); g.drawImage(areaCanvas(area, o), 0, 0); g.globalAlpha = 1; }
   }
   const soft = calm(now); areaAnim(t.area, g, soft);
+  if (ui.trail && (ui.trail.area !== t.area || now - ui.trail.t0 > TRAIL_MS)) ui.trail = null;
+  if (ui.trail) drawOmenFloor(g, ui.trail, now);
   // the things of the area and the companion, nearest last
   const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = trek.bushes().map((b) => ({ y: b.y, draw: () => veiled('bush', b.id, b.x, b.y, soft, ITEMS[b.item].drawn || b.skill ? '' : b.item) || popped('bush', b.id, b.x, b.y, () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), soft, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark)) }));
   for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), soft, on('mark', m.id)) });
+  if (trek.sign) list.push({ y: trek.sign.y, draw: () => drawSign(g, trek.sign.id, trek.sign.x, trek.sign.y, soft) });
   for (const r of trek.rustles) if (trek.looks('rustle', r.id)) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, soft, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id, !trek.hide) });
   for (const mb of trek.mobs.values()) list.push({ y: mb.y, draw: () => drawMob(mb, now) });
   for (const w of A.paths) list.push({ y: trek.looks('path', w.to) === 'hint' ? 0 : w.y, draw: () => veiled('path', w.to, w.x, w.y, soft) || drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), soft, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r, q = g) => drawRegion(q, regionOf(w.to), x, y, r) : null, regionOf(w.to)) });
   list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
   list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
   drawLighting(g, now, sceneHour(), false);
+  if (ui.trail) drawOmen(g, ui.trail, now, (x, y, h, k) => shapeOf(ui.trail.dex, x, y, h, k));
 
   // over the lighting: what the player pointed at, what it says, what it found
   const [, tall] = tripSize(p), top = a.y - tall - 4;

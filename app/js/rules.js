@@ -355,6 +355,7 @@ export const RULES = {
       150: { area: 'lab3', lv: 50, page: 'lab', after: [144, 145, 146] },
       151: { area: '', lv: 40, marks: 30 },     // every day in another of the areas found
     },
+    trail: 3,              // then it leaves so many signs, one a day, before it shows itself (world.js signAt)
     trust: 5, trustMin: 3, stayMin: 90, againH: 20,
     // cake pops: what a customer pays (+ starPay for each star above the first), what they do for one's own, how many a day
     // station: its price, once. recipe: a card each (chocolate comes with the station). orders: how many of the customers ask for one

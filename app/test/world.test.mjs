@@ -99,20 +99,21 @@ test('the Safari Zone is a region like the others: friends, fights and catching'
   const h = go(start(20), 'safari1'); put(h, { dex: 128, type: 'normal', behavior: 'curious' }); h.world.nodes.safari1.wild[0].friend = RULES.explore.friend.max; assert.ok(!h.recruit('w1').error);
 });
 const fill = (w, rid) => { const q = W.pageOf(w, rid); w.x.marks.push(...q.areas); for (const i of q.items) w.x.items[i] = 1; w.met.push(...q.species); };
+const track = (w, dex) => { w.x.leg[dex] = { next: 0, got: 0, ...w.x.leg[dex], signs: K.trail, day: 0 }; };
 test('special ones: after a full page of the journal and never a fight, one of each, by trust or by a fight, and they come back', () => {
   const g = go(start(45), 'mountain3'), w = g.world, now = NOW(); g.box.length = 0; g.player.challengeStage = 1; Wd.refreshWild(w, 'mountain3', now); assert.equal(W.callLegends(w, 'mountain3', now), false); w.x.marks = ['mountain1', 'mountain2', 'mountain3'];
-  assert.equal(W.callLegends(w, 'mountain3', now), false, 'the landmarks alone are not enough'); assert.deepEqual(W.cluesOf(w, 144), { n: 1, of: 3 }); fill(w, 'mountain'); assert.deepEqual(W.cluesOf(w, 144), { n: 3, of: 3 }); assert.equal(g.player.challengeStage, 1, 'without a single fight');
+  assert.equal(W.callLegends(w, 'mountain3', now), false, 'the landmarks alone are not enough'); assert.deepEqual(W.cluesOf(w, 144), { n: 1, of: 3 }); fill(w, 'mountain'); assert.deepEqual(W.cluesOf(w, 144), { n: 3, of: 3 }); assert.equal(W.callLegends(w, 'mountain3', now), false, 'its trail first'); track(w, 144); assert.equal(g.player.challengeStage, 1, 'without a single fight');
   assert.equal(W.callLegends(w, 'mountain3', now), true); const x = w.nodes.mountain3.wild.find((q) => q.dex === 144); assert.ok(x && Wd.canBefriend(x)); assert.equal(E.friendMax(x), K.trust);
   assert.equal(Wd.whyCantBattle(w, g.companion, x.id), ''); w.nodes.mountain3.wild = []; assert.equal(W.callLegends(w, 'mountain3', now + 60), false, 'not at once again'); assert.equal(W.callLegends(w, 'mountain3', now + (K.againH + 2) * 3600), true);
   const y = w.nodes.mountain3.wild.find((q) => q.dex === 144); y.friend = K.trust; const n = g.pets.length + g.box.length; assert.ok(!g.recruit(y.id).error); assert.equal(g.pets.length + g.box.length, n + 1); assert.equal(w.x.leg[144].got, 1);
   assert.equal(W.callLegends(w, 'mountain3', now + 9e6), false, 'there is one of each');
 });
 test('Mewtwo waits for a full page and the three birds', () => {
-  const g = go(start(45), 'lab3'), w = g.world; g.box.length = 0; fill(w, 'lab'); assert.deepEqual(W.cluesOf(w, 150), { n: 3, of: 4 }); assert.equal(W.legendArea(w, 150, NOW()), ''); assert.equal(W.legendArea(w, 145, NOW()), 'lab2');
+  const g = go(start(45), 'lab3'), w = g.world; g.box.length = 0; fill(w, 'lab'); assert.deepEqual(W.cluesOf(w, 150), { n: 3, of: 4 }); assert.equal(W.legendArea(w, 150, NOW()), ''); track(w, 145); track(w, 150); assert.equal(W.legendArea(w, 145, NOW()), 'lab2');
   for (const d of [144, 145, 146]) W.legendGot(w, d); assert.equal(W.legendArea(w, 150, NOW()), 'lab3');
 });
 test('Mew shows up somewhere known, another place on other days', () => {
-  const g = start(), w = g.world; assert.equal(W.legendArea(w, 151, NOW()), ''); w.areas = [...A.AREA_IDS]; w.x.marks = A.AREA_IDS.slice(0, 29); assert.equal(W.legendArea(w, 151, NOW()), '', 'all landmarks'); w.x.marks = A.AREA_IDS.slice(0, 30); const at = new Set(); for (let i = 0; i < 30; i++) at.add(W.legendArea(w, 151, NOW() + i * 86400)); assert.ok(at.size > 5 && [...at].every((id) => A.AREAS[id]));
+  const g = start(), w = g.world; assert.equal(W.legendArea(w, 151, NOW()), ''); w.areas = [...A.AREA_IDS]; w.x.marks = A.AREA_IDS.slice(0, 29); assert.equal(W.legendArea(w, 151, NOW()), '', 'all landmarks'); w.x.marks = A.AREA_IDS.slice(0, 30); track(w, 151); const at = new Set(); for (let i = 0; i < 30; i++) at.add(W.legendArea(w, 151, NOW() + i * 86400)); assert.ok(at.size > 5 && [...at].every((id) => A.AREAS[id]));
 });
 test('eggs are as they were: the special ones can still hatch', () => { for (const d of [144, 145, 146, 150, 151]) assert.equal(DEX[d].rarity, 3); });
 test('nothing about wild ones is kept beyond a meeting', () => {
@@ -203,4 +204,28 @@ test('discovery: a treasure it can not open is shown and stays; a path is found 
 test('discovery: wild Pokemon that can hide do so in the forest', () => {
   const [g] = wood(2, 'trail'); let at = NOW(); const n = E.node(g.world, 'trail'); n.next = at; const all = []; for (let i = 0; i < 300; i++) { at += 60; Wd.refreshWild(g.world, 'trail', at, B.rng(i + 1)); for (const x of n.wild) if (!all.includes(x)) all.push(x); }
   assert.ok(all.length > 20); assert.ok(all.filter((x) => x.hidden).length / all.length > 0.9);
+});
+
+test('the trail: three signs, one a day, in three areas, the last where it lives; they wait; then it is there', () => {
+  const g = go(start(45), 'mountain1'), w = g.world, day = 86400; let now = NOW(); g.box.length = 0; w.areas = [...A.AREA_IDS]; assert.deepEqual(W.callsNow(w, now), []); fill(w, 'mountain');
+  const at = [];
+  for (let i = 0; i < 3; i++) {
+    const c = W.callsNow(w, now + 9 * day * (i ? 0 : 1)).filter((q) => q.dex === 144); assert.equal(c.length, 1); assert.equal(c[0].n, i); at.push(c[0].area);
+    w.trip.area = 'forest'; assert.equal(W.seeSign(w, 144, now), null); w.trip.area = c[0].area; assert.deepEqual(W.seeSign(w, 144, now), { kind: 'sign', dex: 144, n: i }); assert.equal(W.seeSign(w, 144, now), null, 'one a day');
+    assert.equal(W.callLegends(w, 'mountain3', now), false); now += day;
+  }
+  assert.deepEqual(at, ['mountain1', 'mountain2', 'mountain3']); g.world.trip.area = 'mountain3';
+  const kept = E.cleanWorld(JSON.parse(JSON.stringify(w))); assert.equal(kept.x.leg[144].signs, 3); assert.equal(kept.x.leg[144].day, w.x.leg[144].day);
+  E.node(w, 'mountain3'); Wd.refreshWild(w, 'mountain3', now); assert.ok(w.nodes.mountain3.wild.some((x) => x.dex === 144)); assert.deepEqual(W.callsNow(w, now).filter((q) => q.dex === 144), [{ area: 'mountain3', dex: 144 }]);
+  w.nodes.mountain3.wild = []; assert.equal(W.callLegends(w, 'mountain3', now + 2 * day), true, 'no new trail when it comes back');
+});
+test('the trail: a glowing sign can be tapped and walked to in every area; the companion alone leaves it; an old save has none', () => {
+  for (const [dex, rid] of [[144, 'mountain'], [145, 'lab'], [146, 'volcanic']]) for (let n = 0; n < 3; n++) for (let s = 1; s < 8; s++) {
+    const g = go(start(45), 'entrance'), w = g.world; g.box.length = 0; fill(w, rid); w.areas = [...A.AREA_IDS]; w.x.leg[dex] = { next: 0, got: 0, signs: n, day: 1 }; const c = W.callsNow(w, NOW()).find((q) => q.dex === dex); w.trip.area = c.area; Object.assign(E.node(w, c.area), { wild: [], finds: [], next: NOW() + 1e6 });
+    const t = new Trek(B.rng(s)); t.enter(c.area); t.look(w, 1e6, NOW()); assert.ok(t.sign, `${c.area} ${s}`); assert.equal(t.thingAt(t.sign.x, t.sign.y - 8).kind, 'sign');
+    if (s === 1) assert.ok(!run(t, g, 120).some((e) => e.kind === 'sign')); t.reset(); assert.ok(t.point(t.sign, 1e6)); const ev = run(t, g, 15); assert.deepEqual(ev.filter((e) => e.kind === 'sign').map((e) => e.n), [n]); assert.equal(t.sign, null);
+  }
+  assert.equal(W.cleanX({ leg: { 144: { next: 5, got: 0 } } }).leg[144].signs, undefined);
+  // Mew's are somewhere known, and stay there until found
+  const g = start(), w = g.world; w.areas = [...A.AREA_IDS]; w.x.marks = [...A.AREA_IDS]; const a = W.callsNow(w, NOW()).find((q) => q.dex === 151); assert.deepEqual(W.callsNow(w, NOW() + 5 * 86400).find((q) => q.dex === 151), a);
 });

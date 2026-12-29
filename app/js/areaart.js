@@ -230,9 +230,9 @@ export function drawHint(g, kind, x, y, now, item = '') {
     const k = ((now + x * 7) % 1700) / 1700, a = Math.sin(Math.min(1, k * 1.6) * Math.PI); spark(g, x, y - 8, 5 + 11 * a, Math.max(0.3, a)); spark(g, x + 12, y - 20, 5, 0.4 + 0.4 * wave(now / 200));
   }
 }
-function spark(g, x, y, r, a) {
+export function spark(g, x, y, r, a, col = '255,251,224', edge = '120,90,10') {
   g.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * 0.28 : r, w = (i * Math.PI) / 4; if (i) g.lineTo(x + Math.cos(w) * q, y + Math.sin(w) * q); else g.moveTo(x + q, y); }
-  g.closePath(); g.strokeStyle = fade('120,90,10', a * 0.6); g.lineWidth = 1.5; g.stroke(); g.fillStyle = fade('255,251,224', a); g.fill();
+  g.closePath(); g.strokeStyle = fade(edge, a * 0.6); g.lineWidth = 1.5; g.stroke(); g.fillStyle = fade(col, a); g.fill();
 }
 
 // rustling grass: something is in there. A patch that shakes, leaves flying up now and then.

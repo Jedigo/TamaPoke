@@ -13,7 +13,7 @@ const AT = { forest: [233, 350], meadow: [134, 312], coast: [66, 236], ruins: [1
 const BOOK = { x: 338, y: 398, r: 27 };
 const near = (b, x, y, r) => Math.hypot(x - b.x, y - b.y) <= r;
 function book(x, y, r) { if (paint(g, 'journal', x, y, r * 1.6)) return; fillRound(x - r * 0.62, y - r * 0.55, r * 1.24, r * 1.1, 4, '#a5583a'); fillRect(x - r * 0.52, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); fillRect(x + r * 0.02, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); for (const k of [-0.22, 0.02, 0.26]) { fillRect(x - r * 0.44, y + k * r, r * 0.34, 2, '#b9b4a2'); fillRect(x + r * 0.1, y + k * r, r * 0.34, 2, '#b9b4a2'); } }
-// o: { known(rid), here: rid the expedition is in or '', stand(x, y): the companion's face, glow: rid with something strange, done(rid): its page is full }
+// o: { known(rid), here: rid the expedition is in or '', stand(x, y): the companion's face, glow: the regions with something strange, done(rid): its page is full }
 export function drawMap(o, now) {
   if (!paintBig(g, 'island', 0, 0, W, W)) { fillRect(0, 0, W, W, '#7cc4e0'); for (let i = 0; i < 12; i++) fillEllipse(40 + ((i * 97) % 390), 30 + ((i * 61) % 410), 18, 2, 'rgba(255,255,255,0.35)');
   for (const [d, c] of [[9, '#f0dca2'], [0, '#a9d68a']]) for (const [x, y, a, b] of [[233, 232, 176, 158], [120, 200, 92, 104], [352, 200, 90, 104], [233, 330, 138, 66], [233, 120, 128, 72], [84, 236, 64, 60], [384, 236, 62, 60]]) fillEllipse(x, y, a + d, b + d, c); }
@@ -24,7 +24,7 @@ export function drawMap(o, now) {
     const [x, y] = AT[rid]; fillCircle(x, y + 4, R + 4, 'rgba(0,0,0,0.22)');
     if (!o.known(rid)) { fillCircle(x, y, R, '#8fa58a'); strokeCircle(x, y, R, '#7a8f76', 3); ctext('?', y - 15, 3.6, '#dfe8d8', x); continue; }
     fillCircle(x, y, R + 4, o.here === rid ? '#ffc93c' : '#fff'); drawRegion(g, rid, x, y, R);
-    if (o.glow === rid) for (let i = 0; i < 5; i++) { const a = now / 700 + i * 1.257; sign('star', x + Math.cos(a) * 46, y + Math.sin(a) * 46, 6 + 2 * Math.sin(now / 200 + i), '#ff9ae0', true); }
+    if (o.glow.includes(rid)) for (let i = 0; i < 5; i++) { const a = now / 700 + i * 1.257; sign('star', x + Math.cos(a) * 46, y + Math.sin(a) * 46, 6 + 2 * Math.sin(now / 200 + i), '#ff9ae0', true); }
     if (o.done(rid)) { fillCircle(x + 28, y - 27, 13, '#fff'); sign('check', x + 28, y - 27, 9, GOOD); }
     if (o.here === rid) o.stand(x, y - R);
   }
@@ -52,7 +52,7 @@ export function drawJournal(o) {
     const b = smallAt(i, cells.length), x = b.x + b.w / 2; tile(b, '#d5c8ac', 2, '#fffdf4');
     if (c.id) { const has = q.found.includes(c.id); if (has) drawFind(g, c.id, x, b.y + 36, 24); else ctext('?', b.y + 18, 4, '#cfc4ac', x); }
     else if (c.ball) { drawBall(x, b.y + 25, 0, 2.4); ctext(`${q.met.length}/${q.species.length}`, b.y + 47, 2, UI.UI_INK, x); }
-    else { const k = o.clues(c.dex); (o.met(c.dex) ? o.face : o.shadow)(c.dex, x - 22, b.y + 6, 1.1); for (let j = 0; j < k.of; j++) { const cx = x + (j - (k.of - 1) / 2) * 16; fillCircle(cx, b.y + 62, 6, j < k.n ? '#ffc93c' : '#d9d2c4'); } }
+    else { const k = o.clues(c.dex); (o.met(c.dex) ? o.face : o.shadow)(c.dex, x - 22, b.y + 6, 1.1, o.signs(c.dex)); for (let j = 0; j < k.of; j++) { const cx = x + (j - (k.of - 1) / 2) * 16; fillCircle(cx, b.y + 62, 6, j < k.n ? '#ffc93c' : '#d9d2c4'); } }
   });
   // what a full page gives: the places, the things
   [['marks', 'candy'], ['items', '']].forEach(([what, id], i) => {

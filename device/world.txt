@@ -143,3 +143,68 @@ shot SHOTS/newpath.ppm
 js (()=>{__tp.ui.gain={item:'empty',n:1,until:Date.now()+1800};return 1})()
 tick 14
 shot SHOTS/empty.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='mountain3';__tp.trek.enter('mountain3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 3
+js __sign(144,0)
+tick 45
+shot SHOTS/w-sign144-0.ppm
+tick 3
+js __sign(144,1)
+tick 45
+shot SHOTS/w-sign144-1.ppm
+tick 3
+js __sign(144,2)
+tick 45
+shot SHOTS/w-sign144-2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='lab2';__tp.trek.enter('lab2');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 3
+js __sign(145,0)
+tick 45
+shot SHOTS/w-sign145-0.ppm
+tick 3
+js __sign(145,1)
+tick 45
+shot SHOTS/w-sign145-1.ppm
+tick 3
+js __sign(145,2)
+tick 45
+shot SHOTS/w-sign145-2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='volcanic3';__tp.trek.enter('volcanic3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 3
+js __sign(146,0)
+tick 45
+shot SHOTS/w-sign146-0.ppm
+tick 3
+js __sign(146,1)
+tick 45
+shot SHOTS/w-sign146-1.ppm
+tick 3
+js __sign(146,2)
+tick 45
+shot SHOTS/w-sign146-2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='lab3';__tp.trek.enter('lab3');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 3
+js __sign(150,0)
+tick 45
+shot SHOTS/w-sign150-0.ppm
+tick 3
+js __sign(150,1)
+tick 45
+shot SHOTS/w-sign150-1.ppm
+tick 3
+js __sign(150,2)
+tick 45
+shot SHOTS/w-sign150-2.ppm
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='entrance';__tp.trek.enter('entrance');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+tick 3
+js __sign(151,0)
+tick 45
+shot SHOTS/w-sign151-0.ppm
+tick 3
+js __sign(151,1)
+tick 45
+shot SHOTS/w-sign151-1.ppm
+tick 3
+js __sign(151,2)
+tick 45
+shot SHOTS/w-sign151-2.ppm
