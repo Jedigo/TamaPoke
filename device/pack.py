@@ -10,14 +10,20 @@ def patch(name, b):  # the web game's file stays as it is; only the device's cop
     # NOWORLD=1 packs the game without World Expansion V2: its drawing code would only take working memory
     if os.environ.get('NOWORLD') and name in ('js/regionart.js', 'js/worldui.js', 'js/cakepopui.js', 'js/skillui.js'):
         return ('\n'.join('export const %s = () => null;' % n for n in re.findall(r'^export (?:function|const) (\w+)', b.decode(), re.M)) + '\n').encode()
-    P = { 'js/sprites.js': [('const make = (sil) => {', 'const make = (sil) => { return __frame(idx, off, w, h, pal, sil);'),
-        ('for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }', 'bottom = __dev.low(b, off, w, h);'),
-        ('let l = w, r = -1, t = h, u = -1;', 'const [l, r, t, u] = __dev.box(b, p, w, h, nf);'),
+    P = { 'js/sprites.js': [('function makeFrame(idx, off, w, h, pal) {', 'function makeFrame(idx, off, w, h, pal, cut) {'), ('const make = (sil) => {', 'const make = (sil) => { return __frame(idx, off, w, h, pal, sil, cut);'),
+        # TPK3 (spritepack.py): of each picture only what shows, with a table of where that is
+        ("if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'TPK2') throw new Error('bad TPK2');", "const v3 = b[3] === 51; if (!v3 && String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'TPK2') throw new Error('bad TPK2');"),
+        ('const frames = [], low = [];', 'const frames = [], low = [], cuts = [];'),
+        ('const off = p + f * w * h;', 'const t = p + f * 8, cut = v3 ? [b[t], b[t + 1], b[t + 2], b[t + 3]] : undefined, off = v3 ? dv.getUint32(t + 4, true) : p + f * w * h; if (v3) cuts.push(cut);'),
+        ('makeFrame(b, off, w, h, pal));', 'makeFrame(b, off, w, h, pal, cut));'), ('p += w * h * nf;', 'p += v3 ? nf * 8 : w * h * nf;'),
+        ('for (let r = h - 1; r >= 0 && !bottom; r--) for (let c = 0; c < w; c++) if (b[off + r * w + c] !== 0xff) { bottom = r + 1; break; }', 'bottom = v3 ? (cut[2] ? cut[1] + cut[3] : 0) : __dev.low(b, off, w, h);'),
+        ('let l = w, r = -1, t = h, u = -1;', 'const full = cuts.filter((q) => q[2]), [l, r, t, u] = !v3 ? __dev.box(b, p, w, h, nf) : full.length ? [Math.min(...full.map((q) => q[0])), Math.max(...full.map((q) => q[0] + q[2] - 1)), Math.min(...full.map((q) => q[1])), Math.max(...full.map((q) => q[1] + q[3] - 1))] : [w, -1, h, -1];'),
         ('for (let i = 0; i < w * h * nf; i++) if (b[p + i] !== 0xff) { const c = i % w, y = Math.floor(i / w) % h; if (c < l) l = c; if (c > r) r = c; if (y < t) t = y; if (y > u) u = y; }', ''),
         ('{ w, h, ...makeFrame(b, off + 3 + n * 2, w, h, pal) }', 'Object.assign(makeFrame(b, off + 3 + n * 2, w, h, pal), { w, h })')],  # not all 302 pictures at once
       'js/areaart.js': [('  cache.set(key, c);', '  cache.set(key, __big(cache, key, c));')],
       'js/regionart.js': [("if (i < 3) ellipse(g, ((t / 60 + i * 190) % 620) - 80, 170 + i * 70, 90, 14, 'rgba(235,245,245,0.13)');", "if (i < 4) ellipse(g, Math.round(((t / 45 + i * 150) % 560) - 40), 150 + i * 58, 20, 5, 'rgba(235,245,245,0.3)');"),
         ("      if (S.dark) {", "      if (S.fly === 'mist') for (const [x, y] of [[150, 170], [320, 240], [190, 310]]) for (const k of [1, 0.7]) ellipse(g, x, y, 100 * k, 17 * k, 'rgba(235,245,245,0.09)');\n      if (S.dark) {")],  # wide mist that drifts was a quarter of the screen to paint in every frame: it lies still, small wisps go by
+      'js/trail.js': [('ground(g, o, first, open);', 'g.drawImage(__kept(`${o.page}:${open}`, (q) => ground(q, o, first, open)), 0, 0);')],  # the road is slow to draw: once
       'js/evolveui.js': [('const CALM = false,', 'const CALM = true,')],
       'js/cafeui.js': [('return (roomCache[key] = c);', 'return (roomCache[key] = __big(roomCache, key, c));')],
       'js/bathui.js': [('  pics.room = c;', "  pics.room = __big(pics, 'room', c);"), ('? Math.sin(now / 35) * 1.5 : 0', '? 0 : 0'), ('q.x + shake + Math.sin(now / 500 + q.ph) * 1.2', 'q.x')],  # the whole body trembling, and all its foam, is a whole screen to paint

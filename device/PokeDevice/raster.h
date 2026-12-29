@@ -25,8 +25,10 @@ struct Surf {
   int w = 0, h = 0, k = 1;      // k: real pixels are 1/k of what the page asked for (very big canvases)
   uint16_t *px = nullptr; uint8_t *a = nullptr;
   const uint8_t *ix = nullptr; std::shared_ptr<std::vector<uint16_t>> pal;  // or: a sprite frame as it is in its file, one byte per pixel (255: nothing)
+  int cx = 0, cy = 0, cw = -1, ch = 0;  // ix may hold only the part that shows: cw x ch at (cx, cy) of the w x h (spritepack.py). -1: all of it
+  inline uint8_t dot(int X, int Y) const { if (cw < 0) return ix[(size_t)Y * w + X]; X -= cx; Y -= cy; return X < 0 || Y < 0 || X >= cw || Y >= ch ? 255 : ix[(size_t)Y * cw + X]; }
   bool solid() {  // a frame that is to be painted on, or read
-    if (!ix) return px; const uint8_t *q = ix; auto p = pal; int W = w, H = h; if (!make(W, H, true)) return false; for (int i = 0; i < W * H; i++) if (q[i] != 255) { px[i] = (*p)[q[i]]; a[i] = 255; } return true;
+    if (!ix) return px; Surf q; q.ix = ix; q.w = w; q.h = h; q.cx = cx; q.cy = cy; q.cw = cw; q.ch = ch; auto p = pal; int W = w, H = h; if (!make(W, H, true)) return false; cw = -1; for (int y = 0, i = 0; y < H; y++) for (int x = 0; x < W; x++, i++) { int v = q.dot(x, y); if (v != 255) { px[i] = (*p)[v]; a[i] = 255; } } return true;
   }
   bool make(int W, int H, bool alpha) {
     drop(); id = fresh(); w = W; h = H; size_t n = (size_t)std::max(1, W) * std::max(1, H);
@@ -238,6 +240,10 @@ class Painter {
     if (upright()) {
       float x0 = m[0] * dx + m[4], y0 = m[3] * dy + m[5], kx = sw / (dw * m[0]), ky = sh / (dh * m[3]), x1 = x0 + dw * m[0], y1 = y0 + dh * m[3], u0 = x0, v0 = y0; if (x1 < x0) std::swap(x0, x1); if (y1 < y0) std::swap(y0, y1);
       int xa = std::max(0, (int)ceilf(x0 - 0.5f)), xb = std::min(s->w, (int)ceilf(x1 - 0.5f)), ya = std::max(0, (int)ceilf(y0 - 0.5f)), yb = std::min(s->h, (int)ceilf(y1 - 0.5f)); int32_t du = (int32_t)lrintf(kx * 65536);
+      if (q.ix && q.cw >= 0) {  // only where it has something
+        if (!q.cw) return; float mx = 2 + 1 / fabsf(kx), my = 2 + 1 / fabsf(ky), a = u0 + (q.cx - sx) / kx, b = u0 + (q.cx + q.cw - sx) / kx, c = v0 + (q.cy - sy) / ky, d = v0 + (q.cy + q.ch - sy) / ky;
+        xa = std::max(xa, (int)floorf(std::min(a, b) - mx)); xb = std::min(xb, (int)ceilf(std::max(a, b) + mx)); ya = std::max(ya, (int)floorf(std::min(c, d) - my)); yb = std::min(yb, (int)ceilf(std::max(c, d) + my)); if (xa >= xb) return;
+      }
       bool soft = st.smooth && (fabsf(fabsf(kx) - 1) > 0.02f || fabsf(fabsf(ky) - 1) > 0.02f);
       for (int y = ya; y < yb; y++) {
         float v = sy + (y + 0.5f - v0) * ky; int iv = std::max(0, std::min(q.h - 1, (int)floorf(v)));
@@ -245,6 +251,11 @@ class Painter {
           float uf = sx + (a + 0.5f - u0) * kx; if (soft) { for (int x = a; x < b; x++, uf += kx) sample(q, uf, v, x, y, ga); return; }
           int32_t u = (int32_t)floorf(uf * 65536), um = ((int32_t)q.w << 16) - 1; const uint16_t *p = q.px ? q.px + (size_t)iv * q.w : nullptr; uint16_t *d = s->px + (size_t)y * s->w + a; uint8_t *da = s->a ? s->a + (size_t)y * s->w + a : nullptr;
           if (!q.a && !q.ix && !da && ga >= 252 && du == 65536) { memcpy(d, p + (u >> 16), (b - a) * 2); return; }
+          if (q.ix && q.cw >= 0) {
+            int r = iv - q.cy, cx = q.cx, cw = q.cw; if (r < 0 || r >= q.ch) return; const uint8_t *pi = q.ix + (size_t)r * cw; const uint16_t *pl = q.pal->data(); int al = ga >= 252 ? 255 : ga;
+            for (int x = a; x < b; x++, u += du, d++) { int c = ((u < 0 ? 0 : u > um ? um : u) >> 16) - cx, v = (unsigned)c < (unsigned)cw ? pi[c] : 255; if (v != 255) { if (da) dot(d, da, pl[v], al); else *d = ga >= 252 ? pl[v] : mix565(*d, pl[v], (al + 4) >> 3); } if (da) da++; }
+            return;
+          }
           if (q.ix) {
             const uint8_t *pi = q.ix + (size_t)iv * q.w; const uint16_t *pl = q.pal->data(); int al = ga >= 252 ? 255 : ga;
             if (!da && ga >= 252) for (int x = a; x < b; x++, u += du, d++) { int v = pi[(u < 0 ? 0 : u > um ? um : u) >> 16]; if (v != 255) *d = pl[v]; }
@@ -262,13 +273,13 @@ class Painter {
     float kx = sw / dw, ky = sh / dh, ux = m[3] / det * kx, uy = -m[2] / det * kx, vx = -m[1] / det * ky, vy = m[0] / det * ky;
     for (int y = std::max(0, (int)y0); y < std::min(s->h, (int)ceilf(y1)); y++) clipped(y, std::max(0, (int)x0), (int)ceilf(x1), [&](int a, int b) {
       float rx = a + 0.5f - m[4], ry = y + 0.5f - m[5], u = sx + ux * rx + uy * ry - dx * kx, v = sy + vx * rx + vy * ry - dy * ky;
-      for (int x = a; x < b; x++, u += ux, v += vx) if (u >= sx && v >= sy && u < sx + sw && v < sy + sh) { if (st.smooth) sample(q, u, v, x, y, ga); else { int i = (int)v * q.w + (int)u; int al = q.ix ? (q.ix[i] != 255) * 255 : q.a ? q.a[i] : 255; if (al) one(x, y, q.ix ? (*q.pal)[q.ix[i]] : q.px[i], ((al + (al >> 7)) * ga) >> 8); } }
+      for (int x = a; x < b; x++, u += ux, v += vx) if (u >= sx && v >= sy && u < sx + sw && v < sy + sh) { if (st.smooth) sample(q, u, v, x, y, ga); else { int i = (int)v * q.w + (int)u, ix = q.ix ? q.dot((int)u, (int)v) : 0; int al = q.ix ? (ix != 255) * 255 : q.a ? q.a[i] : 255; if (al) one(x, y, q.ix ? (*q.pal)[ix] : q.px[i], ((al + (al >> 7)) * ga) >> 8); } }
     });
   }
   inline void one(int x, int y, uint16_t v, int a) { size_t i = (size_t)y * s->w + x; if (s->a) dot(s->px + i, s->a + i, v, a); else s->px[i] = a >= 252 ? v : mix565(s->px[i], v, (a + 4) >> 3); }
   HOT(sample) void sample(const Surf &q, float u, float v, int x, int y, int ga) {  // smoothed: the four pixels around
     u -= 0.5f; v -= 0.5f; int iu = (int)floorf(u), iv = (int)floorf(v), fu = (int)((u - iu) * 16), fv = (int)((v - iv) * 16), R = 0, G = 0, B = 0, A = 0;
-    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int w = (i ? fu : 16 - fu) * (j ? fv : 16 - fv), X = std::max(0, std::min(q.w - 1, iu + i)), Y = std::max(0, std::min(q.h - 1, iv + j)); size_t k = (size_t)Y * q.w + X; int al = (q.ix ? (q.ix[k] != 255) * 255 : q.a ? q.a[k] : 255) * w; uint16_t p = q.ix ? (al ? (*q.pal)[q.ix[k]] : 0) : q.px[k]; A += al; R += (p >> 11) * al; G += ((p >> 5) & 63) * al; B += (p & 31) * al; }
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int w = (i ? fu : 16 - fu) * (j ? fv : 16 - fv), X = std::max(0, std::min(q.w - 1, iu + i)), Y = std::max(0, std::min(q.h - 1, iv + j)); size_t k = (size_t)Y * q.w + X; int ix = q.ix ? q.dot(X, Y) : 0; int al = (q.ix ? (ix != 255) * 255 : q.a ? q.a[k] : 255) * w; uint16_t p = q.ix ? (al ? (*q.pal)[ix] : 0) : q.px[k]; A += al; R += (p >> 11) * al; G += ((p >> 5) & 63) * al; B += (p & 31) * al; }
     if (A < 256) return; one(x, y, ((R / A) << 11) | ((G / A) << 5) | (B / A), ((A >> 8) * ga + 128) >> 8);
   }
 

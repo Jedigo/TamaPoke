@@ -2461,8 +2461,9 @@ let teamOdds = { k: '' };
 function teamEase(pets, foes, stage) {
   const mine = asTeam(pets), k = [stage, ...(v2() ? [foesKept.k, RULES.battle.effect.super, ...mine.flatMap((f) => [f.nature, f.friend ? f.friend.best : '', ...f.moves.map((m) => m.id)])] : []), ...mine.flatMap((f) => [f.uid, f.level, f.type, f.hp, Math.round(f.atk), Math.round(f.def), Math.round(f.spa), Math.round(f.spd), Math.round(f.spe)])].join();
   if (teamOdds.k !== k) teamOdds = { k, n: 0, won: 0 };
-  if (teamOdds.n < 16) { teamOdds.n++; teamOdds.won += teamBattle(mine, foes, { first: 0 }).winner === 0; }
-  return teamOdds.n < 16 ? null : teamOdds.won >= 12 ? 'easy' : teamOdds.won >= 6 ? 'fair' : 'hard';
+  const sure = () => teamOdds.won >= 12 || teamOdds.n - teamOdds.won > 10 || teamOdds.n >= 16;  // the rest of the 16 can't change the answer any more
+  if (!sure()) { teamOdds.n++; teamOdds.won += teamBattle(mine, foes, { first: 0 }).winner === 0; }
+  return !sure() ? null : teamOdds.won >= 12 ? 'easy' : teamOdds.won >= 6 ? 'fair' : 'hard';
 }
 const standing = [{}, {}];
 function drawMatch(p, me, foe, bg, ease, ask = p.ctype ? null : p, trainer = null) {

@@ -1,8 +1,9 @@
 # Sends the sprites of fights at an angle (nativepack.py) to the running game over USB; nothing else on its flash drive changes.
 import serial, sys, time, glob, zlib, os
-d = open(os.path.expanduser('~/.local/share/esp/native/a.pak'), 'rb').read()
+# send.py z: all other sprites (spritepack.py) instead
+w = 'z' if sys.argv[1:] == ['z'] else 'a'; d = open(os.path.expanduser('~/.local/share/esp/' + ('sprites/z.pak' if w == 'z' else 'native/a.pak')), 'rb').read()
 s = serial.Serial(); s.port = sorted(glob.glob('/dev/ttyACM*'))[0]; s.baudrate = 115200; s.timeout = 6; s.dtr = True; s.rts = False; s.open()
-time.sleep(0.3); s.reset_input_buffer(); s.write(b'PUT a.pak %d %08x\n' % (len(d), zlib.crc32(d))); t = time.time()
+time.sleep(0.3); s.reset_input_buffer(); s.write(b'PUT %s.pak %d %08x\n' % (w.encode(), len(d), zlib.crc32(d))); t = time.time()
 while True:
     l = s.readline(); 
     if b'PUT go' in l: break

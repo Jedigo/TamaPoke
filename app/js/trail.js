@@ -16,7 +16,7 @@ const PREV = { x: 112, y: 392 }, NEXT = { x: 354, y: 392 }, GOLD = '#ffc93c';
 export const pageOf = (n) => Math.floor((n - 1) / STOPS);
 const big = (i) => i === STOPS - 1;
 
-function road(w, col, to = STOPS) {
+function road(g, w, col, to = STOPS) {
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(40, 360);
   const via = [[72, 326], [165, 331], [340, 346], [372, 196], [192, 170]];
   AT.slice(0, to).forEach(([x, y], i) => g.quadraticCurveTo(via[i][0], via[i][1], x, y));
@@ -33,10 +33,14 @@ function spot(o, n, i) {
   if (done) { const cx = x + mark * (d - 2), cy = y - d + 2; fillCircle(cx, cy, 15, '#fff'); if (q.star) sign('star', cx, cy, 13, GOLD, true); else sign('check', cx, cy, 12); }
   fillRound(x - 24, y + d - 8, 48, 30, 15, here ? GOLD : locked ? '#8b8794' : q.kind === 'rival' ? '#d0483a' : GOOD); ctext(String(n), y + d - 2, 2.2, here ? UI.UI_INK : '#fff', x);
 }
+// the place and the road: only different on another page, or further along
+function ground(g, o, first, open) {
+  g.drawImage(o.scene(PLACE[o.page % PLACE.length]), 0, 0, W, W); g.fillStyle = 'rgba(20,20,40,0.12)'; g.fillRect(0, 0, W, W);
+  road(g, 38, '#8a6334'); road(g, 30, '#e8c88c'); if (open) road(g, 8, GOLD, open);  // gold: as far as one has come
+}
 export function drawTrail(o) {
   const first = o.page * STOPS + 1, open = Math.max(0, Math.min(STOPS, o.best - first + 1)), here = o.now - first;
-  g.drawImage(o.scene(PLACE[o.page % PLACE.length]), 0, 0, W, W); fillRect(0, 0, W, W, 'rgba(20,20,40,0.12)');
-  road(38, '#8a6334'); road(30, '#e8c88c'); if (open) road(8, GOLD, open);  // gold: as far as one has come
+  ground(g, o, first, open);
   for (let i = 0; i < STOPS; i++) spot(o, first + i, i);
   if (here >= 0 && here < STOPS) o.stand(...STAND[here]);
   const end = o.stop(first + STOPS - 1), pic = end.kind !== 'trainer', w = textW(o.name, 2.1) + (pic ? 62 : 34), x = CX - w / 2;

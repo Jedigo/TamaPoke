@@ -61,9 +61,9 @@ export function flushOrder() { if (!line) return; const l = line; line = []; flu
 export const hasBig = () => painted();
 export function paintBig(g, name, x, y, w, h) {
   if (!painted()) return false; const s = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
-  if (name === 'island') {  // the whole screen: four strips one after the other, none is kept
-    for (let i = 0; i < 4; i++) { const n = 'awisland' + i, _c = roomy(280) ? dev.picture('mons/' + n) : null; if (!_c) { g.imageSmoothingEnabled = s; return false; } const [a, b] = dev.dims(_c); g.drawImage({ width: a, height: b, _c }, x, y + (h * i * 117) / 466, w, (h * b) / 466); }
-    g.imageSmoothingEnabled = s; return true;
+  if (name === 'island') {  // the whole screen: four strips one after the other, put together once
+    let ok = true; const c = __kept('island', (q) => { for (let i = 0; i < 4 && ok; i++) { const _c = roomy(280) ? dev.picture('mons/awisland' + i) : null; if (!_c) ok = false; else { const [a, b] = dev.dims(_c); q.drawImage({ width: a, height: b, _c }, 0, i * 117); } } });
+    if (!ok) __kept('', () => {}); else g.drawImage(c, 0, 0); g.imageSmoothingEnabled = s; return ok;
   }
   const c = load('aw' + name.replace('frosting', 'f').slice(0, 10), 250); if (c) g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h); g.imageSmoothingEnabled = s; return !!c;
 }

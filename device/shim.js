@@ -65,6 +65,8 @@
     if (c._c && c._c.lost) { lost.push([all, key]); again = dev.ms() + (++tries < 5 ? 0 : 500); return c; }
     bigs.push([all, key, c.heap]); while (bigs.length > 3) dropBig(); return c;
   };
+  // a whole screen that stays the same for as long as key does: drawn once, one of the backgrounds
+  const screens = {}; G.__kept = (key, draw) => { if (screens.key === key && screens.c) return screens.c; const c = new Canvas(466, 466); draw(c.getContext()); screens.key = key; screens.c = c; return G.__big(screens, 'c', c); };
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
   G.__Lru = class extends Map {
     constructor() { super(); lrus.push(this); }
@@ -76,11 +78,12 @@
   const small = new G.__Lru();  // the Scenes menu: little copies
   const icons = new G.__Lru();  // every icon by itself, read when it is shown (pack.py puts this into icons.js)
   G.__icon = (k, i) => { const n = k * 1000 + i; let c = icons.get(n); if (!c) { c = { width: k, height: k, _c: dev.picture(`icons/${k}/${i}`) }; icons.set(n, c); } return c; };
-  G.__small = (i, make) => { let c = small.get(i); if (!c) { c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
+  let smallAt = 0; const later = new Canvas(1, 1);  // one in a frame: making all nine at once stood still for three seconds
+  G.__small = (i, make) => { let c = small.get(i); if (!c && smallAt === frameNo) return later; if (!c) { smallAt = frameNo; c = new Canvas(116, 116); const g = c.getContext(); g.imageSmoothingEnabled = true; g.drawImage(make(i), 0, 0, 116, 116); small.set(i, c); } return c; };
   // the sprite reader's slow loops, done by the firmware (pack.py puts these calls into sprites.js)
-  G.__frame = (idx, off, w, h, pal, sil) => {
+  G.__frame = (idx, off, w, h, pal, sil, cut) => {
     const c = new Canvas(w, h), k = sil ? 'psil' : 'pcol'; pal[k] ||= dev.palette(Uint16Array.from(pal, ([r, q, b]) => ((r & 0xF8) << 8) | ((q & 0xFC) << 3) | (b >> 3)), !!sil);
-    c._c = dev.frame(idx, off, w, h, pal[k]); c.bytes = idx; return c;  // bytes: kept as long as the frame is
+    c._c = cut ? dev.frame(idx, off, w, h, pal[k], ...cut) : dev.frame(idx, off, w, h, pal[k]); c.bytes = idx; return c;  // bytes: kept as long as the frame is
   };
   G.Blob = class { constructor(p) { this.parts = p; } };
   G.createImageBitmap = () => Promise.reject(new Error('no pictures yet'));
@@ -90,9 +93,9 @@
   G.fetch = (url) => new Promise((done) => {
     url = String(url); const kb = dev.size(url) / 1024; let n = 0;
     const go = () => {
-      if (kb) fileRoom(kb); if (kb > 60 && dev.room() < kb * 1.2 + 220 && !dev.places(true) && n++ < 40) { setTimeout(go, 500); return; }
+      if (kb) fileRoom(kb); if (kb > 60 && dev.room() < kb * 1.2 + 220 && !dev.places(true) && n++ < 40) { setTimeout(go, Math.min(4000, 250 * n)); return; }  // less and less often: every try looks for scraps, which takes a third of a second
       let b = dev.read(url); if (!b && kb) { makeRoom(kb + 8); b = dev.read(url); }
-      if (!b && kb && n++ < 40) { setTimeout(go, 500); return; }  // it is there, only the room is not
+      if (!b && kb && n++ < 40) { setTimeout(go, Math.min(4000, 250 * n)); return; }  // it is there, only the room is not
       done({ ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b, text: async () => new TextDecoder().decode(new Uint8Array(b)), json: async () => JSON.parse(new TextDecoder().decode(new Uint8Array(b))) });
     }; go();
   });

@@ -14,6 +14,6 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=32M,Flas
   --build-property "recipe.hooks.prebuild.1.pattern=cp -f \"$P\" \"{build.path}/partitions.csv\"" "$S"
 L="$OUT/image2"; F="$OUT/storage2.littlefs.bin"; SRC="$ROOT/tools/sdcard/mons"
 if [ ! -f "$F" ]; then  # the flash drive: only what this game reads (the original TamaPoke's own files are in out-tamapoke/storage.littlefs.bin)
-  mkdir -p "$L"; python3 "$HERE/spritepack.py" "$SRC" "$L/z.pak"; cp "$T/native/a.pak" "$L/"
+  mkdir -p "$L"; cp "$T/sprites/z.pak" "$L/"; cp "$T/native/a.pak" "$L/"
   ~/.arduino15/packages/esp32/tools/mklittlefs/*/mklittlefs -c "$L" -b 4096 -p 256 -s $((0x1CE0000)) "$F" | tail -1
 fi

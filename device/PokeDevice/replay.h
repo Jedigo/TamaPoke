@@ -69,7 +69,12 @@ class Rec {
   void area(const State &st, float x, float y, float w, float h, float *o) { float a = bx0, b = by0, c = bx1, d = by1; bx0 = by0 = 1e9f; bx1 = by1 = -1e9f; pt(st.m, x, y); pt(st.m, x + w, y); pt(st.m, x, y + h); pt(st.m, x + w, y + h); o[0] = bx0; o[1] = by0; o[2] = bx1; o[3] = by1; bx0 = a; by0 = b; bx1 = c; by1 = d; }
   void rect(const State &st, const float *f, bool clear) { Mix x; for (int i = 0; i < 6; i++) x.f(st.m[i]); for (int i = 0; i < 4; i++) x.f(f[i]); if (!clear) ink(x, st); float o[4]; area(st, f[0], f[1], f[2], f[3], o); Cmd &c = put(clear ? C_CLEAR : C_RECT, st, o[0], o[1], o[2], o[3], x); memcpy(c.f, f, 16); }
   void image(const State &st, const SurfP &q, const float *f) {  // f: from x y w h, to x y w h
-    Mix x; for (int i = 0; i < 6; i++) x.f(st.m[i]); for (int i = 0; i < 8; i++) x.f(f[i]); x.u(q->id); x.u(st.smooth); float o[4]; area(st, f[4], f[5], f[6], f[7], o); Cmd &c = put(C_IMAGE, st, o[0], o[1], o[2], o[3], x); memcpy(c.f, f, 32); if (c.b.on()) { c.img = q; q->held = frame; }
+    Mix x; for (int i = 0; i < 6; i++) x.f(st.m[i]); for (int i = 0; i < 8; i++) x.f(f[i]); x.u(q->id); x.u(st.smooth); float o[4], d[4] = { f[4], f[5], f[6], f[7] };
+    if (q->ix && q->cw >= 0) {  // only what shows of it has to be painted again
+      if (!q->cw || !f[2] || !f[3]) return; float a = std::max(f[0], q->cx - 1.0f), b = std::min(f[0] + f[2], q->cx + q->cw + 1.0f), k = f[6] / f[2], g = std::max(f[1], q->cy - 1.0f), h = std::min(f[1] + f[3], q->cy + q->ch + 1.0f), l = f[7] / f[3]; if (a >= b || g >= h) return;
+      d[0] = f[4] + (a - f[0]) * k; d[1] = f[5] + (g - f[1]) * l; d[2] = (b - a) * k; d[3] = (h - g) * l;
+    }
+    area(st, d[0], d[1], d[2], d[3], o); Cmd &c = put(C_IMAGE, st, o[0], o[1], o[2], o[3], x); memcpy(c.f, f, 32); if (c.b.on()) { c.img = q; q->held = frame; }
   }
   void text(const State &st, const uint32_t *t, int k, float X, float Y) {
     Mix x; for (int i = 0; i < 6; i++) x.f(st.m[i]); x.f(X); x.f(Y); x.f(st.font); x.c(st.fill); uint32_t at = T.size(); for (int i = 0; i < k; i++) { x.u(t[i]); T.push_back(t[i]); }
