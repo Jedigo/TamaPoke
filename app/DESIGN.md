@@ -1128,6 +1128,8 @@ paths, hit areas, rules and saves are as they were.
 - Device speed (2026-12-28): sprite files keep only what shows of each picture (TPK3, `device/spritepack.py`; `send.py z` sends them): a tenth of
   the memory. The island and the stage map's road are drawn once and kept (`__kept`, shim.js). Easy/Fair/Hard stops trying as soon as the answer is
   certain. The Scenes menu makes one small picture a frame. Explore map 3 -> 62 frames a second, stage map 17 -> 30.
+  `still(key, fn)` and `piece(...)` in gfx.js: parts that don't change are drawn once on the devices (cake pops, the fight behind a badge);
+  the rays behind a badge and the finished cake pop stand still there (`CALM`). `device/still.txt` tests it, `cost` in host.cpp measures it.
 - Original artwork made for TamaPoke, with AI assistance.
 
 ### 13d. The trail map (chosen by the user from four designs, 2026-12-27; `js/trail.js`)

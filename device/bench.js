@@ -3,6 +3,7 @@ import { addPokemon } from './testtools.js';
 import { sceneCanvas, PASTURE } from './scenes.js';
 import { drawRoom } from './cafeui.js';
 import { audio, sfx } from './audio.js';
+import { Pop } from './cakepop.js';
 const T = window.__tp;
 // fights at an angle (the user, 2026-12-27), if their sprites are on the flash drive (nativepack.py, send.py)
 T.ui.angled = !!__dev.read('mons/a025.bin');
@@ -81,3 +82,5 @@ globalThis.__home = () => {
 };
 globalThis.__sound = () => { audio.setEnabled(!audio.enabled); T.toast(audio.enabled ? 'Sound on' : 'Sound off'); sfx('tap'); return audio.enabled ? 'sound on' : 'sound off'; };
 globalThis.__away = (h) => { hide(h); return h ? 'away' : 'back'; };
+// making a cake pop, at once: __pop('strawberry')
+globalThis.__pop = (f = 'chocolate') => { const p = T.game.companion; p.sleeping = false; p.fullness = 40; T.game.player.news = null; Object.assign(T.game.cafe, { station: 1, pops: { chocolate: 0, strawberry: 0, vanilla: 0 } }); T.ui.home = 'world'; T.ui.screen = 'cafe'; T.ui.cafe = { step: 'brew', for: { pet: p.uid }, brew: new Pop(__dev.ms(), `pop_${f}`) }; return 1; };

@@ -66,7 +66,8 @@
     bigs.push([all, key, c.heap]); while (bigs.length > 3) dropBig(); return c;
   };
   // a whole screen that stays the same for as long as key does: drawn once, one of the backgrounds
-  const screens = {}; G.__kept = (key, draw) => { if (screens.key === key && screens.c) return screens.c; const c = new Canvas(466, 466); draw(c.getContext()); screens.key = key; screens.c = c; return G.__big(screens, 'c', c); };
+  const screens = {}; G.__kept = (key, draw) => { if (screens.key === key && screens.c) return screens.c; const was = bigs.findIndex((b) => b[0] === screens); if (was >= 0) bigs.splice(was, 1); screens.c = null;  // else the old one, dropped later, would take the new one with it
+    const c = new Canvas(466, 466); draw(c.getContext()); screens.key = key; screens.c = c; return G.__big(screens, 'c', c); };
   // sprites and portraits: the ones not looked at for the longest go when memory is short (they load again in no time)
   G.__Lru = class extends Map {
     constructor() { super(); lrus.push(this); }

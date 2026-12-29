@@ -1,6 +1,6 @@
 // Combat V2 (DESIGN.md §18): what its battles, moves and trainers look like. Drawing only, all in code; main.js
 // calls it while RULES.v2.on. Pictures before words: every kind of move and every condition has a sign.
-import { g, CX, CY, W, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext } from './gfx.js';
+import { g, CX, CY, W, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, text, textW, ctext, CALM } from './gfx.js';
 import { UI } from './data.js';
 import { typeIcon, button, TYPE_COL } from './typeui.js';
 import { sign, backSign, okSign, GOOD, INK } from './signs.js';
@@ -235,10 +235,13 @@ export function drawIntro(t, foe, ms, face) {
   if (gold) confetti(ms);
 }
 export function confetti(ms) { for (let i = 0; i < 34; i++) { const x = (i * 97) % W, y = ((ms * (0.09 + (i % 5) * 0.018) + i * 61) % (W + 40)) - 20; g.save(); g.translate(x + Math.sin(ms / 400 + i) * 12, y); g.rotate(ms / 300 + i); fillRect(-4, -3, 8, 6, ['#e0483a', '#ffc93c', '#4a86dd', '#2f9a55', '#d8548a'][i % 5]); g.restore(); } }
-// what was won, big, before the numbers: a badge, the title, a star
-export function drawPrize(r, ms) {
-  fillRect(0, 0, W, W, 'rgba(18,16,38,0.86)'); const q = Math.min(1, ms / 420), pop = q < 1 ? q * (1.6 - 0.6 * q) : 1 + 0.03 * Math.sin(ms / 220);
-  g.save(); g.translate(CX, 196); g.rotate(ms / 2600); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); fillTri(-14, -150, 14, -150, 0, 0, 'rgba(255,226,130,0.16)'); } g.restore();
+// what was won, big, before the numbers: a badge, the title, a star. part: only what is behind ('back') or in front (main.js, on the devices)
+export function drawPrize(r, ms, part = '') {
+  const q = Math.min(1, ms / 420), pop = q < 1 ? q * (1.6 - 0.6 * q) : CALM ? 1 : 1 + 0.03 * Math.sin(ms / 220);
+  if (part !== 'front') {
+  fillRect(0, 0, W, W, 'rgba(18,16,38,0.86)'); g.save(); g.translate(CX, 196); g.rotate(part ? 0 : ms / 2600); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); fillTri(-14, -150, 14, -150, 0, 0, 'rgba(255,226,130,0.16)'); } g.restore();
+  }
+  if (part === 'back') return;
   if (r.badge) { badge(r.badge, CX, 196, 74 * pop); ctext(`${r.badge.name} BADGE!`, 306, 2.4, '#ffe08a'); } else if (r.cup) { cup(CX, 196, 86 * pop); ctext(r.cups > 1 ? 'STILL CHAMPION!' : 'YOU ARE CHAMPION!', 306, 2.2, '#ffe08a'); } else { sign('star', CX, 196, 72 * pop, '#ffc93c', true); ctext('A STAR!', 306, 2.6, '#ffe08a'); }
   if (r.cup || r.badge) confetti(ms);
   if (ms > 700) okSign(372, 140, 50);

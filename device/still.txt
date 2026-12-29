@@ -1,0 +1,51 @@
+tick 3
+js __setup()+(Math.random=(()=>{let a=1;return()=>(a=(a*16807)%2147483647)/2147483647})(),'')
+js (()=>{Date.prototype.getHours=()=>13;return 1})()
+js __pop()
+tick 20
+shot SHOTS/pop-a.ppm
+js globalThis.B=__tp.ui.cafe.brew;B?B.phase+' '+B.recipe:JSON.stringify(__tp.ui.cafe).slice(0,200)
+cost
+swipe 150 200 310 250
+shot SHOTS/pop-roll1.ppm
+swipe 310 250 150 200
+tick 2
+shot SHOTS/pop-roll2.ppm
+js (()=>{const b=__tp.ui.cafe.brew;b.rolled=1;b.next(b.now);return b.phase})()
+tick 12
+shot SHOTS/pop-stick.ppm
+cost
+js (()=>{const b=__tp.ui.cafe.brew;b.next(b.now);return b.phase})()
+tick 12
+shot SHOTS/pop-dip1.ppm
+cost
+js (()=>{const b=__tp.ui.cafe.brew;b.press(233,170);b.move(233,300);return b.dy+' '+b.coat})()
+tick 3
+shot SHOTS/pop-dip2.ppm
+js (()=>{const b=__tp.ui.cafe.brew;b.move(233,150);return b.dy+' '+b.coat})()
+tick 3
+shot SHOTS/pop-dip3.ppm
+js (()=>{const b=__tp.ui.cafe.brew;b.next(b.now);return b.phase})()
+tick 14
+tap 210 190
+tap 250 220
+tick 12
+shot SHOTS/pop-deco.ppm
+cost
+tap 394 228
+tick 12
+shot SHOTS/pop-done.ppm
+cost
+js __fight(5,90,[9])
+js (()=>{const G=__tp.game,B=[...Array(30).keys()].map(i=>i+1);G.player.challengeStage=5;const u=__tp.ui;u.bt={phase:'pick',ids:u.teamIds,stage:5};u.screen='battle';return 1})()
+tick 25
+tap 318 339
+js (()=>{let n=0;const w=setInterval(()=>{const b=__tp.ui.bt;if(!b||b.prizeAt||n++>4000){clearInterval(w);return}if(b.phase==='choose'){__touch('pointerdown',118,300);__touch('pointerup',118,300)}b.fast=true},50);return 1})()
+tick 1600
+js (()=>{const b=__tp.ui.bt;return JSON.stringify([b&&b.phase,b&&b.reward,b&&b.prizeAt])})()
+shot SHOTS/prize-1.ppm
+cost
+tap 233 397
+tick 10
+shot SHOTS/prize-2.ppm
+cost

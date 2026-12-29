@@ -12,11 +12,12 @@ const srcs = new Map(), size = (c) => (c.width * c.height * 3) >> 10, sum = (m) 
 const cut = (m, most) => { let s = sum(m); for (const [k, c] of m.entries()) { if (s <= most) break; s -= size(c); m.delete(k); } };
 const keep = (k, c) => { cut(kept, 300 - size(c)); kept.set(k, c); };
 const roomy = (kb) => { if (dev.room() >= LOW + kb) return true; cut(srcs, 0); if (dev.room() < LOW + kb) __room(kb); if (dev.room() < LOW + kb) cut(kept, 0); return dev.room() >= LOW + kb; };
+const ONCE = /^aw(board|bowl-back|f-)/;  // drawn into a still picture (gfx.js still), so not kept beside it
 function load(n, kb) {
   let c = srcs.get(n); if (c) { srcs.delete(n); srcs.set(n, c); return c; }
   if (none.has(n)) return null; if (!dev.size('mons/' + n)) { none.add(n); return null; }
   if (!roomy(kb)) return null; const _c = dev.picture('mons/' + n); if (!_c) return null;  // the stand-in, and another try next time
-  const [w, h] = dev.dims(_c); c = { width: w, height: h, _c }; cut(srcs, 240 - size(c)); srcs.set(n, c); return c;
+  const [w, h] = dev.dims(_c); c = { width: w, height: h, _c }; if (ONCE.test(n)) return c; cut(srcs, 240 - size(c)); srcs.set(n, c); return c;
 }
 const num = (i) => String(i).padStart(3, '0');
 function pic(i, px) {
@@ -65,6 +66,6 @@ export function paintBig(g, name, x, y, w, h) {
     let ok = true; const c = __kept('island', (q) => { for (let i = 0; i < 4 && ok; i++) { const _c = roomy(280) ? dev.picture('mons/awisland' + i) : null; if (!_c) ok = false; else { const [a, b] = dev.dims(_c); q.drawImage({ width: a, height: b, _c }, 0, i * 117); } } });
     if (!ok) __kept('', () => {}); else g.drawImage(c, 0, 0); g.imageSmoothingEnabled = s; return ok;
   }
-  const c = load('aw' + name.replace('frosting', 'f').slice(0, 10), 250); if (c) g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h); g.imageSmoothingEnabled = s; return !!c;
+  const c = load('aw' + name.replace('frosting', 'f').slice(0, 10), Math.min(320, (w * h * 4) >> 10)); if (c) g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h); g.imageSmoothingEnabled = s; return !!c;
 }
 export const pickArt = () => 0;

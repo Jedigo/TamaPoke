@@ -61,7 +61,7 @@ import { drawArt, drawArtIn, artSize, spriteState, FEEDER_LEVELS } from './geara
 import { price, sellPrice, canSell } from './economy.js';
 import { drawBall,
   W, CX, CY, canvas, g, INK_K, resize, C, lerpCol, fillRect, fillRound, strokeRound, fillCircle, strokeCircle,
-  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawPixels,
+  fillEllipse, fillTri, line, textW, text, ctext, fmt, emoji, drawMap, drawThumb, drawPixels, CALM, still,
 } from './gfx.js';
 import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
@@ -2045,6 +2045,11 @@ function renderBattle(now) {
   if (bt.phase === 'pick') return renderBattlePick(now);
   if (bt.phase === 'choose') return renderChoose();
   if (bt.cap) return renderCapture(now);
+  // a badge, a cup, a star: on the devices the fight behind it is one still picture (a whole screen to paint in every frame)
+  if (CALM && bt.prizeAt && !bt.baking && prizeOf(bt)) {
+    bt.last = now; still(`prize${bt.prizeAt}`, () => { bt.baking = true; try { renderBattle(now); } finally { bt.baking = false; } });
+    V2.drawPrize(prizeOf(bt), now - bt.prizeAt, 'front'); return;
+  }
   // battle clock: pauses until both sprites are loaded; tap for 3x speed
   const mMe = getMon(bt.me.dex, !!bt.me.shiny, 'b'), mFoe = getMon(bt.foe.dex, !!bt.foe.shiny, 'b'), mark = (bt.marks ||= {});
   const dt = now - bt.last; bt.last = now;
@@ -2173,7 +2178,7 @@ function renderBattle(now) {
   if (bt.fast && !over) ctext('>> x3', 24, BIG, '#fff');
   if (v2() && bt.me.friend && (over || (idx < 0 && bt.isNew[0] && bt.clock > ballAt + 900))) moodOf(bt.me.friend.dex, bt.me.friend.shiny, !over || bt.won ? 'Joyous' : 'Worried', 52, 262, 1.1, 'heart');
   const prize = over && bt.final && bt.clock - bt.endAt > OUTRO_MS ? prizeOf(bt) : null;
-  if (prize) { V2.drawPrize(prize, now - (bt.prizeAt ||= now)); return; }
+  if (prize) { V2.drawPrize(prize, now - (bt.prizeAt ||= now), bt.baking ? 'back' : ''); return; }
   if (over && bt.team && !bt.final) { if (bt.clock - bt.endAt > 1500) nextBout(); } else if (over && bt.clock - bt.endAt > OUTRO_MS) renderBattleResult();
 }
 

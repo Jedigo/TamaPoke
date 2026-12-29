@@ -13,6 +13,11 @@ export function pictureOf(x, y, w, h, fn) {
   try { fn(g); } finally { g = screen; }
   return c;
 }
+// parts of a screen that stay the same while key does. Here they are simply drawn; the devices draw them once and keep
+// the picture (device/pack.py). still: the whole screen, from its background up. piece: a part, x y w h
+export const CALM = false;  // the devices: what is behind stands still
+export function still(key, fn) { fn(); }
+export function piece(key, x, y, w, h, fn) { fn(); }
 export const INK_K = PAL.k;
 
 export function resize() {

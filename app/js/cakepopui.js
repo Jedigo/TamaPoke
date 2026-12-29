@@ -1,6 +1,6 @@
 // Draws the Cake Pop Station (cakepop.js): the button for one's own, what a customer asks for, the bakery with its
 // recipe cards, and making a cake pop. Temporary art in the cafe's colours: DESIGN.md §19c lists what should be painted.
-import { g, W, CX, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, ctext, textW } from './gfx.js';
+import { g, W, CX, fillRect, fillRound, strokeRound, fillCircle, strokeCircle, fillEllipse, fillTri, line, ctext, textW, still, piece, CALM } from './gfx.js';
 import { BALL, BOARD, STICK, DIP, POT, READY, FLAVORS, popId, flavorOf } from './cakepop.js';
 import { sign, GOOD } from './signs.js';
 import { big, popup } from './bigui.js';
@@ -156,24 +156,30 @@ function cake(b, x, y, r, k, turn = 0) {
 }
 function burst(x, y, t, r, ms = 650) { if (t < 0 || t > ms) return; const k = t / ms; g.globalAlpha = 1 - k * k; for (let i = 0; i < 9; i++) { const a = i * 0.7; sign('star', x + Math.cos(a) * r * (1 + 0.55 * k), y + Math.sin(a) * r * (1 + 0.55 * k), 7 + (i % 3) * 3); } g.globalAlpha = 1; }
 export function drawPop(b, now) {
-  const [cakeC, light, dark, frost, shine, shade] = of(b.recipe), t = now - b.t0, idle = !b.finger && t > 350; table();
+  const [cakeC, light, dark, frost, shine, shade] = of(b.recipe), t = now - b.t0, idle = !b.finger && t > 350;
   if (b.phase === 'roll') {
-    fillEllipse(BOARD.x, BOARD.y + 14, 176, 118, 'rgba(60,30,15,0.25)');
+    still('pop-roll', () => {
+    table(); fillEllipse(BOARD.x, BOARD.y + 14, 176, 118, 'rgba(60,30,15,0.25)');
     if (!paintBig(g, 'board', BOARD.x - 174, BOARD.y - 114, 348, 234)) { fillEllipse(BOARD.x, BOARD.y + 6, 174, 114, '#9a6238'); fillEllipse(BOARD.x, BOARD.y, 174, 114, '#e9c08c'); fillEllipse(BOARD.x, BOARD.y - 2, 160, 102, '#f1cf9f'); }
+    });
     const { x, y } = b.ball, r = b.size();
     for (const c of b.crumbs) { const k = c.at ? Math.min(1, (now - c.at) / 170) : 0; if (k === 1) continue; const cx = c.x + (x - c.x) * k, cy = c.y + (y - c.y) * k; if (paint(g, `crumb-${flavorOf(b.recipe)}`, cx, cy, c.r * 2 + 6, { turn: c.x * 0.7 })) continue; fillCircle(cx, cy, c.r + 2, INK); fillCircle(cx, cy, c.r, c.r % 2 ? cakeC : light); }
     fillEllipse(x + 4, y + r * 0.86, r * 0.92, r * 0.26, 'rgba(60,30,15,0.3)'); cake(b, x, y, r, b.rolled, (x + y) * 0.013); if (b.round) burst(x, y, now - b.round, r + 20);
     if (idle && !b.round) { const a = now / 380; hand(x + Math.cos(a) * 70, y + Math.sin(a) * 44, true); }
   } else if (b.phase === 'stick') {
+    still('pop-table', table);
     const k = b.stuck ? ease((now - b.stuck) / 340) : 0, w = b.stuck ? Math.max(0, 1 - (now - b.stuck - 250) / 450) * (now - b.stuck > 250 ? 1 : 0) : 0, y = BALL.y - Math.sin((now - (b.stuck || 0)) / 45) * 7 * w;
     const from = b.from || b.tip, sx = from.x + (BALL.x - from.x) * k, sy = from.y + (BALL.y + 10 - from.y) * k;
     if (!b.stuck) { const q = BALL.y + BALL.r; g.globalAlpha = 0.35 + 0.25 * Math.sin(now / 180); for (let i = 0; i < 4; i++) line(BALL.x, q + 12 + i * 24, BALL.x, q + 24 + i * 24, INK, 8); g.globalAlpha = 1; }
     fillEllipse(sx, sy + STICK.len + 4, 15, 4, 'rgba(60,30,15,0.25)'); stick(sx, sy, sy + STICK.len, 14); cake(b, BALL.x, y, BALL.r, 1); if (b.stuck) burst(BALL.x, BALL.y, now - b.stuck - 250, BALL.r + 18);
     if (idle && !b.stuck) { const q = (now / 1700) % 1, p = ease(Math.min(1, q * 1.35)); hand(b.tip.x + (BALL.x - b.tip.x) * p, b.tip.y + STICK.hold + (BALL.y + 96 - b.tip.y - STICK.hold + 40) * p, q < 0.8); }
   } else if (b.phase === 'dip') {  // upside down, into the bowl
-    const x = CX + b.dx, y = b.dy, r = DIP.r, line0 = y + r - 2 * r * b.coat, rim = DIP.rim; fillEllipse(CX, 384, 128, 13, 'rgba(60,30,15,0.28)');
-    const bowl = ['bowl-back', 'bowl-front', `frosting-${flavorOf(b.recipe)}`], real = bowl.every(hasBig), layer = (i) => paintBig(g, bowl[i], CX - 138, rim - 32, 276, 126);
-    if (real) { layer(0); layer(2); } else { fillEllipse(CX, rim, 138, 32, INK); fillEllipse(CX, rim, 133, 28, '#4a817b'); fillEllipse(CX, rim + 5, 122, 21, shade); fillEllipse(CX, rim + 3, 118, 18, frost); fillEllipse(CX - 50, rim, 26, 5, shine); }
+    const x = CX + b.dx, y = b.dy, r = DIP.r, line0 = y + r - 2 * r * b.coat, rim = DIP.rim;
+    const bowl = ['bowl-back', 'bowl-front', `frosting-${flavorOf(b.recipe)}`], layer = (i) => paintBig(g, bowl[i], CX - 138, rim - 32, 276, 126);
+    still(`pop-dip-${b.recipe}`, () => {
+    table(); fillEllipse(CX, 384, 128, 13, 'rgba(60,30,15,0.28)'); b.real = bowl.every(hasBig) && layer(0) && layer(2);  // painted, or all of it in code
+    if (!b.real) { fillEllipse(CX, rim, 138, 32, INK); fillEllipse(CX, rim, 133, 28, '#4a817b'); fillEllipse(CX, rim + 5, 122, 21, shade); fillEllipse(CX, rim + 3, 118, 18, frost); fillEllipse(CX - 50, rim, 26, 5, shine); }
+    });
     if (b.wet && now - b.wet < 900 && y > rim - r) { const q = (now - b.wet) / 900; g.globalAlpha = 1 - q; g.beginPath(); g.ellipse(x, rim + 3, 62 + 52 * q, 9 + 8 * q, 0, 0, 7); g.strokeStyle = shine; g.lineWidth = 4; g.stroke(); g.globalAlpha = 1; }
     const inBowl = y + r > rim; g.save(); g.beginPath(); g.rect(0, 0, W, inBowl ? rim + 6 : W); g.clip();
     stick(x, y - r - 86, y - r + 6, 13, true); cake(b, x, y, r, 1);
@@ -181,22 +187,22 @@ export function drawPop(b, now) {
     g.restore();
     if (b.coat > 0.15 && y + r < rim) for (let i = 0; i < 3; i++) { const q = (now / 620 + i * 0.37) % 1, X = x + (i - 1) * 24, top = y + r - (i === 1 ? 0 : 7); if (top + q * 90 < rim) fillEllipse(X, top + q * 90, 5, 7, frost); }  // it drips
     // the front of the bowl hides what is inside
-    if (real) { if (inBowl) fillEllipse(x, rim + 6, 62, 8, frost); layer(1); }
-    else { g.save(); g.beginPath(); g.rect(0, rim + 6, W, W); g.clip(); fillEllipse(CX, rim + 6, 138, 88, INK); fillEllipse(CX, rim + 4, 133, 85, '#5f9a94'); fillEllipse(CX - 62, rim + 30, 16, 26, '#86bdb6'); g.restore(); if (inBowl) fillEllipse(x, rim + 5, 66, 11, frost); }
+    if (b.real && inBowl) fillEllipse(x, rim + 6, 62, 8, frost);
+    if (!b.real || !layer(1)) { g.save(); g.beginPath(); g.rect(0, rim + 6, W, W); g.clip(); fillEllipse(CX, rim + 6, 138, 88, INK); fillEllipse(CX, rim + 4, 133, 85, '#5f9a94'); fillEllipse(CX - 62, rim + 30, 16, 26, '#86bdb6'); g.restore(); if (inBowl) fillEllipse(x, rim + 5, 66, 11, frost); }
     if (b.up) burst(x, y, now - b.up, r + 20);
     if (idle && !b.coated) { const q = (now / 1600) % 1, p = ease(Math.min(1, q * 1.4)); hand(CX + 84, 170 + 108 * p, q < 0.8); sign('down', CX + 128, 214 + Math.sin(now / 200) * 7, 20, '#e8912d'); }
   } else {
-    const k = ease(t / 420); stick(CX, BALL.y + BALL.r - 8, 330, 14); coated(b.recipe, CX, BALL.y, BALL.r * (0.85 + 0.15 * k)); toppings(b.dots, BALL.x, BALL.y, BALL.r, now);
+    still('pop-table', table); const k = ease(t / 420); stick(CX, BALL.y + BALL.r - 8, 330, 14); coated(b.recipe, CX, BALL.y, BALL.r * (0.85 + 0.15 * k)); toppings(b.dots, BALL.x, BALL.y, BALL.r, now);
     for (let i = 0; i < 3; i++) { const p = POT(i), on = b.kind === i; fillCircle(p.x, p.y + 3, p.r, 'rgba(0,0,0,0.25)'); fillCircle(p.x, p.y, p.r, on ? '#e8912d' : INK); if (paint(g, ['pot-sprinkles', 'pot-stars', 'pot-hearts'][i], p.x, p.y, 2 * p.r - (on ? 7 : 0))) continue; fillCircle(p.x, p.y, p.r - (on ? 6 : 3), i === 0 ? '#5a4a6a' : i === 1 ? '#4a6a8a' : '#ffe3ea'); [[-0.35, -0.3], [0.3, -0.35], [-0.05, 0.05], [-0.4, 0.35], [0.38, 0.32]].forEach(([u, v], n) => topping(i, n, p.x + u * 26, p.y + v * 26, 54)); }
     if (b.dots.length) { const q = READY, z = b.stars() === 3 ? 3 * Math.sin(now / 200) : 0; fillCircle(q.x, q.y + 4, q.r + z, 'rgba(0,0,0,0.25)'); fillCircle(q.x, q.y, q.r + z, GOOD); sign('check', q.x, q.y, 26, '#fff', true); }
     if (idle && !b.dots.length) { const a = (now / 1500) % 1; hand(CX - 40 + 80 * a, BALL.y - 10 + Math.sin(a * 9) * 24, true); }
   }
-  steps(b);
+  piece(`steps-${b.phase}-${b.recipe}`, 133, 14, 200, 86, () => steps(b));
 }
 // it is ready: with stars around
 export function drawPopDone(b, now) {
-  const k = ease((now - b.t0) / 300); stripes();
+  const k = ease((now - b.t0) / 300); still('stripes', stripes);
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + now / 1500; sign('star', CX + Math.cos(a) * 128, 212 + Math.sin(a) * 112, 9 + (i % 3) * 3); }
-  const r = 72 * (0.7 + 0.3 * k), y = 200 + Math.sin(now / 400) * 3; stick(CX, y + r - 6, y + r + 70, 13); coated(b.recipe, CX, y, r); toppings(b.dots, CX, y, r);
+  const r = 72 * (0.7 + 0.3 * k), y = 200 + (CALM ? 0 : Math.sin(now / 400) * 3); stick(CX, y + r - 6, y + r + 70, 13); coated(b.recipe, CX, y, r); toppings(b.dots, CX, y, r);
   for (let i = 0; i < 3; i++) sign('star', CX + (i - 1) * 40, 362, 17, i < b.stars() ? '#ffc93c' : '#d9d2c4', i >= b.stars());
 }

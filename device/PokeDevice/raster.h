@@ -248,7 +248,7 @@ class Painter {
       for (int y = ya; y < yb; y++) {
         float v = sy + (y + 0.5f - v0) * ky; int iv = std::max(0, std::min(q.h - 1, (int)floorf(v)));
         clipped(y, xa, xb, [&](int a, int b) {
-          float uf = sx + (a + 0.5f - u0) * kx; if (soft) { for (int x = a; x < b; x++, uf += kx) sample(q, uf, v, x, y, ga); return; }
+          float uf = sx + (a + 0.5f - u0) * kx; if (soft) { for (int x = a; x < b; x++) sample(q, sx + (x + 0.5f - u0) * kx, v, x, y, ga); return; }  // not added up: the same wherever the part to paint begins
           int32_t u = (int32_t)floorf(uf * 65536), um = ((int32_t)q.w << 16) - 1; const uint16_t *p = q.px ? q.px + (size_t)iv * q.w : nullptr; uint16_t *d = s->px + (size_t)y * s->w + a; uint8_t *da = s->a ? s->a + (size_t)y * s->w + a : nullptr;
           if (!q.a && !q.ix && !da && ga >= 252 && du == 65536) { memcpy(d, p + (u >> 16), (b - a) * 2); return; }
           if (q.ix && q.cw >= 0) {
@@ -272,13 +272,20 @@ class Painter {
     for (int i = 0; i < 4; i++) { float a = m[0] * X[i] + m[2] * Y[i] + m[4], b = m[1] * X[i] + m[3] * Y[i] + m[5]; x0 = std::min(x0, a); x1 = std::max(x1, a); y0 = std::min(y0, b); y1 = std::max(y1, b); }
     float kx = sw / dw, ky = sh / dh, ux = m[3] / det * kx, uy = -m[2] / det * kx, vx = -m[1] / det * ky, vy = m[0] / det * ky;
     for (int y = std::max(0, (int)y0); y < std::min(s->h, (int)ceilf(y1)); y++) clipped(y, std::max(0, (int)x0), (int)ceilf(x1), [&](int a, int b) {
-      float rx = a + 0.5f - m[4], ry = y + 0.5f - m[5], u = sx + ux * rx + uy * ry - dx * kx, v = sy + vx * rx + vy * ry - dy * ky;
-      for (int x = a; x < b; x++, u += ux, v += vx) if (u >= sx && v >= sy && u < sx + sw && v < sy + sh) { if (st.smooth) sample(q, u, v, x, y, ga); else { int i = (int)v * q.w + (int)u, ix = q.ix ? q.dot((int)u, (int)v) : 0; int al = q.ix ? (ix != 255) * 255 : q.a ? q.a[i] : 255; if (al) one(x, y, q.ix ? (*q.pal)[ix] : q.px[i], ((al + (al >> 7)) * ga) >> 8); } }
+      float ry = y + 0.5f - m[5], U = sx + uy * ry - dx * kx - ux * m[4], V = sy + vy * ry - dy * ky - vx * m[4];
+      for (int x = a; x < b; x++) { float u = U + ux * (x + 0.5f), v = V + vx * (x + 0.5f); if (u >= sx && v >= sy && u < sx + sw && v < sy + sh) { if (st.smooth) sample(q, u, v, x, y, ga); else { int i = (int)v * q.w + (int)u, ix = q.ix ? q.dot((int)u, (int)v) : 0; int al = q.ix ? (ix != 255) * 255 : q.a ? q.a[i] : 255; if (al) one(x, y, q.ix ? (*q.pal)[ix] : q.px[i], ((al + (al >> 7)) * ga) >> 8); } } }
     });
   }
   inline void one(int x, int y, uint16_t v, int a) { size_t i = (size_t)y * s->w + x; if (s->a) dot(s->px + i, s->a + i, v, a); else s->px[i] = a >= 252 ? v : mix565(s->px[i], v, (a + 4) >> 3); }
   HOT(sample) void sample(const Surf &q, float u, float v, int x, int y, int ga) {  // smoothed: the four pixels around
-    u -= 0.5f; v -= 0.5f; int iu = (int)floorf(u), iv = (int)floorf(v), fu = (int)((u - iu) * 16), fv = (int)((v - iv) * 16), R = 0, G = 0, B = 0, A = 0;
+    int U = (int)(u * 16 + 1016) , V = (int)(v * 16 + 1016), iu = (U >> 4) - 64, iv = (V >> 4) - 64, fu = U & 15, fv = V & 15, R = 0, G = 0, B = 0, A = 0;
+    if (!q.ix && iu >= 0 && iv >= 0 && iu < q.w - 1 && iv < q.h - 1) {  // nearly always: nothing there, or all four whole. Three colours in one number
+      size_t k = (size_t)iv * q.w + iu; int al = 1; if (q.a) { const uint8_t *a = q.a + k, *b = a + q.w; if (!(a[0] | a[1] | b[0] | b[1])) return; al = (a[0] & a[1] & b[0] & b[1]) == 255; }
+      if (al) {
+        const uint16_t *p = q.px + k, *r = p + q.w; auto X = [](uint32_t c) { return (c | c << 16) & 0x07E0F81Fu; };
+        uint32_t t = ((X(p[0]) * (16 - fu) + X(p[1]) * fu) >> 4) & 0x07E0F81Fu, l = ((X(r[0]) * (16 - fu) + X(r[1]) * fu) >> 4) & 0x07E0F81Fu; t = ((t * (16 - fv) + l * fv) >> 4) & 0x07E0F81Fu; one(x, y, (uint16_t)(t | t >> 16), ga); return;
+      }
+    }
     for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int w = (i ? fu : 16 - fu) * (j ? fv : 16 - fv), X = std::max(0, std::min(q.w - 1, iu + i)), Y = std::max(0, std::min(q.h - 1, iv + j)); size_t k = (size_t)Y * q.w + X; int ix = q.ix ? q.dot(X, Y) : 0; int al = (q.ix ? (ix != 255) * 255 : q.a ? q.a[k] : 255) * w; uint16_t p = q.ix ? (al ? (*q.pal)[ix] : 0) : q.px[k]; A += al; R += (p >> 11) * al; G += ((p >> 5) & 63) * al; B += (p & 31) * al; }
     if (A < 256) return; one(x, y, ((R / A) << 11) | ((G / A) << 5) | (B / A), ((A >> 8) * ga + 128) >> 8);
   }
