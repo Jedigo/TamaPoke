@@ -3,6 +3,7 @@ import { g, W, CX, CY, fillRect, fillRound, ctext, line } from './gfx.js';
 import { PAL } from './data.js';
 import { signButton } from './signs.js';
 import { frameAt, PMD_IDLE } from './sprites.js';
+import { paint, paintBig, hasBig, onArt } from './paint.js';
 
 export const BATH_DONE = { x: CX - 70, y: 400, w: 140, h: 48 };
 const FEET = 372, DIRT = ['#6b4a2b', '#7d5833', '#543a22'];
@@ -48,7 +49,8 @@ function spoiled(src, u, v, w, h, fx, fy, n, tall, wide) {
 
 // The room, the tub, the bubbles and the sponge are drawn once and kept as pictures: while someone
 // scrubs, only what changes is drawn anew (the small device needs that).
-const pics = {}, FINE = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
+const pics = {}; onArt(() => { pics.room = pics.tub = null; });
+const TUB = { x: CX - 176, y: 292, w: 352, h: 123 }, FINE = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
 const place = (v) => Math.round(v * FINE) / FINE;
 function paper(w, h, k) { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const q = c.getContext('2d'); q.scale(k, k); return [c, q]; }
 const rect = (q, x, y, w, h, c) => { q.fillStyle = c; q.fillRect(x, y, w, h); };
@@ -86,14 +88,18 @@ function room() {
   for (let y = 0; y < 330; y += 42) for (let x = (y / 42) % 2 ? -21 : 0; x < W; x += 42) { rect(q, x + 1, y + 1, 40, 40, hash(x, y) > 0.8 ? '#c0dfea' : '#d9eff5'); rect(q, x + 3, y + 3, 36, 2, 'rgba(255,255,255,0.6)'); }
   rect(q, 0, 330, W, W - 330, '#a98a68'); for (let y = 330; y < W; y += 24) rect(q, 0, y, W, 2, '#94765a');
   oval(q, CX, 402, 188, 26, 'rgba(0,0,0,0.18)');
-  oval(q, CX, 344, 176, 30, '#8a552c'); oval(q, CX, 345, 164, 24, '#5aa6d6'); oval(q, CX, 341, 150, 16, '#7cc0e6');  // the tub from behind, its water
+  if (!paintBig(q, 'tub-back', TUB.x, TUB.y, TUB.w, TUB.h)) { oval(q, CX, 344, 176, 30, '#8a552c'); oval(q, CX, 345, 164, 24, '#5aa6d6'); oval(q, CX, 341, 150, 16, '#7cc0e6'); }  // the tub from behind, its water
   pics.room = c;
   return pics.room;
 }
-const TUB_Y = 330, TUB_H = 90;
+const TUB_Y = 292, TUB_H = 124;
 function tubPic() {
   if (pics.tub) return pics.tub;
   const [c, q] = paper(W, TUB_H, 2); q.translate(0, -TUB_Y);
+  if (hasBig('tub-front')) {  // the feet are under water
+    q.beginPath(); q.ellipse(CX, 351, 164, 28, 0, 0, Math.PI); q.fillStyle = 'rgba(70,160,205,0.75)'; q.fill();
+    paintBig(q, 'tub-front', TUB.x, TUB.y, TUB.w, TUB.h); return (pics.tub = c);
+  }
   q.beginPath(); q.ellipse(CX, 345, 164, 24, 0, 0, Math.PI); q.lineTo(CX - 164, 345); q.fillStyle = 'rgba(110,184,226,0.8)'; q.fill();
   q.beginPath(); q.ellipse(CX, 344, 176, 30, 0, 0, Math.PI); q.lineTo(CX - 156, 384); q.ellipse(CX, 384, 156, 24, 0, Math.PI, 0, true); q.lineTo(CX + 176, 344); q.closePath();
   q.save(); q.clip();
@@ -122,11 +128,13 @@ function bubble(x, y, r) {
   g.drawImage(c, place(x) - n, place(y) - n, n * 2, n * 2);
 }
 function sponge(x, y) {
+  if (paint(g, 'sponge', x, y, 58)) return;
   if (!pics.sponge) { const [c, q] = paper(46, 30, FINE); round(q, 0, 0, 46, 30, 9, '#e8b13c'); round(q, 0, 0, 46, 20, 9, '#f7cf5e'); for (const [a, b] of [[-12, -6], [2, -9], [12, -3], [-3, 0]]) oval(q, 23 + a, 15 + b, 2.6, 2.6, '#d99c2a'); pics.sponge = c; }
   g.drawImage(pics.sponge, place(x - 23), place(y - 15), 46, 30);
 }
 function shower(x, y, now, reach) {
   for (let i = 0; i < 16; i++) { const k = (now / 420 + hash(i, 1)) % 1, u = x - 30 + (i % 8) * 8.5 + hash(i, 4) * 4, v = y + 8 + k * reach; line(u, v, u, v + 12, 'rgba(70,150,215,0.8)', 2.5); }
+  if (paint(g, 'showerhead', x + 15, y - 14, 78, { turn: Math.PI })) return;  // the handle up, the holes down
   line(x, y - 4, x + 26, y - 38, '#8d93a3', 7); fillRound(x - 34, y - 8, 68, 15, 7, '#aeb4c2'); fillRound(x - 34, y - 8, 68, 6, 3, '#d4d8e2');
 }
 

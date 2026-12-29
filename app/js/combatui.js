@@ -9,6 +9,7 @@ import { RULES } from './rules.js';
 import { BOOK, kitOf, unlocked, learnset, equip } from './movebook.js';
 import { big, arrow, onArrow, CREAM } from './bigui.js';
 import { LOOKS } from './movetext.js';
+import { paint } from './paint.js';
 import { STYLES, GOALS, BADGES, trainerAt, isChampion, last } from './journey.js';
 
 const GREY = '#6c6a72', poly = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = c; g.fill(); };
@@ -201,8 +202,9 @@ export function movesTap(p, pick, x, y) {
 }
 
 // ---- the journey
-export function badge(b, x, y, r, got = true) { g.save(); if (!got) g.globalAlpha = 0.3; shield(x, y + r * 0.08, r * 1.12, 'rgba(0,0,0,0.25)'); shield(x, y, r * 1.12, got ? '#ffd35a' : '#8b8794'); shield(x, y, r * 0.95, got ? TYPE_COL[b.type] : '#b9b7c2'); if (got) typeIcon(b.type, x, y, r * 0.62); else ctext('?', y - r * 0.4, r / 13, '#fff', x); g.restore(); }
-export function cup(x, y, r, c = '#ffc93c') { strokeCircle(x - r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); strokeCircle(x + r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); poly([[x - r * 0.6, y - r * 0.8], [x + r * 0.6, y - r * 0.8], [x + r * 0.42, y + r * 0.1], [x, y + r * 0.35], [x - r * 0.42, y + r * 0.1]], c); fillRect(x - r * 0.1, y + r * 0.2, r * 0.2, r * 0.4, c); fillRound(x - r * 0.45, y + r * 0.55, r * 0.9, r * 0.25, r * 0.08, c); sign('star', x, y - r * 0.35, r * 0.28, '#fff', true); }
+const BADGE_ART = { rock: 'boulder', water: 'cascade', electric: 'thunder', grass: 'rainbow', psychic: 'soul' };
+export function badge(b, x, y, r, got = true) { if (got && paint(g, BADGE_ART[b.type], x, y, r * 2.4)) return; g.save(); if (!got) g.globalAlpha = 0.3; shield(x, y + r * 0.08, r * 1.12, 'rgba(0,0,0,0.25)'); shield(x, y, r * 1.12, got ? '#ffd35a' : '#8b8794'); shield(x, y, r * 0.95, got ? TYPE_COL[b.type] : '#b9b7c2'); if (got) typeIcon(b.type, x, y, r * 0.62); else ctext('?', y - r * 0.4, r / 13, '#fff', x); g.restore(); }
+export function cup(x, y, r, c = '#ffc93c') { if (paint(g, 'champions-trophy', x, y, r * 2.05)) return; strokeCircle(x - r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); strokeCircle(x + r * 0.55, y - r * 0.35, r * 0.3, c, r * 0.14); poly([[x - r * 0.6, y - r * 0.8], [x + r * 0.6, y - r * 0.8], [x + r * 0.42, y + r * 0.1], [x, y + r * 0.35], [x - r * 0.42, y + r * 0.1]], c); fillRect(x - r * 0.1, y + r * 0.2, r * 0.2, r * 0.4, c); fillRound(x - r * 0.45, y + r * 0.55, r * 0.9, r * 0.25, r * 0.08, c); sign('star', x, y - r * 0.35, r * 0.28, '#fff', true); }
 export const KIND = { gym: ['GYM', '#c2701a'], rival: ['RIVAL', '#d0483a'], cup: ['CHAMPIONSHIP', '#b8860b'], trainer: ['', INK] };
 // who waits here, over the picture of the two: name, way of fighting; a rematch: what earns its star
 export const goalLine = (t) => (t.goal ? GOALS[t.goal].line : '');  // what earns the star of a rematch

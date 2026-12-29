@@ -5,6 +5,7 @@ import { BALL, BOARD, STICK, DIP, POT, READY, FLAVORS, popId, flavorOf } from '.
 import { sign, GOOD } from './signs.js';
 import { big, popup } from './bigui.js';
 import { art } from './icons.js';
+import { paint, paintBig, hasBig, painted } from './paint.js';
 
 const INK = '#3a2a24', PAPER = '#fff6e4', CREAM = '#e4dccb', PINK = '#ee7fa0', STICK_C = '#fff6e4', GOLD = '#ffc93c';
 // cake, its light and dark crumbs, frosting, its shine and its shade
@@ -14,23 +15,28 @@ const ease = (k) => 1 - (1 - Math.max(0, Math.min(1, k))) ** 3;
 const fit = (s, n, w) => Math.min(n, (n * w) / textW(s, n));
 
 // ---- what lies on it: [u, v, kind, when]. It falls the last bit
+const DOT = ['yellow', 'blue', 'green', 'coral', 'purple', 'white'];
 function topping(kind, i, x, y, r) {
+  if (kind === 1 ? paint(g, 'top-star', x, y, r * 0.36) : kind === 2 ? paint(g, 'top-heart', x, y, r * 0.32) : paint(g, `top-sprinkle-${DOT[i % 6]}`, x, y, r * 0.27, { turn: i * 1.3 })) return;
   if (kind === 1) { sign('star', x, y, r * 0.17, INK, true); sign('star', x, y, r * 0.135, '#ffd34d', true); } else if (kind === 2) { fillCircle(x, y, r * 0.15, '#fff'); sign('heart', x, y, r * 0.11, '#ff5f7f'); }
   else { g.save(); g.translate(x, y); g.rotate(i * 1.3); fillRound(-r * 0.12, -r * 0.055, r * 0.24, r * 0.11, r * 0.05, SPRINKLE[i % 6]); g.restore(); }
 }
 function toppings(dots, x, y, r, now = Infinity) { dots.forEach(([u, v, kind = 0, at = 0], i) => { const k = Math.min(1, (now - at) / 190); topping(kind, i, x + u * r, y + v * r - (1 - k * k) * 46, r); }); }
 const SOME = [[-0.4, -0.35], [0.1, -0.6], [0.5, -0.2], [-0.05, -0.1], [-0.55, 0.2], [0.35, 0.3], [-0.1, 0.45]];
 // a coated ball: outline, shade below, shine
-function coated(id, x, y, r, lw = 4) { const [, , , frost, shine, shade] = of(id); fillCircle(x, y, r + lw, INK); fillCircle(x, y, r, shade); fillEllipse(x - r * 0.04, y - r * 0.07, r * 0.94, r * 0.91, frost); fillEllipse(x - r * 0.36, y - r * 0.44, r * 0.25, r * 0.15, shine); fillCircle(x - r * 0.62, y - r * 0.12, r * 0.07, shine); }
-function stick(x, y0, y1, w) { line(x, y0, x, y1, INK, w + 6); line(x, y0, x, y1 - 3, STICK_C, w); line(x + w * 0.24, y0, x + w * 0.24, y1 - 3, '#e2d2b0', w * 0.28); }
+function coated(id, x, y, r, lw = 4) { if (paint(g, `frosted-${flavorOf(id)}`, x, y, 2 * (r + lw))) return; const [, , , frost, shine, shade] = of(id); fillCircle(x, y, r + lw, INK); fillCircle(x, y, r, shade); fillEllipse(x - r * 0.04, y - r * 0.07, r * 0.94, r * 0.91, frost); fillEllipse(x - r * 0.36, y - r * 0.44, r * 0.25, r * 0.15, shine); fillCircle(x - r * 0.62, y - r * 0.12, r * 0.07, shine); }
+// painted it is always whole: its outer end is y1, or y0 when it is held upside down; the rest is behind the cake
+function stick(x, y0, y1, w, up = false) { const d = 6.6 * (w + 5); if (paint(g, 'stick', x, up ? y0 + d / 2 : y1 - d / 2 + 3, d)) return; line(x, y0, x, y1, INK, w + 6); line(x, y0, x, y1 - 3, STICK_C, w); line(x + w * 0.24, y0, x + w * 0.24, y1 - 3, '#e2d2b0', w * 0.28); }
 // standing on (x, y), like a drink: s 1 = about 30 high
 export function drawPopArt(id, x, y, s) {
+  if (painted()) { if (s > 1) fillEllipse(x, y, 6 * s, 1.8 * s, 'rgba(60,30,15,0.3)'); if (paint(g, `pop-${flavorOf(id)}`, x, y, 30.5 * s, { foot: true })) return; }
   const r = 9.5 * s; fillEllipse(x, y, 6 * s, 1.8 * s, 'rgba(60,30,15,0.3)'); line(x, y - r, x, y, INK, 4 * s); line(x, y - r, x, y - 0.8 * s, STICK_C, 2.4 * s);
   coated(id, x, y - 19 * s, r, 1.3 * s); toppings(SOME, x, y - 19 * s, r);
 }
 // the station on the counter, standing on (x, y): s 1 = 46 wide, 44 high. have: the flavours it can make
 export function drawStation(x, y, s, have = FLAVORS) {
   const R = (a, b, w, h, r, c) => fillRound(x + a * s, y + b * s, w * s, h * s, r * s, c);
+  if (paint(g, 'stand-empty', x, y, 49 * s, { foot: true })) { FLAVORS.forEach((f, i) => { if (have.includes(f)) drawPopArt(popId(f), x + (i - 1) * 12.4 * s, y - 14 * s, 0.58 * s); }); return; }
   R(-24, -45, 48, 45, 5, '#6b4327'); R(-22.5, -43.5, 45, 42, 4, '#fff0d6'); R(-22.5, -12, 45, 10.5, 3, '#c58c58'); R(-22.5, -14.5, 45, 4, 1.5, '#e2b480');  // back, tray
   for (let i = 0; i < 6; i++) { R(-24 + i * 8, -47, 8, 9, 1, i % 2 ? '#fff6e4' : '#b9512f'); fillCircle(x + (-20 + i * 8) * s, y - 38 * s, 4 * s, i % 2 ? '#fff6e4' : '#b9512f'); }  // awning
   FLAVORS.forEach((f, i) => { const px = x + (i - 1) * 13.5 * s, on = have.includes(f); if (on) drawPopArt(popId(f), px, y - 12.5 * s, 0.66 * s); else { line(px, y - 20 * s, px, y - 13 * s, '#d9c7ae', 1.6 * s); fillCircle(px, y - 25 * s, 5.6 * s, '#ead9c0'); } });
@@ -102,7 +108,7 @@ function buyButton(b, price, ok) { fillRound(b.x, b.y + 4, b.w, b.h, 22, 'rgba(0
 export function drawShop(o, now) {  // not bought yet. o: { money, price }
   stripes(); const ok = o.money >= o.price; ctext('CAKE POPS', 34, 3, INK); fillEllipse(CX, 246, 122, 15, 'rgba(60,30,15,0.2)');
   if (ok) for (let i = 0; i < 8; i++) { const a = i * 0.785 + now / 1700; sign('star', CX + Math.cos(a) * 142, 160 + Math.sin(a) * 92, 9); }
-  drawStation(CX, 246, 3.7); savings(o.money, o.price, 284); buyButton(BUY, o.price, ok); if (!ok) lock(BUY.x + BUY.w - 6, BUY.y + 8, 1.7);
+  drawStation(CX, 248, painted() ? 3.5 : 3.7); savings(o.money, o.price, 284); buyButton(BUY, o.price, ok); if (!ok) lock(BUY.x + BUY.w - 6, BUY.y + 8, 1.7);
 }
 export function drawBakery(o, now) {  // o: { has(flavour), stars(flavour), want, price(flavour), fresh, stars3(n, x, y, r) }
   stripes(); drawStation(CX, 112, 1.8, FLAVORS.filter(o.has));
@@ -124,6 +130,7 @@ export function drawBought(what, t, now) {
 // ---- making it
 function hand(x, y, down) {  // shows what to do: the finger's tip is at (x, y)
   const Y = y + (down ? 0 : -5); if (down) strokeCircle(x, y, 20, 'rgba(255,255,255,0.9)', 4);
+  if (paint(g, 'hand', x + 4.5, Y + 29, 69)) return;
   fillRound(x - 10, Y - 5, 20, 48, 10, INK); fillRound(x - 17, Y + 24, 46, 38, 15, INK); fillRound(x - 24, Y + 28, 20, 20, 10, INK); fillRound(x - 7, Y - 2, 14, 42, 7, '#fff'); fillRound(x - 14, Y + 27, 40, 32, 12, '#fff'); fillRound(x - 21, Y + 31, 18, 14, 7, '#fff');
   for (const k of [8, 17]) line(x + k, Y + 28, x + k, Y + 38, '#cfc6b6', 2);
 }
@@ -132,13 +139,14 @@ function steps(b) {  // four pictures: where one is
   b.steps.forEach((s, i) => {
     const x = CX + (i - 1.5) * 46, at = b.steps.indexOf(b.phase), y = 40, on = i === at, r = on ? 21 : 17; fillCircle(x, y, r + 3, on ? '#e8912d' : i < at ? '#3fae62' : '#cfc0a8'); fillCircle(x, y, r, '#fff');
     if (i < at) { sign('check', x, y, 12, '#3fae62'); return; }
-    const c = of(b.recipe); if (s === 'roll') fillCircle(x, y, r * 0.6, c[0]); else if (s === 'stick') { line(x, y, x, y + r * 0.8, '#c9b68e', 5); fillCircle(x, y - 3, r * 0.45, c[0]); } else if (s === 'dip') { fillCircle(x, y - 4, r * 0.36, c[0]); fillRound(x - r * 0.65, y, r * 1.3, r * 0.6, 6, '#5f9a94'); } else { fillCircle(x, y, r * 0.6, c[3]); toppings([[-0.4, -0.3], [0.35, 0], [-0.2, 0.45]], x, y, r * 0.62); }
+    const c = of(b.recipe); if (s === 'roll' && paint(g, `ball-${flavorOf(b.recipe)}-3`, x, y, r * 1.35)) return; if (s === 'deco' && painted()) { coated(b.recipe, x, y, r * 0.62, 1.5); toppings([[-0.4, -0.3], [0.35, 0], [-0.2, 0.45]], x, y, r * 0.95); return; } if (s === 'roll') fillCircle(x, y, r * 0.6, c[0]); else if (s === 'stick') { line(x, y, x, y + r * 0.8, '#c9b68e', 5); fillCircle(x, y - 3, r * 0.45, c[0]); } else if (s === 'dip') { fillCircle(x, y - 4, r * 0.36, c[0]); fillRound(x - r * 0.65, y, r * 1.3, r * 0.6, 6, '#5f9a94'); } else { fillCircle(x, y, r * 0.6, c[3]); toppings([[-0.4, -0.3], [0.35, 0], [-0.2, 0.45]], x, y, r * 0.62); }
   });
   const w = textW(WORD[b.phase], 2.2) + 30; fillRound(CX - w / 2, 68, w, 30, 15, 'rgba(255,255,255,0.96)'); ctext(WORD[b.phase], 74, 2.2, INK);
 }
 function table() { stripes(); fillRect(0, 344, W, 122, '#d6a16d'); fillRect(0, 340, W, 7, '#efe2cf'); for (let y = 368; y < W; y += 24) fillRect(0, y, W, 2, '#b98457'); }
 // the cake: crumbs pressed together, rounder the more it is rolled; its crumbs turn with it
-function cake(b, x, y, r, k) {
+function cake(b, x, y, r, k, turn = 0) {
+  if (paint(g, `ball-${flavorOf(b.recipe)}-${k < 0.45 ? 1 : k < 0.98 ? 2 : 3}`, x, y, 2 * r + 7, { turn: k < 0.98 ? turn : 0 })) return;
   const [c, light, dark] = of(b.recipe), rough = 1 - k, lobes = b.pts.filter((p) => p[2] > -0.4);
   if (rough > 0.03) for (const [u, v] of lobes) { const q = r * 0.34, d = r * (0.72 + 0.2 * rough); fillCircle(x + u * d, y + v * d, q + 3.5, INK); }
   fillCircle(x, y, r * (1 - 0.12 * rough) + 3.5, INK);
@@ -150,10 +158,11 @@ function burst(x, y, t, r, ms = 650) { if (t < 0 || t > ms) return; const k = t 
 export function drawPop(b, now) {
   const [cakeC, light, dark, frost, shine, shade] = of(b.recipe), t = now - b.t0, idle = !b.finger && t > 350; table();
   if (b.phase === 'roll') {
-    fillEllipse(BOARD.x, BOARD.y + 14, 176, 118, 'rgba(60,30,15,0.25)'); fillEllipse(BOARD.x, BOARD.y + 6, 174, 114, '#9a6238'); fillEllipse(BOARD.x, BOARD.y, 174, 114, '#e9c08c'); fillEllipse(BOARD.x, BOARD.y - 2, 160, 102, '#f1cf9f');
+    fillEllipse(BOARD.x, BOARD.y + 14, 176, 118, 'rgba(60,30,15,0.25)');
+    if (!paintBig(g, 'board', BOARD.x - 174, BOARD.y - 114, 348, 234)) { fillEllipse(BOARD.x, BOARD.y + 6, 174, 114, '#9a6238'); fillEllipse(BOARD.x, BOARD.y, 174, 114, '#e9c08c'); fillEllipse(BOARD.x, BOARD.y - 2, 160, 102, '#f1cf9f'); }
     const { x, y } = b.ball, r = b.size();
-    for (const c of b.crumbs) { const k = c.at ? Math.min(1, (now - c.at) / 170) : 0; if (k === 1) continue; const cx = c.x + (x - c.x) * k, cy = c.y + (y - c.y) * k; fillCircle(cx, cy, c.r + 2, INK); fillCircle(cx, cy, c.r, c.r % 2 ? cakeC : light); }
-    fillEllipse(x + 4, y + r * 0.86, r * 0.92, r * 0.26, 'rgba(60,30,15,0.3)'); cake(b, x, y, r, b.rolled); if (b.round) burst(x, y, now - b.round, r + 20);
+    for (const c of b.crumbs) { const k = c.at ? Math.min(1, (now - c.at) / 170) : 0; if (k === 1) continue; const cx = c.x + (x - c.x) * k, cy = c.y + (y - c.y) * k; if (paint(g, `crumb-${flavorOf(b.recipe)}`, cx, cy, c.r * 2 + 6, { turn: c.x * 0.7 })) continue; fillCircle(cx, cy, c.r + 2, INK); fillCircle(cx, cy, c.r, c.r % 2 ? cakeC : light); }
+    fillEllipse(x + 4, y + r * 0.86, r * 0.92, r * 0.26, 'rgba(60,30,15,0.3)'); cake(b, x, y, r, b.rolled, (x + y) * 0.013); if (b.round) burst(x, y, now - b.round, r + 20);
     if (idle && !b.round) { const a = now / 380; hand(x + Math.cos(a) * 70, y + Math.sin(a) * 44, true); }
   } else if (b.phase === 'stick') {
     const k = b.stuck ? ease((now - b.stuck) / 340) : 0, w = b.stuck ? Math.max(0, 1 - (now - b.stuck - 250) / 450) * (now - b.stuck > 250 ? 1 : 0) : 0, y = BALL.y - Math.sin((now - (b.stuck || 0)) / 45) * 7 * w;
@@ -163,20 +172,22 @@ export function drawPop(b, now) {
     if (idle && !b.stuck) { const q = (now / 1700) % 1, p = ease(Math.min(1, q * 1.35)); hand(b.tip.x + (BALL.x - b.tip.x) * p, b.tip.y + STICK.hold + (BALL.y + 96 - b.tip.y - STICK.hold + 40) * p, q < 0.8); }
   } else if (b.phase === 'dip') {  // upside down, into the bowl
     const x = CX + b.dx, y = b.dy, r = DIP.r, line0 = y + r - 2 * r * b.coat, rim = DIP.rim; fillEllipse(CX, 384, 128, 13, 'rgba(60,30,15,0.28)');
-    fillEllipse(CX, rim, 138, 32, INK); fillEllipse(CX, rim, 133, 28, '#4a817b'); fillEllipse(CX, rim + 5, 122, 21, shade); fillEllipse(CX, rim + 3, 118, 18, frost); fillEllipse(CX - 50, rim, 26, 5, shine);
+    const bowl = ['bowl-back', 'bowl-front', `frosting-${flavorOf(b.recipe)}`], real = bowl.every(hasBig), layer = (i) => paintBig(g, bowl[i], CX - 138, rim - 32, 276, 126);
+    if (real) { layer(0); layer(2); } else { fillEllipse(CX, rim, 138, 32, INK); fillEllipse(CX, rim, 133, 28, '#4a817b'); fillEllipse(CX, rim + 5, 122, 21, shade); fillEllipse(CX, rim + 3, 118, 18, frost); fillEllipse(CX - 50, rim, 26, 5, shine); }
     if (b.wet && now - b.wet < 900 && y > rim - r) { const q = (now - b.wet) / 900; g.globalAlpha = 1 - q; g.beginPath(); g.ellipse(x, rim + 3, 62 + 52 * q, 9 + 8 * q, 0, 0, 7); g.strokeStyle = shine; g.lineWidth = 4; g.stroke(); g.globalAlpha = 1; }
     const inBowl = y + r > rim; g.save(); g.beginPath(); g.rect(0, 0, W, inBowl ? rim + 6 : W); g.clip();
-    stick(x, y - r - 86, y - r + 6, 13); cake(b, x, y, r, 1);
+    stick(x, y - r - 86, y - r + 6, 13, true); cake(b, x, y, r, 1);
     if (b.coat > 0) { g.save(); g.beginPath(); g.rect(0, line0, W, W); g.clip(); coated(b.recipe, x, y, r + 1.5, 3); g.restore(); const half = Math.sqrt(Math.max(0, r * r - (line0 - y) ** 2)); if (b.coat < 0.97) { for (let i = -2; i <= 2; i++) fillEllipse(x + i * half * 0.42, line0 + 1, half * 0.24, 5 + ((i + 5) % 3) * 2, frost); } }
     g.restore();
     if (b.coat > 0.15 && y + r < rim) for (let i = 0; i < 3; i++) { const q = (now / 620 + i * 0.37) % 1, X = x + (i - 1) * 24, top = y + r - (i === 1 ? 0 : 7); if (top + q * 90 < rim) fillEllipse(X, top + q * 90, 5, 7, frost); }  // it drips
     // the front of the bowl hides what is inside
-    g.save(); g.beginPath(); g.rect(0, rim + 6, W, W); g.clip(); fillEllipse(CX, rim + 6, 138, 88, INK); fillEllipse(CX, rim + 4, 133, 85, '#5f9a94'); fillEllipse(CX - 62, rim + 30, 16, 26, '#86bdb6'); g.restore(); if (inBowl) fillEllipse(x, rim + 5, 66, 11, frost);
+    if (real) { if (inBowl) fillEllipse(x, rim + 6, 62, 8, frost); layer(1); }
+    else { g.save(); g.beginPath(); g.rect(0, rim + 6, W, W); g.clip(); fillEllipse(CX, rim + 6, 138, 88, INK); fillEllipse(CX, rim + 4, 133, 85, '#5f9a94'); fillEllipse(CX - 62, rim + 30, 16, 26, '#86bdb6'); g.restore(); if (inBowl) fillEllipse(x, rim + 5, 66, 11, frost); }
     if (b.up) burst(x, y, now - b.up, r + 20);
     if (idle && !b.coated) { const q = (now / 1600) % 1, p = ease(Math.min(1, q * 1.4)); hand(CX + 84, 170 + 108 * p, q < 0.8); sign('down', CX + 128, 214 + Math.sin(now / 200) * 7, 20, '#e8912d'); }
   } else {
     const k = ease(t / 420); stick(CX, BALL.y + BALL.r - 8, 330, 14); coated(b.recipe, CX, BALL.y, BALL.r * (0.85 + 0.15 * k)); toppings(b.dots, BALL.x, BALL.y, BALL.r, now);
-    for (let i = 0; i < 3; i++) { const p = POT(i), on = b.kind === i; fillCircle(p.x, p.y + 3, p.r, 'rgba(0,0,0,0.25)'); fillCircle(p.x, p.y, p.r, on ? '#e8912d' : INK); fillCircle(p.x, p.y, p.r - (on ? 6 : 3), i === 0 ? '#5a4a6a' : i === 1 ? '#4a6a8a' : '#ffe3ea'); [[-0.35, -0.3], [0.3, -0.35], [-0.05, 0.05], [-0.4, 0.35], [0.38, 0.32]].forEach(([u, v], n) => topping(i, n, p.x + u * 26, p.y + v * 26, 54)); }
+    for (let i = 0; i < 3; i++) { const p = POT(i), on = b.kind === i; fillCircle(p.x, p.y + 3, p.r, 'rgba(0,0,0,0.25)'); fillCircle(p.x, p.y, p.r, on ? '#e8912d' : INK); if (paint(g, ['pot-sprinkles', 'pot-stars', 'pot-hearts'][i], p.x, p.y, 2 * p.r - (on ? 7 : 0))) continue; fillCircle(p.x, p.y, p.r - (on ? 6 : 3), i === 0 ? '#5a4a6a' : i === 1 ? '#4a6a8a' : '#ffe3ea'); [[-0.35, -0.3], [0.3, -0.35], [-0.05, 0.05], [-0.4, 0.35], [0.38, 0.32]].forEach(([u, v], n) => topping(i, n, p.x + u * 26, p.y + v * 26, 54)); }
     if (b.dots.length) { const q = READY, z = b.stars() === 3 ? 3 * Math.sin(now / 200) : 0; fillCircle(q.x, q.y + 4, q.r + z, 'rgba(0,0,0,0.25)'); fillCircle(q.x, q.y, q.r + z, GOOD); sign('check', q.x, q.y, 26, '#fff', true); }
     if (idle && !b.dots.length) { const a = (now / 1500) % 1; hand(CX - 40 + 80 * a, BALL.y - 10 + Math.sin(a * 9) * 24, true); }
   }

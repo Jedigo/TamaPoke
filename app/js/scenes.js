@@ -1,6 +1,7 @@
 // Top-down world scenes, drawn procedurally (no image assets) into a cached
 // 466x466 canvas, plus a cheap animated overlay per scene. Each scene also
 // lists obstacle circles [x, y, r] that pets won't walk through.
+import { paint, painted, flushOrder, inOrder, onArt } from './paint.js';
 const W = 466, CX = 233, CY = 233;
 
 export function rng(seed) {  // mulberry32: deterministic decoration per scene
@@ -28,25 +29,39 @@ export function speckle(g, r, n, colors, size = 3, area = null) {
   }
 }
 export function tuft(g, x, y, c) {  // little grass tuft
+  if (paint(g, 'grass-tuft', x + 1, y + 1, 13, { tint: [c, 0.6] })) return;
   g.fillStyle = c;
   g.fillRect(x, y, 2, 5); g.fillRect(x - 3, y + 1, 2, 4); g.fillRect(x + 3, y + 1, 2, 4);
 }
+const PETAL = { '#fff': 'white', '#ffd45e': 'yellow', '#b48cff': 'purple', '#cdb4ff': 'purple', '#ff9a5e': 'yellow' };
 export function flower(g, x, y, petal) {
+  if (paint(g, `flower-${PETAL[petal] || 'pink'}`, x + 1, y, 10)) return;
   g.fillStyle = petal;
   g.fillRect(x - 2, y, 2, 2); g.fillRect(x + 2, y, 2, 2); g.fillRect(x, y - 2, 2, 2); g.fillRect(x, y + 2, 2, 2);
   g.fillStyle = '#ffe58a'; g.fillRect(x, y, 2, 2);
 }
+// a painted thing standing here: its shadow, then the picture, its foot a little below the middle of its place
+const mix = (c, much) => (c ? { foot: true, tint: [c, much] } : { foot: true });
+export function stand(g, name, x, y, r, wide, col = '', much = 0.3, low = 0.8) {
+  if (!paint(g, name, x, y + r * low, r * wide, mix(col, much))) return false;
+  return true;
+}
+const warm = (c) => { const n = parseInt(c.slice(1), 16); return (n >> 16) > ((n >> 8) & 255) + 12; };
+const cool = (c) => { const n = parseInt(c.slice(1), 16); return (n & 255) > (n >> 16) + 10; };
 export function tree(g, x, y, r, dark, mid, light) {  // round canopy seen from above
+  if (stand(g, warm(mid) ? 'autumn-tree' : 'round-tree', x, y, r, 2.35, mid, 0.28)) return;
   ellipse(g, x + r * 0.25, y + r * 0.35, r * 1.05, r * 0.95, 'rgba(0,0,0,0.22)');
   circle(g, x, y, r, dark);
   circle(g, x - r * 0.12, y - r * 0.12, r * 0.78, mid);
   circle(g, x - r * 0.3, y - r * 0.32, r * 0.38, light);
 }
 export function bush(g, x, y, r, dark, mid) {
+  if (stand(g, 'bush', x, y, r, 2.4, mid, 0.3, 0.7)) return;
   ellipse(g, x + 2, y + 4, r * 1.1, r * 0.8, 'rgba(0,0,0,0.18)');
   circle(g, x - r * 0.4, y, r * 0.7, dark); circle(g, x + r * 0.4, y, r * 0.7, dark); circle(g, x, y - r * 0.3, r * 0.75, mid);
 }
 export function rock(g, x, y, r, c = '#9aa0a8') {
+  if (r > 5 && stand(g, cool(c) ? 'ice-rock' : warm(c) ? 'brown-cave-rock' : 'gray-rock', x, y, r, 2.25, c, 0.3, 0.7)) return;
   ellipse(g, x + 2, y + 3, r, r * 0.7, 'rgba(0,0,0,0.2)');
   ellipse(g, x, y, r, r * 0.75, c);
   ellipse(g, x - r * 0.25, y - r * 0.2, r * 0.45, r * 0.3, 'rgba(255,255,255,0.35)');
@@ -58,13 +73,16 @@ export function blob(g, x, y, r, c, rr, lumps = 7) {  // organic shape from over
     circle(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, r * (0.45 + rr() * 0.25), c);
   }
 }
+const POOL = { '#b9d98a': 'grass-pond', '#cfe08a': 'grass-pond', '#e4d4b4': 'hot-spring-pool', '#5b6880': 'cave-pool' };  // by its shore
 export function pond(g, x, y, r, rr, water = '#5aa6d6', deep = '#3f86bd', shore = '#b9d98a') {
+  if (paint(g, POOL[shore] || 'sand-pond', x, y, r * 2.8)) return;
   const s1 = rr(), s2 = rr();
   let k = rng(Math.floor(s1 * 1e9)); blob(g, x, y, r + 7, shore, k);
   k = rng(Math.floor(s1 * 1e9)); blob(g, x, y, r, water, k);
   k = rng(Math.floor(s2 * 1e9)); blob(g, x + 3, y + 3, r * 0.55, deep, k, 5);
 }
-export function pine(g, x, y, r) {  // conifer from above: layered stars
+export function pine(g, x, y, r, snow = false) {  // conifer from above: layered stars
+  if (stand(g, snow ? 'snowy-pine' : 'pine-tree', x, y, r, 2.5)) return;
   ellipse(g, x + r * 0.3, y + r * 0.35, r, r * 0.9, 'rgba(0,0,0,0.25)');
   const layer = (rad, c, rot) => {
     g.beginPath();
@@ -75,8 +93,10 @@ export function pine(g, x, y, r) {  // conifer from above: layered stars
     g.closePath(); g.fillStyle = c; g.fill();
   };
   layer(r, '#2f5d4a', 0); layer(r * 0.7, '#3d7559', 0.2); layer(r * 0.4, '#4f8f6b', 0.4);
+  if (snow) circle(g, x - r * 0.2, y - r * 0.25, r * 0.3, 'rgba(255,255,255,0.8)');
 }
 export function palm(g, x, y, r) {
+  if (stand(g, 'palm-tree', x, y, r, 2.5)) return;
   ellipse(g, x + r * 0.4, y + r * 0.4, r * 0.9, r * 0.7, 'rgba(0,0,0,0.2)');
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
@@ -87,6 +107,7 @@ export function palm(g, x, y, r) {
   circle(g, x, y, r * 0.16, '#8a6a3a');
 }
 function cactus(g, x, y, r) {
+  if (stand(g, 'flowering-cactus', x, y, r, 2.3)) return;
   ellipse(g, x + 3, y + 4, r, r * 0.8, 'rgba(0,0,0,0.2)');
   circle(g, x, y, r, '#4f9a5a');
   g.strokeStyle = '#3c7d46'; g.lineWidth = 1.5;
@@ -106,6 +127,8 @@ export function path(g, pts, w, c, edge) {
   stroke(w + 6, edge); stroke(w, c);
 }
 
+export function shell(g, x, y, i, c) { if (paint(g, i % 4 === 3 ? 'starfish' : 'small-shell', x, y, i % 4 === 3 ? 12 : 11)) return; ellipse(g, x, y, 4, 3, c); }
+
 // ---- scenes ----
 // Water, trees and the rest stand along the edge; the middle is open ground for the Pokemon and
 // their equipment, whose three places (HOME_ANCHORS) are then the same in every scene.
@@ -118,7 +141,7 @@ export const SCENES = [
       speckle(g, r, 900, ['#73bb61', '#86cd73', '#6fb35e'], 4);
       path(g, [[-20, 196], [100, 226], [230, 214], [340, 232], [490, 222]], 30, '#d8c08a', '#c4a870');
       pond(g, 388, 134, 40, r);
-      ellipse(g, 376, 126, 8, 6, '#4f9a5a'); ellipse(g, 402, 146, 6, 5, '#4f9a5a');
+      if (!painted()) { ellipse(g, 376, 126, 8, 6, '#4f9a5a'); ellipse(g, 402, 146, 6, 5, '#4f9a5a'); }
       for (let i = 0; i < 60; i++) { const x = 30 + r() * 400, y = 30 + r() * 400; if (Math.hypot(x - 388, y - 134) > 62) tuft(g, x, y, '#5ea24f'); }
       const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
       for (let i = 0; i < 26; i++) { const cx = 40 + r() * 380, cy = 40 + r() * 380, l = r(), m = r(); if (Math.hypot(cx - 388, cy - 134) > 74) for (let k = 0; k < 4; k++) flower(g, cx + ((l * 7 + k * 0.37) % 1) * 18, cy + ((m * 5 + k * 0.61) % 1) * 14, pet[i % 4]); }
@@ -143,11 +166,11 @@ export const SCENES = [
       g.fillStyle = '#4fa3d6'; g.beginPath(); g.arc(20, 20, 197, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#7cc4ea'; g.beginPath(); g.arc(20, 20, 182, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#4f93c4'; g.beginPath(); g.arc(20, 20, 132, 0, Math.PI * 2); g.fill();
-      for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = 208 + r() * 190; const x = 20 + Math.cos(a) * d, y = 20 + Math.sin(a) * d; ellipse(g, x, y, 4, 3, ['#ffb3a0', '#fff', '#f8d990'][i % 3]); }
+      for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = 208 + r() * 190; const x = 20 + Math.cos(a) * d, y = 20 + Math.sin(a) * d; shell(g, x, y, i, ['#ffb3a0', '#fff', '#f8d990'][i % 3]); }
       palm(g, 424, 318, 30); palm(g, 418, 176, 24);
       // beach towel + ball
-      g.fillStyle = '#e8503a'; g.fillRect(40, 288, 32, 50);
-      g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) g.fillRect(40, 293 + k * 12, 32, 5);
+      if (!paint(g, 'beach-towel', 56, 313, 54)) { g.fillStyle = '#e8503a'; g.fillRect(40, 288, 32, 50); g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) g.fillRect(40, 293 + k * 12, 32, 5); }
+      if (paint(g, 'beach-ball', 350, 92, 20)) return;
       circle(g, 350, 92, 8, '#fff');
       g.fillStyle = '#e8503a'; g.beginPath(); g.arc(350, 92, 8, 0, Math.PI); g.fill();
     },
@@ -171,8 +194,8 @@ export const SCENES = [
       speckle(g, r, 900, ['#528f52', '#63a763', '#4c854c', '#6f8f4a'], 4);
       circle(g, CX, CY, 130, 'rgba(255,240,160,0.12)');  // sunlit clearing
       for (let i = 0; i < 40; i++) tuft(g, 120 + r() * 230, 120 + r() * 230, '#4c854c');
-      for (let i = 0; i < 8; i++) { const x = 150 + r() * 170, y = 150 + r() * 170; circle(g, x, y, 4, '#e8503a'); g.fillStyle = '#fff'; g.fillRect(x - 1, y - 2, 2, 2); }
-      g.save(); g.translate(82, 226); g.rotate(-1.2); g.fillStyle = '#8a6a3a'; g.fillRect(-26, -9, 52, 18); g.fillStyle = '#b08a55'; circle(g, 26, 0, 9, '#c9a56a'); g.restore();
+      for (let i = 0; i < 8; i++) { const x = 150 + r() * 170, y = 150 + r() * 170; if (paint(g, 'tiny-mushroom', x, y, 12)) continue; circle(g, x, y, 4, '#e8503a'); g.fillStyle = '#fff'; g.fillRect(x - 1, y - 2, 2, 2); }
+      if (!paint(g, 'fallen-log', 88, 244, 66, { foot: true })) { g.save(); g.translate(82, 226); g.rotate(-1.2); g.fillStyle = '#8a6a3a'; g.fillRect(-26, -9, 52, 18); g.fillStyle = '#b08a55'; circle(g, 26, 0, 9, '#c9a56a'); g.restore(); }
       for (const [x, y, rr] of [[70, 120, 52], [380, 110, 54], [42, 338, 50], [404, 344, 50], [233, 30, 56], [233, 450, 46], [150, 40, 40], [320, 30, 40], [20, 230, 46], [450, 230, 46], [140, 440, 40], [330, 450, 40]])
         tree(g, x, y, rr, '#2f6b3f', '#3d8450', '#57a066');
     },
@@ -189,15 +212,14 @@ export const SCENES = [
     draw(g, r) {
       g.fillStyle = '#eef4fa'; g.fillRect(0, 0, W, W);
       speckle(g, r, 700, ['#dfe9f3', '#f8fbff', '#d6e2ee'], 4);
-      blob(g, 388, 134, 44, '#bfdcef', r); blob(g, 388, 134, 34, '#a9d0ea', r, 5);
-      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(366, 126); g.lineTo(398, 116); g.moveTo(374, 150); g.lineTo(410, 143); g.stroke();
+      if (!paint(g, 'frozen-pond', 388, 134, 122)) { blob(g, 388, 134, 44, '#bfdcef', r); blob(g, 388, 134, 34, '#a9d0ea', r, 5);
+      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(366, 126); g.lineTo(398, 116); g.moveTo(374, 150); g.lineTo(410, 143); g.stroke(); }
       for (const [x, y, rr] of [[66, 142, 30], [422, 330, 30], [56, 324, 28], [120, 82, 24], [338, 70, 20], [30, 234, 22]]) {
-        pine(g, x, y, rr);
-        circle(g, x - rr * 0.2, y - rr * 0.25, rr * 0.25, 'rgba(255,255,255,0.8)');
+        pine(g, x, y, rr, true);
       }
       for (let i = 0; i < 12; i++) { g.fillStyle = '#d0dcea'; g.fillRect(150 + i * 14, 300 + Math.sin(i) * 10, 4, 6); }  // footprints
       // snowman from above
-      ellipse(g, 423, 249, 18, 15, 'rgba(90,120,150,0.25)'); circle(g, 420, 244, 18, '#fff'); circle(g, 416, 240, 11, '#e6eef7');
+      ellipse(g, 423, 249, 18, 15, 'rgba(90,120,150,0.25)'); if (paint(g, 'snowman', 420, 260, 56, { foot: true })) return; circle(g, 420, 244, 18, '#fff'); circle(g, 416, 240, 11, '#e6eef7');
       g.fillStyle = '#f08a3a'; g.fillRect(402, 239, 8, 3);
     },
     anim(g, t) {
@@ -214,16 +236,17 @@ export const SCENES = [
       g.fillStyle = '#5a4640'; g.fillRect(0, 0, W, W);
       speckle(g, r, 1000, ['#4f3d38', '#66514a', '#3f312d', '#6e5a50'], 4);
       path(g, [[490, 120], [400, 80], [300, 40], [240, -20]], 26, '#ff8a2a', '#c2410c');
-      circle(g, 400, 80, 70, '#3a2c28'); circle(g, 400, 80, 48, '#c2410c'); circle(g, 400, 80, 36, '#ff8a2a'); circle(g, 395, 75, 18, '#ffd166');
-      blob(g, 80, 400, 46, '#3f312d', r);
+      if (paint(g, 'volcano-crater', 400, 84, 196)) path(g, [[378, 63], [336, 62], [296, 34], [240, -20]], 20, '#ff8a2a', '#c2410c');  // it runs over the rim
+      else { circle(g, 400, 80, 70, '#3a2c28'); circle(g, 400, 80, 48, '#c2410c'); circle(g, 400, 80, 36, '#ff8a2a'); circle(g, 395, 75, 18, '#ffd166'); }
+      if (!paint(g, 'burnt-ground', 80, 400, 124)) blob(g, 80, 400, 46, '#3f312d', r);
       rock(g, 404, 350, 22, '#6a5a55'); rock(g, 74, 134, 26, '#6a5a55'); rock(g, 112, 92, 12, '#6a5a55'); rock(g, 44, 236, 10, '#6a5a55');
       for (let i = 0; i < 20; i++) { g.fillStyle = '#c96a3a'; g.fillRect(120 + r() * 240, 140 + r() * 240, 3, 3); }
     },
     anim(g, t) {
       const pulse = 0.25 + 0.15 * Math.sin(t / 400);
-      circle(g, 400, 80, 90, `rgba(255,140,50,${pulse * 0.4})`);
+      const top = painted() ? 62 : 80; circle(g, 400, top, painted() ? 74 : 90, `rgba(255,140,50,${pulse * 0.4})`);
       for (let i = 0; i < 14; i++) {
-        const life = ((t / 18 + i * 70) % 260), x = 400 + Math.sin(i * 7) * 40 - life * 0.6 * Math.sin(i), y = 80 + life * 0.9;
+        const life = ((t / 18 + i * 70) % 260), x = 400 + Math.sin(i * 7) * 40 - life * 0.6 * Math.sin(i), y = top + life * 0.9;
         g.fillStyle = `rgba(255,${150 + (i % 3) * 40},60,${1 - life / 260})`; g.fillRect(x, y, 3, 3);
       }
     },
@@ -262,13 +285,16 @@ export const SCENES = [
       // flower beds
       const beds = [[104, 100], [362, 100], [92, 374], [374, 374]], cols = ['#ff8fb0', '#ffd45e', '#b48cff', '#ff7a5c'];
       beds.forEach(([x, y], i) => {
+        if (paint(g, `flower-bed-${['pink', 'yellow', 'purple', 'orange-red'][i]}`, x, y, 86)) return;
         circle(g, x, y, 38, '#8a6a4a'); circle(g, x, y, 34, '#6e5238');
         const k = rng(i * 99 + 7); for (let j = 0; j < 30; j++) { const a = k() * Math.PI * 2, d = k() * 28; flower(g, x + Math.cos(a) * d, y + Math.sin(a) * d, cols[i]); }
       });
       // fountain
+      if (paint(g, 'garden-fountain', 54, CY, 106)) return;
       circle(g, 52, CY, 48, '#bdb5a4'); circle(g, 52, CY, 40, '#7cc4ea'); circle(g, 52, CY, 12, '#d9d2c3');
     },
     anim(g, t) {
+      if (painted()) { for (let k = 0; k < 2; k++) { const q = (t / 2400 + k / 2) % 1; g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - q)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(54, CY - 1, 14 + 22 * q, 6 + 9 * q, 0, 0.1, Math.PI - 0.1); g.stroke(); } return; }
       for (let k = 0; k < 3; k++) {
         const rr = 14 + ((t / 40 + k * 9) % 26);
         g.strokeStyle = `rgba(255,255,255,${0.7 - rr / 45})`; g.lineWidth = 2; g.beginPath(); g.arc(52, CY, rr, 0, Math.PI * 2); g.stroke();
@@ -286,7 +312,7 @@ export const SCENES = [
       tree(g, 400, 122, 44, '#9a3f2a', '#c95a2f', '#e98a4a');
       tree(g, 418, 338, 38, '#b88a2a', '#dcae3a', '#f3d06a');
       // bench
-      g.fillStyle = '#7a5a3a'; g.fillRect(308, 66, 46, 32); g.fillStyle = '#9a7a52'; for (let k = 0; k < 4; k++) g.fillRect(308, 68 + k * 8, 46, 5);
+      if (!paint(g, 'garden-bench', 331, 102, 58, { foot: true })) { g.fillStyle = '#7a5a3a'; g.fillRect(308, 66, 46, 32); g.fillStyle = '#9a7a52'; for (let k = 0; k < 4; k++) g.fillRect(308, 68 + k * 8, 46, 5); }
       bush(g, 52, 330, 20, '#a5622c', '#c9853a');
       for (let i = 0; i < 30; i++) { g.fillStyle = ['#d9772f', '#e0b85a', '#c2483a'][i % 3]; g.fillRect(r() * W, r() * W, 5, 3); }
     },
@@ -322,13 +348,15 @@ const PASTURE_SCENE = {
     // rail fence along the far side, trees behind it
     for (const [x, y, rr] of [[56, 72, 34], [110, 32, 32], [176, 8, 34], [250, 0, 34], [326, 10, 32], [398, 44, 34], [8, 142, 32], [456, 106, 32]]) tree(g, x, y, rr, '#3f8a46', '#4fa155', '#6cbd6a');
     const posts = []; for (let a = 188; a <= 352; a += 10.25) posts.push([CX + Math.cos((a * Math.PI) / 180) * 212, CY + Math.sin((a * Math.PI) / 180) * 206]);
-    for (const off of [-7, 0]) { g.strokeStyle = '#a5794a'; g.lineWidth = 4; g.beginPath(); posts.forEach(([x, y], i) => (i ? g.lineTo(x, y + off) : g.moveTo(x, y + off))); g.stroke(); }
-    for (const [x, y] of posts) { g.fillStyle = '#7d5833'; g.fillRect(x - 3, y - 12, 6, 17); g.fillStyle = '#b98c5a'; g.fillRect(x - 3, y - 12, 6, 3); }
+    flushOrder();  // the trees are behind the fence
+    const rails = [-15, -6].every((off) => posts.every(([x, y], i) => { if (!i) return true; const [a, b] = posts[i - 1], d = Math.hypot(x - a, y - b); return paint(g, 'fence-rail', (x + a) / 2, (y + b) / 2 + off, d + 2, { turn: Math.atan2(y - b, x - a) }); }));
+    if (!rails) for (const off of [-7, 0]) { g.strokeStyle = '#a5794a'; g.lineWidth = 4; g.beginPath(); posts.forEach(([x, y], i) => (i ? g.lineTo(x, y + off) : g.moveTo(x, y + off))); g.stroke(); }
+    for (const [x, y] of posts) { if (rails && paint(g, 'fence-post', x, y - 8, 25)) continue; g.fillStyle = '#7d5833'; g.fillRect(x - 3, y - 12, 6, 17); g.fillStyle = '#b98c5a'; g.fillRect(x - 3, y - 12, 6, 3); }
     // wide enough for three, with a flat sandy side where they go in
     const { x: px, y: py, rx, ry } = POND;
-    ellipse(g, px, py + 3, rx + 9, ry + 9, '#b9d98a'); ellipse(g, px, py + 8, rx + 1, ry + 6, '#dcc88f');
+    if (!paint(g, 'big-pasture-pond', px, py + 3, 166)) { ellipse(g, px, py + 3, rx + 9, ry + 9, '#b9d98a'); ellipse(g, px, py + 8, rx + 1, ry + 6, '#dcc88f');
     ellipse(g, px, py, rx, ry, '#7cc0e4'); ellipse(g, px, py - 1, rx - 7, ry - 6, '#5aa6d6'); ellipse(g, px + 2, py - 6, rx - 26, ry - 20, '#4a96cb');
-    ellipse(g, 392, 132, 8, 5, '#4f9a5a'); ellipse(g, 300, 136, 7, 4, '#4f9a5a'); flower(g, 391, 130, '#ffb3d1');
+    ellipse(g, 392, 132, 8, 5, '#4f9a5a'); ellipse(g, 300, 136, 7, 4, '#4f9a5a'); flower(g, 391, 130, '#ffb3d1'); }
     for (const [x, y] of [[288, 118], [406, 122], [424, 146]]) rock(g, x, y, 8);
     for (let i = 0; i < 70; i++) { const x = 30 + r() * 400, y = 60 + r() * 380; if (((x - px) / (rx + 14)) ** 2 + ((y - py) / (ry + 16)) ** 2 > 1) tuft(g, x, y, '#69ad55'); }
     const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff'];
@@ -351,13 +379,13 @@ export const PASTURE = SCENES.length;  // its number in the functions below
 const ALL = [...SCENES, PASTURE_SCENE];
 export const sceneAnim = (idx, g, t) => ALL[idx].anim(g, t);
 
-const cache = new Map();
+const cache = new Map(); onArt(() => cache.clear());
 export function sceneCanvas(idx) {
   if (cache.has(idx)) return cache.get(idx);
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d');
-  ALL[idx].draw(g, rng(idx * 7919 + 13));
+  inOrder(() => ALL[idx].draw(g, rng(idx * 7919 + 13)));
   cache.set(idx, c);
   return c;
 }

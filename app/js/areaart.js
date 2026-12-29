@@ -5,6 +5,7 @@ import { AREAS } from './areas.js';
 import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, path, pond } from './scenes.js';
 import { regionArt } from './regionart.js';
 import { stamp, wave, wave2, fade } from './stamp.js';
+import { paint, painted, inOrder, onArt } from './paint.js';
 
 const W = 466, CX = 233, CY = 233;
 const LEAF = ['#2f7a40', '#3f9450', '#5fb468'];
@@ -29,11 +30,13 @@ function tallGrass(g, r, x, y, col = '#4d9a4c', light = '#66b35c') {
   for (let i = 0; i < 16; i++) tuft(g, Math.round(x - 20 + r() * 40), Math.round(y - 8 + r() * 14), i % 3 ? col : light);
 }
 function stump(g, x, y, r) {
+  if (paint(g, 'tree-stump', x, y + r * 0.7, r * 2.9, { foot: true })) return;
   ellipse(g, x + 2, y + 5, r + 2, r * 0.7, 'rgba(0,0,0,0.22)');
   g.fillStyle = '#7b5531'; g.fillRect(x - r, y - 3, r * 2, 9); ellipse(g, x, y + 6, r, r * 0.42, '#7b5531');
   ellipse(g, x, y - 3, r, r * 0.45, '#c9a26b'); ellipse(g, x, y - 3, r * 0.6, r * 0.26, '#b58a52'); ellipse(g, x, y - 3, r * 0.25, r * 0.1, '#96703f');
 }
 function log(g, x, y, len) {
+  if (paint(g, 'fallen-log', x, y + 11, len * 1.5, { foot: true })) return;
   ellipse(g, x + 2, y + 7, len / 2 + 3, 7, 'rgba(0,0,0,0.22)');
   g.fillStyle = '#7b5531'; g.fillRect(x - len / 2, y - 7, len, 14);
   g.fillStyle = '#8f6a40'; g.fillRect(x - len / 2, y - 7, len, 4);
@@ -41,10 +44,12 @@ function log(g, x, y, len) {
   g.fillStyle = '#5fae5a'; g.fillRect(x - 6, y - 8, 12, 3); g.fillRect(x + 8, y - 8, 5, 2);
 }
 function mushroom(g, x, y, cap = '#e8503a') {
+  if (paint(g, 'tiny-mushroom', x, y, 13, cap === '#e8503a' ? {} : { tint: [cap, 0.45] })) return;
   g.fillStyle = '#f4ead2'; g.fillRect(x - 1, y, 3, 5);
   ellipse(g, x, y, 5, 3.2, cap); g.fillStyle = '#fff'; g.fillRect(x - 3, y - 1, 2, 1); g.fillRect(x + 1, y - 2, 2, 1);
 }
 
+const dry = (x, y) => Math.hypot((x - 312) / 64, (y - 300) / 52) > 1;  // not in the pond of the trail
 const ART = {
   entrance: {
     draw(g, r, open) {
@@ -88,10 +93,10 @@ const ART = {
       path(g, [...(e ? [[-30, 400], [70, 330]] : []), [150, 290], [250, 235], [330, 215], ...(d ? [[400, 186], [500, 150]] : [])], 28, '#cdb684', '#b59d68');
       path(g, [[330, 320], [380, 360], [420, 420], [440, 500]], 16, '#5aa6d6', '#b9d98a');  // the brook leaves the pond
       pond(g, 312, 300, 40, r);
-      ellipse(g, 300, 290, 8, 6, '#4f9a5a'); ellipse(g, 328, 312, 6, 5, '#4f9a5a'); flower(g, 300, 288, '#ff8fb0');
-      for (let i = 0; i < 80; i++) tuft(g, Math.round(40 + r() * 390), Math.round(90 + r() * 310), '#559a4b');
+      if (!painted()) { ellipse(g, 300, 290, 8, 6, '#4f9a5a'); ellipse(g, 328, 312, 6, 5, '#4f9a5a'); flower(g, 300, 288, '#ff8fb0'); }
+      for (let i = 0; i < 80; i++) { const x = Math.round(40 + r() * 390), y = Math.round(90 + r() * 310); if (dry(x, y)) tuft(g, x, y, '#559a4b'); }
       const pet = ['#fff', '#b48cff', '#ffd45e'];
-      for (let i = 0; i < 12; i++) { const cx = 60 + r() * 340, cy = 110 + r() * 270; for (let k = 0; k < 3; k++) flower(g, Math.round(cx + r() * 16), Math.round(cy + r() * 12), pet[i % 3]); }
+      for (let i = 0; i < 12; i++) { const cx = 60 + r() * 340, cy = 110 + r() * 270; for (let k = 0; k < 3; k++) { const x = Math.round(cx + r() * 16), y = Math.round(cy + r() * 12); if (dry(x, y)) flower(g, x, y, pet[i % 3]); } }
       for (const [x, y] of AREAS.trail.grass) tallGrass(g, r, x, y, '#458f47', '#5ba656');
       g.save(); g.beginPath(); g.rect(0, 0, W, W); g.arc(CX, CY, 204, 0, Math.PI * 2, true); g.fillStyle = '#417f4b'; g.fill(); g.restore();
       const OLD = ['#2a6c3a', '#38854a', '#52a25e'];
@@ -137,7 +142,7 @@ const ART = {
   },
 };
 
-const cache = new Map(), KEEP = 4;  // pictures of areas at a time: this one, the one it came from, a fight's
+const cache = new Map(), KEEP = 4; onArt(() => cache.clear());  // pictures of areas at a time: this one, the one it came from, a fight's
 const more = {}, artOf = (id) => ART[id] || (more[id] ??= regionArt(id)) || ART.entrance;  // the regions of the expansion
 // open: the pathways found (their `to`); without it, all there are in the forest of the game without the expansion
 export function areaCanvas(id, open = null) {
@@ -147,7 +152,7 @@ export function areaCanvas(id, open = null) {
   c.width = c.height = W;
   const art = artOf(id);
   while (cache.size >= KEEP) cache.delete(cache.keys().next().value);
-  art.draw(c.getContext('2d'), rng(id.length * 7919 + id.charCodeAt(0) * 131), open);
+  inOrder(() => art.draw(c.getContext('2d'), rng(id.length * 7919 + id.charCodeAt(0) * 131), open));
   cache.set(key, c);
   return c;
 }
@@ -165,6 +170,7 @@ function liveBush(g, x, y, ...o) { g.save(); g.translate(x, y); g.scale(BUSH, BU
 function oneBush(g, x, y, item, ready, now, pointed = false) {
   const sway = pointed ? Math.sin(now / 70) * 1.5 : 0;
   ellipse(g, x + 2, y + 2, 21, 8, 'rgba(0,0,0,0.2)');
+  if (paint(g, `berry-bush-${ready ? { sitrus: 'yellow', pecha: 'pink' }[item] || 'blue' : 'empty'}`, x + sway, y + 5, 45, { foot: true })) return;
   for (const [dx, dy, rr, c] of [[-10, -8, 12, '#3f8a46'], [10, -8, 12, '#3f8a46'], [0, -15, 14, ready ? '#58aa5a' : '#4f9a52'], [-4, -18, 6, ready ? '#7cc873' : '#62ab60']]) circle(g, x + dx + sway, y + dy, rr, c);
   if (!ready) { g.fillStyle = '#6b4a2a'; for (const [dx, dy] of BERRY_AT.slice(0, 3)) g.fillRect(x + dx, y + dy, 2, 3); return; }
   const [col, light] = BERRY[item] || BERRY.oran;
@@ -199,6 +205,11 @@ export function drawPath(g, x, y, known, now, pointed = false, dir = null, mark 
 function sign(g, x, y, sway, dir, mark) {
   if (dir === null) { oldSign(g, x, y, sway); return; }
   ellipse(g, x + 2, y + 1, 12, 4, 'rgba(0,0,0,0.22)');
+  const mirror = Math.cos(dir) < 0;
+  if (paint(g, 'signpost-support', x, y + 2, 44, { foot: true })) {
+    g.save(); g.translate(x + sway, y - 27); if (mirror) g.scale(-1, 1); g.rotate(mirror ? Math.PI - dir : dir); paint(g, 'arrow-board', 1, 0, 48); g.restore();
+    if (mark) { circle(g, x, y - 51, 13, '#1b1b25'); circle(g, x, y - 51, 11.8, '#fff'); mark(x, y - 51, 11); } return;
+  }
   g.fillStyle = '#1b1b25'; g.fillRect(x - 3.5, y - 40, 7, 41); g.fillStyle = '#7b5531'; g.fillRect(x - 2, y - 39, 4, 39);
   const left = Math.cos(dir) < 0, board = (d, col) => { g.beginPath(); g.moveTo(-20 - d, -8 - d); g.lineTo(12 + d * 0.5, -8 - d); g.lineTo(24 + d * 1.5, 0); g.lineTo(12 + d * 0.5, 8 + d); g.lineTo(-20 - d, 8 + d); g.closePath(); g.fillStyle = col; g.fill(); };
   g.save(); g.translate(x + sway, y - 28); if (left) g.scale(-1, 1); g.rotate(left ? Math.PI - dir : dir);  // mirrored to the left: its light stays on top
@@ -210,6 +221,7 @@ function sign(g, x, y, sway, dir, mark) {
 // rustling grass: something is in there. A patch that shakes, leaves flying up now and then.
 export function drawRustle(g, x, y, now, pointed = false) {
   const k = now / (pointed ? 45 : 85), burst = (now % 1900) / 1900;
+  if (!paint(g, 'rustling-grass', x + wave(k) * 1.6, y + 7, 46, { foot: true, turn: wave(k + 1) * 0.06 }))
   for (let i = -3; i <= 3; i++) {
     const sway = wave(k + i * 1.7) * 3.2, h = 15 - Math.abs(i) * 2;
     g.strokeStyle = i % 2 ? '#3d8a44' : '#63b55d'; g.lineWidth = 3; g.lineCap = 'round';

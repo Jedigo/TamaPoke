@@ -57,7 +57,7 @@ export const REGIONS = {
     ['lab3', 'RESTRICTED CHAMBER', [43, 50], 8, '125 22 t 137 14 f 132 14 f 89 20 t 101 18 t 82 12 c', 'tube', 'sense', 'sitrus']] },
   safari: { name: 'SAFARI ZONE', items: ['feather', 'photo'], areas: [
     ['safari1', 'OPEN GRASSLANDS', [15, 23], 2, '128 22 c 84 24 f 111 20 c 115 14 f 83 14 f 113 6 f', 'tower', 'sense', 'oran'],
-    ['safari2', 'WATERING HOLE', [22, 31], -5, '115 18 f 128 20 c 83 18 f 123 10 c 127 10 c 134 4 f', 'print', 'water', 'pecha'],
+    ['safari2', 'WATERING HOLE', [22, 31], -5, '115 18 f 128 20 c 83 18 f 123 10 c 127 10 c 134 4 f', 'print:mud', 'water', 'pecha'],
     ['safari3', 'QUIET SANCTUARY', [30, 40], -7, '113 18 f 123 16 f 127 16 c 40 10 f 36 8 f 148 4 f', 'arch', 'flora', 'sitrus']] },
 };
 export const REGION_IDS = Object.keys(REGIONS);

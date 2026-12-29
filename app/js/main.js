@@ -25,6 +25,7 @@ import { drawTrail, trailTap, pageOf, STOPS } from './trail.js';
 import { TOWARD, lunge, flinch, sidestep } from './fightmove.js';
 import { Playground, canPlay, heading, heading8 } from './play.js';
 import { careLayout, BTN_R, TAG_H } from './radial.js';
+import { paint } from './paint.js';
 import { MINIGAMES } from './minigames.js';
 import { batteryLow, drawBattery } from './battery.js';
 import { DRAW, GUARD_AT } from './trainui.js';
@@ -549,6 +550,7 @@ const CRACK2 = [[11, 13], [12, 14], [11, 15], [20, 12], [19, 13], [20, 14]];
 
 function drawEgg(p, x, y, now, s = 2.5) {
   const wob = p.eggCracks() ? Math.sin(now / 90) * p.eggCracks() * 1.5 : Math.sin(now / 700) * 0.8;
+  if (paint(g, ['egg-whole', 'egg-small-crack', 'egg-big-cracks'][Math.min(2, p.eggCracks())], x + wob, y, 23 * s, { foot: true })) return;
   const x0 = x - 16 * s + wob, y0 = y - 30 * s;
   drawMap('EGG', x0, y0, s);
   if (p.eggCracks() >= 1) for (const [cx, cy] of CRACK1) fillRect(x0 + cx * s, y0 + cy * s, s, s, INK_K);
@@ -3461,12 +3463,14 @@ function thickBar(x, y, w, h, share, col) {
   if (share > 0) fillRound(x, y, Math.max(h, w * Math.min(1, share)), h, h / 2, col);
 }
 function moreButton() { const b = MORE; fillCircle(b.x, b.y + 2, 23, 'rgba(0,0,0,0.18)'); fillCircle(b.x, b.y, 23, '#fff'); strokeCircle(b.x, b.y, 23, UI.UI_TRACK, 2); sign('dots', b.x, b.y, 14, UI.UI_INK); }
-function kettlebell(x, y, r, c = GREY) { strokeCircle(x, y - r * 0.45, r * 0.42, c, r * 0.24); fillCircle(x, y + r * 0.3, r * 0.68, c); }
+function kettlebell(x, y, r, c = GREY) { if (paint(g, 'kettlebell', x, y, r * 2.1)) return; strokeCircle(x, y - r * 0.45, r * 0.42, c, r * 0.24); fillCircle(x, y + r * 0.3, r * 0.68, c); }
 function flame(x, y, r) {
+  if (paint(g, 'flame', x, y, r * 2.1)) return;
   fillCircle(x, y + r * 0.3, r * 0.66, '#e5562f'); fillTri(x, y - r, x - r * 0.6, y + r * 0.1, x + r * 0.6, y + r * 0.1, '#e5562f');
   fillCircle(x, y + r * 0.45, r * 0.36, '#ffc93c'); fillTri(x, y - r * 0.2, x - r * 0.33, y + r * 0.35, x + r * 0.33, y + r * 0.35, '#ffc93c');
 }
 function trophy(x, y, r) {
+  if (paint(g, 'champions-trophy', x, y, r * 2.1)) return;
   for (const k of [-1, 1]) strokeCircle(x + k * r * 0.6, y - r * 0.35, r * 0.32, '#e0a21c', r * 0.16);
   fillRound(x - r * 0.6, y - r * 0.85, r * 1.2, r * 1.1, r * 0.35, '#ffc93c'); fillRect(x - r * 0.12, y + r * 0.2, r * 0.24, r * 0.45, '#e0a21c'); fillRound(x - r * 0.5, y + r * 0.6, r, r * 0.26, r * 0.1, '#e0a21c');
 }
@@ -3582,8 +3586,9 @@ function medalsPage(p) {
   ctext('MEDALS', 36, 2.6, UI.UI_INK);
   for (let i = 0; i < MED_COUNT; i++) {
     const { x, y } = medalAt(i), ok = p.hasMedal(1 << i);
-    if (ok) { fillTri(x - 22, y + 50, x - 4, y + 22, x + 2, y + 34, '#d0483a'); fillTri(x + 22, y + 50, x + 4, y + 22, x - 2, y + 34, '#d0483a'); }
-    fillCircle(x, y, 38, ok ? '#d99a16' : '#d8cfbc'); fillCircle(x, y, 32, ok ? '#ffd35a' : '#e6dfcf');
+    if (paint(g, 'gold-medal-blank', x, y + 5, 90, ok ? {} : { tint: ['#d8cfbc', 0.82] })) { /* painted */ }
+    else { if (ok) { fillTri(x - 22, y + 50, x - 4, y + 22, x + 2, y + 34, '#d0483a'); fillTri(x + 22, y + 50, x + 4, y + 22, x - 2, y + 34, '#d0483a'); }
+    fillCircle(x, y, 38, ok ? '#d99a16' : '#d8cfbc'); fillCircle(x, y, 32, ok ? '#ffd35a' : '#e6dfcf'); }
     g.globalAlpha = ok ? 1 : 0.38;
     if (i < 3) ctext(['10', '25', '50'][i], y - 12, 3, UI.UI_INK, x);
     else if (i === 4) { flame(x, y - 4, 20); ctext('7', y + 1, BIG, UI.UI_INK, x); }

@@ -1,10 +1,11 @@
 // How the new regions look (regions.js, DESIGN.md §19): a few parts used again and again, each region with
 // its own colours and mix. Also the pictures of what is found there, of the landmarks and of the abilities.
 // Temporary art: all drawn in code. Nothing is painted before somebody goes there.
-import { rng, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, pond, path, palm } from './scenes.js';
+import { rng, stand, shell, circle, ellipse, speckle, tuft, flower, tree, bush, rock, pine, pond, path, palm } from './scenes.js';
 import { AREAS } from './areas.js';
 import { REGIONS } from './regions.js';
 import { stamp, plain, wave, wave2, fade } from './stamp.js';
+import { paint, painted } from './paint.js';
 
 const W = 466, C = 233;
 const box = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -15,23 +16,27 @@ const INK = '#2a2a36';
 // ---- parts of the scenery
 function crystal(g, x, y, r, c = '#8fd8f0', d = '#4f9fc8') {
   ellipse(g, x + 2, y + r * 0.6, r * 1.1, r * 0.4, 'rgba(0,0,0,0.3)');
+  if (stand(g, c === '#d6a0f0' ? 'purple-crystals' : 'blue-crystals', x, y, r, 2.5, c === '#a0f0c8' ? '#50c088' : '', 0.35)) return;
   for (const [a, h, w] of [[-0.5, 1.1, 0.34], [0.55, 0.9, 0.32], [0, 1.6, 0.42]]) { const cx = x + a * r; poly(g, [[cx - w * r, y + r * 0.5], [cx - w * r, y - h * r * 0.5], [cx, y - h * r], [cx + w * r, y - h * r * 0.5], [cx + w * r, y + r * 0.5]], d); poly(g, [[cx - w * r, y + r * 0.5], [cx - w * r, y - h * r * 0.5], [cx, y - h * r], [cx, y + r * 0.5]], c); }
 }
 function column(g, x, y, r, broken = false) {
   ellipse(g, x + 3, y + r * 0.7, r * 1.1, r * 0.5, 'rgba(0,0,0,0.25)');
+  if (stand(g, broken ? 'broken-column' : 'stone-column', x, y, r, broken ? 2.1 : 3)) return;
   const h = broken ? r * 1.1 : r * 2.2; box(g, x - r * 0.6, y + r * 0.5 - h, r * 1.2, h, '#cfc7b0'); for (const k of [-0.35, 0, 0.35]) box(g, x + k * r - 1, y + r * 0.5 - h, 2.5, h, '#a99f86');
   box(g, x - r * 0.85, y + r * 0.35, r * 1.7, r * 0.4, '#b8ae95'); if (!broken) box(g, x - r * 0.85, y + r * 0.4 - h, r * 1.7, r * 0.35, '#e0d9c5'); else ellipse(g, x, y + r * 0.5 - h, r * 0.6, r * 0.2, '#e0d9c5');
   for (const [a, b] of [[-0.5, 0.2], [0.4, -0.4]]) circle(g, x + a * r, y + b * r, r * 0.2, '#6f9a5c');
 }
 function machine(g, x, y, r, k) {
+  if (stand(g, 'old-computer', x, y, r, 2.5)) return;
   ellipse(g, x + 3, y + r * 0.8, r * 1.2, r * 0.4, 'rgba(0,0,0,0.3)'); box(g, x - r, y - r, r * 2, r * 1.8, '#6d7688'); box(g, x - r, y - r, r * 2, r * 0.3, '#8c96a8');
   box(g, x - r * 0.75, y - r * 0.5, r * 0.95, r * 0.7, k % 2 ? '#1f4a5a' : '#28503a'); wire(g, [[x - r * 0.7, y - r * 0.1], [x - r * 0.4, y - r * 0.35], [x - r * 0.15, y], [x + r * 0.15, y - r * 0.2]], k % 2 ? '#7fe0f0' : '#8ff0a0', 2);
   for (let i = 0; i < 3; i++) circle(g, x + r * 0.6, y - r * 0.4 + i * r * 0.35, r * 0.11, ['#e0574a', '#f2d13c', '#6fd080'][i]);
 }
-function acacia(g, x, y, r) { ellipse(g, x + 5, y + r * 0.7, r, r * 0.4, 'rgba(0,0,0,0.2)'); box(g, x - 3, y - r * 0.2, 6, r * 0.9, '#7b5a34'); for (const [a, b, q, c] of [[-0.5, -0.35, 0.6, '#6f8f3a'], [0.5, -0.35, 0.6, '#6f8f3a'], [0, -0.5, 0.8, '#86a746'], [-0.1, -0.65, 0.4, '#a3c25c']]) ellipse(g, x + a * r, y + b * r, q * r, q * r * 0.6, c); }
-function reeds(g, x, y, n = 5) { for (let i = 0; i < n; i++) { const a = x + (i - n / 2) * 6; wire(g, [[a, y + 8], [a + (i % 2 ? 2 : -2), y - 18 - (i % 3) * 5]], '#4f7a3f', 2.5); box(g, a + (i % 2 ? 0 : -4), y - 26 - (i % 3) * 5, 5, 11, '#8a5a34'); } }
+function acacia(g, x, y, r) { if (stand(g, 'savanna-tree', x, y, r, 2.9)) return; ellipse(g, x + 5, y + r * 0.7, r, r * 0.4, 'rgba(0,0,0,0.2)'); box(g, x - 3, y - r * 0.2, 6, r * 0.9, '#7b5a34'); for (const [a, b, q, c] of [[-0.5, -0.35, 0.6, '#6f8f3a'], [0.5, -0.35, 0.6, '#6f8f3a'], [0, -0.5, 0.8, '#86a746'], [-0.1, -0.65, 0.4, '#a3c25c']]) ellipse(g, x + a * r, y + b * r, q * r, q * r * 0.6, c); }
+function reeds(g, x, y, n = 5) { if (paint(g, 'reeds', x, y + 10, 42, { foot: true })) return; for (let i = 0; i < n; i++) { const a = x + (i - n / 2) * 6; wire(g, [[a, y + 8], [a + (i % 2 ? 2 : -2), y - 18 - (i % 3) * 5]], '#4f7a3f', 2.5); box(g, a + (i % 2 ? 0 : -4), y - 26 - (i % 3) * 5, 5, 11, '#8a5a34'); } }
+const lilyPond = (g, x, y, r) => paint(g, 'lily-pad-pond', x, y, r * 2.9);
 function lilies(g, x, y, r) { for (const [a, b] of [[-0.4, -0.2], [0.35, 0.25], [0.2, -0.4]]) { ellipse(g, x + a * r, y + b * r, r * 0.24, r * 0.16, '#4f9a5a'); } flower(g, Math.round(x - r * 0.4), Math.round(y - r * 0.22), '#ff9ab8'); }
-function lava(g, x, y, r, rr) { pond(g, x, y, r, rr, '#f07a2a', '#ffc23c', '#5a3a36'); }
+function lava(g, x, y, r, rr) { if (paint(g, 'lava-pool', x, y, r * 2.9)) return; pond(g, x, y, r, rr, '#f07a2a', '#ffc23c', '#5a3a36'); }
 function pool(water, deep, shore) { return (g, x, y, r, rr) => pond(g, x, y, r, rr, water, deep, shore); }
 
 // ---- the regions: per area [ground, two speckles, way, its edge], the outside, and what stands around
@@ -41,30 +46,30 @@ const SKIN = {
     more: (g, r, i) => { const pet = ['#ff8fb0', '#fff', '#ffd45e', '#b48cff', '#ff9a5e']; for (let n = 0; n < (i === 0 ? 60 : 26); n++) { const x = 60 + r() * 340, y = 110 + r() * 260; for (let k = 0; k < 4; k++) flower(g, Math.round(x + r() * 20), Math.round(y + r() * 14), pet[n % 5]); } if (i === 1) for (const [x, y] of [[130, 150], [330, 240], [190, 330]]) ellipse(g, x, y, 80, 34, 'rgba(255,255,210,0.18)'); }, fly: 'petal' },
   coast: { base: [['#f0dca2', '#e6d090', '#f7e7b6', '#e2c98c', '#cfb374'], ['#e8d49a', '#dcc688', '#f0dfae', '#dcc284', '#c8ac6e'], ['#ecd8a8', '#e0ca94', '#f5e5bc', '#dcc68e', '#c8b078']], out: ['#4fa8d0', '#3f98c4', '#3a86b4'], sea: true, bare: true,
     rim: (g, x, y, s, k, i) => { if (k % (i === 2 ? 2 : 4) === 0) palm(g, x, y, s); else if (i === 1 && k % 2) rock(g, x, y, s * 0.6, '#8f979e'); }, ob: (g, r, x, y, q, k, i) => (i === 1 || k === 0 ? pond(g, x, y, q * 0.85, r, '#6fc4dc', '#4fa8d0', '#d8c08a') : k % 2 ? palm(g, x, y, q + 8) : rock(g, x, y, q)),
-    more: (g, r) => { for (let n = 0; n < 26; n++) { const x = 60 + r() * 340, y = 110 + r() * 260; if (n % 3) { ellipse(g, x, y, 4, 3, ['#fff', '#ffc9b8', '#e8b7d0'][n % 3]); } else wire(g, [[x, y], [x + 10, y + 3], [x + 20, y]], 'rgba(190,150,90,0.4)', 2); } }, fly: 'glint' },
+    more: (g, r) => { for (let n = 0; n < 26; n++) { const x = 60 + r() * 340, y = 110 + r() * 260; if (n % 3) { shell(g, x, y, n, ['#fff', '#ffc9b8', '#e8b7d0'][n % 3]); } else wire(g, [[x, y], [x + 10, y + 3], [x + 20, y]], 'rgba(190,150,90,0.4)', 2); } }, fly: 'glint' },
   wetlands: { base: [['#7fb573', '#74a968', '#8cc080', '#c3ab78', '#a98f5c'], ['#6a9a62', '#5f8e58', '#78a86e', '#9f8a5e', '#857048'], ['#5f938a', '#56877e', '#6da197', '#9aa384', '#7f8a6c']], out: ['#4a8f6a', '#3f7a58', '#3f746e'],
-    rim: (g, x, y, s, k) => (k % 3 ? reeds(g, x, y, 5) : tree(g, x, y, s * 0.9, '#2f6a50', '#3f7f60', '#5a9a74')), ob: (g, r, x, y, q, k) => { if (k < 3) { pond(g, x, y, q * 0.9, r, '#5a9fb0', '#3f8296', '#7a9a5c'); lilies(g, x, y, q); } else reeds(g, x, y, 5); },
+    rim: (g, x, y, s, k) => (k % 3 ? reeds(g, x, y, 5) : tree(g, x, y, s * 0.9, '#2f6a50', '#3f7f60', '#5a9a74')), ob: (g, r, x, y, q, k) => { if (k < 3) { if (lilyPond(g, x, y, q * 0.9)) return; pond(g, x, y, q * 0.9, r, '#5a9fb0', '#3f8296', '#7a9a5c'); lilies(g, x, y, q); } else reeds(g, x, y, 5); },
     more: (g, r) => { for (let n = 0; n < 14; n++) { const x = 70 + r() * 320, y = 120 + r() * 240; ellipse(g, x, y, 12 + r() * 12, 5, 'rgba(70,130,150,0.35)'); } }, fly: 'mist' },
   caverns: { base: [['#8a7c70', '#7f7166', '#968a7e', '#a89a88', '#6f6258'], ['#5f5c78', '#56536e', '#6b6886', '#7f7c98', '#4a4762'], ['#4f5a70', '#465066', '#5b6880', '#6f7c92', '#3c465a']], out: ['#4a4038', '#38354e', '#2c3548'], bare: true, dark: 0.16,
     rim: (g, x, y, s, k, i) => rock(g, x, y, s, [['#6d6056', '#5d5148'], ['#4d4a68', '#423f5a'], ['#3f4a60', '#343f54']][i][k % 2]), ob: (g, r, x, y, q, k, i) => (i === 1 && k ? crystal(g, x, y, q, ...[['#8fd8f0', '#4f9fc8'], ['#d6a0f0', '#9460c0'], ['#a0f0c8', '#50b088']][k % 3]) : i === 2 && k < 2 ? pond(g, x, y, q * 0.9, r, '#3f86b0', '#2f6a94', '#5b6880') : rock(g, x, y, q, '#a39a90')),
     more: (g, r, i) => { for (let n = 0; n < 16; n++) rock(g, 70 + r() * 320, 120 + r() * 240, 3 + r() * 4, i ? '#7a7898' : '#9a8d80'); }, fly: 'spark' },
   ruins: { base: [['#8fae74', '#84a26a', '#9bb980', '#d3c9ac', '#aea384'], ['#a8a588', '#9c997c', '#b4b196', '#d3c9ac', '#8f8a70'], ['#8a8298', '#7f778c', '#968fa4', '#b8b0c4', '#6a6278']], out: ['#5f8a58', '#7d8a62', '#4f4860'],
     rim: (g, x, y, s, k, i) => (k % 4 === 0 ? column(g, x, y, s * 0.55, k % 8 === 0) : i < 2 ? tree(g, x, y, s * 0.9, '#3f7a4a', '#55935a', '#79b070') : rock(g, x, y, s * 0.8, '#5f5870')), ob: (g, r, x, y, q, k) => (k === 1 ? rock(g, x, y, q, '#b0a88f') : column(g, x, y, q * 0.8, k === 2)),
-    more: (g, r) => { for (let n = 0; n < 40; n++) { const x = Math.round((70 + r() * 320) / 26) * 26, y = Math.round((120 + r() * 230) / 18) * 18; box(g, x, y, 24, 16, n % 2 ? 'rgba(230,222,200,0.35)' : 'rgba(90,85,70,0.14)'); } }, fly: 'dust' },
+    more: (g, r) => { if (painted()) { g.globalAlpha = 0.7; for (let n = 0; n < 9; n++) paint(g, 'old-floor-tiles', 80 + ((n * 137) % 300) + r() * 20, 130 + n * 24 + r() * 10, 58); g.globalAlpha = 1; return; } for (let n = 0; n < 40; n++) { const x = Math.round((70 + r() * 320) / 26) * 26, y = Math.round((120 + r() * 230) / 18) * 18; box(g, x, y, 24, 16, n % 2 ? 'rgba(230,222,200,0.35)' : 'rgba(90,85,70,0.14)'); } }, fly: 'dust' },
   mountain: { base: [['#a3b586', '#97a97b', '#b0c194', '#cdbb94', '#a8956c'], ['#e4ecf2', '#d6e1ea', '#f2f7fa', '#c6d2dc', '#a4b4c2'], ['#cfe4f2', '#c0d8ea', '#e2f0f8', '#a9c8dc', '#8ab0c8']], out: ['#8a8f80', '#b8c8d4', '#94b8d0'], bareAt: 1,
-    rim: (g, x, y, s, k, i) => { if (i === 2) k % 3 ? rock(g, x, y, s, '#a4bccc') : crystal(g, x, y, s * 0.6, '#d4f0fa', '#8cc4e0'); else if (k % 2) rock(g, x, y, s, i ? '#c4d0da' : '#8f948a'); else { pine(g, x, y, s); if (i) circle(g, x, y, s * 0.45, '#fff'); } },
-    ob: (g, r, x, y, q, k, i) => { if (i === 2 && k % 2) crystal(g, x, y, q * 0.9, '#d4f0fa', '#8cc4e0'); else if (k % 2) { pine(g, x, y, q + 4); if (i) circle(g, x, y, q * 0.5, '#fff'); } else { rock(g, x, y, q, i ? '#aebcc8' : '#9aa0a8'); if (i) ellipse(g, x - 2, y - q * 0.4, q * 0.6, q * 0.25, '#fff'); } },
+    rim: (g, x, y, s, k, i) => { if (i === 2) k % 3 ? rock(g, x, y, s, '#a4bccc') : crystal(g, x, y, s * 0.6, '#d4f0fa', '#8cc4e0'); else if (k % 2) rock(g, x, y, s, i ? '#c4d0da' : '#8f948a'); else pine(g, x, y, s, !!i); },
+    ob: (g, r, x, y, q, k, i) => { if (i === 2 && k % 2) crystal(g, x, y, q * 0.9, '#d4f0fa', '#8cc4e0'); else if (k % 2) pine(g, x, y, q + 4, !!i); else { rock(g, x, y, q, i ? '#aebcc8' : '#9aa0a8'); if (i) ellipse(g, x - 2, y - q * 0.4, q * 0.6, q * 0.25, '#fff'); } },
     more: (g, r, i) => { if (i) for (let n = 0; n < 16; n++) ellipse(g, 70 + r() * 320, 120 + r() * 240, 10 + r() * 16, 5, 'rgba(255,255,255,0.7)'); }, fly: 'snow' },
   volcanic: { base: [['#b89c7c', '#ac9070', '#c4a98a', '#d8c4a4', '#957a5c'], ['#8a8480', '#7e7874', '#96908c', '#a8a29c', '#6a6460'], ['#5f4c4c', '#554242', '#6b5757', '#7c6664', '#463636']], out: ['#8a6a50', '#5f5a58', '#3a2a2c'], bare: true,
-    rim: (g, x, y, s, k, i) => (i === 2 && k % 5 === 0 ? circle(g, x, y, s * 0.6, '#f07a2a') : rock(g, x, y, s, [['#8f7258', '#7f644c'], ['#6a6462', '#5c5654'], ['#4a3a3c', '#3e2f32']][i][k % 2])), ob: (g, r, x, y, q, k, i) => (i === 2 && k < 3 ? lava(g, x, y, q * 0.85, r) : i === 0 && k < 3 ? pool('#7fd0d8', '#5ab4c4', '#e4d4b4')(g, x, y, q * 0.85, r) : rock(g, x, y, q, '#75696a')),
+    rim: (g, x, y, s, k, i) => (i === 2 && k % 5 === 0 ? paint(g, 'lava-pool', x, y, s * 2) || circle(g, x, y, s * 0.6, '#f07a2a') : rock(g, x, y, s, [['#8f7258', '#7f644c'], ['#6a6462', '#5c5654'], ['#4a3a3c', '#3e2f32']][i][k % 2])), ob: (g, r, x, y, q, k, i) => (i === 2 && k < 3 ? lava(g, x, y, q * 0.85, r) : i === 0 && k < 3 ? pool('#7fd0d8', '#5ab4c4', '#e4d4b4')(g, x, y, q * 0.85, r) : rock(g, x, y, q, '#75696a')),
     more: (g, r, i) => { for (let n = 0; n < 14; n++) { const x = 70 + r() * 320, y = 120 + r() * 240; wire(g, [[x, y], [x + 8, y + 5], [x + 14, y + 1], [x + 24, y + 7]], i === 2 ? '#e0642a' : 'rgba(60,40,35,0.35)', 2.5); } }, fly: 'ember' },
   lab: { base: [['#9aa394', '#8f988a', '#a6af9f', '#b8bcb4', '#868c84'], ['#c3cad4', '#b8bfca', '#ced5de', '#dfe5ec', '#9aa3b0'], ['#565f7c', '#4d5672', '#606a88', '#707a98', '#3f4760']], out: ['#6f7a6c', '#7f8a9c', '#333a54'], bare: true, tiles: true,
-    rim: (g, x, y, s, k, i) => { if (!i) { if (k % 3 === 0) tree(g, x, y, s * 0.8, '#4a6a4c', '#5f8060', '#7f9c7c'); else { box(g, x - 14, y - 12, 28, 22, '#8c9498'); box(g, x - 14, y - 12, 28, 4, '#c4cacc'); } } else if (k % 3 === 0) machine(g, x, y, s * 0.6, k); else { box(g, x - 16, y - 14, 32, 28, i === 1 ? '#8c97aa' : '#434b68'); box(g, x - 13, y - 11, 26, 5, i === 1 ? '#b4bece' : '#5a648a'); } },
-    ob: (g, r, x, y, q, k, i) => { if (i === 2 && k % 2 === 0) { ellipse(g, x, y + q * 0.7, q, q * 0.35, '#2c3350'); box(g, x - q * 0.6, y - q, q * 1.2, q * 1.7, 'rgba(120,240,220,0.75)'); ellipse(g, x, y - q, q * 0.6, q * 0.22, '#c8fff4'); circle(g, x, y - q * 0.1, q * 0.28, '#4fb0a4'); } else machine(g, x, y, q * 0.8, k); },
+    rim: (g, x, y, s, k, i) => { if (!i) { if (k % 3 === 0) tree(g, x, y, s * 0.8, '#4a6a4c', '#5f8060', '#7f9c7c'); else if (!paint(g, 'concrete-block', x, y + 12, 34, { foot: true })) { box(g, x - 14, y - 12, 28, 22, '#8c9498'); box(g, x - 14, y - 12, 28, 4, '#c4cacc'); } } else if (k % 3 === 0) machine(g, x, y, s * 0.6, k); else if (!paint(g, i === 1 ? 'metal-box-light' : 'metal-box-dark', x, y + 15, 36, { foot: true })) { box(g, x - 16, y - 14, 32, 28, i === 1 ? '#8c97aa' : '#434b68'); box(g, x - 13, y - 11, 26, 5, i === 1 ? '#b4bece' : '#5a648a'); } },
+    ob: (g, r, x, y, q, k, i) => { if (i === 2 && k % 2 === 0) { ellipse(g, x, y + q * 0.7, q, q * 0.35, '#2c3350'); if (stand(g, 'research-tank', x, y, q, 2.4)) return; box(g, x - q * 0.6, y - q, q * 1.2, q * 1.7, 'rgba(120,240,220,0.75)'); ellipse(g, x, y - q, q * 0.6, q * 0.22, '#c8fff4'); circle(g, x, y - q * 0.1, q * 0.28, '#4fb0a4'); } else machine(g, x, y, q * 0.8, k); },
     more: (g, r, i) => { if (!i) for (let n = 0; n < 30; n++) tuft(g, Math.round(60 + r() * 340), Math.round(110 + r() * 260), '#6f8a64'); }, fly: 'light' },
   safari: { base: [['#dcc878', '#d0bb6b', '#e6d48a', '#c9a766', '#ae8c4e'], ['#cfc47a', '#c3b76c', '#dad08c', '#c9a766', '#ae8c4e'], ['#a5c274', '#99b668', '#b2ce84', '#d6c08c', '#b89f68']], out: ['#c0a850', '#a8a458', '#7da052'],
     rim: (g, x, y, s, k, i) => (k % 3 === 0 ? acacia(g, x, y, s) : bush(g, x, y, s * 0.55, i === 2 ? '#6f9a48' : '#a8953f', i === 2 ? '#8ab85c' : '#c4b054')), ob: (g, r, x, y, q, k, i) => (i === 1 && k < 2 ? pond(g, x, y, q, r, '#5fb0cc', '#4596b8', '#b8a468') : k % 2 ? rock(g, x, y, q, '#b8a78a') : acacia(g, x, y, q + 5)),
-    more: (g, r, i) => { for (let n = 0; n < 70; n++) tuft(g, Math.round(60 + r() * 340), Math.round(110 + r() * 260), i === 2 ? '#7fa552' : '#b89f4a'); if (i === 2) for (let n = 0; n < 24; n++) flower(g, Math.round(70 + r() * 320), Math.round(120 + r() * 240), n % 2 ? '#fff' : '#ff9ab8'); }, fly: 'petal' },
+    more: (g, r, i) => { for (let n = 0; n < (painted() ? 34 : 70); n++) tuft(g, Math.round(60 + r() * 340), Math.round(110 + r() * 260), i === 2 ? '#7fa552' : '#b89f4a'); if (i === 2) for (let n = 0; n < 24; n++) flower(g, Math.round(70 + r() * 320), Math.round(120 + r() * 240), n % 2 ? '#fff' : '#ff9ab8'); }, fly: 'petal' },
 };
 const FLY = {  // the cheap moving layer: a few small things
   petal: (g, t, i, k) => { g.fillStyle = fade(`255,${190 + i * 9},${200 - i * 12}`, 0.8 * k.a); g.fillRect(k.x, k.y, 4, 3); },
@@ -116,7 +121,8 @@ const EMBLEM = {
   lab: (g, r) => { box(g, -r * 0.6, -r * 0.3, r * 1.2, r * 0.85, '#e6ebf2'); box(g, -r * 0.6, -r * 0.45, r * 1.2, r * 0.18, '#4f5a78'); for (const k of [-0.4, 0, 0.4]) box(g, k * r - r * 0.1, -r * 0.12, r * 0.2, r * 0.2, '#7fe0f0'); box(g, -r * 0.13, r * 0.2, r * 0.26, r * 0.35, '#4f5a78'); poly(g, [[r * 0.05, -r * 0.85], [-r * 0.12, -r * 0.6], [r * 0.02, -r * 0.6], [-r * 0.05, -r * 0.42], [r * 0.16, -r * 0.68], [r * 0.03, -r * 0.68]], '#ffd34d'); },
   safari: (g, r) => { circle(g, 0, r * 0.2, r * 0.32, '#7a4a20'); for (const [a, b] of [[-0.45, -0.1], [-0.17, -0.42], [0.17, -0.42], [0.45, -0.1]]) ellipse(g, a * r, b * r, r * 0.14, r * 0.19, '#7a4a20'); },
 };
-export function drawRegion(g, rid, x, y, r) { circle(g, x, y, r, REGION_COL[rid]); g.save(); g.translate(x, y); EMBLEM[rid](g, r); g.restore(); }
+const ROUND = { volcanic: 'volcano', lab: 'research' };
+export function drawRegion(g, rid, x, y, r) { if (paint(g, ROUND[rid] || rid, x, y, r * 2.02)) return; circle(g, x, y, r, REGION_COL[rid]); g.save(); g.translate(x, y); EMBLEM[rid](g, r); g.restore(); }
 
 // ---- the abilities
 const SKILL = {
@@ -127,7 +133,8 @@ const SKILL = {
   spark: (g, r) => poly(g, [[r * 0.25, -r * 0.85], [-r * 0.55, r * 0.12], [-r * 0.05, r * 0.12], [-r * 0.22, r * 0.85], [r * 0.55, -r * 0.18], [r * 0.05, -r * 0.18]], '#f0b41e', INK, r * 0.08),
   sense: (g, r) => { ellipse(g, 0, 0, r * 0.8, r * 0.5, '#fff'); g.beginPath(); g.ellipse(0, 0, r * 0.8, r * 0.5, 0, 0, 7); g.strokeStyle = '#7a4fc0'; g.lineWidth = r * 0.16; g.stroke(); circle(g, 0, 0, r * 0.3, '#7a4fc0'); circle(g, -r * 0.08, -r * 0.1, r * 0.1, '#fff'); },
 };
-export function drawSkill(g, k, x, y, r) { circle(g, x, y, r * 1.12, INK); circle(g, x, y, r, '#fffdf4'); g.save(); g.translate(x, y); SKILL[k](g, r * 0.86); g.restore(); }
+const SIGN_ART = { water: 'swimming', dig: 'digging', flora: 'plants', force: 'strength', spark: 'sparks', sense: 'senses' };
+export function drawSkill(g, k, x, y, r) { circle(g, x, y, r * 1.12, INK); circle(g, x, y, r, '#fffdf4'); if (paint(g, SIGN_ART[k], x, y, r * 1.5)) return; g.save(); g.translate(x, y); SKILL[k](g, r * 0.86); g.restore(); }
 
 // ---- what is found: each in a box from -1 to 1
 const FIND = {
@@ -154,7 +161,8 @@ const FIND = {
   candy: (g) => { for (const s of [-1, 1]) poly(g, [[s * 0.4, 0], [s * 0.95, -0.42], [s * 0.85, 0], [s * 0.95, 0.42]], '#5fa8f0', INK, 0.08); circle(g, 0, 0, 0.55, INK); circle(g, 0, 0, 0.47, '#4a8fe0'); circle(g, -0.15, -0.17, 0.15, '#dcecff'); },
   share: (g) => { box(g, -0.75, -0.55, 1.5, 1.1, INK); box(g, -0.67, -0.47, 1.34, 0.94, '#d0483a'); for (const a of [-0.38, 0, 0.38]) circle(g, a, a ? 0.12 : -0.15, 0.17, '#ffe27a'); wire(g, [[-0.38, 0.12], [0, -0.15], [0.38, 0.12]], '#fff', 0.08); },
 };
-export function drawFind(g, id, x, y, r) { if (!FIND[id]) return false; g.save(); g.translate(x, y); g.scale(r, r); FIND[id](g); g.restore(); return true; }
+const FIND_ART = { herb: 'herb', mushroom: 'big-mushroom', flower: 'meadow-flower', honey: 'honey', shell: 'shell', pearl: 'pearl', lily: 'water-lily', root: 'marsh-root', stone: 'shining-stone', fossil: 'fossil-piece', shard: 'painted-shard', relic: 'old-relic', snowberry: 'snow-berry', crystal: 'ice-crystal', mineral: 'mineral', warm: 'warm-stone', part: 'old-part', chip: 'strange-chip', feather: 'bright-feather', photo: 'wildlife-photo', candy: 'rare-candy', share: 'xp-share' };
+export function drawFind(g, id, x, y, r) { if (!FIND[id]) return false; if (paint(g, FIND_ART[id], x, y, r * 1.95)) return true; g.save(); g.translate(x, y); g.scale(r, r); FIND[id](g); g.restore(); return true; }
 
 // ---- landmarks, in the same way: (x, y) is their foot when they stand in an area
 const MARK = {
@@ -186,7 +194,8 @@ const MARK = {
   tower: (g) => { for (const s of [-1, 1]) { wire(g, [[s * 0.55, 0.9], [s * 0.3, -0.3]], '#7b5531', 0.11); wire(g, [[s * 0.5, 0.6], [-s * 0.36, 0]], '#9a6f44', 0.07); } box(g, -0.55, -0.45, 1.1, 0.22, '#9a6f44'); box(g, -0.4, -0.7, 0.8, 0.27, '#c9a26b'); poly(g, [[-0.65, -0.68], [0, -1], [0.65, -0.68]], '#b8953c'); },
   arch: (g) => { g.beginPath(); g.arc(0, 0.1, 0.62, Math.PI, 0); g.strokeStyle = '#5f9a4c'; g.lineWidth = 0.26; g.stroke(); for (const a of [-0.62, 0.62]) box(g, a - 0.13, 0.1, 0.26, 0.75, '#5f9a4c'); for (let i = 0; i < 7; i++) circle(g, Math.cos(Math.PI + i * 0.52) * 0.62, 0.1 + Math.sin(Math.PI + i * 0.52) * 0.62, 0.11, i % 2 ? '#fff' : '#ff8fb0'); },
 };
-export function drawMark(g, kind, x, y, r) { const [k, c] = kind.split(':'); g.save(); g.translate(x, y); g.scale(r, r); MARK[k](g, c); g.restore(); }
+export const MARK_ART = { tree: 'hollow-tree', ring: 'mushroom-circle', nest: 'nest', hive: 'beehive', mill: 'windmill', well: 'stone-well', castle: 'sandcastle', boat: 'sailboat', light: 'lighthouse', bridge: 'wooden-bridge', hut: 'stilt-hut', bell: 'bell', paint: 'cave-painting', geode: 'geode', bones: 'fossil-skeleton', statue: 'mossy-statue', altar: 'orb-altar', clock: 'stone-sundial', cairn: 'stone-cairn', cabin: 'snowy-cabin', 'plume:#7cc8f0': 'ice-feather', spring: 'hot-spring', print: 'ash-footprint', 'plume:#f0803c': 'flame-feather', dish: 'satellite-dish', 'plume:#f2d13c': 'electric-feather', tube: 'research-tank', tower: 'lookout-tower', 'print:mud': 'mud-footprint', arch: 'flower-arch' };
+export function drawMark(g, kind, x, y, r) { if (paint(g, MARK_ART[kind], x, y, r * 1.95)) return; const [k, c] = kind.split(':'); g.save(); g.translate(x, y); g.scale(r, r); MARK[k](g, c); g.restore(); }
 export const markIn = (area) => (AREAS[area] && AREAS[area].marks ? AREAS[area].marks[0].kind : '');
 
 // ---- things standing in an area. ready: something is there; able: this companion can get at a treasure spot
@@ -195,7 +204,7 @@ export function drawSpot(g, b, ready, able, now, pointed, big = false) {
   const sway = pointed ? wave(now / 70) * 2 : 0, x = b.x + sway, y = b.y;
   if (b.skill) {  // a treasure spot: stones and earth, with the ability it needs over it
     put(g, `treasure:${!!ready}:${!!able}`, x, y, [-32, -32, 64, 52], (g) => {
-      ellipse(g, 2, 3, 25, 11, 'rgba(0,0,0,0.25)'); ellipse(g, 0, 0, 23, 12, '#7a5c40');
+      ellipse(g, 2, 3, 25, 11, 'rgba(0,0,0,0.25)'); if (paint(g, `treasure-${!ready ? 'empty' : able ? 'available' : 'locked'}`, 0, 11, 54, { foot: true })) return; ellipse(g, 0, 0, 23, 12, '#7a5c40');
       if (!ready) { ellipse(g, 0, -1, 14, 7, '#4a3626'); return; }
       for (const [a, c, r] of [[-11, -4, 9], [10, -4, 10], [0, -10, 10]]) rock(g, a, c, r, able ? '#c4b48c' : '#9a958c');
     });
@@ -214,7 +223,7 @@ export function drawSpot(g, b, ready, able, now, pointed, big = false) {
 }
 export function drawLandmark(g, m, seen, now, pointed) {
   const sway = pointed ? wave(now / 70) * 1.5 : 0;
-  const all = (g, x, y, s) => { ellipse(g, x + 2, y + 4, 24, 8, 'rgba(0,0,0,0.25)'); drawMark(g, m.kind, x + s, y - 20, 27); };
+  const all = (g, x, y, s) => { ellipse(g, x + 2, y + 4, 24, 8, 'rgba(0,0,0,0.25)'); if (!paint(g, MARK_ART[m.kind], x + s, y + 7, 56, { foot: true })) drawMark(g, m.kind, x + s, y - 20, 27); };
   if (pointed) all(g, m.x, m.y, sway); else stamp(g, `mark:${m.kind}`, m.x, m.y, [-34, -54, 68, 70], (g) => all(g, 0, 0, 0));
   if (seen) return;
   stamp(g, 'mark!', m.x + 24, m.y - 44 + 3 * wave(now / 380), [-12, -12, 24, 24], (g) => { circle(g, 0, 0, 11, INK); circle(g, 0, 0, 9.5, '#ffe27a'); box(g, -1.5, -6, 3, 7, INK); box(g, -1.5, 3, 3, 3, INK); });

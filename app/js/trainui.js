@@ -6,13 +6,15 @@ import { drawPmd, PMD_IDLE, PMD_WALKR, PMD_ATTACK, PMD_HURT, PMD_HOP, PMD_EAT, f
 import { SPOTS } from './minigames.js';
 import { itemIcon } from './itemicon.js';
 import { sign } from './signs.js';
+import { paint } from './paint.js';
 
 const FLOOR = 290;
 function punchingBag(x, swing) {
   const top = 112, len = 128;
-  fillRect(x - 70, 92, 140, 7, C(0x6b, 0x4a, 0x2f));
+  if (!paint(g, 'wooden-beam', x, 95, 144)) fillRect(x - 70, 92, 140, 7, C(0x6b, 0x4a, 0x2f));
   g.save();
   g.translate(x, 96); g.rotate(-swing);
+  if (paint(g, 'punching-bag', 0, 74, 150)) { g.restore(); return; }
   fillRect(-2, 0, 4, top - 96 + 4, UI.UI_INK);
   fillRound(-30, top - 96, 60, len, 20, C(0xc4, 0x8a, 0x4a));
   fillRect(-30, top - 96 + 34, 60, 8, C(0x8f, 0x5d, 0x2c));
@@ -72,10 +74,12 @@ export function drawObstacleCourse(s) {
     if (h.kind === 0) {  // fence
       const tilt = h.hit ? 0.9 : 0;
       g.save(); g.translate(x, RUN_Y); g.rotate(tilt);
+      if (paint(g, 'jumping-fence', 0, 3, 38, { foot: true })) { g.restore(); continue; }
       fillRect(-k.w / 2, -k.h, 4, k.h, C(0xf4, 0xf0, 0xe4)); fillRect(k.w / 2 - 4, -k.h, 4, k.h, C(0xf4, 0xf0, 0xe4));
       fillRound(-k.w / 2 - 4, -k.h, k.w + 8, 8, 2, UI.UI_BAR_BAD); fillRound(-k.w / 2 - 4, -k.h + 14, k.w + 8, 6, 2, '#fff');
       g.restore();
     } else {  // log
+      if (paint(g, 'jumping-log', x, RUN_Y + 3, 42, { foot: true })) continue;
       fillRound(x - k.w / 2, RUN_Y - k.h, k.w, k.h, 10, C(0x8a, 0x5a, 0x34));
       strokeRound(x - k.w / 2, RUN_Y - k.h, k.w, k.h, 10, UI.UI_INK, 1.5);
       fillCircle(x + k.w / 2 - 9, RUN_Y - k.h / 2, 7, C(0xd9, 0xb3, 0x7a));
@@ -147,7 +151,9 @@ function pix(id, empty) {  // painted once; empty: the heart without its red
   }
   return pics[key];
 }
+const SNACK = { egg: 'white-egg', rotten: 'rotten-apple', bone: 'fish-bone' };
 function food(kind, x, y, s = 1) {  // x, y: its middle
+  if (SNACK[kind] && paint(g, SNACK[kind], x, y, 44 * s)) return;
   if (!PIX[kind]) { const k = 3.6 * s; itemIcon(kind, x - 6 * k, y - 6 * k, k); return; }
   const n = 42 * s; g.drawImage(pix(kind), x - n / 2, y - n / 2, n, n);
 }

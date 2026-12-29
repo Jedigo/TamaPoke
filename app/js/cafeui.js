@@ -9,6 +9,7 @@ import { sign, signButton, GOOD } from './signs.js';
 import { art, drinkArt } from './icons.js';
 import { itemIcon } from './itemicon.js';
 import { drawPopArt, drawPop, drawPopDone } from './cakepopui.js';
+import { paintBig, hasBig } from './paint.js';
 
 const INK = '#3a2a24', WOOD = '#a56d3f', WOOD_D = '#84532d', WOOD_L = '#c58c58', CREAM = '#fff6e4', GREY = '#6c6a72';
 const hash = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return n - Math.floor(n); };
@@ -106,6 +107,10 @@ export function drawForSale(price, lock, coin) {  // not bought yet: a sign on t
   fillRound(166, 154, 134, 36, 9, INK); fillRound(169, 157, 128, 30, 7, CREAM); drawPopArt('pop_chocolate', 186, 185, 0.88); lock(212, 172, 1); coin(238, 172, 24); ctext(String(price), 162.5, 2.3, INK, 272);
 }
 export function drawCase(have) {
+  if (hasBig('case-empty') && hasBig('case-glass')) {
+    paintBig(g, 'case-empty', 130, 152, 206, 40); ['chocolate', 'strawberry', 'vanilla'].forEach((f, i) => { if (have.includes(f)) for (let k = 0; k < 4; k++) drawPopArt(`pop_${f}`, 145 + i * 65.4 + k * 15, 185, 0.8); });
+    paintBig(g, 'case-glass', 130, 152, 206, 40); return;
+  }
   fillRound(130, 152, 206, 40, 5, WOOD_D); fillRound(132, 153, 202, 37, 4, WOOD_L); fillRect(136, 157, 194, 29, '#fff0d6'); fillRect(136, 181, 194, 5, '#d9a86f');
   ['chocolate', 'strawberry', 'vanilla'].forEach((f, i) => { for (let k = 0; k < 4; k++) { const x = 144.5 + (i * 4 + k) * 16.1; if (have.includes(f)) drawPopArt(`pop_${f}`, x, 183, 0.8); else fillEllipse(x, 180, 5, 1.6, '#d9b7a4'); } if (i) fillRect(136 + i * 64.6, 157, 3, 29, WOOD_L); });
   for (const x of [160, 226, 292]) { g.globalAlpha = 0.4; g.beginPath(); g.moveTo(x, 157); g.lineTo(x + 9, 157); g.lineTo(x - 5, 180); g.lineTo(x - 14, 180); g.closePath(); g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }

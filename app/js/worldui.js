@@ -7,15 +7,16 @@ import { arrow, onArrow, tile } from './bigui.js';
 import { REGION_IDS, ROADS } from './regions.js';
 import { drawRegion, drawFind, drawMark, markIn, REGION_COL } from './regionart.js';
 import { art } from './icons.js';
+import { paint, paintBig } from './paint.js';
 
 const AT = { forest: [233, 350], meadow: [134, 312], coast: [66, 236], ruins: [112, 146], safari: [178, 226], wetlands: [332, 312], caverns: [400, 236], mountain: [354, 146], volcanic: [233, 96], lab: [288, 226] }, R = 37;
 const BOOK = { x: 338, y: 398, r: 27 };
 const near = (b, x, y, r) => Math.hypot(x - b.x, y - b.y) <= r;
-function book(x, y, r) { fillRound(x - r * 0.62, y - r * 0.55, r * 1.24, r * 1.1, 4, '#a5583a'); fillRect(x - r * 0.52, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); fillRect(x + r * 0.02, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); for (const k of [-0.22, 0.02, 0.26]) { fillRect(x - r * 0.44, y + k * r, r * 0.34, 2, '#b9b4a2'); fillRect(x + r * 0.1, y + k * r, r * 0.34, 2, '#b9b4a2'); } }
+function book(x, y, r) { if (paint(g, 'journal', x, y, r * 1.6)) return; fillRound(x - r * 0.62, y - r * 0.55, r * 1.24, r * 1.1, 4, '#a5583a'); fillRect(x - r * 0.52, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); fillRect(x + r * 0.02, y - r * 0.45, r * 0.5, r * 0.9, '#fffdf4'); for (const k of [-0.22, 0.02, 0.26]) { fillRect(x - r * 0.44, y + k * r, r * 0.34, 2, '#b9b4a2'); fillRect(x + r * 0.1, y + k * r, r * 0.34, 2, '#b9b4a2'); } }
 // o: { known(rid), here: rid the expedition is in or '', stand(x, y): the companion's face, glow: rid with something strange, done(rid): its page is full }
 export function drawMap(o, now) {
-  fillRect(0, 0, W, W, '#7cc4e0'); for (let i = 0; i < 12; i++) fillEllipse(40 + ((i * 97) % 390), 30 + ((i * 61) % 410), 18, 2, 'rgba(255,255,255,0.35)');
-  for (const [d, c] of [[9, '#f0dca2'], [0, '#a9d68a']]) for (const [x, y, a, b] of [[233, 232, 176, 158], [120, 200, 92, 104], [352, 200, 90, 104], [233, 330, 138, 66], [233, 120, 128, 72], [84, 236, 64, 60], [384, 236, 62, 60]]) fillEllipse(x, y, a + d, b + d, c);
+  if (!paintBig(g, 'island', 0, 0, W, W)) { fillRect(0, 0, W, W, '#7cc4e0'); for (let i = 0; i < 12; i++) fillEllipse(40 + ((i * 97) % 390), 30 + ((i * 61) % 410), 18, 2, 'rgba(255,255,255,0.35)');
+  for (const [d, c] of [[9, '#f0dca2'], [0, '#a9d68a']]) for (const [x, y, a, b] of [[233, 232, 176, 158], [120, 200, 92, 104], [352, 200, 90, 104], [233, 330, 138, 66], [233, 120, 128, 72], [84, 236, 64, 60], [384, 236, 62, 60]]) fillEllipse(x, y, a + d, b + d, c); }
   g.save(); g.lineCap = 'round'; g.setLineDash?.([2, 13]);
   for (const [a, b] of ROADS) { const on = o.known(a) && o.known(b); g.beginPath(); g.moveTo(...AT[a]); g.lineTo(...AT[b]); g.strokeStyle = on ? '#fff' : 'rgba(90,120,70,0.45)'; g.lineWidth = 7; g.stroke(); }
   g.setLineDash?.([]); g.restore();

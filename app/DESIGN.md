@@ -1113,6 +1113,19 @@ Bag, mart, equipment, cafe, wild meetings, battles, moves, team, types, results,
 - The goal of a rematch (Combat V2) is the heading behind "...". A trainer goes by its last name before the fight, by all of it when the fight starts.
 - The last small ones followed the same day: STOP in the cafe and the bath, the question before erasing, the one-time cards, one Pokemon in the PC, scenes. Only the portrait viewer stays as it was.
 
+### 13e. The painted pictures (three art packages of 2026-12-28; `js/paint.js`)
+195 pictures replace what was drawn in code: finds, landmarks, abilities, regions, the island, scenery of the homes and
+the 30 places, signs, treasures, medals, badges, training, bath, egg, the cafe's cake pops. Only pictures: places,
+paths, hit areas, rules and saves are as they were.
+- `tools/art_sheets.py` makes `art/<px>.webp` (32, 64, 128, 256; each picture reduced once per size) and
+  `js/paintlist.js` from `tools/art_src/`. Pictures in layers and wide ones have files of their own (tub, bowl, case, board, island).
+- `paint(g, name, x, y, size, { foot, turn, flip, tint })` draws from the sheet that fits and says false until it has come:
+  the drawing in code stays as the stand-in. `onArt` throws away what was kept with stand-ins in it.
+- States of one thing (berry bushes, treasures, eggs, flavours) are cut alike, so nothing jumps.
+- Trees and rocks now stand and overlap: `inOrder` draws the nearer ones over the farther ones.
+- The devices still show the old drawings: the pictures don't fit in the program and need a place on the drive.
+- Original artwork made for TamaPoke, with AI assistance.
+
 ### 13d. The trail map (chosen by the user from four designs, 2026-12-27; `js/trail.js`)
 Six roads of five stops, each in its own place (meadow, beach, oasis, forest, garden, volcano) and each ending at a gym,
 the last one at the cup. A stop shows the strongest Pokemon of who waits there, a dark shape until it is reached; a check
