@@ -91,7 +91,7 @@ class Painter {
   void quad(float ax, float ay, float x, float y) { if (!has) move(ax, ay); float x0 = cx, y0 = cy; int n = std::max(3, std::min(16, (int)(sqrtf(hypotf(x - x0, y - y0) * scale()) * 1.2f))); for (int i = 1; i <= n; i++) { float t = (float)i / n, u = 1 - t; put(u * u * x0 + 2 * u * t * ax + t * t * x, u * u * y0 + 2 * u * t * ay + t * t * y); } cx = x; cy = y; }
   HOT(ellipse) __attribute__((noinline)) void ellipse(float x, float y, float rx, float ry, float rot, float a0, float a1, bool ccw) {
     float sw = a1 - a0; const float T = 2 * (float)M_PI;
-    if (!ccw) { if (sw >= T - 1e-4f) sw = T; else { sw = fmodf(sw, T); if (sw < 0) sw += T; } } else { if (sw <= -T + 1e-4f) sw = -T; else { sw = fmodf(sw, T); if (sw > 0) sw -= T; } }
+    if (!ccw) { if (sw >= T - 1e-4f) sw = T; else { sw = fmodf(sw, T); if (sw < 0) sw += T; } } else { if (sw <= -T + 1e-4f || fabsf(sw - T) < 1e-4f) sw = -T; else { sw = fmodf(sw, T); if (sw > 0) sw -= T; } }
     int n = std::max(2, (int)ceilf(fabsf(sw) / T * std::max(10.0f, std::min(72.0f, 5.5f * sqrtf(std::max(rx, ry) * scale())))));
     float c = cosf(rot), q = sinf(rot), step = sw / n, dc = cosf(step), ds = sinf(step), ux = cosf(a0), uy = sinf(a0);
     for (int i = 0; i <= n; i++) { float ex = ux * rx, ey = uy * ry; line(x + ex * c - ey * q, y + ex * q + ey * c); float t = ux * dc - uy * ds; uy = ux * ds + uy * dc; ux = t; }

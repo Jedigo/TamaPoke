@@ -67,10 +67,10 @@ import { contents, ITEMS } from './items.js';
 import { AREAS, DESTINATIONS } from './areas.js';
 import { friendMax, canGather, markMet, whyCantExplore, bushReady, maxHp, clearAway, setMinuteSeconds, pathKnown, awayCount, tripHelp } from './explore.js';
 import { Trek } from './trek.js';
-import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle } from './areaart.js';
+import { wayOut, areaCanvas, areaAnim, drawBush, drawPath, drawRustle, drawHint } from './areaart.js';
 import { wildById, wildOf, meet, foeOf, meOf, whyCantBattle, whyCantUse, healOf, canBefriend, wantsToJoin, whyCantSocial, whyCantFeed } from './wild.js';
 import { count } from './items.js';
-import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend } from './world.js';
+import { worldOn, pageOf as journalPage, cluesOf, legendArea, isLegend, strongEnough } from './world.js';
 import { REGION_IDS, regionOf, skillOf } from './regions.js';
 import { drawFind, drawSpot, drawLandmark, drawRegion, drawSkill } from './regionart.js';
 import { stamp, calm } from './stamp.js';
@@ -2697,7 +2697,7 @@ function exploreTap(x, y) {
   if (worldOn() && ui.journal >= 0) {
     const k = journalTap(journalO().q, x, y); if (!k) return; sfx('tap');
     if (k.page) ui.journal = (ui.journal + k.page + REGION_IDS.length) % REGION_IDS.length; else if (k.close) ui.journal = -1;
-    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : 'Somebody special. Look for signs!');
+    else if (k.mark) toast(game.world.areas.includes(k.mark) ? title(AREAS[k.mark].name) : 'Not found yet'); else if (k.item) toast(game.world.x.items[k.item] ? title(ITEMS[k.item].name) : 'Not found yet'); else if (k.dex) toast(isMet(k.dex) ? DEX[k.dex].name : strongEnough(k.dex) ? 'Somebody special. Look for signs!' : RULES.world.legends[k.dex].stage < RULES.battle.stages ? 'Win all 5 gym badges first' : 'Become the champion first');
     return;
   }
   if (worldOn() && !ui.region) {
@@ -2775,6 +2775,8 @@ function updateTrip(now) {
       if (expr.show(me, 'nothing', now) && e.by === 'player') sfx('ex_neg');
       const b = AREAS[t.area].bushes.find((q) => q.id === e.bush);
       if (e.by === 'player') if (b && !canGather(game.world, b)) ui.sight = { kind: 'locked', skill: b.skill, t0: now }; else ui.gain = { item: 'empty', n: 1, until: now + GAIN_MS };  // an empty bush and a clock: later
+    } else if (e.kind === 'nothing') { expr.show(me, e.close ? 'discover' : 'nothing', now); if (!e.close) sfx('ex_neg'); else sfx('ex_pos');  // nothing here, but it noticed something close by
+    } else if (e.kind === 'sense') { expr.show(me, 'discover', now); sfx('ex_pos');
     } else if (e.kind === 'mark') {
       if (e.first) { ui.sight = { kind: 'found', area: e.area, t0: now }; sfx('medal'); p.addJoy(RULES.explore.findJoy); expr.show(me, 'discover', now); } else if (e.by === 'player') { sfx('ex_pos'); expr.show(me, 'liked', now); }
     } else if (e.kind === 'path') {
@@ -2893,6 +2895,17 @@ function tripBar(x, y, w, share, col, sg) {  // (x, y): the middle of its sign
   fillRound(x + 16, y - 9, w, 18, 9, 'rgba(255,255,255,0.35)');
   if (share > 0.02) fillRound(x + 16, y - 9, Math.max(18, w * Math.min(1, share)), 18, 9, col);
 }
+// discovery: draws only what gives a thing away. False if it is there to be seen. bush: what grows on it ('' lies on the ground)
+function veiled(kind, id, x, y, soft, bush = '') {
+  const how = trek.looks(kind, id); if (how === 'open') return false;
+  if (how) drawHint(g, kind === 'bush' && !bush ? 'ground' : kind, x, y, soft, bush); else if (bush) drawBush(g, x, y, bush, false, soft);
+  return true;
+}
+// just found: it pops up while the companion looks at it
+function popped(kind, id, x, y, draw) {
+  const k = trek.hide && trek.state === 'look' && trek.goal && trek.goal.kind === kind && trek.goal.id === id ? trek.t / 420 : 1; if (k >= 1) { draw(); return; }
+  const s = Math.max(0.05, k * (1.6 - 0.6 * k)); g.save(); g.translate(x, y); g.scale(s, s); g.translate(-x, -y); draw(); g.restore();
+}
 function renderTrip(now) {
   const t = game.world.trip, p = game.tripPet();
   if (!t || !p) { ui.home = ui.screen = 'world'; renderPlace(now); return; }
@@ -2905,11 +2918,11 @@ function renderTrip(now) {
   }
   const soft = calm(now); areaAnim(t.area, g, soft);
   // the things of the area and the companion, nearest last
-  const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = A.bushes.map((b) => ({ y: b.y, draw: () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), soft, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark) }));
+  const on = (k, id) => !!trek.goal && trek.goal.kind === k && trek.goal.id === id && now < trek.mark, list = trek.bushes().map((b) => ({ y: b.y, draw: () => veiled('bush', b.id, b.x, b.y, soft, ITEMS[b.item].drawn || b.skill ? '' : b.item) || popped('bush', b.id, b.x, b.y, () => ITEMS[b.item].drawn || b.skill ? drawSpot(g, b, bushReady(game.world, t.area, b.id, at), canGather(game.world, b), soft, on('bush', b.id)) : drawBush(g, b.x, b.y, b.item, bushReady(game.world, t.area, b.id, at), now, !!trek.goal && trek.goal.kind === 'bush' && trek.goal.id === b.id && now < trek.mark)) }));
   for (const m of A.marks || []) list.push({ y: m.y, draw: () => drawLandmark(g, m, game.world.x.marks.includes(t.area), soft, on('mark', m.id)) });
-  for (const r of trek.rustles) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, soft, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id) });
+  for (const r of trek.rustles) if (trek.looks('rustle', r.id)) list.push({ y: r.y, draw: () => drawRustle(g, r.x, r.y, soft, !!trek.goal && trek.goal.kind === 'rustle' && trek.goal.id === r.id, !trek.hide) });
   for (const mb of trek.mobs.values()) list.push({ y: mb.y, draw: () => drawMob(mb, now) });
-  for (const w of A.paths) list.push({ y: w.y, draw: () => drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), soft, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r, q = g) => drawRegion(q, regionOf(w.to), x, y, r) : null, regionOf(w.to)) });
+  for (const w of A.paths) list.push({ y: trek.looks('path', w.to) === 'hint' ? 0 : w.y, draw: () => veiled('path', w.to, w.x, w.y, soft) || drawPath(g, w.x, w.y, pathKnown(game.world, t.area, w.to), soft, !!trek.goal && trek.goal.kind === 'path' && trek.goal.id === w.to && now < trek.mark, worldOn() ? wayOut(w) : null, worldOn() && regionOf(w.to) !== regionOf(t.area) ? (x, y, r, q = g) => drawRegion(q, regionOf(w.to), x, y, r) : null, regionOf(w.to)) });
   list.push({ y: a.y, draw: () => drawExplorer(p, a, now) });
   list.sort((u, v) => u.y - v.y).forEach((it) => it.draw());
   drawLighting(g, now, sceneHour(), false);
@@ -2918,7 +2931,7 @@ function renderTrip(now) {
   const [, tall] = tripSize(p), top = a.y - tall - 4;
   if (trek.goal && trek.goal.by === 'player') {
     const mb = trek.goal.kind === 'wild' && trek.mobs.get(trek.goal.id);
-    const gx = mb ? mb.x : trek.goal.x, gy = (mb ? (mb.top || mb.y - 40) + 4 : trek.goal.y - 44) + 3 * Math.sin(now / 160);
+    const gx = mb ? mb.x : trek.goal.x, gy = (mb ? (mb.top || mb.y - 40) + 4 : trek.goal.y - (trek.goal.kind === 'ground' ? 16 : 44)) + 3 * Math.sin(now / 160);
     fillTri(gx - 8, gy, gx + 8, gy, gx, gy + 11, '#fff'); fillTri(gx - 5, gy + 1.5, gx + 5, gy + 1.5, gx, gy + 8, UI.UI_BAR_WARN);
   }
   if (ui.join && ui.join.kind === 'trip') joinHearts(ui.join.scene, a.x, a.y, ui.join.mb.x, ui.join.mb.y, now, tall);
@@ -3306,7 +3319,7 @@ function tripTap(x, y) {
     return;
   }
   const thing = close || trek.thingAt(x, y);
-  if (!thing) return;  // the ground: nothing. It finds its own way.
+  if (!thing) { if (trek.search(x, y, now)) { sfx('tap'); expr.show(pk(p), 'ack', now); } return; }  // the ground: it searches there if things are hidden here (trek.js), else nothing
   if (trek.point(thing, now)) { sfx('tap'); expr.show(pk(p), 'ack', now); }
 }
 

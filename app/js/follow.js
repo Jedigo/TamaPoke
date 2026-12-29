@@ -68,11 +68,12 @@ export function followTrek(f, trek, c, speed, dt) {
   const plan = trek.goal || trek.spot;
   if (trek.state === 'walk' && plan && plan !== f.plan) f.start(plan, f.real || a, trek.goal ? trek.goal.path : [trek.spot]);
   // a find or a meeting is shown at the end of the look: it is there before that
+  const v = trek.pace ? trek.pace() : c.walkSpeed, lookMs = trek.lookMs ? trek.lookMs() : c.lookMs;
   let deadline = Infinity;
-  if (trek.state === 'walk' && trek.goal) deadline = (pathLength(a, trek.goal.path) * 1000) / c.walkSpeed + c.lookMs - FOLLOW.lead;
-  else if (trek.state === 'look') deadline = c.lookMs - FOLLOW.lead - trek.t;
+  if (trek.state === 'walk' && trek.goal) deadline = (pathLength(a, trek.goal.path) * 1000) / v + lookMs - FOLLOW.lead;
+  else if (trek.state === 'look') deadline = lookMs - FOLLOW.lead - trek.t;
   else if (trek.state === 'social') deadline = 400 - trek.t;
-  f.update(a, dt, c.walkSpeed * speed, deadline, c.walkSpeed);
+  f.update(a, dt, v * speed, deadline, v);
   f.real = { x: a.x, y: a.y };
   return f;
 }

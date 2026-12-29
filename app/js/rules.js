@@ -323,6 +323,10 @@ export const RULES = {
   // regions.js: where, who, what · journey through it: world.js · cake pops: cakepop.js. Every number is a first value
   world: {
     on: false,
+    // discovery (the user, 2026-12-28): in these regions things are hidden until the companion searches there. hints: so many
+    // give themselves away at once; find: how near it has to search; sense: it notices something in passing; pace: x its
+    // walking speed when the player sent it. Landmarks can always be seen
+    discover: { regions: ['forest'], hints: 4, find: 52, sense: 58, near: 125, searchMs: 900, pace: 1.6 },
     // XP without fighting. 1 = what winning a fight at its own level gives (20 + 3 x level). gapMin: minutes until the same
     // counts again; perDay: how often a day for each Pokemon. Tapping and just being there never give any
     xp: {
@@ -341,13 +345,14 @@ export const RULES = {
     markIdea: 0.35,        // on screen: with a landmark nobody looked at around, an idea is that this often
     gift: { marks: { candy: 1 }, items: { money: 250 } },     // a page of the journal is full: its places, its things. Once each
     joinAbove: 5,          // whoever joins is at most this far above the best of the player's own: no shortcut past raising them
-    // the special ones: where, at which level, after which landmarks. There for stayMin, back after againH. trust: hearts, while it is there
+    // the special ones: where, at which level, after which landmarks and after which stage of the battles (25: the fifth
+    // badge, 30: the title; the user, 2026-12-28: Articuno came far too early). There for stayMin, back after againH. trust: hearts, while it is there
     legends: {
-      144: { area: 'mountain3', lv: 45, marks: ['mountain1', 'mountain2', 'mountain3'] },
-      145: { area: 'lab2', lv: 45, marks: ['lab1', 'lab2'] },
-      146: { area: 'volcanic3', lv: 48, marks: ['volcanic1', 'volcanic2', 'volcanic3'] },
-      150: { area: 'lab3', lv: 50, marks: ['lab1', 'lab2', 'lab3'] },
-      151: { area: '', lv: 40, count: 12 },     // after this many landmarks: every day in another of the areas found
+      144: { area: 'mountain3', lv: 45, stage: 25, marks: ['mountain1', 'mountain2', 'mountain3'] },
+      145: { area: 'lab2', lv: 45, stage: 25, marks: ['lab1', 'lab2'] },
+      146: { area: 'volcanic3', lv: 48, stage: 25, marks: ['volcanic1', 'volcanic2', 'volcanic3'] },
+      150: { area: 'lab3', lv: 50, stage: 30, marks: ['lab1', 'lab2', 'lab3'] },
+      151: { area: '', lv: 40, stage: 30, count: 12 },     // after this many landmarks: every day in another of the areas found
     },
     trust: 5, trustMin: 3, stayMin: 90, againH: 20,
     // cake pops: what a customer pays (+ starPay for each star above the first), what they do for one's own, how many a day

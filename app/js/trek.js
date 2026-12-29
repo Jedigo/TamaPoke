@@ -17,13 +17,15 @@ import { RULES } from './rules.js';
 import { AREAS, standAt, fieldOf } from './areas.js';
 import { walk, heading8 } from './play.js';
 import { route } from './yardlife.js';
-import { gather, bushesReady, discoverPath, unknownPaths } from './explore.js';
-import { unseenMarks, seeMark, isLegend } from './world.js';
+import { gather, bushReady, canGather, bushesReady, discoverPath, unknownPaths } from './explore.js';
+import { ITEMS } from './items.js';
+import { hides, unseenMarks, seeMark, isLegend } from './world.js';
 import { refreshWild, wildOf, rustlesOf, lookInGrass, whyCantSocial, social } from './wild.js';
 
 const X = () => RULES.explore;
 // what looking at each kind of thing is called (anims.js), for animations assigned by hand
-const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', mark: 'trip.grass', rustle: 'trip.grass', sight: 'trip.grass' };
+const LOOKS = { bush: 'trip.gather', path: 'trip.path', wild: 'trip.meet', mark: 'trip.grass', rustle: 'trip.grass', sight: 'trip.grass', ground: 'trip.grass' };
+const keyOf = (t) => `${t.kind}:${t.id}`, lying = (b) => !!b.skill || !!ITEMS[b.item].drawn;  // on the ground: hidden, one doesn't see it at all; a bush only hides its berries
 const UP = { bush: 14, path: 14, mark: 18, wild: 16, rustle: 4 };  // how far above its feet a thing is tapped
 
 export class Trek {
@@ -39,17 +41,61 @@ export class Trek {
     this.area = area; this.field = fieldOf(area);
     this.a = { x, y, way: 'up', pose: null };
     this.mobs = new Map(); this.rustles = []; this.seen = 0; this.first = true; this.shown = '';
+    this.hide = hides(area); this.hid = []; this.hints = new Set(); this.noticed = new Set(); this.open = new Set(); this.order = {}; this.list = this.hide ? this.scatter() : null;
     this.reset();
   }
+  // ---- discovery (world.js hides). hid: what is still hidden · hints: which of it gives itself away · open: seen on this visit, but still there
+  // What lies on the ground is somewhere else on every visit: away from everything and within reach
+  scatter() {
+    const A = AREAS[this.area], [sx, sy] = A.spawn, taken = [...A.bushes.filter((b) => !lying(b)), ...A.paths, ...(A.marks || []), ...A.grass.map(([x, y]) => ({ x, y }))].map((q) => [q.x, q.y]);
+    return A.bushes.map((b) => {
+      if (!lying(b)) return b;
+      for (let i = 0; i < 60; i++) {
+        const [x, y] = this.field.randomSpot(this.rand), s = standAt({ x, y });
+        if (y < 125 || y > 345 || Math.hypot(x - 233, y - 233) > 145 || Math.hypot(x - sx, y - sy) < 60 || taken.some((q) => Math.hypot(q[0] - x, q[1] - y) < 46) || !this.field.walkable(s.x, s.y) || !route({ x: sx, y: sy }, [s.x, s.y], this.field)) continue;
+        taken.push([x, y]); return { ...b, x, y };
+      }
+      return b;
+    });
+  }
+  bushes() { return this.list || AREAS[this.area].bushes; }
+  // what is hidden right now, and who gives a hint: always the same ones first, the next when one was found
+  conceal(world, nowEpoch) {
+    if (!this.hide) return;
+    this.hid = [...this.bushes().filter((b) => bushReady(world, this.area, b.id, nowEpoch)).map((b) => ({ ...b, kind: 'bush' })), ...unknownPaths(world, this.area).map((p) => ({ ...p, kind: 'path', id: p.to })), ...this.rustles].filter((t) => !this.open.has(keyOf(t)));
+    const rank = (t) => (this.order[keyOf(t)] ??= this.rand());
+    this.hints = new Set([...this.hid].sort((a, b) => rank(a) - rank(b)).slice(0, RULES.world.discover.hints).map(keyOf)); for (const k of this.noticed) this.hints.add(k);
+  }
+  // how a thing is to be drawn: 'open' as it is · 'hint' · '' not at all (of a bush: without its berries)
+  looks(kind, id) {
+    if (!this.hide) return 'open';
+    const k = `${kind}:${id}`; if (this.state === 'look' && this.goal && this.goal.kind === kind && this.goal.id === id) return 'open';  // just being found
+    if (this.hid.some((t) => keyOf(t) === k)) return this.hints.has(k) ? 'hint' : '';
+    const b = kind === 'bush' && this.bushes().find((q) => q.id === id); return b && lying(b) && !this.open.has(k) ? '' : 'open';  // taken: nothing is left there
+  }
+  // the player tapped the ground: it goes there and searches
+  search(x, y, now) {
+    if (!this.hide || !this.a || this.state === 'look' || this.state === 'social') return false;
+    let tries = 0;  // there, or as near as it can get
+    for (let r = 0; r < 130 && tries < 12; r += r < 40 ? 10 : 30) for (let i = 0; i < (r ? 12 : 1); i++) {
+      const at = [x + Math.cos(i * 0.524) * r, y + Math.sin(i * 0.524) * r]; if (!this.field.walkable(...at)) continue;
+      if (this.go({ kind: 'ground', id: `${Math.round(at[0])},${Math.round(at[1])}`, x: at[0], y: at[1], stand: at }, 'player', now)) return true;
+      tries++; if (r) break;
+    }
+    return false;
+  }
+  lookMs() { return this.goal && this.goal.kind === 'ground' ? RULES.world.discover.searchMs : X().lookMs; }
+  pace() { return X().walkSpeed * (this.hide && this.goal && this.goal.by === 'player' ? RULES.world.discover.pace : 1); }
   between([lo, hi]) { return lo + this.rand() * (hi - lo); }
 
   // the things of the area the companion can go and look at
   things() {
     const A = AREAS[this.area];
-    return [...A.bushes.map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...(A.marks || []).map((m) => ({ ...m, kind: 'mark' })), ...this.rustles,
+    const there = (t) => this.looks(t.kind, t.id) || (t.kind === 'bush' && !lying(t));  // what can't be seen isn't given away by a tap
+    return [...[...this.bushes().map((b) => ({ kind: 'bush', ...b })), ...A.paths.map((p) => ({ kind: 'path', id: p.to, ...p })), ...this.rustles].filter(there), ...(A.marks || []).map((m) => ({ ...m, kind: 'mark' })),
       ...[...this.mobs.values()].map((m) => ({ kind: 'wild', id: m.id, x: m.x, y: m.y }))];
   }
-  thingAt(x, y, reach = 70) {  // the nearest one; 70 px are 7 mm on the device
+  thingAt(x, y, reach = this.hide ? 45 : 70) {  // the nearest one; 70 px are 7 mm on the device
     let best = null, d0 = reach;
     for (const t of this.things()) { const d = Math.hypot(t.x - x, t.y - UP[t.kind] - y); if (d < d0) { best = t; d0 = d; } }
     return best;
@@ -114,7 +160,7 @@ export class Trek {
       if (!this.field.walkable(px, py)) [px, py] = this.field.randomSpot(this.rand);
       this.mobs.set(x.id, { from: [gx, gy], id: x.id, dex: x.dex, behavior: x.behavior, special, x: px, y: py, way: 'down', pose: null, home: { x: px, y: py }, state: 'idle', until: now + this.between([500, 2500]), hold: this.shown === x.id ? now + 2500 : 0, greeted: 0, born: now });
     }
-    this.first = false; this.shown = '';
+    this.first = false; this.shown = ''; this.conceal(world, nowEpoch);
     return changed;
   }
   // a wild Pokemon one can see: it strolls about. Friendly and curious ones drift toward the
@@ -168,10 +214,17 @@ export class Trek {
     if (this.state === 'look') {
       this.t += dt;
       a.pose = { act: 'investigate', what: LOOKS[this.goal.kind], t: this.t };
-      if (this.t < c.lookMs) return out;
+      if (this.t < this.lookMs()) return out;
+      if (this.goal.kind === 'ground') {  // is something here? Then it shows itself, and is looked at like anything else
+        const D = RULES.world.discover, far = (t) => Math.hypot(t.x - a.x, t.y - a.y), by = this.goal.by; this.conceal(world, nowEpoch);
+        const t = [...this.hid].sort((p, q) => far(p) - far(q))[0];
+        if (t && far(t) < D.find) { this.goal = { kind: t.kind, id: t.id, x: t.x, y: t.y, path: [], by }; this.t = 0; return out; }
+        const close = !!t && far(t) < D.near; if (close) { this.noticed.add(keyOf(t)); this.hints.add(keyOf(t)); }
+        this.goal = null; out.push({ kind: 'nothing', close, by }); this.rest(now); return out;
+      }
       const g = this.goal, m = g.kind === 'wild' && this.mobs.get(g.id);
       this.goal = null;
-      if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by, bush: g.id });
+      if (g.kind === 'bush') out.push(gather(world, bag, g.id, nowEpoch, this.rand) || { kind: 'empty', by: g.by, bush: g.id }), this.hide && this.open.add(keyOf(g));
       else if (g.kind === 'mark') { const e = seeMark(world, g.id); if (e) out.push({ ...e, by: g.by }); }
       // a pathway: found now, or one the player sent it to. Going through is asked, never done here.
       else if (g.kind === 'path') { const e = discoverPath(world, g.id); if (e) out.push({ ...e, found: true, by: g.by }); else if (g.by === 'player') out.push({ kind: 'path', to: g.id, found: false, by: g.by }); }
@@ -185,13 +238,19 @@ export class Trek {
         else if (!whyCantSocial(world, g.id, nowEpoch)) { this.play(g.id, now, 'self'); return out; }  // they play
         else { m.act = { name: 'greet', t0: now, until: now + 2500 }; out.push({ kind: 'greet', id: g.id }); }
       } else out.push({ kind: 'look' });
-      this.rest(now);
+      this.conceal(world, nowEpoch); this.rest(now);
       return out;
     }
     if (this.state === 'walk') {
       const next = this.goal ? this.goal.path[0] : this.spot;
       if (!next) { this.rest(now); return out; }
-      if (!walk(a, next, c.walkSpeed, dt)) return out;
+      const there = walk(a, next, this.pace(), dt);
+      if (this.hide) for (const t of this.hid) {  // it comes past something: it notices, and by itself it goes to look
+        const k = keyOf(t); if (this.hints.has(k) || Math.hypot(t.x - a.x, t.y - a.y) > RULES.world.discover.sense || (this.goal && keyOf(this.goal) === k)) continue;
+        this.noticed.add(k); this.hints.add(k); out.push({ kind: 'sense', id: t.id });
+        if (!(this.goal && this.goal.by === 'player') && (t.kind !== 'bush' || canGather(world, t)) && this.go(t, 'self', now)) return out;
+      }
+      if (!there) return out;
       if (!this.goal) { this.rest(now); return out; }
       this.goal.path.shift();
       if (!this.goal.path.length) {
@@ -209,11 +268,12 @@ export class Trek {
       // a pathway nobody found, rustling grass, somebody friendly, a bush with berries, or
       // just a patch of tall grass that looks interesting
       const A = AREAS[this.area], all = this.things();
-      const hidden = unknownPaths(world, this.area).map((p) => ({ kind: 'path', id: p.to, ...p }));
+      const told = (t) => !this.hide || this.hints.has(keyOf(t)), rustles = this.rustles.filter(told);  // by itself only where there is a hint
+      const hidden = unknownPaths(world, this.area).map((p) => ({ kind: 'path', id: p.to, ...p })).filter(told);
       const pals = all.filter((t) => t.kind === 'wild' && this.mobs.get(t.id).behavior !== 'territorial' && now - this.mobs.get(t.id).greeted > c.wild.greetGapSec * 1000 && now - this.mobs.get(t.id).born > 3000);
-      const ready = bushesReady(world, this.area, nowEpoch).map((b) => ({ kind: 'bush', ...b }));
+      const ready = bushesReady(world, this.area, nowEpoch).map((b) => ({ kind: 'bush', ...(this.hide ? this.bushes().find((q) => q.id === b.id) : b) })).filter(told);
       const marks = unseenMarks(world, this.area).map((m) => ({ ...m, kind: 'mark' }));
-      const pool = marks.length && this.rand() < RULES.world.markIdea ? marks : hidden.length && this.rand() < c.pathIdea ? hidden : this.rustles.length && this.rand() < c.wild.rustleIdea ? this.rustles
+      const pool = marks.length && this.rand() < RULES.world.markIdea ? marks : hidden.length && this.rand() < c.pathIdea ? hidden : rustles.length && this.rand() < c.wild.rustleIdea ? rustles
         : pals.length && this.rand() < c.wild.wildIdea ? pals : ready.length && this.rand() < c.berryIdea ? ready
           : A.grass.map(([x, y], i) => ({ kind: 'sight', id: `g${i}`, x, y: y - 14 }));
       if (pool.length && this.go(pool[Math.floor(this.rand() * pool.length)], 'self', now)) return out;

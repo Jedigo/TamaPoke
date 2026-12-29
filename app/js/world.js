@@ -45,6 +45,9 @@ export function notePeace(p, kind, now) {
   p.peace = { day, n: { ...was, [kind]: (was[kind] || 0) + 1 }, at: { ...((p.peace || {}).at || {}), ...(K().xp[kind].gapMin ? { [kind]: now } : null) } };
 }
 
+// ---- discovery: does this area hide its things?
+export const hides = (area) => K().on && K().discover.regions.includes((AREAS[area] || {}).dest);
+
 // ---- landmarks: looked at once, on the map and in the journal for good
 export const markSeen = (w, area) => !!w.x && w.x.marks.includes(area);
 export const unseenMarks = (w, area) => (w.x && AREAS[area].marks && !markSeen(w, area) ? AREAS[area].marks : []);
@@ -76,11 +79,14 @@ export function dueGifts(w) {
 export const isLegend = (dex) => K().on && !!K().legends[dex];
 let owned = () => false;  // does the player have one? Set by the Game: there is one of each
 export const ownedBy = (f) => { owned = f; };
-export function cluesOf(w, dex) { const l = K().legends[dex], n = l.count ? w.x.marks.length : l.marks.filter((id) => w.x.marks.includes(id)).length; return { n: Math.min(n, l.count || l.marks.length), of: l.count || l.marks.length }; }
+let reached = () => 1;  // the stage of the battles the player is at. Set by the Game too
+export const reachedBy = (f) => { const was = reached; reached = f; return was; };
+export const strongEnough = (dex) => reached() > K().legends[dex].stage;
+export function cluesOf(w, dex) { const l = K().legends[dex], n = l.count ? w.x.marks.length : l.marks.filter((id) => w.x.marks.includes(id)).length; return { n: Math.min(n, l.count || l.marks.length), of: l.count || l.marks.length, won: strongEnough(dex) }; }
 // where it can be met today, or ''. The one without a home is somewhere else every day
 export function legendArea(w, dex, now) {
   const l = K().legends[dex], q = cluesOf(w, dex);
-  if (q.n < q.of || owned(dex)) return '';
+  if (q.n < q.of || !strongEnough(dex) || owned(dex)) return '';
   if (l.area) return l.area;
   const list = [...w.areas].sort(), h = Math.imul(dayOf(now) ^ 0x5bd1, 0x9e3779b1) >>> 0;
   return list[h % list.length];

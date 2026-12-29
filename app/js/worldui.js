@@ -52,7 +52,7 @@ export function drawJournal(o) {
     const b = smallAt(i, cells.length), x = b.x + b.w / 2; tile(b, '#d5c8ac', 2, '#fffdf4');
     if (c.id) { const has = q.found.includes(c.id); if (has) drawFind(g, c.id, x, b.y + 36, 24); else ctext('?', b.y + 18, 4, '#cfc4ac', x); }
     else if (c.ball) { drawBall(x, b.y + 25, 0, 2.4); ctext(`${q.met.length}/${q.species.length}`, b.y + 47, 2, UI.UI_INK, x); }
-    else { const k = o.clues(c.dex); (o.met(c.dex) ? o.face : o.shadow)(c.dex, x - 22, b.y + 6, 1.1); for (let j = 0; j < k.of; j++) { const cx = x + (j - (k.of - 1) / 2) * 17; fillCircle(cx, b.y + 62, 6, j < k.n ? '#ffc93c' : '#d9d2c4'); } }
+    else { const k = o.clues(c.dex); (o.met(c.dex) ? o.face : o.shadow)(c.dex, x - 22, b.y + 6, 1.1); for (let j = 0; j <= k.of; j++) { const cx = x + (j - k.of / 2) * 16; if (j < k.of) fillCircle(cx, b.y + 62, 6, j < k.n ? '#ffc93c' : '#d9d2c4'); else sign('star', cx, b.y + 62, 8, k.won ? '#ffc93c' : '#d9d2c4', true); } }
   });
   // what a full page gives: the places, the things
   [['marks', 'candy'], ['items', '']].forEach(([what, id], i) => {

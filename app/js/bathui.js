@@ -133,8 +133,8 @@ function sponge(x, y) {
   g.drawImage(pics.sponge, place(x - 23), place(y - 15), 46, 30);
 }
 function shower(x, y, now, reach) {
-  for (let i = 0; i < 16; i++) { const k = (now / 420 + hash(i, 1)) % 1, u = x - 30 + (i % 8) * 8.5 + hash(i, 4) * 4, v = y + 8 + k * reach; line(u, v, u, v + 12, 'rgba(70,150,215,0.8)', 2.5); }
-  if (paint(g, 'showerhead', x + 15, y - 14, 78, { turn: Math.PI })) return;  // the handle up, the holes down
+  for (let i = 0; i < 16; i++) { const k = (now / 420 + hash(i, 1)) % 1, u = x - 21 + (i % 8) * 5.4 + hash(i, 4) * 4, v = y + 10 + k * reach; line(u, v, u, v + 12, 'rgba(70,150,215,0.8)', 2.5); }
+  if (paint(g, 'showerhead', x + 21, y - 10, 78, { turn: 0.96, flip: true })) return;  // the holes down, the handle to the right
   line(x, y - 4, x + 26, y - 38, '#8d93a3', 7); fillRound(x - 34, y - 8, 68, 15, 7, '#aeb4c2'); fillRound(x - 34, y - 8, 68, 6, 3, '#d4d8e2');
 }
 

@@ -560,7 +560,7 @@ test('HP lasts: each fight starts with what the last one left, in every area, un
     assert.ok(r.hp <= before, 'a fight never heals'); seen.push(r.hp);
     if (i === 2) { E.discoverPath(g.world, 'trail'); g.travel('trail'); assert.equal(t.hp, r.hp, 'travelling does not restore HP'); g.travel('entrance'); }
   }
-  assert.ok(seen[3] < full, `it wears down: ${seen}`); assert.ok(max > 0);
+  assert.ok(seen.at(-1) < full, `it wears down: ${seen}`); assert.ok(max > 0);
   if (g.world.trip) g.endTrip('home'); g.dismissReport(); p.energy = 90; p.sleeping = false;
   g.startTrip('entrance'); assert.equal(g.world.trip.hp, p.stat('hp'), 'home restores HP for the next expedition');
   // the ladder still starts every fight at full HP

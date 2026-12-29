@@ -4,6 +4,10 @@ js (()=>{Date.prototype.getHours=()=>13;return 1})()
 js (()=>{__tp.game.world.areas=['entrance'];return !!__tp.game.world.x})()
 go world
 tick 5
+js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='trail';__tp.trek.enter('trail');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
+js (()=>{const w=__tp.game.world,t=__tp.trek;w.paths=[];w.nodes.trail={bushes:{},wild:[],finds:[{id:'z1',item:'oran',spot:0,until:9e9}],next:9e9};t.enter('trail');t.nextIdea=Infinity;t.look(w,1e9,Date.now()/1000);t.until=Infinity;for(const h of t.hid)t.noticed.add(h.kind+':'+h.id);t.seen=0;return t.hid.length})()
+tick 12
+shot SHOTS/w-hidden.ppm
 js (()=>{const w=__tp.game.world,p=__tp.game.companion;p.energy=100;p.sleeping=false;if(!w.trip)__tp.game.startTrip('entrance');w.trip.area='meadow1';__tp.trek.enter('meadow1');__tp.game.player.news=null;__tp.game.world.report=null;__tp.ui.home=__tp.ui.screen='trip';return w.trip.area})()
 tick 12
 shot SHOTS/w-meadow1.ppm

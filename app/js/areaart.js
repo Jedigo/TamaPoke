@@ -218,8 +218,25 @@ function sign(g, x, y, sway, dir, mark) {
   if (mark) { circle(g, x, y - 50, 13, '#1b1b25'); circle(g, x, y - 50, 11.5, '#fff'); mark(x, y - 50, 10); }
 }
 
+// ---- hints (trek.js conceal): something is there, not what
+export function drawHint(g, kind, x, y, now, item = '') {
+  if (kind === 'bush') {  // now and then it shakes, leaves come down
+    const k = (now + x * 9) % 2400, sway = k < 700 ? wave(k / 32) * 2 : 0; drawBush(g, x + sway, y, item, false, now);
+    for (let i = 0; i < 3; i++) { const a = (now / 1500 + i * 0.33) % 1; g.fillStyle = fade('196,232,112', 1 - a); g.fillRect(x - 20 + i * 18 + wave(a * 6 + i) * 5, y - 40 + a * 42, 6, 4); }
+  } else if (kind === 'path') {  // footprints that lead out of the area
+    const d = Math.atan2(y - 233, x - 233);
+    stamp(g, `steps:${Math.round(d * 100)}`, x, y, [-92, -92, 184, 184], (q) => { q.rotate(d); for (let i = 0; i < 5; i++) { const u = -74 + i * 17, v = i % 2 ? 6 : -6; ellipse(q, u, v, 5, 3.6, 'rgba(70,48,22,0.62)'); for (const t of [-3.6, 0, 3.6]) circle(q, u + 7, v + t, 1.6, 'rgba(70,48,22,0.62)'); } });
+  } else {  // a glint
+    const k = ((now + x * 7) % 1700) / 1700, a = Math.sin(Math.min(1, k * 1.6) * Math.PI); spark(g, x, y - 8, 5 + 11 * a, Math.max(0.3, a)); spark(g, x + 12, y - 20, 5, 0.4 + 0.4 * wave(now / 200));
+  }
+}
+function spark(g, x, y, r, a) {
+  g.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * 0.28 : r, w = (i * Math.PI) / 4; if (i) g.lineTo(x + Math.cos(w) * q, y + Math.sin(w) * q); else g.moveTo(x + q, y); }
+  g.closePath(); g.strokeStyle = fade('120,90,10', a * 0.6); g.lineWidth = 1.5; g.stroke(); g.fillStyle = fade('255,251,224', a); g.fill();
+}
+
 // rustling grass: something is in there. A patch that shakes, leaves flying up now and then.
-export function drawRustle(g, x, y, now, pointed = false) {
+export function drawRustle(g, x, y, now, pointed = false, sign = true) {
   const k = now / (pointed ? 45 : 85), burst = (now % 1900) / 1900;
   if (!paint(g, 'rustling-grass', x + wave(k) * 1.6, y + 7, 46, { foot: true, turn: wave(k + 1) * 0.06 }))
   for (let i = -3; i <= 3; i++) {
@@ -231,6 +248,7 @@ export function drawRustle(g, x, y, now, pointed = false) {
     const a = burst / 0.45, lx = x + (i - 1) * 11 + wave(a * 5 + i) * 4, ly = y - 12 - a * 20;
     g.fillStyle = fade('150,220,120', 1 - a); g.fillRect(lx, ly, 4, 3);
   }
+  if (!sign) return;
   const b = 2 * wave(now / 230);
   circle(g, x, y - 30 + b, 8, 'rgba(42,42,54,0.72)');
   g.fillStyle = '#b8f0a0'; g.fillRect(x - 1.5, y - 35 + b, 3, 6); g.fillRect(x - 1.5, y - 27 + b, 3, 3);

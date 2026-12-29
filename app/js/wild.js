@@ -19,7 +19,7 @@ import { makeFighter, fighterFromPet, simulate, whyCantFight } from './battle.js
 import { wildXp } from './growth.js';
 import { learnedBetween } from './moves.js';
 import { node, minuteSeconds, maxHp, awayLog, markMet, friendMax } from './explore.js';
-import { worldOn, callLegends, isLegend, legendGot } from './world.js';
+import { worldOn, hides, callLegends, isLegend, legendGot } from './world.js';
 
 const X = () => RULES.explore;
 const between = ([lo, hi], rand) => lo + rand() * (hi - lo);
@@ -77,7 +77,7 @@ function arrive(n, A, area, at, rand) {
   }
   if (n.wild.length >= c.max) return;
   const e = weighted(A.wild, rand);
-  const hidden = !!e.hidden && free.length > 0 && (!e.visible || rand() < c.hiddenShare);
+  const hidden = !!e.hidden && free.length > 0 && (!e.visible || rand() < (hides(area) ? 1 : c.hiddenShare));
   if (!hidden && !e.visible) return;
   n.wild.push({
     id, dex: e.dex, lv: pickInt([e.min, e.max], rand), type: pick(SPECIES_TYPES[e.dex], rand), behavior: e.behavior,
